@@ -36,6 +36,12 @@ type easyReadiness struct {
 	mu     sync.Mutex
 	cached *easyproject.Readiness
 	at     time.Time
+
+	// The sign-in window (easy_sign_in.go): what opens it, and when it
+	// last opened.
+	window   easyproject.SignInOpener
+	windowMu sync.Mutex
+	windowAt time.Time
 }
 
 func newEasyReadinessHandler(cfg config.Config) http.Handler {
@@ -46,10 +52,24 @@ func newEasyReadinessHandler(cfg config.Config) http.Handler {
 		runCLI:     runProviderCLI,
 		toolsReady: scaffolder.Ready,
 		now:        time.Now,
+		window:     easyproject.SignInOpenerFromEnv(),
 	}
+	return h.handler()
+}
+
+func (h *easyReadiness) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/easy/readiness", h.serve)
+	mux.HandleFunc("POST /v1/easy/sign-in-window", h.openSignInWindow)
 	return mux
+}
+
+// easyReadinessView is the answer for one caller. Whether the sign-in
+// window can open depends on who asks, so it is never part of the kept
+// answer.
+type easyReadinessView struct {
+	easyproject.Readiness
+	SignInWindow bool `json:"sign_in_window,omitempty"`
 }
 
 // findEngineCLI finds the program a CLI engine kind runs, the way the
@@ -66,22 +86,26 @@ func (h *easyReadiness) serve(w http.ResponseWriter, r *http.Request) {
 	defer h.mu.Unlock()
 	now := h.now()
 	if h.cached == nil || now.Sub(h.at) >= easyReadinessTTL {
-		answer := h.read(r.Context())
+		answer, _ := h.read(r.Context())
 		h.cached, h.at = &answer, now
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"readiness": h.cached})
+	view := easyReadinessView{Readiness: *h.cached, SignInWindow: h.offersSignInWindow(r, *h.cached)}
+	writeJSON(w, http.StatusOK, map[string]any{"readiness": view})
 }
 
-func (h *easyReadiness) read(ctx context.Context) easyproject.Readiness {
+// read checks now. It also answers the CLI engine's program, "" when there
+// is none, so the sign-in window runs the one that was asked.
+func (h *easyReadiness) read(ctx context.Context) (easyproject.Readiness, string) {
 	facts := easyproject.EngineFacts{Kind: strings.ToLower(strings.TrimSpace(h.kind()))}
+	program := ""
 	if easyproject.IsCLIEngine(facts.Kind) {
 		if path, err := h.findCLI(facts.Kind); err == nil {
-			facts.Found = true
+			facts.Found, program = true, path
 			if facts.Kind == "claude-code-cli" {
 				out, _ := h.runCLI(ctx, path, claudeAuthStatusArgs...)
 				facts.SignedIn, _ = parseClaudeAuthStatus(out)
 			}
 		}
 	}
-	return easyproject.ReadinessOf(facts, h.toolsReady())
+	return easyproject.ReadinessOf(facts, h.toolsReady()), program
 }

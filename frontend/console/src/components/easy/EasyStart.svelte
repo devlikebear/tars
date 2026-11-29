@@ -6,8 +6,15 @@
   // still to come (startSteps); the right explains only the one to do now
   // (GET /v1/easy/readiness decides which). EasyHome reads the answer again
   // every few seconds, so finishing a step outside TARS is enough to move on.
+  // At the computer itself, signing in to Claude Code has a button that opens
+  // Claude Code's own sign-in in Terminal; the written steps are then the
+  // fallback under it, and everywhere else they are the steps.
+  import { onDestroy } from 'svelte'
+  import type { Snippet } from 'svelte'
   import { t } from '../../i18n'
+  import { openSignInWindow } from '../../lib/api/easy'
   import { START_COMMANDS, START_STEPS, engineName, startSteps, type EasyReadiness } from '../../lib/easy'
+  import { offersSignInWindow, pressSignIn } from '../../lib/easySignIn'
   import { consoleMode } from '../../lib/stores/consoleMode.svelte'
   import EasyStartFrame from './EasyStartFrame.svelte'
 
@@ -31,6 +38,25 @@
   const progress = $derived(startSteps(readiness))
   let copied = $state('')
 
+  const canOpenWindow = $derived(offersSignInWindow(readiness, window.self !== window.top))
+  let signIn = $state<'idle' | 'opening' | 'opened' | 'failed'>('idle')
+  // Another window may not be opened yet (the server refuses too).
+  let waiting = $state(false)
+  let waitTimer: ReturnType<typeof setTimeout> | undefined
+  onDestroy(() => clearTimeout(waitTimer))
+
+  async function openWindow() {
+    if (signIn === 'opening' || waiting) return
+    signIn = 'opening'
+    const press = await pressSignIn(openSignInWindow)
+    if (press.state === 'opened') {
+      waiting = true
+      waitTimer = setTimeout(() => (waiting = false), press.waitMs)
+    }
+    signIn = press.state === 'notNeeded' ? 'idle' : press.state
+    if (press.state === 'notNeeded') onCheck()
+  }
+
   async function copy(text: string) {
     try {
       await navigator.clipboard.writeText(text)
@@ -53,18 +79,29 @@
   </div>
 {/snippet}
 
-{#snippet numbered(steps: string[], withCommand?: { at: number; text: string })}
+{#snippet numbered(steps: string[], extra?: { at: number; content: Snippet })}
   <ol class="card">
     {#each steps as step, i (step)}
       <li>
         <span class="n" aria-hidden="true">{i + 1}</span>
         <div class="step">
           {step}
-          {#if withCommand && withCommand.at === i}{@render command(withCommand.text)}{/if}
+          {#if extra && extra.at === i}{@render extra.content()}{/if}
         </div>
       </li>
     {/each}
   </ol>
+{/snippet}
+
+{#snippet installCommand()}{@render command(START_COMMANDS.installClaude)}{/snippet}
+
+{#snippet signInButton()}
+  <button type="button" class="btn btn-primary go" data-testid="easy-sign-in-open" disabled={signIn === 'opening' || waiting} onclick={openWindow}>
+    {signIn === 'opening' ? $t.easy.start.sign_in.window.opening : signIn === 'opened' ? $t.easy.start.sign_in.window.again : $t.easy.start.sign_in.window.open}
+  </button>
+  <div aria-live="polite">
+    {#if signIn === 'opened'}<span class="opened" data-testid="easy-sign-in-opened">{$t.easy.start.sign_in.window.opened}</span>{/if}
+  </div>
 {/snippet}
 
 {#snippet foot()}
@@ -84,7 +121,7 @@
         {#if claude}
           <p class="body">{$t.easy.start.install_engine.body}</p>
           {@render paid()}
-          {@render numbered($t.easy.start.install_engine.steps, { at: 1, text: START_COMMANDS.installClaude })}
+          {@render numbered($t.easy.start.install_engine.steps, { at: 1, content: installCommand })}
         {:else}
           <p class="body">{$t.easy.start.install_engine.other(name)}</p>
         {/if}
@@ -92,9 +129,18 @@
         <h2>{$t.easy.start.sign_in.title(name)}</h2>
         <p class="body">{$t.easy.start.sign_in.body}</p>
         {#if claude}{@render paid()}{/if}
-        {@render numbered($t.easy.start.sign_in.steps)}
-        <details class="help">
-          <summary>{$t.easy.start.help}</summary>
+        {#if canOpenWindow}
+          {@render numbered($t.easy.start.sign_in.window.steps, { at: 0, content: signInButton })}
+          <p class="note">{$t.easy.start.sign_in.window.note}</p>
+          {#if signIn === 'failed'}
+            <p class="failed" role="alert" data-testid="easy-sign-in-failed">{$t.easy.start.sign_in.window.failed}</p>
+          {/if}
+        {:else}
+          {@render numbered($t.easy.start.sign_in.steps)}
+        {/if}
+        <details class="help" open={canOpenWindow && signIn === 'failed'}>
+          <summary>{canOpenWindow ? $t.easy.start.sign_in.window.byHand : $t.easy.start.help}</summary>
+          {#if canOpenWindow}{@render numbered($t.easy.start.sign_in.steps)}{/if}
           <p>{$t.easy.start.sign_in.command}</p>
           {@render command(START_COMMANDS.signIn)}
         </details>
@@ -227,6 +273,23 @@
   }
   .help p {
     margin: var(--space-3) 0 var(--space-2);
+  }
+  .opened {
+    color: var(--primary-text);
+    line-height: 1.6;
+  }
+  .note,
+  .failed {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+    line-height: 1.6;
+  }
+  .failed {
+    color: var(--error);
+  }
+  .help .card {
+    margin-top: var(--space-3);
   }
   .go {
     align-self: flex-start;

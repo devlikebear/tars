@@ -295,6 +295,8 @@ func TestFocusEndpointTableVibeRoutes(t *testing.T) {
 		{http.MethodPost, "/v1/easy/projects/p1/versions/abc123/restore/x"},
 		{http.MethodPost, "/v1/easy/projects/p1/other"},
 		{http.MethodPost, "/v1/easy/readiness"},
+		{http.MethodPost, "/v1/easy/sign-in-window"},
+		{http.MethodGet, "/v1/easy/sign-in-window"},
 		{http.MethodPost, "/v1/admin/setup/easy"},
 	}
 	for _, tc := range denied {

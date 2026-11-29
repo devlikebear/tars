@@ -597,6 +597,9 @@ export type EasyReadiness = {
   engine: EasyCheckState
   engine_kind?: string
   tools: EasyCheckState
+  // The server can open Claude Code's sign-in window for this screen: the
+  // person is at the computer and signing in is next (lib/easySignIn.ts).
+  sign_in_window?: boolean
 }
 
 // The Start screen's three steps (screens/D-Start): installing the AI,

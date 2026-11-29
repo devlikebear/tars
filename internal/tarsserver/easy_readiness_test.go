@@ -29,6 +29,7 @@ func TestEasyReadinessReadsTheEngineAndKeepsTheAnswerBriefly(t *testing.T) {
 		},
 		toolsReady: func() error { return nil },
 		now:        func() time.Time { return now },
+		window:     &fakeSignInWindow{},
 	}
 	read := func() easyproject.Readiness {
 		rec := httptest.NewRecorder()
@@ -60,7 +61,7 @@ func TestEasyReadinessWithoutTheEngineOrTools(t *testing.T) {
 		toolsReady: func() error { return easyproject.ErrNodeMissing },
 		now:        time.Now,
 	}
-	got := h.read(context.Background())
+	got, _ := h.read(context.Background())
 	if got.Engine != easyproject.CheckMissing || got.Tools != easyproject.CheckMissing || got.Next != easyproject.NextInstallEngine {
 		t.Fatalf("got %+v", got)
 	}

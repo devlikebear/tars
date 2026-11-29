@@ -2,6 +2,7 @@ import { APIRequestError, requestJSON } from './client.ts'
 import { focusPipelinePath, postFocusAction, type FocusRequester } from './focus.ts'
 import type { EasyPreview, EasyProject, EasyReadiness, EasyVersion } from '../easy.ts'
 import { listQueryString, type EasyListed, type EasyListPage, type EasyListQuery } from '../easyBoard.ts'
+import type { SignInWindow } from '../easySignIn.ts'
 import type { FocusActionResult, FocusCardState, FocusGateAction, FocusPipeline } from '../types.ts'
 
 // Easy mode's first run (internal/apihandlers/setup_easy.go): Claude Code
@@ -16,6 +17,12 @@ export async function setUpEasy(): Promise<void> {
     throw err
   }
 }
+
+// Opens a window on this computer that runs Claude Code's own sign-in
+// (internal/tarsserver/easy_sign_in.go). Like setting up, only the desk
+// does this, so it is not part of EasyAPI.
+export const openSignInWindow = (): Promise<SignInWindow> =>
+  requestJSON<SignInWindow>('/v1/easy/sign-in-window', { method: 'POST' })
 
 // EasyAPI is every call a vibe-mode screen makes: the easy routes
 // (internal/tarsserver/easy_*.go) and the three pipeline calls a project's
