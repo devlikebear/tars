@@ -154,6 +154,10 @@ type Health struct {
 	// Version is the server's release, reported to loopback callers since
 	// 0.42.2; "" from an older server.
 	Version string `json:"version"`
+	// ExpertMode is console.expert_mode: false means the console has vibe
+	// mode only. Nil from a server before the setting; read it with
+	// consolemode.Of.
+	ExpertMode *bool `json:"console_expert_mode"`
 }
 
 // Outdated reports that the server is an older release than the app. A

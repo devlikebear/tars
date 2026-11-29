@@ -5,10 +5,10 @@ package tray
 
 import (
 	"fmt"
-	"net/url"
 	"strings"
 
 	"github.com/devlikebear/tars/desktop/internal/activity"
+	"github.com/devlikebear/tars/desktop/internal/consolemode"
 )
 
 // State is the one thing the tray icon shows at a glance.
@@ -57,6 +57,8 @@ type Status struct {
 	Pending  int
 	Queued   int
 	Snapshot activity.Snapshot
+	// Vibe: the console has vibe mode only (consolemode.Vibe).
+	Vibe bool
 }
 
 // Waiting counts every question waiting for an answer.
@@ -70,6 +72,8 @@ type Observation struct {
 	Reachable bool
 	// NeedsSetup: healthz reported setup-only mode.
 	NeedsSetup bool
+	// Vibe: healthz reported that the console has vibe mode only.
+	Vibe bool
 	// Unauthorized: the activity call was refused for the token.
 	Unauthorized bool
 	// Snapshot is the activity, when it could be read.
@@ -94,6 +98,7 @@ func StatusOf(o Observation) Status {
 	default:
 		st.State = Idle
 	}
+	st.Vibe = o.Reachable && o.Vibe
 	return st
 }
 
@@ -123,6 +128,9 @@ func (s Status) Tooltip() string {
 	case NeedsInput:
 		return fmt.Sprintf("TARS — %s waiting for approval", plural(s.Waiting(), "request", "requests"))
 	case Running:
+		if s.Vibe {
+			return fmt.Sprintf("TARS — %d running", s.Running)
+		}
 		return fmt.Sprintf("TARS — %s running", plural(s.Running, "chat", "chats"))
 	}
 	return "TARS — idle"
@@ -143,6 +151,9 @@ const (
 	NoAction ActionKind = iota
 	// ShowConsole opens the window on Path.
 	ShowConsole
+	// ShowSession opens the window on the screen that shows SessionID,
+	// looked up when clicked (consolemode.SessionPath).
+	ShowSession
 	// OpenSessionWindow shows chat SessionID in a window of its own.
 	OpenSessionWindow
 	// Decide answers a chat approval with Decision.
@@ -185,8 +196,13 @@ type Item struct {
 	Children  []Item
 }
 
-// Menu is the tray menu for status. sessions are the recent chats.
-func Menu(status Status, sessions []activity.Session) []Item {
+// RecentProjects is how many projects the vibe mode menu lists.
+const RecentProjects = 8
+
+// Menu is the tray menu for status. sessions are the recent chats, offered
+// in expert mode. projects are all the projects, newest change first; vibe
+// mode offers the first of them and calls a session by its project's name.
+func Menu(status Status, sessions []activity.Session, projects []activity.Project) []Item {
 	items := []Item{{Label: status.Tooltip(), Disabled: true}, {Separator: true}}
 	items = append(items, Item{Label: "Open TARS", Action: Action{Kind: ShowConsole, Path: "/console"}})
 
@@ -202,17 +218,21 @@ func Menu(status Status, sessions []activity.Session) []Item {
 	if len(status.Snapshot.Pending) > 0 || len(status.Snapshot.Queued) > 0 {
 		items = append(items, Item{Separator: true}, Item{Label: "Waiting for approval", Disabled: true})
 		for _, a := range status.Snapshot.Pending {
-			items = append(items, approvalItem(a))
+			items = append(items, approvalItem(a, aboutSession(status.Vibe, projects, a.SessionID, a.Session)))
 		}
 		for _, q := range status.Snapshot.Queued {
-			items = append(items, queuedItem(q))
+			items = append(items, queuedItem(q, aboutSession(status.Vibe, projects, q.SessionID, q.Session)))
 		}
 	}
 	if len(status.Snapshot.Running) > 0 {
 		items = append(items, Item{Separator: true}, Item{Label: "Running", Disabled: true})
 		for _, r := range status.Snapshot.Running {
-			items = append(items, Item{Label: "  " + titleOr(r.Session, r.SessionID), Action: chatAction(r.SessionID)})
+			about := aboutSession(status.Vibe, projects, r.SessionID, r.Session)
+			items = append(items, Item{Label: "  " + about.name, Action: about.open.Action})
 		}
+	}
+	if status.Vibe {
+		return append(items, vibeItems(status, projects)...)
 	}
 	if len(sessions) > 0 {
 		recent := Item{Label: "Recent chats"}
@@ -232,10 +252,50 @@ func Menu(status Status, sessions []activity.Session) []Item {
 	)
 }
 
-func approvalItem(a activity.Approval) Item {
-	label := "  " + truncate(titleOr(a.Session, a.SessionID)+" — "+a.ToolName+describe(a.Preview), 60)
+// vibeItems ends the vibe mode menu: projects in place of chats, and no
+// entry that leads to the workbench.
+func vibeItems(status Status, projects []activity.Project) []Item {
+	items := []Item{{Separator: true}}
+	if len(projects) > 0 {
+		recent := Item{Label: "Recent projects"}
+		for _, p := range projects[:min(len(projects), RecentProjects)] {
+			recent.Children = append(recent.Children, Item{Label: titleOr(p.Name, p.ID), Action: Action{Kind: ShowConsole, Path: consolemode.ProjectPath(p.ID)}})
+		}
+		items = append(items, recent)
+	}
+	// Open TARS leads to setup; there are no projects before it is done.
+	setup := status.State == Setup
+	return append(items,
+		Item{Label: "New project", Disabled: setup, Action: Action{Kind: ShowConsole, Path: consolemode.NewProjectPath}},
+		Item{Label: "All projects", Disabled: setup, Action: Action{Kind: ShowConsole, Path: consolemode.ProjectsPath}},
+		Item{Separator: true},
+		Item{Label: "Check for updates…", Action: Action{Kind: CheckUpdates}},
+		Item{Label: "Quit", Action: Action{Kind: Quit}},
+	)
+}
+
+// sessionEntry is how the menu names a session and the entry that opens it.
+type sessionEntry struct {
+	name string
+	open Item
+}
+
+func aboutSession(vibe bool, projects []activity.Project, id, title string) sessionEntry {
+	if !vibe {
+		return sessionEntry{name: titleOr(title, id), open: Item{Label: "Open chat", Action: chatAction(id)}}
+	}
+	open := Item{Label: "Open projects", Action: Action{Kind: ShowSession, SessionID: id}}
+	if p, ok := activity.ProjectOf(projects, id); ok {
+		open.Label = "Open project"
+		return sessionEntry{name: titleOr(p.Name, p.ID), open: open}
+	}
+	return sessionEntry{name: titleOr(title, id), open: open}
+}
+
+func approvalItem(a activity.Approval, about sessionEntry) Item {
+	label := "  " + truncate(about.name+" — "+a.ToolName+describe(a.Preview), 60)
 	item := Item{Label: label}
-	item.Children = []Item{{Label: "Open chat", Action: chatAction(a.SessionID)}, {Separator: true}}
+	item.Children = []Item{about.open, {Separator: true}}
 	decisions := a.Decisions
 	if len(decisions) == 0 {
 		decisions = []string{"allow_once", "deny"}
@@ -248,10 +308,10 @@ func approvalItem(a activity.Approval) Item {
 
 // queuedItem is an unattended run's question. Its answers go to the ops
 // approvals (Review), never to the chat permission endpoint.
-func queuedItem(q activity.QueuedApproval) Item {
-	label := "  " + truncate(titleOr(q.Session, q.SessionID)+" — "+q.ToolName+describe(q.Preview)+runOf(q.Source), 60)
+func queuedItem(q activity.QueuedApproval, about sessionEntry) Item {
+	label := "  " + truncate(about.name+" — "+q.ToolName+describe(q.Preview)+runOf(q.Source), 60)
 	item := Item{Label: label}
-	item.Children = []Item{{Label: "Open chat", Action: chatAction(q.SessionID)}, {Separator: true}}
+	item.Children = []Item{about.open, {Separator: true}}
 	for _, d := range []string{ReviewApprove, ReviewReject} {
 		item.Children = append(item.Children, Item{Label: ReviewLabel(d), Action: Action{Kind: Review, Queued: q, Decision: d}})
 	}
@@ -290,7 +350,7 @@ func DecisionLabel(decision string) string {
 }
 
 func chatAction(sessionID string) Action {
-	return Action{Kind: ShowConsole, Path: "/console/chat/" + url.PathEscape(sessionID)}
+	return Action{Kind: ShowConsole, Path: consolemode.ChatPath(sessionID)}
 }
 
 // ChatWindowTitle is the title of chat id's own window: its title when the

@@ -59,7 +59,7 @@ func find(items []Item, label string) *Item {
 }
 
 func TestOfflineMenuOffersStart(t *testing.T) {
-	items := Menu(StatusOf(Observation{}), []activity.Session{{ID: "x", Title: "ignored"}})
+	items := Menu(StatusOf(Observation{}), []activity.Session{{ID: "x", Title: "ignored"}}, nil)
 	if find(items, "Start server") == nil || find(items, "Recent chats") != nil || find(items, "New chat") != nil {
 		t.Fatalf("offline menu = %+v", items)
 	}
@@ -77,7 +77,7 @@ func TestBusyMenu(t *testing.T) {
 		Running: []activity.Running{{SessionID: "s1", Session: "Build"}, {SessionID: "s 2"}},
 		Pending: []activity.Approval{approval, {RequestID: "r2", SessionID: "s3", ToolName: "Write"}},
 	}})
-	items := Menu(st, []activity.Session{{ID: "a", Title: "Alpha"}, {ID: "b"}})
+	items := Menu(st, []activity.Session{{ID: "a", Title: "Alpha"}, {ID: "b"}}, nil)
 
 	entry := find(items, "Build — Bash: make release")
 	if entry == nil || len(entry.Children) != 5 {
@@ -121,7 +121,7 @@ func checkRecentChats(t *testing.T, items []Item) {
 }
 
 func TestSetupMenuDisablesNewChat(t *testing.T) {
-	items := Menu(StatusOf(Observation{Reachable: true, NeedsSetup: true}), nil)
+	items := Menu(StatusOf(Observation{Reachable: true, NeedsSetup: true}), nil, nil)
 	if n := find(items, "New chat in folder"); n == nil || !n.Disabled {
 		t.Fatal("new chat needs a configured server")
 	}
@@ -152,15 +152,15 @@ func TestChatWindowTitle(t *testing.T) {
 }
 
 func TestKey(t *testing.T) {
-	idle := Menu(StatusOf(Observation{Reachable: true}), []activity.Session{{ID: "a", Title: "Alpha"}})
-	if Key(idle) != Key(Menu(StatusOf(Observation{Reachable: true}), []activity.Session{{ID: "a", Title: "Alpha"}})) {
+	idle := Menu(StatusOf(Observation{Reachable: true}), []activity.Session{{ID: "a", Title: "Alpha"}}, nil)
+	if Key(idle) != Key(Menu(StatusOf(Observation{Reachable: true}), []activity.Session{{ID: "a", Title: "Alpha"}}, nil)) {
 		t.Fatal("the same menu must have the same key")
 	}
-	if Key(idle) == Key(Menu(StatusOf(Observation{Reachable: true}), []activity.Session{{ID: "a", Title: "Alpha 2"}})) {
+	if Key(idle) == Key(Menu(StatusOf(Observation{Reachable: true}), []activity.Session{{ID: "a", Title: "Alpha 2"}}, nil)) {
 		t.Fatal("a renamed chat in a submenu must change the key")
 	}
-	busy := Menu(StatusOf(Observation{Reachable: true, Snapshot: activity.Snapshot{Pending: []activity.Approval{{RequestID: "r1", SessionID: "s"}}}}), nil)
-	other := Menu(StatusOf(Observation{Reachable: true, Snapshot: activity.Snapshot{Pending: []activity.Approval{{RequestID: "r2", SessionID: "s"}}}}), nil)
+	busy := Menu(StatusOf(Observation{Reachable: true, Snapshot: activity.Snapshot{Pending: []activity.Approval{{RequestID: "r1", SessionID: "s"}}}}), nil, nil)
+	other := Menu(StatusOf(Observation{Reachable: true, Snapshot: activity.Snapshot{Pending: []activity.Approval{{RequestID: "r2", SessionID: "s"}}}}), nil, nil)
 	if Key(busy) == Key(other) {
 		t.Fatal("a different pending request must change the key")
 	}
@@ -187,7 +187,7 @@ func TestQueuedApprovalsNeedInput(t *testing.T) {
 		t.Fatalf("an unattended question alone needs input: %+v", onlyQueued)
 	}
 
-	checkQueuedMenu(t, Menu(onlyQueued, nil))
+	checkQueuedMenu(t, Menu(onlyQueued, nil, nil))
 	checkQueuedMenuKeys(t, st)
 }
 
@@ -218,13 +218,13 @@ func checkQueuedMenu(t *testing.T, items []Item) {
 // approval into a chat decision, and that the menu key follows the queue.
 func checkQueuedMenuKeys(t *testing.T, st Status) {
 	t.Helper()
-	assertNoQueuedDecision(t, Menu(st, nil))
-	if other := find(Menu(st, nil), "s3 — exec"); other == nil || strings.Contains(other.Label, "(") {
+	assertNoQueuedDecision(t, Menu(st, nil, nil))
+	if other := find(Menu(st, nil, nil), "s3 — exec"); other == nil || strings.Contains(other.Label, "(") {
 		t.Fatalf("a queued approval without a source = %+v", other)
 	}
 
-	a := Menu(StatusOf(Observation{Reachable: true, Snapshot: activity.Snapshot{Queued: []activity.QueuedApproval{{ApprovalID: "apv_1", SessionID: "s"}}}}), nil)
-	b := Menu(StatusOf(Observation{Reachable: true, Snapshot: activity.Snapshot{Queued: []activity.QueuedApproval{{ApprovalID: "apv_2", SessionID: "s"}}}}), nil)
+	a := Menu(StatusOf(Observation{Reachable: true, Snapshot: activity.Snapshot{Queued: []activity.QueuedApproval{{ApprovalID: "apv_1", SessionID: "s"}}}}), nil, nil)
+	b := Menu(StatusOf(Observation{Reachable: true, Snapshot: activity.Snapshot{Queued: []activity.QueuedApproval{{ApprovalID: "apv_2", SessionID: "s"}}}}), nil, nil)
 	if Key(a) == Key(b) {
 		t.Fatal("a different queued approval must change the key")
 	}
