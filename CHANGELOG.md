@@ -6,8 +6,19 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 
 ## [Unreleased]
 
+### Added
+
+- **A button at the Mac opens Claude Code's sign-in** (#1440). On vibe mode's first-run screen, it opens a Terminal window that runs only the official `claude auth login`. You sign in with your own account, and TARS does not see what you type or handle your sign-in details. A paired phone cannot use it, and forwarded web requests (for example through Tailscale) are refused. A plain tunnel such as `ssh -L` can look the same as a request from the Mac itself. The written steps are still there.
+- **The phone app mentions keyboard dictation** (#1439), under the idea and change request fields. The app needs no new permission. The hint reaches phones with the next app update.
+
+### Changed
+
+- **At launch, the desktop app waits for the server before it opens chats** (#1436), in expert mode too. Saved chat windows, chat links and dropped folders are handled after the server's first answer. If several links or folders arrive before that, only the last one is used.
+
 ### Fixed
 
+- **The desktop app opens projects when expert mode is off** (#1436). The tray, approval notifications and session links used to open the home screen. They now open the project, or the project list if none matches. The tray offers recent projects, a new project and all projects instead of chats. Dropping a folder on the app no longer starts a chat you cannot see.
+- **A Telegram alert opens its vibe project when expert mode is off** (#1438), including from alerts already sent. If no project is found, My projects opens. **Open in app** is still offered on an iPhone or iPad.
 - **A vibe project open on the computer follows what is done on the phone.** An answer, an approval, **Continue**, **Try again** or a change request made on the phone or in another window now shows within about five seconds. Before, the page had to be reloaded.
 
 ## [0.73.0] - 2026-11-29

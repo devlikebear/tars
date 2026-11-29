@@ -98,7 +98,7 @@ The developer wants a plain question answered from the phone without opening a f
 
 1. Whether a `focus` token may turn goal mode **on**. Proposed: no in the first version.
 2. Android in phase 1 or later. Proposed: later; the shell makes it a build target, not a rewrite.
-3. Whether the Telegram alert stays after native push exists.
+3. Whether the Telegram alert stays after native push exists. *(2026-11-29: the owner kept the Telegram alert and postponed native push. Apple requires the sending key to stay private, so it cannot ship inside TARS. Push for everyone who uses the public app would need a relay server that the owner runs; a key kept only on the owner's Mac would cover only their own devices.)*
 
 ## Phases
 
