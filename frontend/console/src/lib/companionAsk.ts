@@ -56,21 +56,16 @@ function tierKindOf(tierName: string, tierOptions: readonly Pick<AgentRuntimeTie
   return tierOptions.find((option) => option.name === name)?.kind?.trim() ?? ''
 }
 
-// companionAskTierRecommendation decides whether CASE's turn can safely use
-// the light tier. It is skipped (the turn falls back to the session's own
-// tier — tier_pin, or the console's default) only when the main session
-// already resumes a CLI provider session (upstream_session_id set) and the
-// light tier resolves to a *different* CLI kind: the resume id would then
-// go to the wrong CLI. pkg/llm/claude_code_cli.go retries with a fresh
-// session when its own resume id is unknown, but pkg/llm/antigravity_cli.go
-// has no such fallback — that turn would fail outright. Same-kind CLI
-// resume (a different model, same CLI) is unaffected: handler_chat_execution.go
-// always passes the stored upstream id regardless of which tier/model this
-// turn resolves to, and the CLI's own --resume/--conversation flag is what
-// matters, not the model. A light tier that resolves to a native provider
-// is safe too — native clients simply ignore ResumeSessionID.
+// companionAskTierRecommendation decides whether CASE's turn should use the
+// light tier. It is skipped (the turn falls back to the session's own tier —
+// tier_pin, or the console's default) only when that tier would resume the
+// main session's CLI session and light is another kind, native or CLI. The
+// server never hands a CLI's session to another kind; a turn on another kind
+// makes it drop that session (chat_upstream_session.go), so one small
+// question would cost the next turn a fresh start from the whole transcript.
+// Same-kind CLI resume (a different model, same CLI) is unaffected.
 export function companionAskTierRecommendation(
-  mainSession: Pick<Session, 'tier_pin' | 'upstream_session_id'>,
+  mainSession: Pick<Session, 'tier_pin' | 'upstream_session_id' | 'upstream_session_kind'>,
   tierOptions: readonly Pick<AgentRuntimeTierOption, 'name' | 'kind'>[],
   defaultTier: string,
 ): ChatTierRecommendationRequest | undefined {
@@ -79,7 +74,8 @@ export function companionAskTierRecommendation(
     const mainTierName = (mainSession.tier_pin ?? '').trim() || defaultTier.trim()
     const mainKind = tierKindOf(mainTierName, tierOptions)
     const lightKind = tierKindOf('light', tierOptions)
-    if (CLI_RESUME_KINDS.has(mainKind) && lightKind !== mainKind) {
+    const upstreamKind = (mainSession.upstream_session_kind ?? '').trim() || mainKind
+    if (CLI_RESUME_KINDS.has(mainKind) && upstreamKind === mainKind && lightKind !== mainKind) {
       return undefined
     }
   }

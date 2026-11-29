@@ -173,6 +173,9 @@ func buildRecoveryExecutionPlan(source Run, checkpoint RunCheckpoint, mode Recov
 		Mode: mode, SourceRunID: source.ID, CheckpointID: checkpoint.ID,
 		ContinuationID: checkpointContinuationID(checkpoint),
 	}
+	if checkpoint.Continuation != nil {
+		plan.ContinuationProvider = strings.TrimSpace(checkpoint.Continuation.Provider)
+	}
 	requestRefs := referenceIDs(checkpoint.ToolRequestRefs)
 	resultRefs := referenceIDs(checkpoint.ToolResultRefs)
 	receiptRefs := referenceIDs(checkpoint.EffectReceiptRefs)

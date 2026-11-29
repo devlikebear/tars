@@ -44,8 +44,11 @@ type CheckpointReference struct {
 }
 
 type CheckpointContinuation struct {
-	Kind       string `json:"kind"`
-	ID         string `json:"id"`
+	Kind string `json:"kind"`
+	ID   string `json:"id"`
+	// Provider is the provider kind that created ID, the only one that may
+	// resume it. Empty for continuations saved before this field existed.
+	Provider   string `json:"provider,omitempty"`
 	Executor   string `json:"executor,omitempty"`
 	RecordedAt string `json:"recorded_at,omitempty"`
 }

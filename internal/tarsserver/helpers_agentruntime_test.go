@@ -13,6 +13,7 @@ import (
 	"github.com/devlikebear/tars/internal/agentruntime"
 	"github.com/devlikebear/tars/internal/config"
 	"github.com/devlikebear/tars/internal/llm"
+	"github.com/devlikebear/tars/internal/memory"
 	"github.com/devlikebear/tars/internal/tool"
 	"github.com/rs/zerolog"
 )
@@ -563,6 +564,48 @@ func TestNewAgentPromptRunnerWithTools_ResumesProviderContinuation(t *testing.T)
 	}
 	if len(client.seenResumeIDs) == 0 || client.seenResumeIDs[0] != "provider-session-9" {
 		t.Fatalf("resume ids: %+v", client.seenResumeIDs)
+	}
+}
+
+// A restart on another provider kind, and one from a continuation saved
+// before its kind was recorded, start fresh from the prompt.
+func TestNewAgentPromptRunner_ResumesOnlyItsOwnKindsContinuation(t *testing.T) {
+	cfg := config.Config{LLMConfig: config.LLMConfig{
+		LLMProviders:   map[string]config.LLMProviderSettings{"p": {Kind: "antigravity-cli"}},
+		LLMTiers:       map[string]config.LLMTierBinding{"standard": {Provider: "p", Model: "m"}},
+		LLMDefaultTier: "standard",
+	}}
+	for _, tc := range []struct{ name, made, want string }{
+		{"same kind", "antigravity-cli", "conversation-9"},
+		{"another kind", "claude-code-cli", ""},
+		{"kind not recorded", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &captureToolsLLMClient{responses: []llm.ChatResponse{{
+				Message: llm.ChatMessage{Role: "assistant", Content: "done"}, SessionID: "conversation-10",
+			}}}
+			router := &fakeKindRouter{client: client, kind: "antigravity-cli"}
+			runner := newAgentPromptRunnerWithToolsAndMemory(cfg, t.TempDir(), nil, router, nil, 4, zerolog.Nop(), memory.SemanticConfig{})
+			ctx := agentruntime.WithRecoveryExecution(context.Background(), &agentruntime.RecoveryExecutionPlan{
+				Mode: agentruntime.RecoveryModeResumeFromCheckpoint, ContinuationID: "conversation-9", ContinuationProvider: tc.made,
+			})
+			var recorded string
+			ctx = agentruntime.WithRuntimeExecutionRecorder(ctx, func(call agentruntime.RuntimeToolCall) error {
+				if call.Phase == agentruntime.RuntimeToolPhaseAfterLLM {
+					recorded = call.ContinuationID + " " + call.ContinuationProvider
+				}
+				return nil
+			})
+			if _, err := runner(ctx, "spawn:run-resume", "continue", nil, "standard", nil); err != nil {
+				t.Fatal(err)
+			}
+			if got := client.seenResumeIDs[0]; got != tc.want {
+				t.Fatalf("resumed %q, want %q", got, tc.want)
+			}
+			if recorded != "conversation-10 antigravity-cli" {
+				t.Fatalf("recorded continuation = %q", recorded)
+			}
+		})
 	}
 }
 

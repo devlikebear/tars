@@ -348,7 +348,7 @@ func newAgentPromptRunnerWithToolsAndMemory(
 			runOptions.AfterLLM = func(_ context.Context, evt agent.Event) error {
 				return runtimeExecutionRecorder(agentruntime.RuntimeToolCall{
 					Phase: agentruntime.RuntimeToolPhaseAfterLLM, Iteration: evt.Iteration,
-					ContinuationID: evt.SessionID,
+					ContinuationID: evt.SessionID, ContinuationProvider: selection.Provider,
 				})
 			}
 			runOptions.ProviderTool = func(_ context.Context, evt agent.Event) error {
@@ -356,7 +356,11 @@ func newAgentPromptRunnerWithToolsAndMemory(
 			}
 		}
 		if recoveryPlan != nil {
-			if recoveryPlan.Mode == agentruntime.RecoveryModeResumeFromCheckpoint {
+			// A restart may run on another provider, and only the kind that
+			// made the continuation can resume it. Otherwise the prompt, which
+			// carries the recorded results, starts a fresh session.
+			if recoveryPlan.Mode == agentruntime.RecoveryModeResumeFromCheckpoint &&
+				recoveryPlan.ContinuationProvider == selection.Provider {
 				runOptions.ResumeSessionID = strings.TrimSpace(recoveryPlan.ContinuationID)
 			}
 			if recoveryPlan.Mode == agentruntime.RecoveryModeReplayFromCheckpoint {

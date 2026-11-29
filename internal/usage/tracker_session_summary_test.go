@@ -148,3 +148,29 @@ func TestTracker_SessionCostsSince(t *testing.T) {
 		t.Fatalf("no sessions %+v", got)
 	}
 }
+
+func TestSessionEntriesSince(t *testing.T) {
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	tracker, err := NewTracker(t.TempDir(), TrackerOptions{Now: func() time.Time { return now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range []Entry{
+		{Timestamp: now.Add(-72 * time.Hour), SessionID: "s", Provider: "too-old"},
+		{Timestamp: now.Add(-25 * time.Hour), SessionID: "s", Provider: "first"},
+		{Timestamp: now.Add(-time.Hour), SessionID: "other", Provider: "elsewhere"},
+		{Timestamp: now.Add(-time.Minute), SessionID: "s", Provider: "second"},
+	} {
+		if err := tracker.Record(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := tracker.SessionEntriesSince("s", now.Add(-48*time.Hour))
+	if len(got) != 2 || got[0].Provider != "first" || got[1].Provider != "second" {
+		t.Fatalf("entries = %+v, want the session's first and second", got)
+	}
+	var none *Tracker
+	if none.SessionEntriesSince("s", now) != nil || tracker.SessionEntriesSince("s", time.Time{}) != nil {
+		t.Fatal("no tracker and no start time have no entries")
+	}
+}

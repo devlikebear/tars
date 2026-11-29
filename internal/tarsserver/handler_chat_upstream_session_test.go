@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/devlikebear/tars/internal/llm"
+	"github.com/devlikebear/tars/internal/session"
+	"github.com/rs/zerolog"
 )
 
 // failThenResumeClient fails its first call after the upstream session was
@@ -44,7 +46,10 @@ func TestChatAPI_FailedTurnKeepsUpstreamSessionForNextTurn(t *testing.T) {
 		SessionID: "sess-saved",
 		Err:       errors.New("claude-code-cli request: cli timed out: no output for 15m0s"),
 	}}
-	handler, store := newLiveProviderToolHandler(t, client)
+	root := t.TempDir()
+	store := session.NewStore(root)
+	handler := newChatAPIHandlerWithRuntimeConfig(root, store, nil, &fakeKindRouter{client: client, kind: "claude-code-cli"},
+		zerolog.Nop(), 4, nil, "", defaultChatToolingOptions())
 
 	if body := postChatTo(t, handler, `{"message":"read the code"}`); !strings.Contains(body, "timed out") {
 		t.Fatalf("expected the timeout on the stream, got %q", body)
@@ -53,8 +58,8 @@ func TestChatAPI_FailedTurnKeepsUpstreamSessionForNextTurn(t *testing.T) {
 	if err != nil || len(sessions) != 1 {
 		t.Fatalf("sessions = %+v, err %v", sessions, err)
 	}
-	if got := sessions[0].UpstreamSessionID; got != "sess-saved" {
-		t.Fatalf("UpstreamSessionID = %q, want sess-saved", got)
+	if got := sessions[0]; got.UpstreamSessionID != "sess-saved" || got.UpstreamSessionKind != "claude-code-cli" {
+		t.Fatalf("stored %q from %q, want sess-saved from claude-code-cli", got.UpstreamSessionID, got.UpstreamSessionKind)
 	}
 
 	postChatTo(t, handler, `{"session_id":"`+sessions[0].ID+`","message":"continue"}`)
@@ -66,7 +71,10 @@ func TestChatAPI_FailedTurnKeepsUpstreamSessionForNextTurn(t *testing.T) {
 // A failure that saved nothing leaves the stored session alone.
 func TestChatAPI_FailedTurnWithoutSessionKeepsStoredID(t *testing.T) {
 	client := &failThenResumeClient{firstErr: errors.New("boom")}
-	handler, store := newLiveProviderToolHandler(t, client)
+	root := t.TempDir()
+	store := session.NewStore(root)
+	handler := newChatAPIHandlerWithRuntimeConfig(root, store, nil, &fakeKindRouter{client: client, kind: "claude-code-cli"},
+		zerolog.Nop(), 4, nil, "", defaultChatToolingOptions())
 	postChatTo(t, handler, `{"message":"hi"}`)
 	sessions, _ := store.List()
 	if len(sessions) != 1 || sessions[0].UpstreamSessionID != "" {

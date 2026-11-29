@@ -317,12 +317,18 @@ type Session struct {
 	// worktree; empty lets TARS isolate it when another session holds its
 	// repository or the run is unattended.
 	Isolation string `json:"isolation,omitempty"`
-	// UpstreamSessionID is an opaque handle exposed by certain LLM providers
-	// (currently only claude-code-cli) that lets a follow-up turn resume the
-	// remote session instead of replaying the full transcript. Empty for
-	// stateless providers or fresh sessions. Persisted so the next turn can
-	// pass it back via llm.ChatOptions.ResumeSessionID.
+	// UpstreamSessionID is an opaque handle exposed by providers that resume
+	// a session of their own, so a follow-up turn can go on from it instead
+	// of replaying the transcript (llm.ChatOptions.ResumeSessionID). That
+	// session only caches the transcript: it is worth resuming while it
+	// holds every turn, so a turn made anywhere else clears it. Empty for
+	// stateless providers or fresh sessions.
 	UpstreamSessionID string `json:"upstream_session_id,omitempty"`
+	// UpstreamSessionKind is the provider kind that created
+	// UpstreamSessionID, the only kind that may resume it. The two are
+	// always written together (SetUpstreamSession). Empty beside an ID saved
+	// before this field existed, or by a TARS that does not know it.
+	UpstreamSessionKind string `json:"upstream_session_kind,omitempty"`
 	// PermissionMode is the tool permission mode picked for this session in
 	// the console (manual, accept_edits, plan, auto). Empty keeps the
 	// configured default.
@@ -1531,11 +1537,18 @@ func appendUniquePath(list []string, value string) []string {
 	return append(append([]string(nil), list...), value)
 }
 
-// SetUpstreamSessionID records the opaque upstream handle returned by a
-// provider that supports resumable sessions (currently only claude-code-cli).
-// Passing an empty string clears the field. No-op when the value is unchanged
-// so we don't bump UpdatedAt on every turn.
+// SetUpstreamSessionID records an upstream handle without saying which
+// provider kind created it. Use SetUpstreamSession, which keeps the two
+// together; this drops any recorded kind, so it never describes another ID.
 func (s *Store) SetUpstreamSessionID(id string, upstreamID string) error {
+	return s.SetUpstreamSession(id, "", upstreamID)
+}
+
+// SetUpstreamSession records the upstream handle a resumable provider
+// returned and the provider kind that created it, in one write. An empty
+// upstreamID clears both. No-op when nothing changes so we don't bump
+// UpdatedAt on every turn.
+func (s *Store) SetUpstreamSession(id string, kind string, upstreamID string) error {
 	unlock := lockPath(s.indexPath())
 	defer unlock()
 	index, err := s.loadIndex()
@@ -1550,11 +1563,16 @@ func (s *Store) SetUpstreamSessionID(id string, upstreamID string) error {
 	if err != nil {
 		return err
 	}
-	trimmed := strings.TrimSpace(upstreamID)
-	if sess.UpstreamSessionID == trimmed {
+	upstreamID = strings.TrimSpace(upstreamID)
+	kind = strings.TrimSpace(kind)
+	if upstreamID == "" {
+		kind = ""
+	}
+	if sess.UpstreamSessionID == upstreamID && sess.UpstreamSessionKind == kind {
 		return nil
 	}
-	sess.UpstreamSessionID = trimmed
+	sess.UpstreamSessionID = upstreamID
+	sess.UpstreamSessionKind = kind
 	sess.UpdatedAt = time.Now().UTC()
 	index[id] = sess
 	return s.saveIndex(index)

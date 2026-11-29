@@ -117,6 +117,10 @@ func (c *sessionAutoResumeController) runAutoResumeTurn(ctx context.Context, can
 	if err != nil {
 		return "", err
 	}
+	// This turn runs on the transcript alone, outside any upstream session.
+	if err := leaveUpstreamSession(c.store, state.sessionID); err != nil {
+		return "", err
+	}
 	now := c.nowTime().UTC()
 	// Origin "pulse" marks this as a server-started turn (tars#1249): the
 	// initiative observer's activity reader excludes it from
@@ -164,6 +168,11 @@ func (c *sessionAutoResumeController) runAutoResumeTurn(ctx context.Context, can
 	bridge.apply(&runOptions)
 	resp, err := loop.Run(runCtx, state.llmMessages, runOptions)
 	if err != nil {
+		return "", err
+	}
+	// Again for the reply: a console turn may have ended in the meantime and
+	// stored a session that does not have it.
+	if err := leaveUpstreamSession(c.store, state.sessionID); err != nil {
 		return "", err
 	}
 	persistChatResult(state, prompt, resp, *toolCallRecords, c.logger)

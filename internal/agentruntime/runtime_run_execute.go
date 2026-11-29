@@ -2,6 +2,7 @@ package agentruntime
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -389,6 +390,14 @@ func (r *Runtime) appendSessionMessage(workspaceID, sessionID, role, content str
 		// visible session, where it would otherwise look like the user
 		// typing.
 		msg.Origin = "agent_run"
+	}
+	if role == "user" || role == "assistant" {
+		// The run works outside the session's upstream session, so a chat
+		// turn that resumed it would not know about this one. A session
+		// missing from the index has no upstream session to leave.
+		if err := sessionStore.SetUpstreamSession(sessionID, "", ""); err != nil && !errors.Is(err, session.ErrSessionNotFound) {
+			return err
+		}
 	}
 	if err := session.AppendMessage(path, msg); err != nil {
 		return err

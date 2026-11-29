@@ -773,6 +773,7 @@ pkg/session field Session.Title
 pkg/session field Session.ToolConfig
 pkg/session field Session.UpdatedAt
 pkg/session field Session.UpstreamSessionID
+pkg/session field Session.UpstreamSessionKind
 pkg/session field Session.WorkDirs
 pkg/session field Session.Worktree
 pkg/session field SessionAutomationConsent.AllowedResumeModes
@@ -950,6 +951,7 @@ pkg/session method Store.SetTasksSavedHook
 pkg/session method Store.SetTierPin
 pkg/session method Store.SetTitle
 pkg/session method Store.SetToolConfig
+pkg/session method Store.SetUpstreamSession
 pkg/session method Store.SetUpstreamSessionID
 pkg/session method Store.SetWorkDirs
 pkg/session method Store.SetWorktree

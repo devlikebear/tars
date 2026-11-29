@@ -41,7 +41,7 @@ func (r *Runtime) recordRuntimeContinuation(runID string, call RuntimeToolCall) 
 		return fmt.Errorf("agent runtime: run not found: %s", strings.TrimSpace(runID))
 	}
 	state.run.LatestContinuation = &CheckpointContinuation{
-		Kind: "provider_session", ID: continuationID,
+		Kind: "provider_session", ID: continuationID, Provider: strings.TrimSpace(call.ContinuationProvider),
 		Executor: agentRuntimeAgentInfo(state.executor).Kind, RecordedAt: now,
 	}
 	state.run.UpdatedAt = now

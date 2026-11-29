@@ -74,7 +74,13 @@ func TestFocusReadsSessionAndHistory(t *testing.T) {
 	f := newFocusReadsFixture(t, true)
 	base := "/v1/focus/pipelines/" + f.pipeline.ID
 
+	if err := f.sessions.SetUpstreamSession(f.pipeline.ID, "claude-code-cli", "up-1"); err != nil {
+		t.Fatal(err)
+	}
 	rec := f.get(t, base+"/session")
+	if strings.Contains(rec.Body.String(), "upstream_session_kind") {
+		t.Fatalf("a phone is told the upstream session's kind: %s", rec.Body.String())
+	}
 	var sess session.Session
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &sess) != nil || sess.ID != f.pipeline.ID || sess.Title != "focus task" {
 		t.Fatalf("session: %d %s", rec.Code, rec.Body.String())

@@ -261,3 +261,19 @@ func (t *Tracker) SessionCostsSince(starts map[string]time.Time) map[string]Sess
 	}
 	return out
 }
+
+// SessionEntriesSince returns the calls recorded for one session from since
+// to now, oldest first.
+func (t *Tracker) SessionEntriesSince(sessionID string, since time.Time) []Entry {
+	sessionID = strings.TrimSpace(sessionID)
+	if t == nil || sessionID == "" || since.IsZero() {
+		return nil
+	}
+	var out []Entry
+	for _, entry := range t.readEntriesInRange(since.UTC(), t.nowFn().UTC()) {
+		if strings.TrimSpace(entry.SessionID) == sessionID {
+			out = append(out, entry)
+		}
+	}
+	return out
+}

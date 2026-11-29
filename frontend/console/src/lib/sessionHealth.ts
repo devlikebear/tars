@@ -135,9 +135,11 @@ export function buildSessionHealthReport(strings: SessionHealthTranslations, inp
   const providerKind = input.provider?.kind?.trim() ?? ''
   const cliName = cliProviderNames[providerKind]
   // A resumed CLI session keeps its context upstream: TARS sends only the
-  // new message, and the CLI compacts on its own. Without an upstream id the
-  // next turn starts fresh from the whole transcript, so length still counts.
-  const contextManagedByCli = Boolean(cliName && input.session?.upstream_session_id?.trim())
+  // new message, and the CLI compacts on its own. Without an upstream id, or
+  // with one another CLI made, the next turn starts fresh from the whole
+  // transcript, so length still counts.
+  const upstreamKind = input.session?.upstream_session_kind?.trim() || providerKind
+  const contextManagedByCli = Boolean(cliName && input.session?.upstream_session_id?.trim() && upstreamKind === providerKind)
   const cliPermissionMode =
     cliName === undefined ? undefined : providerKind === 'claude-code-cli' ? (input.provider?.claudeCodeFlag?.trim() ?? '') : ''
 

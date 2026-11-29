@@ -727,6 +727,9 @@ export type Session = {
   // The CLI provider's own session that turns resume (claude-code-cli,
   // antigravity-cli); absent until one has been captured.
   upstream_session_id?: string
+  // The provider kind that made upstream_session_id and the only one that
+  // resumes it; absent for one saved before it was recorded.
+  upstream_session_kind?: string
   // The folders the session may work in and the active one.
   work_dirs?: string[]
   current_dir?: string
