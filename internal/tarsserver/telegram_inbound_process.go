@@ -99,6 +99,8 @@ func (h *telegramInboundHandler) processMessage(
 		MaxIterations: resolveAgentMaxIterations(h.maxIterations),
 		Tools:         injectedSchemas,
 		BlockedTools:  resolvedTools.Blocked,
+		// Only the publish guard: a Telegram run takes no .tars deny rules.
+		ClaudeCodePermissionDeny: easyPublishDeny(nil, h.store, h.logger, h.workspaceDir, sessionID),
 	}
 	h.tooling.Unattended.options(sessionID, h.workspaceDir, "telegram", "telegram").apply(&runOptions)
 	// A claude-code-cli run sees the skills and MCP servers TARS has, and

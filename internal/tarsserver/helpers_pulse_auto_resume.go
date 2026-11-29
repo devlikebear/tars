@@ -154,6 +154,8 @@ func (c *sessionAutoResumeController) runAutoResumeTurn(ctx context.Context, can
 		Tools:            state.injectedSchemas,
 		BlockedTools:     state.blockedTools,
 		ClaudeCodeSkills: state.claudeCodeSkills,
+		// Only the publish guard: an auto-resume takes no .tars deny rules.
+		ClaudeCodePermissionDeny: easyPublishDeny(nil, c.store, c.logger, state.cwd, state.sessionID),
 	}
 	// A claude-code-cli run sees the session's MCP servers and its TARS
 	// tools over the bridge, as the turn it resumes did.

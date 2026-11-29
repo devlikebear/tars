@@ -2160,6 +2160,7 @@ type mockLLMClient struct {
 	seenAddDirs     [][]string
 	seenPersist     []bool
 	seenAllow       [][]string
+	seenDeny        [][]string
 	seenCacheKeys   []string
 }
 
@@ -2192,6 +2193,7 @@ func (m *mockLLMClient) Chat(ctx context.Context, messages []llm.ChatMessage, op
 	m.seenCacheKeys = append(m.seenCacheKeys, opts.CacheKey)
 	m.seenPersist = append(m.seenPersist, opts.PersistSession)
 	m.seenAllow = append(m.seenAllow, opts.ClaudeCodePermissionAllow)
+	m.seenDeny = append(m.seenDeny, opts.ClaudeCodePermissionDeny)
 
 	resp := m.response
 	if len(m.responses) > 0 {

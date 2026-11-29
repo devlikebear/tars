@@ -113,3 +113,53 @@ func TestUserTemplateWebUI(t *testing.T) {
 		t.Fatal("a web UI user template is not taught browser checks")
 	}
 }
+
+// Every turn that can change the app is told that publishing is the
+// person's click and how the database may change (vibe-publish.md): the
+// plan (which also writes the checks), making, and fixing.
+func TestWebAppInstructionsKeepPublishingAndDataSafe(t *testing.T) {
+	tpl, _ := FindTemplate("", WebAppTemplateID)
+	texts := map[string]string{}
+	for _, s := range tpl.Stages {
+		switch s.ID {
+		case StagePlan, "make":
+			texts[string(s.ID)] = s.Instructions
+		case "review":
+			texts["fix"] = s.FixInstructions
+		}
+	}
+	if len(texts) != 3 {
+		t.Fatalf("instructions: %v", texts)
+	}
+	for name, text := range texts {
+		for _, want := range []string{
+			"Never deploy or publish the app", "a temporary or preview deployment is one too",
+			"never sign in to a hosting account", "publishing is the person's own click",
+			"Never add a verify command, check or script that does any of these", "never pass `--remote`",
+			"only in numbered `.sql` files in `migrations/`", "never in app code",
+			"only add tables, indexes or columns", "never insert, update or delete rows", "never drop or rename",
+			"Never edit, delete or rename a migration file that exists", "a new file with a new name",
+			"Example or practice data never goes in a migration", "a published app starts empty", "`DB`",
+		} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s lacks %q", name, want)
+			}
+		}
+	}
+	if !strings.Contains(texts["plan"], "`--no-deploy`") {
+		t.Error("the scaffolder deploys unless told not to")
+	}
+
+	// Other built-in work hears none of it.
+	for _, other := range BuiltinTemplates() {
+		if other.ID == WebAppTemplateID {
+			continue
+		}
+		for _, s := range other.Stages {
+			if strings.Contains(s.Instructions+s.FixInstructions, webAppNoPublish) ||
+				strings.Contains(s.Instructions+s.FixInstructions, webAppData) {
+				t.Errorf("%s/%s carries the web app rules", other.ID, s.ID)
+			}
+		}
+	}
+}
