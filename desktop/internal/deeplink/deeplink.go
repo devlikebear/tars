@@ -39,7 +39,7 @@ type Link struct {
 	Dir string
 	// Isolate asks for NewChat in a worktree of its own (?isolate=1).
 	Isolate bool
-	// SessionID is the chat for OpenWindow.
+	// SessionID is the chat for OpenWindow, and for Open when Path is one.
 	SessionID string
 }
 
@@ -95,7 +95,7 @@ func parseSession(raw string, parts []string, window string) (Link, error) {
 	}
 	switch window {
 	case "":
-		return Link{Kind: Open, Path: "/console/chat/" + parts[1]}, nil
+		return Link{Kind: Open, Path: "/console/chat/" + parts[1], SessionID: parts[1]}, nil
 	case "new":
 		return Link{Kind: OpenWindow, Path: "/console/chat/" + parts[1], SessionID: parts[1]}, nil
 	}

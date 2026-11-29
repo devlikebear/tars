@@ -144,7 +144,7 @@ func main() {
 		s.handleLink(e.Context().URL())
 	})
 	app.Event.OnApplicationEvent(events.Common.ApplicationOpenedWithFile, func(e *application.ApplicationEvent) {
-		s.proposeChatIn(e.Context().Filename(), false)
+		s.openFolder(e.Context().Filename())
 	})
 	app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) {
 		s.showConsole("")

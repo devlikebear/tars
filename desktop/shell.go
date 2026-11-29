@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,6 +21,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
 	"github.com/devlikebear/tars/desktop/internal/activity"
+	"github.com/devlikebear/tars/desktop/internal/consolemode"
 	"github.com/devlikebear/tars/desktop/internal/consolewatch"
 	"github.com/devlikebear/tars/desktop/internal/deeplink"
 	"github.com/devlikebear/tars/desktop/internal/icon"
@@ -36,10 +36,14 @@ const (
 	// pollEvery is how often the tray re-reads the server when nothing
 	// prompts it sooner; the event stream prompts it on each new question.
 	pollEvery = 3 * time.Second
-	// sessionsEvery is how often the recent-chats submenu is refreshed.
+	// sessionsEvery is how often the recent chats, or in vibe mode the
+	// projects, are read again.
 	sessionsEvery = 20 * time.Second
 	// recentChats is how many chats the submenu lists.
 	recentChats = 8
+	// projectsTimeout bounds the fresh look at the projects when something
+	// about a session is clicked; after it the last list decides.
+	projectsTimeout = 2 * time.Second
 	// notificationPrefix keeps approval notification IDs apart from others.
 	notificationPrefix = "tars-approval-"
 	// chatWidth and chatHeight are a chat window's size the first time it
@@ -74,10 +78,24 @@ type shell struct {
 	approvals tray.Approvals
 	queued    tray.QueuedApprovals
 
+	// projects are the vibe mode projects, read only in vibe mode.
+	projects *activity.ProjectList
+
 	// windows is where the console window and the chat windows were.
 	windows *winstate.Store
 
-	mu          sync.Mutex
+	// chatsMu keeps reopening the chat windows and putting them away from
+	// overlapping. It is taken before mu.
+	chatsMu sync.Mutex
+
+	mu sync.Mutex
+	// mode is what the last health check that answered reported.
+	mode consolemode.Mode
+	// waitingLink is the last link given before the first answer.
+	waitingLink *deeplink.Link
+	// mainShown: a window shown at start is up, so the saved chat windows
+	// may follow it. It stays false after a hidden start.
+	mainShown   bool
 	status      tray.Status
 	statusSet   bool
 	sessions    []activity.Session
@@ -109,6 +127,7 @@ func newShell(cfg server.Config) *shell {
 		updateNow: make(chan struct{}, 1),
 		chats:     map[string]*application.WebviewWindow{},
 	}
+	s.projects = activity.NewProjectList(s.client.Projects)
 	// Without a config dir the places are kept for this run only.
 	path, _ := winstate.DefaultPath()
 	s.windows = winstate.Open(path, deeplink.ValidSessionID)
@@ -117,8 +136,8 @@ func newShell(cfg server.Config) *shell {
 
 // createWindow makes the console window. It starts on the bundled offline
 // page and moves to the console once the server answers. A shown window
-// brings back the chat windows that were open when the shell quit; a hidden
-// start leaves them for the next one.
+// brings back the chat windows that were open when the shell quit, once the
+// server answers in expert mode; a hidden start leaves them for the next one.
 func (s *shell) createWindow(show bool) {
 	opts := application.WebviewWindowOptions{
 		Name:             "console",
@@ -149,12 +168,10 @@ func (s *shell) createWindow(show bool) {
 			s.restoreWindow()
 			s.window.Show()
 			s.window.Focus()
-			open := s.chatWindows()
-			for _, sw := range s.windows.Sessions() {
-				if open[sw.ID] == nil {
-					s.createChatWindow(sw.ID)
-				}
-			}
+			s.mu.Lock()
+			s.mainShown = true
+			s.mu.Unlock()
+			s.restoreChatWindows()
 		})
 	}
 }
@@ -234,8 +251,62 @@ func (s *shell) chatWindows() map[string]*application.WebviewWindow {
 	return out
 }
 
-func chatPath(id string) string {
-	return "/console/chat/" + url.PathEscape(id)
+// restoreChatWindows opens the saved chat windows that are not open, when
+// expert mode is on and the window shown at start is up. Both the start and
+// the first health check call it; whichever is later finds both true.
+func (s *shell) restoreChatWindows() {
+	s.chatsMu.Lock()
+	defer s.chatsMu.Unlock()
+	s.mu.Lock()
+	restore := s.mainShown && s.mode == consolemode.Expert
+	s.mu.Unlock()
+	if !restore {
+		return
+	}
+	open := s.chatWindows()
+	for _, sw := range s.windows.Sessions() {
+		if open[sw.ID] == nil {
+			s.createChatWindow(sw.ID)
+		}
+	}
+}
+
+// putAwayChatWindows closes the chat windows without dropping them from the
+// saved list: a vibe mode console has no chats to show in them.
+func (s *shell) putAwayChatWindows() {
+	s.chatsMu.Lock()
+	defer s.chatsMu.Unlock()
+	s.saveWindows()
+	s.mu.Lock()
+	open := s.chats
+	// Out of the map first, so their close hooks keep them saved.
+	s.chats = map[string]*application.WebviewWindow{}
+	s.mu.Unlock()
+	for _, w := range open {
+		w.Close()
+	}
+}
+
+// followMode records the mode a health check reported and acts on a change:
+// the chat windows come back or are put away, and a link that came before
+// the first answer is followed.
+func (s *shell) followMode(mode consolemode.Mode) {
+	s.mu.Lock()
+	step := consolemode.WindowsOnChange(s.mode, mode)
+	s.mode = mode
+	link := s.waitingLink
+	s.waitingLink = nil
+	s.mu.Unlock()
+	switch step {
+	case consolemode.RestoreWindows:
+		s.restoreChatWindows()
+	case consolemode.PutAwayWindows:
+		s.putAwayChatWindows()
+	}
+	if link != nil {
+		// A dialog may block until it is answered; polling must go on.
+		go s.followLink(*link)
+	}
 }
 
 // openChatWindow shows chat id in a window of its own, or brings its window
@@ -263,7 +334,7 @@ func (s *shell) openChatWindow(id string) {
 	}
 	if !added {
 		log.Printf("%d chat windows are open; showing %s in the console window", winstate.MaxSessions, id)
-		s.showConsole(chatPath(id))
+		s.showConsole(consolemode.ChatPath(id))
 		return
 	}
 	s.createChatWindow(id)
@@ -293,8 +364,14 @@ func (s *shell) createChatWindow(id string) {
 			return
 		}
 		s.mu.Lock()
-		delete(s.chats, id)
+		closed := s.chats[id] == w
+		if closed {
+			delete(s.chats, id)
+		}
 		s.mu.Unlock()
+		if !closed {
+			return // put away (putAwayChatWindows), so still saved
+		}
 		if err := s.windows.RemoveSession(id); err != nil {
 			log.Printf("save window list: %v", err)
 		}
@@ -306,7 +383,7 @@ func (s *shell) createChatWindow(id string) {
 	onConsole := s.onConsole
 	s.mu.Unlock()
 	if onConsole {
-		w.SetURL(s.cfg.ConsoleURL(chatPath(id)))
+		w.SetURL(s.cfg.ConsoleURL(consolemode.ChatPath(id)))
 	}
 	saved, _ := s.windows.Session(id)
 	s.placeWindow(w, saved.Window)
@@ -345,6 +422,30 @@ func (s *shell) showConsole(path string) {
 	s.window.Focus()
 }
 
+// showSession brings the window up on the screen that shows session id. In
+// vibe mode it reads the projects again first, since the session may be
+// newer than the last list; if it cannot, that list decides.
+func (s *shell) showSession(id string) {
+	s.mu.Lock()
+	mode := s.mode
+	s.mu.Unlock()
+	var projects []activity.Project
+	if mode == consolemode.Vibe {
+		ctx, cancel := context.WithTimeout(context.Background(), projectsTimeout)
+		defer cancel()
+		projects = s.readProjects(ctx, 0)
+	}
+	s.showConsole(consolemode.SessionPath(mode, projects, id))
+}
+
+func (s *shell) readProjects(ctx context.Context, maxAge time.Duration) []activity.Project {
+	projects, err := s.projects.Get(ctx, maxAge)
+	if err != nil {
+		s.logOnce("projects", err)
+	}
+	return projects
+}
+
 func (s *shell) createTray() {
 	s.tray = s.app.SystemTray.New()
 	s.applyTrayIcon(tray.StatusOf(tray.Observation{}))
@@ -355,7 +456,7 @@ func (s *shell) createTray() {
 		}
 		s.toggleWindow()
 	})
-	s.rebuildMenu(tray.StatusOf(tray.Observation{}), nil)
+	s.rebuildMenu(tray.StatusOf(tray.Observation{}), nil, nil)
 }
 
 func (s *shell) applyTrayIcon(st tray.Status) {
@@ -368,8 +469,8 @@ func (s *shell) applyTrayIcon(st tray.Status) {
 	s.tray.SetTooltip(st.Tooltip())
 }
 
-func (s *shell) rebuildMenu(st tray.Status, sessions []activity.Session) {
-	items := tray.Menu(st, sessions)
+func (s *shell) rebuildMenu(st tray.Status, sessions []activity.Session, projects []activity.Project) {
+	items := tray.Menu(st, sessions, projects)
 	key := tray.Key(items)
 	s.mu.Lock()
 	if key == s.menuKey {
@@ -403,8 +504,10 @@ func (s *shell) do(a tray.Action) {
 	switch a.Kind {
 	case tray.ShowConsole:
 		s.showConsole(a.Path)
+	case tray.ShowSession:
+		s.showSession(a.SessionID)
 	case tray.OpenSessionWindow:
-		s.openChatWindow(a.SessionID)
+		s.followLink(deeplink.Link{Kind: deeplink.OpenWindow, SessionID: a.SessionID})
 	case tray.Decide:
 		s.answer(a.Approval, a.Decision)
 	case tray.Review:
@@ -503,7 +606,8 @@ func (s *shell) registerNotificationCategories() {
 }
 
 // onNotificationResponse handles a click on an approval notification: a
-// chat question's answer, an unattended run's review, or opening the chat.
+// chat question's answer, an unattended run's review, or opening the chat
+// or its project.
 func (s *shell) onNotificationResponse(result notifications.NotificationResult) {
 	if result.Error != nil {
 		log.Printf("notification response: %v", result.Error)
@@ -529,14 +633,15 @@ func (s *shell) onNotificationResponse(result notifications.NotificationResult) 
 	case known && isDecision:
 		go s.answer(approval, decision)
 	case known:
-		go s.showConsole(chatPath(approval.SessionID))
+		go s.showSession(approval.SessionID)
 	default:
 		go s.showConsole("")
 	}
 }
 
 // onQueuedResponse handles a click on an unattended run's notification:
-// approve or reject through the ops approvals, or open the chat.
+// approve or reject through the ops approvals, or open the chat or its
+// project.
 func (s *shell) onQueuedResponse(approvalID, actionID string) {
 	q, known := s.queued.Lookup(approvalID)
 	decision, isReview := tray.ReviewFor(actionID)
@@ -544,7 +649,7 @@ func (s *shell) onQueuedResponse(approvalID, actionID string) {
 	case known && isReview:
 		go s.review(q, decision == tray.ReviewApprove)
 	case known:
-		go s.showConsole(chatPath(q.SessionID))
+		go s.showSession(q.SessionID)
 	default:
 		go s.showConsole("")
 	}
@@ -578,9 +683,11 @@ func (s *shell) poll() {
 	if err == nil {
 		obs.Reachable = true
 		obs.NeedsSetup = health.NeedsSetup
+		obs.Vibe = consolemode.Of(health) == consolemode.Vibe
 		s.checkServerVersion(health.Version)
 	}
 	var sessions []activity.Session
+	var projects []activity.Project
 	if obs.Reachable && !obs.NeedsSetup {
 		snap, err := s.client.Activity(ctx)
 		switch {
@@ -591,9 +698,19 @@ func (s *shell) poll() {
 		default:
 			obs.Snapshot = snap
 		}
-		sessions = s.recentSessions(ctx, obs.Unauthorized)
+		switch {
+		case !obs.Vibe:
+			sessions = s.recentSessions(ctx, obs.Unauthorized)
+		case obs.Unauthorized:
+			projects = s.projects.Last()
+		default:
+			projects = s.readProjects(ctx, sessionsEvery)
+		}
 	}
-	s.apply(tray.StatusOf(obs), sessions)
+	s.apply(tray.StatusOf(obs), sessions, projects)
+	if obs.Reachable {
+		s.followMode(consolemode.Of(health))
+	}
 }
 
 // checkServerVersion tells the user, once per server version, when the
@@ -662,9 +779,9 @@ func (s *shell) recentSessions(ctx context.Context, locked bool) []activity.Sess
 	return list
 }
 
-func (s *shell) apply(st tray.Status, sessions []activity.Session) {
+func (s *shell) apply(st tray.Status, sessions []activity.Session, projects []activity.Project) {
 	s.mu.Lock()
-	changed := !s.statusSet || s.status.State != st.State || s.status.Running != st.Running || s.status.Pending != st.Pending || s.status.Queued != st.Queued
+	changed := !s.statusSet || s.status.State != st.State || s.status.Running != st.Running || s.status.Pending != st.Pending || s.status.Queued != st.Queued || s.status.Vibe != st.Vibe
 	s.status, s.statusSet = st, true
 	goConsole := st.State != tray.Offline && !s.onConsole
 	path := ""
@@ -677,11 +794,11 @@ func (s *shell) apply(st tray.Status, sessions []activity.Session) {
 	if changed {
 		s.applyTrayIcon(st)
 	}
-	s.rebuildMenu(st, sessions)
+	s.rebuildMenu(st, sessions, projects)
 	if goConsole {
 		s.window.SetURL(s.cfg.ConsoleURL(path))
 		for id, w := range s.chatWindows() {
-			w.SetURL(s.cfg.ConsoleURL(chatPath(id)))
+			w.SetURL(s.cfg.ConsoleURL(consolemode.ChatPath(id)))
 		}
 	}
 
@@ -802,7 +919,7 @@ func (s *shell) handleArgs(args []string) bool {
 			continue
 		}
 		if info, err := os.Stat(arg); err == nil && info.IsDir() {
-			s.proposeChatIn(arg, false)
+			s.openFolder(arg)
 			return true
 		}
 	}
@@ -816,13 +933,54 @@ func (s *shell) handleLink(raw string) {
 		s.showConsole("")
 		return
 	}
-	switch link.Kind {
-	case deeplink.Open:
+	s.followLink(link)
+}
+
+// openFolder acts on a folder dropped on the app or given on the command
+// line, like a tars://new link.
+func (s *shell) openFolder(dir string) {
+	s.followLink(deeplink.Link{Kind: deeplink.NewChat, Dir: dir})
+}
+
+// followLink does what consolemode.Route decides for link. Before the
+// server's first answer it shows the window and keeps the link, the last
+// one if there are several, until followMode takes it.
+func (s *shell) followLink(link deeplink.Link) {
+	if link.Kind == deeplink.NewChat {
+		abs, err := filepath.Abs(link.Dir)
+		if err != nil {
+			return
+		}
+		if info, err := os.Stat(abs); err != nil || !info.IsDir() {
+			return
+		}
+		link.Dir = abs
+	}
+	s.mu.Lock()
+	step := consolemode.Route(s.mode, link)
+	if step == consolemode.Wait {
+		s.waitingLink = &link
+	}
+	s.mu.Unlock()
+	switch step {
+	case consolemode.Wait:
+		s.showConsole("")
+	case consolemode.ShowPath:
 		s.showConsole(link.Path)
-	case deeplink.OpenWindow:
+	case consolemode.ShowSession:
+		s.showSession(link.SessionID)
+	case consolemode.OpenWindow:
 		s.openChatWindow(link.SessionID)
-	case deeplink.NewChat:
+	case consolemode.ProposeChat:
 		s.proposeChatIn(link.Dir, link.Isolate)
+	case consolemode.RefuseFolder:
+		// The page stays as it is: an idea may be half typed in it.
+		s.showConsole("")
+		s.app.Dialog.Info().
+			SetTitle("TARS makes the folder for you").
+			SetMessage("Each project gets a new folder of its own, so a project cannot start in a folder you choose. To start one, choose New project in the tray menu.").
+			AttachToWindow(s.window).
+			Show()
 	}
 }
 
@@ -831,30 +989,22 @@ func (s *shell) handleLink(raw string) {
 // git repository it also offers a worktree of the chat's own; a link that
 // asked for one (isolate) makes that the default.
 func (s *shell) proposeChatIn(dir string, isolate bool) {
-	abs, err := filepath.Abs(dir)
-	if err != nil {
-		return
-	}
-	info, err := os.Stat(abs)
-	if err != nil || !info.IsDir() {
-		return
-	}
-	inRepo := deeplink.InGitRepository(abs)
+	inRepo := deeplink.InGitRepository(dir)
 	isolate = isolate && inRepo
 	s.showConsole("")
-	message := fmt.Sprintf("Start a new chat working in\n%s ?", abs)
+	message := fmt.Sprintf("Start a new chat working in\n%s ?", dir)
 	if isolate {
-		message = fmt.Sprintf("Start a new chat in a worktree of its own, made from\n%s ?", abs)
+		message = fmt.Sprintf("Start a new chat in a worktree of its own, made from\n%s ?", dir)
 	}
 	dialog := s.app.Dialog.Question().
 		SetTitle("Start a TARS chat").
 		SetMessage(message)
 	start := dialog.AddButton("Start chat")
-	start.OnClick(func() { go s.startChatIn(abs, false) })
+	start.OnClick(func() { go s.startChatIn(dir, false) })
 	defaultButton := start
 	if inRepo {
 		isolated := dialog.AddButton("Start isolated")
-		isolated.OnClick(func() { go s.startChatIn(abs, true) })
+		isolated.OnClick(func() { go s.startChatIn(dir, true) })
 		if isolate {
 			defaultButton = isolated
 		}
@@ -878,7 +1028,7 @@ func (s *shell) startChatIn(dir string, isolate bool) {
 		// The session exists but kept its default folder.
 		s.showError("The chat started, but not in that folder", err)
 	}
-	s.showConsole(chatPath(id))
+	s.showConsole(consolemode.ChatPath(id))
 }
 
 // findTARS is the tars executable the shell starts and updates: the one its

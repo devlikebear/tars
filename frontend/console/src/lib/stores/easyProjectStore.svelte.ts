@@ -24,6 +24,9 @@ export type EasyProjectStoreDeps = {
   projectId: string
   // How often the screen reads while the project changes on its own.
   pollMs?: number
+  // How often it reads while the project waits (for an answer, an approval,
+  // Continue, a change): another screen may have answered meanwhile.
+  idlePollMs?: number
   // When something else says the project may have changed (the phone's
   // desktop event stream), the store reads at once.
   changes?: { listen(onChange: () => void): () => void }
@@ -53,6 +56,11 @@ export class EasyProjectStore {
   #deps: EasyProjectStoreDeps
   #timer: ReturnType<typeof setTimeout> | undefined
   #stopped = false
+  // Reads can overlap (an action's read and the timer's). One that started
+  // before the read already shown is dropped, so it cannot bring back a
+  // question that was just answered.
+  #started = 0
+  #shown = 0
   #unlisten: (() => void) | undefined
 
   constructor(deps: EasyProjectStoreDeps) {
@@ -67,7 +75,8 @@ export class EasyProjectStore {
     return this.#deps.projectId
   }
 
-  // start reads the project and keeps reading while it changes on its own.
+  // start reads the project and keeps reading: often while it changes on
+  // its own, slower while it waits for someone.
   start(): void {
     this.#stopped = false
     this.#unlisten = this.#deps.changes?.listen(() => void this.refresh())
@@ -86,13 +95,21 @@ export class EasyProjectStore {
   // old one (or none) would flash the wrong step.
   async read(): Promise<void> {
     const api = this.#deps.api
+    const order = ++this.#started
+    const stale = () => {
+      if (order < this.#shown) return true
+      this.#shown = order
+      return false
+    }
     try {
       const next = await api.get(this.#deps.projectId)
       const nextPipeline = next.status === 'ready' && next.session_id ? await api.pipeline(next.session_id) : null
+      if (stale()) return
       this.project = next
       this.pipeline = nextPipeline
       this.loadFailed = false
     } catch (err) {
+      if (stale()) return
       if (err instanceof APIRequestError && err.status === 404) {
         this.notFound = true
         return
@@ -112,7 +129,8 @@ export class EasyProjectStore {
     if (this.#stopped || this.notFound) return
     const view = this.view
     clearTimeout(this.#timer)
-    if (!view || easyLive(view) || this.loadFailed) this.#timer = setTimeout(() => void this.#loop(), this.#deps.pollMs ?? 2000)
+    const often = !view || easyLive(view) || this.loadFailed
+    this.#timer = setTimeout(() => void this.#loop(), often ? (this.#deps.pollMs ?? 2000) : (this.#deps.idlePollMs ?? 5000))
   }
 
   // The plan gate's open card: the action names it so a gate the server

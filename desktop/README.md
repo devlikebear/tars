@@ -29,6 +29,36 @@ a window of their own. The server runs on its own, so closing the window
 (it only hides) or quitting the shell never stops a chat, a cron job, or
 pulse.
 
+## Vibe mode
+
+The server's `console.expert_mode` decides whether the console has chats at
+all. The shell reads it from every health check (`console_expert_mode`) and
+follows a change at the next one. Only an explicit `false` is vibe mode: a
+server too old to send the field had only the workbench. What this README
+says about chats is expert mode; in vibe mode:
+
+- Running work, approvals, and clicks on both kinds of approval
+  notification open the session's project (`/console/easy/<id>`), or the
+  list of projects when none matches. The projects come from
+  `GET /v1/easy/projects` (the user token is enough), read again at the
+  click; when they cannot be read, the last list is used. Answering an
+  approval is the same in both modes.
+- The menu has **Recent projects**, **New project**, and **All projects** in
+  place of **Recent chats**, **Open in new window**, and
+  **New chat in folder…**.
+- `tars://session/<id>` opens that session's project the same way, in the
+  console window even with `?window=new`. `tars://new` and a dropped folder
+  start nothing: a message says that each project gets a folder of its own.
+- Saved chat windows stay closed and stay in `window.json`. Windows open
+  when expert mode is turned off close the same way. They come back when it
+  is on again, at once or on the next start (after a `--hidden` start, on
+  the next start that shows the window).
+
+Until the server first answers, the mode is unknown: the saved chat windows
+wait, and a session link, `tars://new`, or dropped folder shows the console
+window and is acted on at the first answer (the last one, if there are
+several).
+
 ## Installing
 
 On macOS the app is the whole install: `TARS.app` carries the tars server
@@ -138,7 +168,8 @@ the same rules as the main window. Opening a chat that already has a window
 brings that window forward. At most 8 chats get a window; past that the
 chat opens in the console window. Closing a chat window closes it for good.
 Chat windows still open when the shell quits reopen, where they were, on
-the next start (a `--hidden` start leaves them for the one after).
+the next start once the server answers (a `--hidden` start leaves them for
+the one after).
 
 All of this lives in `<user config dir>/tars-desktop/window.json`
 (0600, in a 0700 folder), written through a temporary file on every change:
@@ -266,7 +297,8 @@ job warns). For such a build, clear the quarantine flag yourself:
 |------|------|
 | `main.go`, `shell.go` | Wails wiring: window, tray, notifications, hotkey, links, updater |
 | `internal/server` | server URL, health probe, how to start the server |
-| `internal/activity` | API client: activity, chat and unattended approvals, sessions, event stream |
+| `internal/activity` | API client: activity, chat and unattended approvals, sessions, vibe mode projects, event stream |
+| `internal/consolemode` | expert or vibe mode, and where entries, links, and saved chat windows go in each |
 | `internal/tray` | tray state, menu model, which approvals to notify |
 | `internal/deeplink` | `tars://` parsing |
 | `internal/links` | opening the console's outbound links in the browser |
