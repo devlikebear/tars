@@ -15,6 +15,7 @@
   import { canSignOut, loginRequiredFor } from './lib/authGate'
   import { APIRequestError, getAuthWhoami, getConfigSchema, getEventsHistory, getHealthz, logoutAuth, patchConfigValues, streamEvents } from './lib/api'
   import { defaultModeRedirect, expertModeFromHealth, focusChromeHidden, focusOwnsShortcut, onboardingModeUpdate, setupRedirect, vibeOnlyRedirect } from './lib/focus'
+  import { runLinkAddress, runLinkSession } from './lib/vibeRunLink'
   import { consoleMode } from './lib/stores/consoleMode.svelte'
   import { getOwnConsoleBuild, shouldShowUpdateNotice } from './lib/consoleUpdate'
   import type { AuthWhoamiResponse } from './lib/types'
@@ -54,13 +55,14 @@
   let authLoading = $state(true)
   let authInfo = $state<AuthWhoamiResponse | null>(null)
   let loginRequired = $state(false)
-  // On an iPhone, a pipeline's page offers to open it in the TARS app (where
-  // a Telegram alert's link leads); closing the offer keeps it closed.
+  // On an iPhone, the page a Telegram alert's link leads to (a pipeline's,
+  // or its vibe project's) offers to open it in the TARS app; closing the
+  // offer keeps it closed.
   let appHandoffClosed = $state(false)
   const appHandoff = $derived(
     appHandoffClosed || typeof navigator === 'undefined'
       ? ''
-      : appHandoffLink(window.location.origin, currentPath.split('?')[0], navigator),
+      : appHandoffLink(window.location.origin, currentPath, navigator, consoleMode.expert),
   )
   let companionEnabled = $state(false)
   // True until the user navigates: only the landing on /console follows
@@ -100,6 +102,8 @@
   let consoleBuildTabHidden = false
   let authRole = $derived(authInfo?.auth_role ?? '')
   let zenActive = $derived(zenMode.active && route.view === 'chat' && !needsSetup && !loginRequired)
+  // A run's link (an alert's) whose vibe project is still to be found.
+  let pendingRun = $derived(runLinkSession(consoleMode.expert, needsSetup, route))
   let focusChrome = $derived(focusChromeHidden(route, consoleMode.expert))
   // CASE shows on focus routes too (tars#1247) — only the sidebar stays
   // hidden there (hideNav, below). Settings off, onboarding, login and zen
@@ -151,14 +155,31 @@
     currentPath = window.location.pathname + window.location.search
     route = resolveRoute(currentPath)
     // An address typed in, a link or the back button: without expert mode
-    // anything outside vibe mode is replaced by vibe mode's address.
-    const vibe = modeKnown ? vibeOnlyRedirect(consoleMode.expert, route) : null
+    // anything outside vibe mode is replaced by vibe mode's address. A
+    // run's link keeps its own until its project is found (pendingRun).
+    const vibe = modeKnown && !runLinkSession(consoleMode.expert, needsSetup, route) ? vibeOnlyRedirect(consoleMode.expert, route) : null
     if (vibe) {
       window.history.replaceState(null, '', vibe)
       currentPath = vibe
       route = resolveRoute(vibe)
     }
   }
+
+  // Opens the project of a run's link, once the projects can be read:
+  // after signing in, when that is needed.
+  $effect(() => {
+    const session = pendingRun
+    if (!session || authLoading || loginRequired) return
+    let left = false
+    void runLinkAddress(session).then((address) => {
+      if (left) return
+      window.history.replaceState(null, '', address)
+      syncFromBrowser()
+    })
+    return () => {
+      left = true
+    }
+  })
 
   function startGlobalStream() {
     if (needsSetup || loginRequired) return
@@ -246,8 +267,8 @@
       const health = await getHealthz()
       consoleMode.expert = expertModeFromHealth(health)
       modeKnown = true
-      syncFromBrowser()
       needsSetup = !!health.needs_setup
+      syncFromBrowser()
       // Easy mode sets itself up (EasySetup.svelte), and a new install
       // opens there; every other screen goes to the wizard.
       const redirect = needsSetup ? setupRedirect(health.console_default_mode, route, consoleMode.expert) : null
@@ -626,6 +647,8 @@
       <SessionBoard onNavigate={navigate} onNewChat={() => requestChat({ kind: 'new-session' })} />
     {:else if route.view === 'home'}
       <Home onNavigate={navigate} />
+    {:else if pendingRun}
+      <div class="route-loading">Loading...</div>
     {:else if route.view === 'focus'}
       <!-- Every focus screen (home/new task, pipeline, release train,
            templates) centers an 880px column with `margin: 0 auto` inside

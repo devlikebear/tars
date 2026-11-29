@@ -117,12 +117,22 @@ export function pipelineSessionOf(pathname: string): string {
   return session === 'release' || session === 'templates' ? '' : session
 }
 
+// handoffSessionOf is the run a console address (path and query) hands to
+// the app: a pipeline page's, or, without expert mode, the one an alert's
+// link left on the vibe page it opened (lib/vibeRunLink.ts).
+export function handoffSessionOf(address: string, expert: boolean): string {
+  const [pathname, query = ''] = address.split('?')
+  if (expert || !/^\/console\/easy(\/|$)/.test(pathname)) return pipelineSessionOf(pathname)
+  return (new URLSearchParams(query).get('session') ?? '').trim()
+}
+
 // appHandoffLink is the link the console offers to open this page in the
-// app: only on an iPhone or iPad, only on one pipeline's page, and only at an
-// https address (the only kind the app pairs with). "" means offer nothing.
-export function appHandoffLink(origin: string, pathname: string, browser: HandoffBrowser): string {
+// app: only on an iPhone or iPad, only on a page that has a run to hand
+// over, and only at an https address (the only kind the app pairs with). ""
+// means offer nothing.
+export function appHandoffLink(origin: string, address: string, browser: HandoffBrowser, expert: boolean): string {
   if (!onApplePhone(browser)) return ''
-  const session = pipelineSessionOf(pathname)
+  const session = handoffSessionOf(address, expert)
   return session ? focusAppLink(origin, session) : ''
 }
 
