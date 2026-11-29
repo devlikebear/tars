@@ -2590,6 +2590,11 @@ export type FocusTemplate = {
   name: string
   description?: string
   stages: FocusTemplateStage[]
+  // web_ui (the work is a web page) and blueprint (the plan is a blueprint)
+  // are settings a draft keeps from the template it edits or copies. Send
+  // them back as they came: saving a template without them turns them off.
+  web_ui?: boolean
+  blueprint?: boolean
   builtin: boolean
   source?: string
 }

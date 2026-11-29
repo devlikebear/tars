@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { diffFocusTemplateStages, focusTemplateDraftHasChanges, focusTemplateDraftSummary, focusTemplateShareCommands } from '../src/lib/focusTemplateEdit.ts'
+import { draftFocusTemplate, saveFocusTemplate } from '../src/lib/api/focus.ts'
 import type { FocusTemplate, FocusTemplateDraftResponse } from '../src/lib/types.ts'
 
 function template(id: string, stages: FocusTemplate['stages'], extra: Partial<FocusTemplate> = {}): FocusTemplate {
@@ -77,4 +78,55 @@ test('focusTemplateShareCommands: publishes the template file through the regist
 test('focusTemplateShareCommands: quotes paths and keeps Windows separators', () => {
   const commands = focusTemplateShareCommands("C:\\Users\\o'neil\\.tars\\workspace\\focus-templates", { id: 'notes' })
   assert.match(commands, /add-focus-template 'C:\\Users\\o'\\''neil\\\.tars\\workspace\\focus-templates\\notes\.yaml'$/m)
+})
+
+// A stage field this console does not know yet (a later server's).
+function withField(stage: FocusTemplate['stages'][number], value: unknown): FocusTemplate['stages'][number] {
+  return { ...stage, later_field: value } as FocusTemplate['stages'][number]
+}
+
+function stageChange(before: FocusTemplate['stages'][number], after: FocusTemplate['stages'][number]) {
+  return diffFocusTemplateStages(template('blog', [before]), template('blog', [after]))[0].change
+}
+
+test('diffFocusTemplateStages: a change to a stage field it does not know counts as changed', () => {
+  const stage = { id: 'draft', kind: 'build' } as const
+  assert.equal(stageChange(withField(stage, 'writer'), withField(stage, 'editor')), 'changed')
+  assert.equal(stageChange(stage, withField(stage, 'writer')), 'changed')
+  assert.equal(stageChange(withField(stage, 'writer'), stage), 'changed')
+  assert.equal(stageChange(withField(stage, ['a', 'b']), withField(stage, ['a', 'c'])), 'changed')
+  assert.equal(stageChange(withField(stage, false), withField(stage, true)), 'changed')
+
+  assert.equal(stageChange(withField(stage, 'writer'), withField(stage, 'writer')), 'unchanged')
+  assert.equal(stageChange(withField(stage, ['a', 'b']), withField(stage, ['a', 'b'])), 'unchanged')
+})
+
+test('diffFocusTemplateStages: an absent and an empty stage field are the same', () => {
+  const full = { id: 'draft', kind: 'build', label: '', instructions: '', fix_instructions: '' } as const
+  assert.equal(stageChange({ id: 'draft', kind: 'build' }, full), 'unchanged')
+  assert.equal(stageChange(full, { id: 'draft', kind: 'build' }), 'unchanged')
+  assert.equal(stageChange(full, withField({ id: 'draft', kind: 'build' }, '')), 'unchanged')
+  assert.equal(stageChange(full, withField({ id: 'draft', kind: 'build' }, null)), 'unchanged')
+  // Order is not a difference either.
+  assert.equal(stageChange({ id: 'draft', label: 'Draft', kind: 'build' }, { kind: 'build', label: 'Draft', id: 'draft' }), 'unchanged')
+})
+
+test('draftFocusTemplate and saveFocusTemplate send the template settings they were given', async () => {
+  const draft = template('webapp-custom', [{ id: 'plan' }, { id: 'make', kind: 'build' }], { web_ui: true, blueprint: true })
+  const originalFetch = globalThis.fetch
+  const requests: Array<{ url: string; method?: string; body: unknown }> = []
+  globalThis.fetch = async (input, init) => {
+    requests.push({ url: String(input), method: init?.method, body: JSON.parse(String(init?.body)) })
+    return new Response(JSON.stringify(draft), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }
+  try {
+    await draftFocusTemplate({ request: 'smaller', base_id: 'webapp', draft })
+    await saveFocusTemplate(draft)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+  assert.deepEqual(requests[0].body, { request: 'smaller', base_id: 'webapp', draft })
+  assert.match(requests[1].url, /\/v1\/focus\/templates\/webapp-custom$/)
+  assert.equal(requests[1].method, 'PUT')
+  assert.deepEqual(requests[1].body, { template: draft })
 })

@@ -47,21 +47,27 @@ func newFocusTemplateEditFixture(t *testing.T, client llm.Client) (http.Handler,
 	store := session.NewStore(workspace)
 	var router llm.Router
 	if client != nil {
-		r, err := llm.NewRouter(llm.RouterConfig{
-			Tiers: map[llm.Tier]llm.TierEntry{
-				llm.TierHeavy:    {Client: &llm.FakeClient{Label: "heavy"}, Provider: "fake", Model: "fake-heavy"},
-				llm.TierStandard: {Client: client, Provider: "fake", Model: "fake-standard"},
-				llm.TierLight:    {Client: &llm.FakeClient{Label: "light"}, Provider: "fake", Model: "fake-light"},
-			},
-			DefaultTier:  llm.TierStandard,
-			RoleDefaults: map[llm.Role]llm.Tier{llm.RoleChatMain: llm.TierStandard},
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		router = r
+		router = focusTemplateEditRouter(t, client)
 	}
 	return newFocusTemplateEditHandler(store, router, zerolog.Nop()), store, filepath.Join(workspace, focuspipeline.TemplateDirName)
+}
+
+// focusTemplateEditRouter answers the draft call's role with client.
+func focusTemplateEditRouter(t *testing.T, client llm.Client) llm.Router {
+	t.Helper()
+	r, err := llm.NewRouter(llm.RouterConfig{
+		Tiers: map[llm.Tier]llm.TierEntry{
+			llm.TierHeavy:    {Client: &llm.FakeClient{Label: "heavy"}, Provider: "fake", Model: "fake-heavy"},
+			llm.TierStandard: {Client: client, Provider: "fake", Model: "fake-standard"},
+			llm.TierLight:    {Client: &llm.FakeClient{Label: "light"}, Provider: "fake", Model: "fake-light"},
+		},
+		DefaultTier:  llm.TierStandard,
+		RoleDefaults: map[llm.Role]llm.Tier{llm.RoleChatMain: llm.TierStandard},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
 }
 
 func chatResponse(content string) llm.ChatResponse {
