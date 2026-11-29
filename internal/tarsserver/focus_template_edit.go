@@ -55,7 +55,8 @@ type focusTemplateDraftRequest struct {
 	BaseID string `json:"base_id,omitempty"`
 	// Draft, when set, is a previous draft response's template: a
 	// follow-up refinement ("make the review stage stricter") adjusts it
-	// instead of BaseID's saved template.
+	// instead of BaseID's saved template. Its settings (web_ui,
+	// blueprint) count only without a BaseID (focusTemplateDraftStart).
 	Draft *focuspipeline.Template `json:"draft,omitempty"`
 }
 
@@ -182,7 +183,10 @@ func (a *focusTemplateEditAPI) delete(w http.ResponseWriter, r *http.Request) {
 // so a 400 (not a 502) is the right answer.
 var errFocusTemplateDraftInvalid = errors.New("focus template draft: invalid")
 
-// focusTemplateLLMDraft is the json object the model is asked to return.
+// focusTemplateLLMDraft is the json object the model is asked to return:
+// only what a draft may change. A template's settings (web_ui, blueprint)
+// are left out on purpose, so a model can neither drop nor set them —
+// focusTemplateDraftStart carries them over instead.
 type focusTemplateLLMDraft struct {
 	Action      string                        `json:"action"`
 	ID          string                        `json:"id"`
@@ -260,7 +264,7 @@ func draftFocusTemplateWithLLM(
 			lastErr = fmt.Errorf("decode draft: %w", err)
 			continue
 		}
-		result, verr := normalizeFocusTemplateDraft(dir, templates, base, llmDraft)
+		result, verr := normalizeFocusTemplateDraft(dir, templates, base, req.Draft, llmDraft)
 		if verr != nil {
 			lastErr = verr
 			continue
@@ -275,7 +279,7 @@ func draftFocusTemplateWithLLM(
 // focuspipeline.PrepareTemplateSave (no file is written) and a "delete"
 // action against the loaded templates. Editing a built-in template always
 // assigns a new id — base.Builtin is never the originalID a save reports.
-func normalizeFocusTemplateDraft(dir string, templates []focuspipeline.Template, base *focuspipeline.Template, d focusTemplateLLMDraft) (focusTemplateDraftResponse, error) {
+func normalizeFocusTemplateDraft(dir string, templates []focuspipeline.Template, base, previous *focuspipeline.Template, d focusTemplateLLMDraft) (focusTemplateDraftResponse, error) {
 	action := strings.ToLower(strings.TrimSpace(d.Action))
 	id := strings.TrimSpace(d.ID)
 	if id == "" && base != nil {
@@ -285,7 +289,7 @@ func normalizeFocusTemplateDraft(dir string, templates []focuspipeline.Template,
 	case "delete":
 		return normalizeFocusTemplateDeleteDraft(templates, id, d.Summary)
 	case "save":
-		return normalizeFocusTemplateSaveDraft(dir, templates, base, id, d)
+		return normalizeFocusTemplateSaveDraft(dir, templates, base, previous, id, d)
 	default:
 		return focusTemplateDraftResponse{}, fmt.Errorf("action must be save or delete, got %q", d.Action)
 	}
@@ -312,11 +316,33 @@ func normalizeFocusTemplateDeleteDraft(templates []focuspipeline.Template, id, s
 	return focusTemplateDraftResponse{Action: "delete", OriginalID: id, Summary: strings.TrimSpace(summary)}, nil
 }
 
+// focusTemplateDraftStart is the template a "save" draft starts from, before
+// the model's id, name, description and stages replace its own: whatever the
+// model does not write (web_ui, blueprint, any template setting added later)
+// stays as it was. PrepareTemplateSave clears Builtin and Source.
+//
+// The base wins over the draft being refined. The base is the server's own
+// copy, read for this request; the previous draft went through the client,
+// and no step of drafting changes a setting, so where they differ the draft
+// is the stale or altered one. Only a draft of a new template has no base:
+// then its own settings are kept.
+func focusTemplateDraftStart(base, previous *focuspipeline.Template) focuspipeline.Template {
+	switch {
+	case base != nil:
+		return *base
+	case previous != nil:
+		return *previous
+	default:
+		return focuspipeline.Template{}
+	}
+}
+
 // normalizeFocusTemplateSaveDraft validates a "save" action with
 // focuspipeline.PrepareTemplateSave (no file is written), copying rather
 // than replacing when base is a built-in template.
-func normalizeFocusTemplateSaveDraft(dir string, templates []focuspipeline.Template, base *focuspipeline.Template, id string, d focusTemplateLLMDraft) (focusTemplateDraftResponse, error) {
-	tpl := focuspipeline.Template{ID: id, Name: d.Name, Description: d.Description, Stages: d.Stages}
+func normalizeFocusTemplateSaveDraft(dir string, templates []focuspipeline.Template, base, previous *focuspipeline.Template, id string, d focusTemplateLLMDraft) (focusTemplateDraftResponse, error) {
+	tpl := focusTemplateDraftStart(base, previous)
+	tpl.ID, tpl.Name, tpl.Description, tpl.Stages = id, d.Name, d.Description, d.Stages
 	originalID, copied := "", false
 	if base != nil {
 		originalID = base.ID

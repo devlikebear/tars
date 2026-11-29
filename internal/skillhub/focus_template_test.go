@@ -115,6 +115,17 @@ func TestInstallFocusTemplateWritesLoadableTemplate(t *testing.T) {
 	}
 }
 
+func TestInstallFocusTemplateKeepsSettings(t *testing.T) {
+	hub := newFocusTemplateHub(t, hotfixTemplateYAML+"web_ui: true\nblueprint: true\n")
+	workspace := t.TempDir()
+	if _, err := hub.installer(workspace).InstallFocusTemplate(context.Background(), "hotfix"); err != nil {
+		t.Fatalf("InstallFocusTemplate: %v", err)
+	}
+	if got := loadedTemplate(t, workspace, "hotfix"); !got.WebUI || !got.Blueprint {
+		t.Fatalf("installed template lost its settings: %+v", got)
+	}
+}
+
 func TestInstallFocusTemplateRefusesLocalTemplateOfSameID(t *testing.T) {
 	hub := newFocusTemplateHub(t, hotfixTemplateYAML)
 	workspace := t.TempDir()

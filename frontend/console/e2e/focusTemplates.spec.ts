@@ -192,6 +192,22 @@ test('AI-assisted template editing: create, appear in the New task picker, edit,
   expect(listed.templates.map((t: { id: string }) => t.id)).not.toContain('lighthouse-story')
 })
 
+test('a described copy of the web app template keeps its settings', async ({ page }) => {
+  await page.goto('/console/focus/templates')
+  await page.locator('[data-testid="focus-templates-row"][data-template-id="webapp"]').getByTestId('focus-templates-edit').click()
+  await page.getByTestId('focus-templates-request').fill(`${templateEditMarker} add an illustration stage`)
+  await page.getByTestId('focus-templates-draft').click()
+  await expect(page.getByTestId('focus-templates-preview-warning')).toContainText('webapp-custom')
+  try {
+    await page.getByTestId('focus-templates-save').click()
+    await expect(page.locator('[data-testid="focus-templates-row"][data-template-id="webapp-custom"]')).toBeVisible()
+    const listed = await (await page.request.get('/v1/focus/templates')).json()
+    expect(listed.templates.find((t: { id: string }) => t.id === 'webapp-custom')).toMatchObject({ web_ui: true, blueprint: true, builtin: false })
+  } finally {
+    await page.request.delete('/v1/focus/templates/webapp-custom')
+  }
+})
+
 test('a user template offers share commands for the TARS Hub, and the hub is one click away', async ({ page }) => {
   const template = { id: 'share-me', name: 'Share me', stages: [{ id: 'plan' }, { id: 'build' }] }
   expect((await page.request.put('/v1/focus/templates/share-me', { data: { template } })).ok()).toBe(true)

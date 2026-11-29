@@ -15,13 +15,16 @@ export type FocusTemplateStageDiff = {
   after?: FocusTemplateStage
 }
 
+// stagesEqual compares every field either stage has, not a list of known
+// ones, so a field added to a stage later still shows as a change. The
+// server leaves out empty text, so a missing field and an empty one are the
+// same; false and 0 are values. A list or object is compared by its JSON,
+// which the server writes in one order.
 function stagesEqual(a: FocusTemplateStage, b: FocusTemplateStage): boolean {
-  return (
-    (a.kind ?? '') === (b.kind ?? '') &&
-    (a.label ?? '') === (b.label ?? '') &&
-    (a.instructions ?? '') === (b.instructions ?? '') &&
-    (a.fix_instructions ?? '') === (b.fix_instructions ?? '')
-  )
+  const left: Record<string, unknown> = { ...a }
+  const right: Record<string, unknown> = { ...b }
+  const value = (v: unknown) => JSON.stringify(v ?? '')
+  return Object.keys({ ...left, ...right }).every((key) => value(left[key]) === value(right[key]))
 }
 
 // diffFocusTemplateStages compares before's stages (the template being
