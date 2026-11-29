@@ -104,7 +104,8 @@
     <h1 id="phone-new-title">{$t.easy.home.title}</h1>
     <p class="sub">{$t.easy.home.subtitle}</p>
     <label class="sr-only" for="phone-idea">{$t.easy.home.title}</label>
-    <textarea id="phone-idea" rows="4" data-testid="phone-idea" placeholder={$t.easy.home.placeholder} bind:value={idea} disabled={sending}></textarea>
+    <textarea id="phone-idea" rows="4" data-testid="phone-idea" aria-describedby="phone-idea-dictation" placeholder={$t.easy.home.placeholder} bind:value={idea} disabled={sending}></textarea>
+    <p id="phone-idea-dictation" class="dictation">{$t.phone.dictationHint}</p>
 
     {#if chosen}
       <div class="desk" data-testid="phone-new-desk">
@@ -211,6 +212,7 @@
   }
   .sub,
   .hint,
+  .dictation,
   .scope {
     margin: 0;
     color: var(--text-secondary);
@@ -219,6 +221,9 @@
   }
   .scope {
     text-align: center;
+    font-size: var(--text-xs);
+  }
+  .dictation {
     font-size: var(--text-xs);
   }
   textarea {

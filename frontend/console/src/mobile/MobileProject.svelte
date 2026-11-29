@@ -280,7 +280,8 @@
       {:else if view.phase === 'finished' && easyCanChange(view) && changeOpen}
         <form class="say-form" onsubmit={submitChange} data-testid="easy-change">
           <label class="sr-only" for="phone-change-input">{$t.easy.change.title}</label>
-          <textarea id="phone-change-input" rows="2" data-testid="easy-change-input" placeholder={$t.easy.change.placeholder} bind:value={changeRequest} disabled={store.changing}></textarea>
+          <textarea id="phone-change-input" rows="2" data-testid="easy-change-input" aria-describedby="phone-change-dictation" placeholder={$t.easy.change.placeholder} bind:value={changeRequest} disabled={store.changing}></textarea>
+          <p id="phone-change-dictation" class="dictation">{$t.phone.dictationHint}</p>
           <div class="row">
             <button type="button" class="btn btn-ghost" onclick={() => (changeOpen = false)} disabled={store.changing}>{$t.phone.projects.cancel}</button>
             <button type="submit" class="btn btn-primary" data-testid="easy-change-submit" disabled={store.changing}>
@@ -528,6 +529,11 @@
     font-size: var(--text-xs);
     color: var(--text-secondary);
     text-align: center;
+  }
+  .dictation {
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
   }
   .say-form {
     display: flex;

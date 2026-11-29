@@ -11,6 +11,10 @@ export const phoneEn = {
   // confirm() always says "Cancel" and "OK" in English.
   confirm: { cancel: 'Cancel' },
 
+  // Under the idea and change fields. Dictation is the keyboard's own: it
+  // can be off, and not every language or region has it, hence the "if".
+  dictationHint: 'If your iPhone keyboard shows a microphone, you can speak instead of typing.',
+
   // Why a computer cannot be reached from the lists.
   failures: { unreachable: 'Can’t reach this computer. Is it on and awake, and is this phone on Tailscale?' },
 
@@ -143,6 +147,8 @@ export const phoneKo: PhoneTranslations = {
   tabsLabel: '메뉴',
 
   confirm: { cancel: '그만두기' },
+
+  dictationHint: 'iPhone 키보드에 마이크가 보이면 글자 대신 말로 입력할 수 있어요.',
 
   failures: { unreachable: '이 컴퓨터에 연결할 수 없어요. 컴퓨터가 켜져 있고, 이 폰이 Tailscale에 연결돼 있는지 확인해 주세요.' },
 
