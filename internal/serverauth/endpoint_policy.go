@@ -80,6 +80,11 @@ var defaultEndpointPolicyRules = []EndpointPolicyRule{
 	userRule([]string{http.MethodGet}, "/v1/focus/events", "which focus pipeline changed, as it changes"),
 	userRule([]string{http.MethodGet}, "/v1/focus/release-train", "focus release train read"),
 	userRule([]string{http.MethodGet}, "/v1/admin/plans/archive", "plan archive"),
+	// Vibe mode's Start screen. The sign-in window also needs someone at
+	// this computer (the handler checks), so it must never join
+	// focusEndpointRules below.
+	userRule([]string{http.MethodGet}, "/v1/easy/readiness", "what this computer still needs"),
+	userRule([]string{http.MethodPost}, "/v1/easy/sign-in-window", "open Claude Code's sign-in at the desk"),
 
 	userRule(nil, "/v1/memory/assets", "memory assets"),
 	userRule(nil, "/v1/memory/file", "memory file"),

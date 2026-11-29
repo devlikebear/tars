@@ -1018,6 +1018,7 @@ func registerAPIRoutes(mux *http.ServeMux, handlers apiRouteHandlers) {
 	}
 	if handlers.easyReadiness != nil {
 		mux.Handle("/v1/easy/readiness", handlers.easyReadiness)
+		mux.Handle("/v1/easy/sign-in-window", handlers.easyReadiness)
 	}
 	if handlers.focusEvents != nil {
 		mux.Handle("/v1/focus/events", handlers.focusEvents)

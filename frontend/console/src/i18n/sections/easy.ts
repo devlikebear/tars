@@ -446,6 +446,20 @@ export const easyEn = {
         'Come back here. It moves on by itself.',
       ],
       command: 'The line to type, to copy:',
+      window: {
+        steps: [
+          'Press the button. A Terminal window opens and runs Claude Code’s own sign-in.',
+          'Sign in with your own Claude account on the Claude page that opens in your browser, and press Allow. If that page gives you a code, paste it into the Terminal window and press Return.',
+          'Come back here. It moves on by itself.',
+        ],
+        open: 'Open the sign-in window',
+        opening: 'Opening…',
+        again: 'Open it again',
+        opened: 'A Terminal window opened. Finish signing in there. This screen moves on by itself.',
+        note: 'You sign in to Claude directly. TARS only opens the window and does not see what you type.',
+        failed: 'The window did not open. Follow the written steps below instead.',
+        byHand: 'If the window does not open',
+      },
     },
     install_tools: {
       title: 'Install Node.js',
@@ -917,6 +931,20 @@ export const easyKo: EasyTranslations = {
         '이 화면으로 돌아오면 끝이에요. 자동으로 다음으로 넘어가요.',
       ],
       command: '입력할 줄 (복사해서 쓰세요):',
+      window: {
+        steps: [
+          '아래 버튼을 누르세요. 터미널 창이 열리고 Claude Code의 로그인이 시작돼요.',
+          '브라우저에 열린 Claude 페이지에서 내 Claude 계정으로 로그인하고 "허용"을 누르세요. 페이지에 코드가 나오면 복사해서 터미널 창에 붙여 넣고 Return을 누르세요.',
+          '이 화면으로 돌아오면 끝이에요. 자동으로 다음으로 넘어가요.',
+        ],
+        open: '로그인 창 열기',
+        opening: '여는 중…',
+        again: '다시 열기',
+        opened: '터미널 창이 열렸어요. 그 창의 안내에 따라 로그인을 마치세요. 이 화면은 자동으로 다음으로 넘어가요.',
+        note: '로그인은 Claude에 직접 해요. TARS는 창만 열고, 입력하는 내용은 보지 않아요.',
+        failed: '창을 열지 못했어요. 아래에 적힌 순서대로 해 주세요.',
+        byHand: '창이 열리지 않으면',
+      },
     },
     install_tools: {
       title: 'Node.js 설치하기',
