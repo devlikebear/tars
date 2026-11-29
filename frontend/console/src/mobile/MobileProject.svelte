@@ -155,7 +155,8 @@
       case 'failed':
         return $t.easy.states.failed.hint
       case 'finished':
-        return $t.easy.result.publishLater
+        if (view.saved === undefined) return $t.easy.project.finishedSaving
+        return view.saved ? $t.easy.change.hint : $t.easy.project.finishedNotSaved
       case 'building':
       case 'planning':
       case 'creating':
@@ -311,18 +312,12 @@
         <button type="button" class="btn btn-primary go" data-testid="easy-recreate" disabled={store.recreating} onclick={recreate}>
           {store.recreating ? $t.easy.states.failed.retrying : $t.easy.states.failed.retry}
         </button>
-      {:else if view.phase === 'finished' && !changeOpen}
-        <!-- One row: what the person can do now, and publishing, which
-             comes later. The change box opens only when asked for. -->
-        <div class="row">
-          {#if easyCanChange(view)}
-            <button type="button" class="btn btn-primary" data-testid="phone-change-open" onclick={() => (changeOpen = true)}>{$t.easy.change.title}</button>
-          {/if}
-          <button type="button" class="btn btn-secondary" data-testid="easy-publish" disabled aria-describedby="phone-publish-later">{$t.easy.result.publish}</button>
-        </div>
+      {:else if easyCanChange(view) && !changeOpen}
+        <!-- The change box opens only when asked for. -->
+        <button type="button" class="btn btn-primary go" data-testid="phone-change-open" onclick={() => (changeOpen = true)}>{$t.easy.change.title}</button>
       {/if}
       {#if !(view.phase === 'finished' && changeOpen)}
-        <span class="hint" id="phone-publish-later" data-testid="easy-message">{barHint()}</span>
+        <span class="hint" data-testid="easy-message">{barHint()}</span>
       {/if}
     </footer>
   {/if}
@@ -372,7 +367,7 @@
     font-size: var(--text-xs);
     color: var(--text-tertiary);
   }
-  /* The four steps fill the phone's width. */
+  /* The three steps fill the phone's width. */
   .head :global(.steps) {
     width: 100%;
   }

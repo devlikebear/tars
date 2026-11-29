@@ -39,7 +39,7 @@ export const phoneEn = {
   projects: {
     title: 'My projects',
     filters: { all: 'All', your_turn: 'Your turn', working: 'Being made', done: 'Finished' },
-    sections: { your_turn: 'Your turn', working: 'The team is making', stopped: 'Stopped', done: 'Finished · not online yet' },
+    sections: { your_turn: 'Your turn', working: 'The team is making', stopped: 'Stopped', done: 'Finished' },
     reading: 'Reading your projects…',
     noComputer: 'Pair a computer first. Your projects live on it, and this phone shows them.',
     empty: 'Nothing yet. Press + New and hand the team an idea.',
@@ -116,7 +116,7 @@ export const phoneEn = {
     tabs: { progress: 'Progress', team: 'The team', blueprint: 'Blueprint', app: 'My app', versions: 'Versions', checks: 'Check results' },
     appOnDesk: (name: string) => `Your app runs on ${name}. Open TARS there to try it.`,
     tryIt: {
-      intro: 'Open your app on this phone and use it the way others will.',
+      intro: 'Open your app on this phone and try it yourself.',
       button: 'Try it',
       starting: 'Getting your app ready…',
       opened: 'Your app opened in Safari. Come back here when you are done.',
@@ -170,7 +170,7 @@ export const phoneKo: PhoneTranslations = {
   projects: {
     title: '내 프로젝트',
     filters: { all: '전체', your_turn: '내 차례', working: '만드는 중', done: '완성' },
-    sections: { your_turn: '내 차례', working: '팀이 만드는 중', stopped: '멈춤', done: '완성 · 공개 전' },
+    sections: { your_turn: '내 차례', working: '팀이 만드는 중', stopped: '멈춤', done: '완성' },
     reading: '프로젝트를 읽는 중…',
     noComputer: '먼저 컴퓨터를 연결해 주세요. 프로젝트는 컴퓨터에 있고, 이 폰이 보여 줘요.',
     empty: '아직 없어요. + 새로 만들기를 눌러 팀에게 아이디어를 맡겨 보세요.',
@@ -247,7 +247,7 @@ export const phoneKo: PhoneTranslations = {
     tabs: { progress: '진행', team: '팀 대화', blueprint: '설계도', app: '내 앱', versions: '버전', checks: '확인 결과' },
     appOnDesk: (name: string) => `내 앱은 ${name}에서 돌아가요. 그 컴퓨터의 TARS에서 써 볼 수 있어요.`,
     tryIt: {
-      intro: '이 폰에서 내 앱을 열어 다른 사람이 쓰듯 써 보세요.',
+      intro: '이 폰에서 내 앱을 열어 직접 써 보세요.',
       button: '써 보기',
       starting: '앱을 준비하고 있어요…',
       opened: '내 앱이 Safari에서 열렸어요. 다 써 보면 여기로 돌아오세요.',

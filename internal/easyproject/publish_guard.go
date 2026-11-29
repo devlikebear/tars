@@ -6,10 +6,11 @@ import (
 	"strings"
 )
 
-// Publishing is a person's click (docs/decisions/vibe-publish.md). A
-// project's team runs in the auto permission mode once its plan is
-// approved, so the server gives every Claude Code run that works on a
-// project the deny rules below. Deny rules win in every permission mode.
+// TARS does not publish a project, and its team must not put one online
+// either (docs/decisions/vibe-publish.md). The team runs in the auto
+// permission mode once its plan is approved, so the server gives every
+// Claude Code run that works on a project the deny rules below. Deny rules
+// win in every permission mode.
 //
 // They match the text of a command, as a model usually writes it. They are
 // a guardrail, not a security boundary: a script can hide the command, and

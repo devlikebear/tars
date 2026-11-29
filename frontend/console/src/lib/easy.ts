@@ -26,13 +26,13 @@ export type EasyProject = {
 // One "change it like this" and the pipeline that makes it.
 export type EasyChange = { request: string; session_id: string; at: string }
 
-// The team, in the order it works. The publisher arrives with phase 5.
-export const EASY_BOTS = ['leader', 'maker', 'reviewer', 'checker', 'publisher'] as const
+// The team, in the order it works.
+export const EASY_BOTS = ['leader', 'maker', 'reviewer', 'checker'] as const
 export type EasyBot = (typeof EASY_BOTS)[number]
 
-// What a bot is doing: not its turn yet, at work, finished, waiting on the
-// person, or not part of this version.
-export type EasyBotState = 'waiting' | 'working' | 'done' | 'needs_you' | 'later'
+// What a bot is doing: not its turn yet, at work, finished, or waiting on
+// the person.
+export type EasyBotState = 'waiting' | 'working' | 'done' | 'needs_you'
 
 // Where the project is, as one word the screen turns into a sentence.
 export type EasyPhase =
@@ -72,7 +72,7 @@ export type EasyView = {
   // The card "Try again" answers on a stuck project: the open blocked
   // gate's. A project stuck with no such gate has nothing to try again.
   retry?: { cardId: string }
-  // The workspace (docs/plans/vibe-mode-redesign unit 4): which of the four
+  // The workspace (docs/plans/vibe-mode-redesign unit 4): which of the three
   // steps the project is in, the bot at work, the leader's questions, the
   // blueprint, the checks with their results and the team's log.
   step: EasyStep
@@ -84,9 +84,8 @@ export type EasyView = {
   log: EasyLogEntry[]
 }
 
-// The four steps of the workspace header. Publishing comes with a later
-// phase; until then it is never the step a project is in.
-export const EASY_STEPS = ['plan', 'make', 'check', 'publish'] as const
+// The three steps of the workspace header.
+export const EASY_STEPS = ['plan', 'make', 'check'] as const
 export type EasyStep = (typeof EASY_STEPS)[number]
 export type EasyStepState = 'done' | 'now' | 'next'
 
@@ -213,7 +212,7 @@ export function easyView(project: EasyProject, pipeline: (FocusPipeline & SavedF
 type PhaseView = Omit<EasyView, 'step' | 'steps' | 'working' | 'questions' | 'blueprint' | 'checks' | 'log'>
 
 function phaseView(project: EasyProject, pipeline: (FocusPipeline & SavedField) | null | undefined): PhaseView {
-  const bots: Record<EasyBot, EasyBotState> = { leader: 'waiting', maker: 'waiting', reviewer: 'waiting', checker: 'waiting', publisher: 'later' }
+  const bots: Record<EasyBot, EasyBotState> = { leader: 'waiting', maker: 'waiting', reviewer: 'waiting', checker: 'waiting' }
   if (project.status === 'failed') return { phase: 'failed', bots, errorCode: project.error_code || 'unknown' }
   if (project.status === 'creating' || !pipeline) {
     bots.leader = 'working'
@@ -363,7 +362,7 @@ function stepOf(view: PhaseView, pipeline: FocusPipeline | null | undefined, che
 }
 
 function stepsOf(step: EasyStep | null): Record<EasyStep, EasyStepState> {
-  const steps = { plan: 'done', make: 'done', check: 'done', publish: 'next' } as Record<EasyStep, EasyStepState>
+  const steps = { plan: 'done', make: 'done', check: 'done' } as Record<EasyStep, EasyStepState>
   if (!step) return steps
   const at = EASY_STEPS.indexOf(step)
   EASY_STEPS.forEach((s, i) => (steps[s] = i < at ? 'done' : i === at ? 'now' : 'next'))

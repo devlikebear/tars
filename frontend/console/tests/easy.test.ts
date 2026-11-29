@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 
 import { EASY_BOTS, EASY_SCREEN_PARTS, EASY_STEPS, START_STEPS, checksPassed, currentVersion, hasBlueprint, easyCanChange, easyLimitResets, easyLive, easyRetryAction, easyStuck, easyView, engineName, hiddenWordsIn, previewPollMs, previewReachable, recreateEasyProject, restoreErrorKey, runEasySetup, startSteps, versionLabel, versionRows, type EasyProject, type EasyVersion } from '../src/lib/easy.ts'
 import { easyEn, easyKo } from '../src/i18n/sections/easy.ts'
+import { PUBLISHING_WORDS } from './helpers/publishing.ts'
 import { phonesEn, phonesKo } from '../src/i18n/sections/phones.ts'
 
 test('the first run sets TARS up and waits for it to come back set up', async () => {
@@ -98,7 +99,7 @@ test('the plan waits for the person with the plan in its own words', () => {
   assert.equal(v.phase, 'approve')
   assert.equal(v.bots.leader, 'needs_you')
   assert.deepEqual(v.plan, { goal: 'A sign-up page', tasks: ['A sign-up form'] })
-  assert.equal(v.bots.publisher, 'later')
+  assert.deepEqual(Object.keys(v.bots), ['leader', 'maker', 'reviewer', 'checker'])
 })
 
 test('the team works through the stages; the checker works while checks run', () => {
@@ -258,7 +259,7 @@ test('the hidden words are found as words, in either language', () => {
   assert.deepEqual(hiddenWordsIn('파이프라인을 머지했어요'), ['머지', '파이프라인'])
 })
 
-test('no easy-mode sentence uses a hidden word', () => {
+test('no easy-mode sentence uses a hidden word or offers publishing', () => {
   for (const [lang, section] of [['en', easyEn], ['ko', easyKo]] as const) {
     const texts: string[] = []
     const walk = (v: unknown) => {
@@ -267,8 +268,13 @@ test('no easy-mode sentence uses a hidden word', () => {
       else if (v && typeof v === 'object') Object.values(v).forEach(walk)
     }
     walk(section)
-    for (const text of texts) assert.deepEqual(hiddenWordsIn(text), [], `${lang}: ${text}`)
+    for (const text of texts) {
+      assert.deepEqual(hiddenWordsIn(text), [], `${lang}: ${text}`)
+      assert.doesNotMatch(text, PUBLISHING_WORDS, lang)
+    }
   }
+  assert.deepEqual([...EASY_STEPS], ['plan', 'make', 'check'])
+  assert.deepEqual([easyEn.status.finished, easyKo.status.finished], ['Finished', '완성'])
   for (const bot of EASY_BOTS) assert.ok(easyEn.bots[bot] && easyKo.bots[bot], bot)
 })
 
@@ -435,7 +441,7 @@ test('the blueprint is the plan in plain words, with its checks not run yet', ()
   })
   assert.ok(hasBlueprint(v.blueprint!))
   assert.deepEqual(v.checks.map((c) => c.state), ['not_run', 'not_run'])
-  assert.deepEqual(v.steps, { plan: 'now', make: 'next', check: 'next', publish: 'next' })
+  assert.deepEqual(v.steps, { plan: 'now', make: 'next', check: 'next' })
   assert.deepEqual(v.log.map((l) => l.line), ['idea', 'drew'])
 
   // A plan from before blueprints has only its goal and tasks.
@@ -455,7 +461,7 @@ test('making: who works, the steps, and the checks still to run', () => {
   assert.equal(v.phase, 'building')
   assert.equal(v.step, 'make')
   assert.equal(v.working, 'maker')
-  assert.deepEqual(v.steps, { plan: 'done', make: 'now', check: 'next', publish: 'next' })
+  assert.deepEqual(v.steps, { plan: 'done', make: 'now', check: 'next' })
   assert.deepEqual(v.log.map((l) => [l.who, l.line]), [['you', 'idea'], ['leader', 'handed'], ['maker', 'making']])
   assert.deepEqual(checksPassed(v.checks), { passed: 0, total: 2 })
 
@@ -486,7 +492,7 @@ test('checking: the server\'s result per check, a failed one with its report', (
 
   const done = easyView(project(), pipeline({ finished_at: 'x', plan: blueprintPlan, stages: stages('done', 'done', 'done'), check_results: results!.slice(0, 1) } as Partial<FocusPipeline>))
   assert.equal(done.phase, 'finished')
-  assert.deepEqual(done.steps, { plan: 'done', make: 'done', check: 'done', publish: 'next' })
+  assert.deepEqual(done.steps, { plan: 'done', make: 'done', check: 'done' })
   assert.equal(done.working, undefined)
   assert.equal(done.log.at(-1)?.line, 'finished')
 })

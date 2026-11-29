@@ -114,10 +114,10 @@ func TestUserTemplateWebUI(t *testing.T) {
 	}
 }
 
-// Every turn that can change the app is told that publishing is the
-// person's click and how the database may change (vibe-publish.md): the
-// plan (which also writes the checks), making, and fixing.
-func TestWebAppInstructionsKeepPublishingAndDataSafe(t *testing.T) {
+// Every turn that can change the app is told never to deploy it or touch
+// remote data (vibe-publish.md): the plan (which also writes the checks),
+// making, and fixing. None of them says that TARS can publish.
+func TestWebAppInstructionsForbidDeploying(t *testing.T) {
 	tpl, _ := FindTemplate("", WebAppTemplateID)
 	texts := map[string]string{}
 	for _, s := range tpl.Stages {
@@ -134,16 +134,23 @@ func TestWebAppInstructionsKeepPublishingAndDataSafe(t *testing.T) {
 	for name, text := range texts {
 		for _, want := range []string{
 			"Never deploy or publish the app", "a temporary or preview deployment is one too",
-			"never sign in to a hosting account", "publishing is the person's own click",
+			"never sign in to a hosting account", "putting the app online is not part of this work",
 			"Never add a verify command, check or script that does any of these", "never pass `--remote`",
-			"only in numbered `.sql` files in `migrations/`", "never in app code",
-			"only add tables, indexes or columns", "never insert, update or delete rows", "never drop or rename",
-			"Never edit, delete or rename a migration file that exists", "a new file with a new name",
-			"Example or practice data never goes in a migration", "a published app starts empty", "`DB`",
+			"never set `remote` on a binding",
 		} {
 			if !strings.Contains(text, want) {
 				t.Errorf("%s lacks %q", name, want)
 			}
+		}
+		for _, gone := range []string{"own click", "published app", "migration"} {
+			if strings.Contains(text, gone) {
+				t.Errorf("%s still says %q", name, gone)
+			}
+		}
+	}
+	for _, name := range []string{string(StagePlan), "make"} {
+		if !strings.Contains(texts[name], "the D1 database bound as `DB`") {
+			t.Errorf("%s lacks the database binding", name)
 		}
 	}
 	if !strings.Contains(texts["plan"], "`--no-deploy`") {
@@ -156,8 +163,7 @@ func TestWebAppInstructionsKeepPublishingAndDataSafe(t *testing.T) {
 			continue
 		}
 		for _, s := range other.Stages {
-			if strings.Contains(s.Instructions+s.FixInstructions, webAppNoPublish) ||
-				strings.Contains(s.Instructions+s.FixInstructions, webAppData) {
+			if strings.Contains(s.Instructions+s.FixInstructions, webAppNoPublish) {
 				t.Errorf("%s/%s carries the web app rules", other.ID, s.ID)
 			}
 		}

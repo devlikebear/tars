@@ -3,12 +3,11 @@
   // the blueprint being made with the checks still to run. No preview and
   // no estimate (cut from the first version).
   import { t } from '../../i18n'
-  import type { EasyBot, EasyView } from '../../lib/easy'
+  import { EASY_BOTS, type EasyBot, type EasyView } from '../../lib/easy'
   import EasySketch from './EasySketch.svelte'
 
   let { view }: { view: EasyView } = $props()
 
-  const order: Exclude<EasyBot, 'publisher'>[] = ['leader', 'maker', 'reviewer', 'checker']
   const face = (bot: EasyBot) => Array.from($t.easy.bots[bot].name)[0] ?? ''
 </script>
 
@@ -26,7 +25,7 @@
   <div class="strip">
     <h3>{$t.easy.workspace.making.strip}</h3>
     <ol>
-      {#each order as bot (bot)}
+      {#each EASY_BOTS as bot (bot)}
         <li class="state-{view.bots[bot]}" data-testid="easy-strip-{bot}" data-state={view.bots[bot]}>
           <span class="when">{$t.easy.workspace.making.stripState[view.bots[bot]]}</span>
           <b>{$t.easy.workspace.making.stage[bot]}</b>

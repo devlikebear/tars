@@ -37,7 +37,7 @@ function project(id: string, state: EasyBoardState, minutesAgo: number, extra: P
 }
 
 test('every server state has exactly one column', () => {
-  const states: EasyBoardState[] = ['starting', 'failed', 'your_turn', 'working', 'paused', 'stuck', 'done', 'published']
+  const states: EasyBoardState[] = ['starting', 'failed', 'your_turn', 'working', 'paused', 'stuck', 'done']
   for (const s of states) {
     const holders = BOARD_COLUMNS.filter((c) => COLUMN_STATES[c].includes(s))
     assert.equal(holders.length, 1, s)
@@ -49,10 +49,10 @@ test('every server state has exactly one column', () => {
 })
 
 test('counts add up per column and over the board', () => {
-  const counts = { your_turn: 1, working: 2, starting: 1, paused: 1, stuck: 2, failed: 1, done: 7, published: 0 }
+  const counts = { your_turn: 1, working: 2, starting: 1, paused: 1, stuck: 2, failed: 1, done: 7 }
   assert.equal(columnCount('working', counts), 3)
   assert.equal(columnCount('stopped', counts), 4)
-  assert.equal(columnCount('published', {}), 0)
+  assert.equal(columnCount('done', {}), 0)
   assert.equal(boardTotal(counts), 15)
 })
 

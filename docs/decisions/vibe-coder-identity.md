@@ -4,6 +4,7 @@ Status: accepted 2026-11-21
 Date: 2026-11-21
 Amends: `product-focus.md` (audience, classification, freeze, success criteria), `bot-mode.md` §2, §5 and §8
 Amended: 2026-11-24, vibe mode only (see "Amendment 2026-11-24" below; principle 4, §4 and phase 7 are changed by it)
+Amended: 2026-11-29, no publishing in the first version (see "Amendment 2026-11-29" below; §3 to §5, §7 and phase 5 are changed by it)
 
 ## Context
 
@@ -48,7 +49,7 @@ The user brings their own AI subscription. A model that TARS provides is left op
 
 ### 3. One flow for every kind of work
 
-Every job runs the same five steps: **idea → plan → generate → check → publish**. Vibe coding is the first kind of work on that flow.
+Every job runs the same five steps: **idea → plan → generate → check → publish**. Vibe coding is the first kind of work on that flow. *(Amended 2026-11-29: the first version stops after check. See "Amendment 2026-11-29".)*
 
 A **work kind** bundles what one kind of work needs: the stage template, the bot team, how the result is shown, how it is checked, and where it is published. It stands on focus templates (`focuspipeline.Template`), which already run development, writing and research on one stage model; it adds no new way to run or to move between stages.
 
@@ -56,19 +57,19 @@ Three seams are built now so that other kinds can be added later, and nothing el
 
 1. The work kind itself. The first one is "make a web app".
 2. A result view per kind. The first one is a running web preview; a text viewer or a media player comes later.
-3. Publish targets as skills with a companion CLI in `tars-skills` (the extension rule in `CLAUDE.md`). The first one is a web deploy; YouTube or a social post comes later.
+3. Publish targets as skills with a companion CLI in `tars-skills` (the extension rule in `CLAUDE.md`). The first one is a web deploy; YouTube or a social post comes later. *(Amended 2026-11-29: the web deploy is not built, and publishing for other kinds of work is undecided.)*
 
 What differs for generated work and is allowed for in the design:
 
 - A novel has no exit code. The check step has two parts, an automatic check and a person's check, and the work kind sets the weight of each. For code the automatic check carries it.
 - Large media files do not belong in git. The easy screens say "version" and "go back"; the storage behind them can differ per kind. Only git is built now.
-- More accounts get connected over time. Connecting an account is one shared screen, shown at the moment an account is first needed, not in onboarding.
+- More accounts get connected over time. Connecting an account is one shared screen, shown at the moment an account is first needed, not in onboarding. *(Amended 2026-11-29: the first version has no such screen.)*
 
 ### 4. Easy mode by default, expert mode one click away
 
 *Amended 2026-11-24: expert mode is no longer one click away. It is hidden unless the config turns it on (`console.expert_mode`); see "Amendment 2026-11-24". The text below is the 2026-11-21 decision.*
 
-**Easy mode** is what a new install opens on. It has three everyday screens and two that appear only when needed:
+**Easy mode** is what a new install opens on. It has three everyday screens and two that appear only when needed *(amended 2026-11-29: the result has no publish, and there is no Connect screen)*:
 
 - **Start** (first run, or when the engine is not ready): the current state and the one next thing to do. No provider, tier or folder choice.
 - **Make:** one box to say what to make.
@@ -80,7 +81,7 @@ What differs for generated work and is allowed for in the design:
 
 **Expert mode** is the console as it is today: the session board, the focus pipeline screens, the chat workbench and settings. A switch in easy mode opens the same project there. Both modes read the same data, so there is nothing to sync. An existing workspace opens in expert mode, so current use does not change. Importing an existing project, GitHub and pull requests, template editing, changing a bot's engine or instructions, goal mode and permission modes are expert-mode features.
 
-**After the plan is approved, easy mode does not ask** (decided 2026-11-21). A beginner cannot judge a reviewer's finding, so an easy-mode project runs on goal mode's fixed policy once its plan is approved: low findings are set aside, every other one is fixed, retries have a budget, and the session's permission mode is `auto` meanwhile. Goal mode stays admin-only everywhere else; the exception is the project folder TARS created for easy mode (`Pipeline.GoalAfterPlan`, set by the server; goal mode starts inside the plan approval itself, before the build turn, and never again once a person has turned it off). Publishing is never part of it: it is always a person's click (§7).
+**After the plan is approved, easy mode does not ask** (decided 2026-11-21). A beginner cannot judge a reviewer's finding, so an easy-mode project runs on goal mode's fixed policy once its plan is approved: low findings are set aside, every other one is fixed, retries have a budget, and the session's permission mode is `auto` meanwhile. Goal mode stays admin-only everywhere else; the exception is the project folder TARS created for easy mode (`Pipeline.GoalAfterPlan`, set by the server; goal mode starts inside the plan approval itself, before the build turn, and never again once a person has turned it off). Publishing is never part of it: it is always a person's click (§7). *(Amended 2026-11-29: the first version has no publishing at all.)*
 
 A switch of every screen at once would shake the whole console e2e suite (`make console-e2e`; see the #1194 note in `CLAUDE.md`). The easy screens are added beside the existing ones and become the default for new installs only once they cover the first-run path.
 
@@ -108,7 +109,7 @@ Each bot is its own record (`bot-mode.md` §1) with its own **model** (engine), 
 | Maker | Builds to the plan | build stage | first version |
 | Reviewer | Looks for problems in what was made | review stage | first version |
 | Checker | Runs it and reports pass or fail | verify commands, scripted browser checks | first version |
-| Publisher | Puts it online | publish stage, a deploy skill | first version |
+| Publisher | Puts it online | publish stage, a deploy skill | first version *(amended 2026-11-29: not built; the first version's team is the four bots above)* |
 | Operations | Watches what was published | nothing yet (pulse watches TARS itself) | later |
 | Automation | Repeats a job on a schedule | cron, with no beginner screen | later |
 
@@ -117,7 +118,7 @@ The names are a proposal; they were chosen to fit generated work too.
 - The checker's verdict is a script's exit code, not a model's opinion. It is drawn as a bot, and the transition still rests on the fact.
 - The server hands work from one bot to the next. Bots do not message each other or decide whose turn it is (`bot-mode.md` §6).
 - A bot's permission ceiling can only narrow what a stage may do, and a bot is not a security boundary (`bot-mode.md` §6, §9).
-- The first five bots can ship as names on existing stages before bot records exist (phase 2). Records, per-bot setup, adding a bot and mapping bots to template stages come in phase 6.
+- *(Amended 2026-11-29: four bots, without the publisher.)* The first five bots can ship as names on existing stages before bot records exist (phase 2). Records, per-bot setup, adding a bot and mapping bots to template stages come in phase 6.
 
 ### 6. Checking the result is the core of the product
 
@@ -129,9 +130,9 @@ A failed check is told in plain words: which screen, what was expected, what was
 
 - **What can be made:** web apps only, on one technical stack that the work kind fixes, because a beginner cannot choose one.
 - **The stack (decided 2026-11-21):** React and TypeScript on Vite with the Cloudflare Vite plugin; server code is a Worker in the same project, written with Hono; saved data is D1; styling is Tailwind. One command starts the preview, the page and the API answer on one address, and the preview runs in the same runtime the published app does, with D1 simulated on the user's computer and no Cloudflare account until publish. Measured that day on the maintainer's Mac (Node 26, a fast connection) with Cloudflare's own scaffolder (`create-cloudflare` 2.75.0, `--framework=react`): scaffold and install 25 s with an empty package cache and 10 s with a warm one, 2 s more to add Hono and Tailwind, first page from the preview server after about 1 s, a build in 1 s; a row written through a Hono route to local D1 was still there after a restart. Not measured: a slow connection, an older Mac, installing Node itself, a real deploy, and how well a model builds on this stack.
-- **Saved data is in.** A sign-up form is among the first things a beginner asks for, and local D1 needs no account, so an app that stores data can be made, previewed and published. Secrets (payments, outside API keys) stay out.
-- **Where it ends:** at publish, with one real target. Publishing is the last step of the shared flow, and stopping before it would leave the most important seam untested. The candidate is Cloudflare (a free account, upload without GitHub, no deploy quota that repeated publishing runs into); its limits are checked against the official documentation before it is built.
-- **Publishing is always a person's click.** It cannot be undone, so goal mode never does it. The server reads the published address itself before saying it is online.
+- **Saved data is in.** A sign-up form is among the first things a beginner asks for, and local D1 needs no account, so an app that stores data can be made, previewed and published *(amended 2026-11-29: made and previewed, not published)*. Secrets (payments, outside API keys) stay out.
+- **Where it ends** *(amended 2026-11-29: with the checked app running on the person's computer; the rest of this item is the 2026-11-21 decision)*: at publish, with one real target. Publishing is the last step of the shared flow, and stopping before it would leave the most important seam untested. The candidate is Cloudflare (a free account, upload without GitHub, no deploy quota that repeated publishing runs into); its limits are checked against the official documentation before it is built.
+- **Publishing is always a person's click.** It cannot be undone, so goal mode never does it. The server reads the published address itself before saying it is online. *(Amended 2026-11-29: the first version has no publishing. The rule holds for any that is added later.)*
 - **Platform:** the macOS desktop app first. It is the only install that already carries the server.
 - **The measure:** a new user gets from installing the app to seeing their own idea running within 10 minutes.
 
@@ -153,7 +154,7 @@ The easy screens are added beside the existing ones throughout.
 2. **The easy flow.** The "make a web app" work kind (the built-in `webapp` template: plan, make, review, no pull request, marked `web_ui` so phase 1's checks apply), a template that ends without a pull request and applies verified work to the project (the server commits it as a version the moment the last verification passes; `Pipeline.Saved`), creating the project folder and its version control without asking (`internal/easyproject`, `POST /v1/easy/projects`: a folder under `~/TARS Projects`, the pinned scaffolder, git, then the pipeline, its first turn sent by the server; a real scaffold took 10 to 16 s on 2026-11-21), the Make and Progress screens (`/console/easy`), and the bots shown on stages. Done when one sentence leads to "finished" with none of the hidden words on screen (checked automatically).
 3. **The result.** Running the user's app and showing it, "change it like this", and going back to an earlier version. Running and showing it: the finished project's result screen starts the project's own development server on a free loopback port and shows it in place (`easyproject.Previews`, `/v1/easy/projects/{id}/preview`); the server stops a preview nobody has looked at for ten minutes. A console opened from another computer cannot show it, because the app answers only on the computer TARS runs on. "Change it like this": once a version is saved, the person's words open the next run in the same folder (`POST /v1/easy/projects/{id}/changes`), which plans, waits for approval, runs on goal mode and saves a new version like the first; one run works in the folder at a time. Going back: the result screen lists the saved versions in the team's own words; going back to one saves its files as the newest version, so nothing is rewritten and the versions after it stay in the list. Files the history does not hold (installed packages, the app's local data) are not changed by going back.
 4. **Onboarding.** The Start screen, checking the engine's install and sign-in, and plain messages for subscription limits. The Start screen (`GET /v1/easy/readiness`, `easyproject.ReadinessOf`) replaces the make box while this computer lacks what a project needs. It checks two things: the engine (an engine is chosen, a CLI engine's program is installed, and Claude Code is signed in, read with `claude auth status`, which spends no usage) and the build tools (Node and npm). It explains only the next step, in that order, and checks again by itself every few seconds. Easy mode on a server with no AI set up does not open the setup wizard. It sets up Claude Code on every tier itself (`POST /v1/admin/setup/easy`, only while setup is still needed) and waits for the restart, so a beginner never picks a provider or a tier. A turn refused by the subscription's usage limit is recorded as such when it fails (`BlockedFact.UsageLimit`, with when it lifts in the provider's words or as a time), so the progress screen says the team is taking a break and when the AI comes back, instead of "needs a look". Goal mode stops on it rather than retrying into the limit; **Continue** retries the refused turn and, for an easy project whose goal mode the limit ended, turns goal mode back on (`GoalDueOnApproval`). Nothing waits for the reset by itself: a limit's reset time is not always given, and a retry that lands while the limit is still spent only pauses again. Done when three people other than the maintainer get from install to a first result within 10 minutes, without help.
-5. **Publish.** The publish stage, the Connect screen and the deploy skill. Done when the published address opens and the server has read its answer. The design, the decisions and the order of work are in [`vibe-publish.md`](vibe-publish.md) (2026-11-29). Only its first PR is built: it keeps the team from publishing and sets the data-change rules.
+5. **Publish.** *(Stopped 2026-11-29 and will not be built; see "Amendment 2026-11-29".)* The publish stage, the Connect screen and the deploy skill. Done when the published address opens and the server has read its answer.
 6. **Bots.** Bot records with their own model, instructions, skills, tools and memory; adding a bot by describing it; a template stage naming its bot (`bot-mode.md` phase 2 and the editor of its phase 3). Done when a bot the user added runs a stage of the user's own template with its own model and memory.
 7. **Expert switch and handoff.** The mode switch, "open this folder in another tool", and `claude-code-handoff.md` phase 1. *(Amended 2026-11-24: there is no switch inside vibe mode. The config field `console.expert_mode` is the switch, and handoff features belong to expert mode.)*
 
@@ -171,6 +172,26 @@ What changes:
 - The server sends the flag to every caller on `/v1/healthz`, because a user-role console cannot read the config and must know before it draws anything. It is a console setting, not an access boundary: the workbench's API routes keep their own authentication.
 
 Not changed: principles 1 to 3 and 5, §1 to §3 and §5 to §7, and every rule about hidden words, facts deciding transitions and publishing being a person's click.
+
+## Amendment 2026-11-29: no publishing in the first version
+
+The owner stopped publishing on 2026-11-29, before any live check. **The first version ends with the checked app running on the person's computer.** It has no publishing, no Connect screen and no publisher bot, and no screen shows or promises them. Phase 5 will not be built. What was researched and what stays are in [`vibe-publish.md`](vibe-publish.md).
+
+What changes:
+
+- **§3, the shared flow.** Vibe coding runs idea → plan → generate → check. The third seam, publish targets as skills, is not built, so no web deploy skill is added.
+- **§4.** The Result screen has the running app, "change it like this" and going back to an earlier version. There is no Connect screen.
+- **§5.** The first version's team is the leader, maker, reviewer and checker. The operations bot, which would watch what was published, has nothing to watch.
+- **§7, "Where it ends".** It ends with the app checked and running on the person's computer, not at publish. A paired phone can still open that app while the computer is on. Where an earlier section counts publishing as part of the first version, this amendment replaces it.
+- **Phase 5** is stopped. The other phases stand.
+
+What stays:
+
+- **Publishing is always a person's click.** This is still the general rule for any publishing added later. Goal mode never publishes, and the server reads a published address itself before saying it is online.
+- **The team is kept from deploying.** A bot should not put an app on the internet when TARS itself cannot. The deny rules and the template's instructions stay (`vibe-publish.md`, "As built: the publish guard").
+- **The fixed stack of §7** stays, with D1 simulated on the person's computer and no Cloudflare account.
+
+**Undecided:** publishing for other kinds of work, such as video or books. This amendment neither plans nor rules it out.
 
 ## Consequences
 

@@ -7,7 +7,7 @@
 import { easyBase, type EasyProject, type EasyView } from './easy.ts'
 
 // A project's board state, as the server gives it.
-export type EasyBoardState = 'starting' | 'failed' | 'your_turn' | 'working' | 'paused' | 'stuck' | 'done' | 'published'
+export type EasyBoardState = 'starting' | 'failed' | 'your_turn' | 'working' | 'paused' | 'stuck' | 'done'
 
 // The facts a card shows (easyproject.Board).
 export type EasyBoard = {
@@ -44,10 +44,10 @@ export function listQueryString(q: EasyListQuery): string {
   return s ? `?${s}` : ''
 }
 
-// The board's five columns and the server states each one holds, in the
+// The board's four columns and the server states each one holds, in the
 // order the design shows them. A project being set up is already the
 // team's work; one that could not start has stopped like a stuck one.
-export const BOARD_COLUMNS = ['your_turn', 'working', 'stopped', 'done', 'published'] as const
+export const BOARD_COLUMNS = ['your_turn', 'working', 'stopped', 'done'] as const
 export type EasyColumn = (typeof BOARD_COLUMNS)[number]
 
 export const COLUMN_STATES: Record<EasyColumn, EasyBoardState[]> = {
@@ -55,7 +55,6 @@ export const COLUMN_STATES: Record<EasyColumn, EasyBoardState[]> = {
   working: ['working', 'starting'],
   stopped: ['paused', 'stuck', 'failed'],
   done: ['done'],
-  published: ['published'],
 }
 
 export function columnOf(state: EasyBoardState): EasyColumn {
@@ -215,7 +214,7 @@ export function homeRecent(recent: EasyListed[], waiting: EasyListed | undefined
 
 // What a card's line says, as a key into the strings, with what it needs.
 export type CardLine =
-  | { key: 'plan' | 'question' | 'waiting' | 'working' | 'starting' | 'failed' | 'stopped' | 'stuck' | 'saveFailed' | 'pausedSoon' | 'published' }
+  | { key: 'plan' | 'question' | 'waiting' | 'working' | 'starting' | 'failed' | 'stopped' | 'stuck' | 'saveFailed' | 'pausedSoon' }
   | { key: 'paused'; when: string }
   | { key: 'done'; ago: string }
 
@@ -242,8 +241,6 @@ export function cardLine(board: EasyBoard, locale: string, now = new Date()): { 
     case 'done':
       if (board.save_failed) return { line: { key: 'saveFailed' }, tone: 'problem' }
       return { line: { key: 'done', ago: easyAgo(board.changed_at, locale, now) }, tone: 'quiet' }
-    case 'published':
-      return { line: { key: 'published' }, tone: 'quiet' }
   }
   return { line: { key: 'working' }, tone: 'work' }
 }

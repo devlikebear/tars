@@ -16,6 +16,7 @@ import type { EasyPreview } from '../src/lib/easy.ts'
 import { phoneEn, phoneKo } from '../src/i18n/sections/phone.ts'
 import { easyKo } from '../src/i18n/sections/easy.ts'
 import { readFileSync, readdirSync } from 'node:fs'
+import { PUBLISHING_WORDS } from './helpers/publishing.ts'
 import { compileSvelteModule } from './helpers/compileSvelteModule.ts'
 import type * as ProjectStoreModule from '../src/lib/mobile/projectStore.svelte.ts'
 import type { FocusPipeline } from '../src/lib/types.ts'
@@ -36,7 +37,6 @@ test('the list puts what waits on the person first, then making, stopped and fin
     project('making', 'working', '2026-11-20T10:00:00Z'),
     project('paused', 'paused', '2026-11-20T11:00:00Z'),
     project('done-new', 'done', '2026-11-21T09:00:00Z', 'mini'),
-    project('online', 'published', '2026-11-19T09:00:00Z'),
     project('ready', 'starting', '2026-11-20T09:30:00Z'),
   ]
   assert.deepEqual(
@@ -45,14 +45,14 @@ test('the list puts what waits on the person first, then making, stopped and fin
       ['your_turn', ['turn']],
       ['working', ['making', 'ready']],
       ['stopped', ['paused']],
-      ['done', ['done-new', 'done-old', 'online']],
+      ['done', ['done-new', 'done-old']],
     ],
   )
   // A filter shows only its section; stopped projects show under All only.
   assert.deepEqual(phoneSections(list, 'working').map((s) => s.section), ['working'])
   assert.deepEqual(phoneSections(list, 'your_turn').map((s) => s.projects.length), [1])
   assert.deepEqual(phoneSections([], 'all'), [])
-  assert.deepEqual(filterCounts(list), { all: 7, your_turn: 1, working: 2, done: 3 })
+  assert.deepEqual(filterCounts(list), { all: 6, your_turn: 1, working: 2, done: 2 })
   assert.equal(waitingCount(list), 1)
 })
 
@@ -236,6 +236,14 @@ test('no phone sentence uses a hidden word', () => {
     assert.ok(texts.length > 40)
     for (const text of texts) assert.deepEqual(hiddenWordsIn(text), [], `${lang}: ${text}`)
   }
+})
+
+test('the phone offers no publishing, and a finished project is just finished', () => {
+  for (const text of phoneTexts([phoneEn, phoneKo])) assert.doesNotMatch(text, PUBLISHING_WORDS)
+  assert.equal(phoneEn.projects.sections.done, 'Finished')
+  assert.equal(phoneKo.projects.sections.done, '완성')
+  const screen = readFileSync(new URL('../src/mobile/MobileProject.svelte', import.meta.url), 'utf8')
+  assert.doesNotMatch(screen, /publish/i)
 })
 
 test('the phone calls the desk a computer everywhere, pairing included', () => {

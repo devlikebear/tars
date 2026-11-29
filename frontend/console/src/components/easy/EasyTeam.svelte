@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The workspace's left column: the five bots with what each is doing,
+  // The workspace's left column: the four bots with what each is doing,
   // and the team's log — fixed sentences built by easyView from what the
   // server keeps, with the leader's questions in it. A question's choices
   // answer its decision card (onAnswer); the "you decide" choice sends the
@@ -83,7 +83,7 @@
     padding: var(--space-3) var(--space-4);
     border-bottom: 1px solid var(--border-subtle);
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: var(--space-1);
     text-align: center;
     font-size: var(--text-xs);
@@ -127,9 +127,6 @@
   .state-needs_you .face {
     background: var(--warning-muted);
     border: 1.5px solid var(--warning);
-  }
-  .state-later {
-    opacity: 0.55;
   }
   .log {
     list-style: none;

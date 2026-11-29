@@ -1,13 +1,13 @@
 # Vibe mode redesign: development plan
 
-Status: plan, 2026-11-24. Owner decisions in this file were made that day.
+Status: plan, 2026-11-24. Owner decisions in this file were made that day. **Unit 9 (publishing) was stopped by the owner on 2026-11-29** and will not be built.
 
 Vibe mode (the console's easy mode, `docs/decisions/vibe-coder-identity.md`) works through phase 4 but its screens are a text box, a status pill and a stacked page. The owner judged them not good enough to release and approved a new design for the desktop console and the iPhone app. This plan turns that design into work units, one pull request each.
 
 ## What to read first
 
 - `docs/decisions/vibe-coder-identity.md`: who the product is for and the rules that do not change.
-- `screens/`: the approved design, one file per screen. `D-*.dc.html` are the desktop console, `M-*.dc.html` the iPhone app. They are static markup: read the copy, the structure and the inline styles. They do not render outside the design tool.
+- `screens/`: the approved design, one file per screen. `D-*.dc.html` are the desktop console, `M-*.dc.html` the iPhone app. They are static markup: read the copy, the structure and the inline styles. They do not render outside the design tool. They are kept as history: `D-Publish` and `M-Publish` are not built, and neither are the publishing parts of the other screens (the Publish button and step, the publisher bot, the online state, and the board's Online column).
 - `frontend/console/DESIGN.md`: the console's design rules. The design uses its tokens, so build with the tokens, not with the hex values in the screens.
 
 ## Owner decisions
@@ -24,7 +24,7 @@ Decision 1 changes `vibe-coder-identity.md` §4 ("expert mode one click away") a
 - Every stage transition is decided by a fact the server reads (an exit code, a probe). No model is asked whether work is done. No unit adds a new way to move between stages.
 - No vibe-mode string may contain a hidden word (`EASY_HIDDEN_WORDS` in `frontend/console/src/lib/easy.ts`). `tests/easy.test.ts` and `e2e/easy.spec.ts` enforce it; new screens join those tests.
 - A pipeline that opts into nothing stays byte-identical: `internal/focuspipeline/testdata/no_opt_in.golden` is never rewritten.
-- Publishing is always a person's click.
+- Publishing is always a person's click. Vibe mode has no publishing (unit 9 was stopped), and the team is kept from deploying.
 - After the plan is approved, vibe mode does not ask the person anything until the work is done, paused or stuck.
 - New UI text goes through `$t` in English and Korean. Design tokens come from `app.css`.
 
@@ -78,7 +78,7 @@ Hide expert mode and focus mode from a vibe-mode user.
 
 The board needs a state per project in one call. Today the record knows only `creating`, `ready`, `failed`, and the console reads one pipeline per project.
 
-- A pure function gives a project its board state from the record and its pipeline: `your_turn` (plan gate open, or stuck), `working`, `paused` (usage limit), `stuck`, `done`, `published` (reserved for unit 9), `starting`, `failed`. `GET /v1/easy/projects` returns it with the one line the card shows (for example the waiting reason), reading the pipelines on the server.
+- A pure function gives a project its board state from the record and its pipeline: `your_turn` (plan gate open, or stuck), `working`, `paused` (usage limit), `stuck`, `done`, `starting`, `failed`. (`published` was reserved for unit 9 and has been removed.) `GET /v1/easy/projects` returns it with the one line the card shows (for example the waiting reason), reading the pipelines on the server.
 - The list takes `state`, `limit` and a cursor, newest change first, and returns counts per state.
 - `PATCH /v1/easy/projects/{id}` renames and archives or restores. An archived project leaves the board and appears under `?archived=1`.
 - `DELETE /v1/easy/projects/{id}` is refused while the team works. It stops the preview and moves the project folder into a `.deleted` folder beside the projects, so a mistake can be undone by hand. It never removes a folder outside the projects directory.
@@ -92,7 +92,7 @@ The board needs a state per project in one call. Today the record knows only `cr
 
 - A vibe-mode shell: the top bar with **New** and **My projects** (with the count of projects waiting on the person) and the AI connection dot.
 - Home: the idea box, the team strip, example ideas, the three most recent projects with a waiting one first.
-- Board: five columns by state, moved only by the server's state; search by name; five cards per column then "more"; the card menu (open, rename, archive, delete with a confirmation); the archive view; an empty state per column.
+- Board: four columns by state, moved only by the server's state; search by name; five cards per column then "more"; the card menu (open, rename, archive, delete with a confirmation); the archive view; an empty state per column.
 - Reuse: `EasyHome.svelte`'s create flow and example strings, the list from unit 1.
 - Done: the hidden-word tests cover both screens; an e2e spec creates a project from the home screen and finds it on the board.
 
@@ -111,7 +111,7 @@ The board needs a state per project in one call. Today the record knows only `cr
 
 `screens/D-Plan.dc.html`, `screens/D-Make.dc.html`, `screens/D-Check.dc.html`.
 
-- One workspace per project: the header with four steps (plan, make, check, publish) and the state pill; the team row and conversation on the left; the stage's own content on the right; one bar at the bottom with the single thing to press.
+- One workspace per project: the header with three steps (plan, make, check) and the state pill; the team row and conversation on the left; the stage's own content on the right; one bar at the bottom with the single thing to press.
 - Plan: answer the questions, read the blueprint, approve, or say what to change.
 - Making: who is working, the stage strip, the blueprint and the checks not yet run. No preview, no estimate.
 - Checking: the results by check, a failed one with expected and seen, the count passed.
@@ -123,7 +123,7 @@ The board needs a state per project in one call. Today the record knows only `cr
 
 `screens/D-Result.dc.html`, `screens/D-States.dc.html`, `screens/D-Start.dc.html`.
 
-- Result: the running app with PC and phone widths, reload and open in a new window; the change box; saved notes offered as changes; the version strip with going back; the bar with **Publish**, disabled with a plain reason until unit 9.
+- Result: the running app with PC and phone widths, reload and open in a new window; the change box; saved notes offered as changes; the version strip with going back. (The bar's disabled **Publish** button was removed when unit 9 was stopped.)
 - A change keeps today's flow (a plan, an approval, then goal mode). The workspace shows the change's small blueprint for approval. Building changes without an approval needs a decision-record change and is not in this unit.
 - States: getting ready (three steps and the five failure codes with **Try again**), paused on the usage limit (with and without a known time), stuck (the failed check, a box to explain again, **Try again**).
 - First run: restyle `EasyStart.svelte` and `EasySetup.svelte` to the design, and say that a paid Claude plan is needed. The "open the sign-in window" button needs the desktop shell and is not in this unit; keep the copyable command inside the folded help.
@@ -147,7 +147,7 @@ The preview answers only on the desk's loopback address, and the server refuses 
 
 - Start with a short design note in this folder: how the relay is addressed and how a web view's requests are authorized without a bearer header (a short-lived token in the path is the likely answer), what a relayed app may reach, and how the dev server's live-reload socket is handled.
 - Then build it. The relay serves only a running preview of a project the device may reach.
-- This unit has the most risk. If the note finds no safe design, the phone shows the result's checks and versions and opens the app only after publishing.
+- This unit has the most risk. If the note finds no safe design, the phone shows the result's checks and versions but does not open the app.
 - Done: the note is reviewed before code; the phone shows a running app over the tailnet in the simulator.
 
 ### Unit 8. The phone screens (app)
@@ -160,12 +160,9 @@ The preview answers only on the desk's loopback address, and the server refuses 
 - Reuse: the Desktops tab, `PairSheet.svelte`, `ideaStore`, `DesktopEvents`, `requestJSONAt`.
 - Done: on the demo desk and against a paired loopback desk, an idea goes to a finished project from the phone.
 
-### Unit 9. Publish (phase 5 of the decision record)
+### Unit 9. Publish (stopped 2026-11-29, will not be built)
 
-`screens/D-Publish.dc.html`, `screens/M-Publish.dc.html`. Its own track; it does not block units 0 to 8. The design, the decisions and the order of its 8 PRs are in [`docs/decisions/vibe-publish.md`](../../decisions/vibe-publish.md) (2026-11-29). Only PR 1 is built: it keeps the team from publishing and sets the data-change rules.
-
-- First check the publishing target's limits and sign-in flow against its official documentation, including whether a phone can start the sign-in and whether an address can be chosen per project. The screens leave the price line and the address rule as placeholders until then.
-- Then: the deploy skill in `tars-skills`, the publish step, the Connect step, reading the published address before saying it is online, the `published` state, "see who signed up", and taking a publication down.
+The owner stopped this unit before its live check. No publishing screen, step or server feature will be built, and `screens/D-Publish.dc.html` and `screens/M-Publish.dc.html` are kept only as history. What stays is the guard that keeps the team from deploying. The stop, the guard and the research are in [`docs/decisions/vibe-publish.md`](../../decisions/vibe-publish.md).
 
 ### Unit 10. Later
 
@@ -180,7 +177,8 @@ The preview answers only on the desk's loopback address, and the server refuses 
 0 ─┬─ 1 ── 2
    └─ 3 ── 4 ── 5
 1 ── 6 ── 8 (after 4 and 5)
-7 runs beside 8; 9 runs on its own track
+7 runs beside 8
+9 stopped (2026-11-29)
 ```
 
 Units 1 and 3 touch different packages and can run at the same time. Two units that touch the same files never run together.
