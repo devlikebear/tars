@@ -1,6 +1,6 @@
 # Decision: Bots are the front of TARS and the workers of a pipeline
 
-Status: proposed (draft, not accepted); amended 2026-11-21 by [`vibe-coder-identity.md`](vibe-coder-identity.md), which replaces §2, §7 and part of §8 and gives the phases their place (notes marked "Amended" below)
+Status: proposed (draft, not accepted); amended 2026-11-21 by [`vibe-coder-identity.md`](vibe-coder-identity.md), which replaces §2, §7 and part of §8 and gives the phases their place (notes marked "Amended" below). Its "Amendment 2026-11-29: how bots are built" is the approved design for phase 2 and the editor of phase 3, and applies wherever this record differs
 Date: 2026-11-21
 
 ## Context

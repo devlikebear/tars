@@ -193,6 +193,32 @@ What stays:
 
 **Undecided:** publishing for other kinds of work, such as video or books. This amendment neither plans nor rules it out.
 
+## Amendment 2026-11-29: how bots are built (phase 6)
+
+The owner approved this design on 2026-11-29, after a small experiment with Claude Code 2.1.331. It adds detail to §5 and to `bot-mode.md` §1, §3, §4 and §6. Where they differ, this amendment applies.
+
+**Decided by the owner**
+
+- **Screens.** Adding bots and choosing who does each stage happens on a **Team** screen in vibe mode, for web apps. Choosing bots cannot change the stages, their order or the safety rules.
+- **Memory.** Facts about the user and the project are shared. What a bot learned in its role is its own. A bot cannot freely change the shared facts about the user. This keeps memory organized; it does not keep it secret.
+- **Phones.** A phone cannot add, edit, delete or choose bots. Work started from a phone uses the team saved at the desk: the project's own team, or the desk's default team for a new project.
+
+**The design the owner approved**
+
+- **Records.** A bot's engine is a tier. A bot names only skills, tools and MCP servers that are already configured. It holds no commands, MCP server definitions or credentials. The server checks the record, and a person at the desk approves it before it is saved. The built-in bots cannot be overwritten, and records are never read from a repository.
+- **A session for each bot.** In a pipeline, each bot works in its own fresh session and gets a handoff written by the server (the goal, the approved plan, its stage's work and the recorded results). In the experiment, a resumed session kept the first role by default. With `--system-prompt-snapshot off`, the new role applied, but the earlier conversation was still visible. A pipeline keeps a copy of each bot it uses, so later edits do not change a running pipeline.
+- **Transitions.** Facts still decide every transition. The checker is still a script's exit code, and no bot can replace it. Pipelines that name no bot behave as before (`no_opt_in.golden` is not rewritten).
+- **Tools.** A bot's Claude Code built-in tools are limited with `--tools` on every call, including resumes and retries. This must first be shown to work with TARS's own tool bridge. A bot's permission ceiling is applied last and can only narrow. A bot's list of skills does not hide skills the owner has installed.
+- **Vibe projects.** Bots run only on `claude-code-cli`. The publish guard and the no-publish instructions apply to every bot. In the first version, a bot the user added gets no extra MCP servers.
+
+**Accepted limits**
+
+- **Files.** Claude Code's deny rules did not stop a script from changing bot records, and memory files have the same risk. Before using a record, the server checks it against what was approved at the desk and refuses it if it has changed. A team that can also change the approved copy or the pipeline's own copy can still get around this check. Only isolation by the operating system would be a real boundary. It is not part of this version.
+- **Publishing.** The guard refused the direct command, but it did not stop a script file, a Python subprocess or a stand-in MCP tool. It is still a guardrail, not a security boundary (`vibe-publish.md`). Work started from a phone has the same limits.
+- **Not settled.** The experiments called Claude Code directly, not through TARS. They did not settle package scripts or whether a project's `CLAUDE.md` loads. They did not test long conversations or compaction. Each PR tests what it depends on.
+
+**Order.** Each PR is merged before the next one that depends on it or changes the same files: (1) template drafts keep their settings; (2) resuming across providers, plus checking whether changed instructions reach resumed turns; (3) bot records; (4) bots on stages, with a session for each bot, handoffs and recovery; (5) skills, tools and the permission ceiling; (6) memory for each bot; (7) the user's own team in vibe projects; (8) the Team screen; (9) the acceptance check from phase 6.
+
 ## Consequences
 
 - **The README and the marketing site lead with the beginner.** For example: "Say what you want to make; TARS builds it, checks that it works and shows you." The pipeline explanation moves under it.
@@ -207,8 +233,8 @@ What stays:
 2. Whether importing an existing project belongs in easy mode. This record keeps it in expert mode; that was not discussed with the maintainer.
 3. The bot names (§5).
 4. How the CASE companion relates to the bot team: whether CASE is the leader bot or stays separate.
-5. Where adding a bot and mapping bots to stages live. Adding a bot by describing it suits easy mode; editing a template's stages is an expert-mode screen today. Not yet decided: whether easy mode gets a simple "team" screen for both.
-6. What a bot's own memory holds and what stays shared. Proposed: facts about the user and the project are shared; what a bot learned doing its own role is its own.
+5. *(Decided 2026-11-29: a Team screen in vibe mode.)* Where adding a bot and mapping bots to stages live. Adding a bot by describing it suits easy mode; editing a template's stages is an expert-mode screen today. Not yet decided: whether easy mode gets a simple "team" screen for both.
+6. *(Decided 2026-11-29: as proposed.)* What a bot's own memory holds and what stays shared. Proposed: facts about the user and the project are shared; what a bot learned doing its own role is its own.
 7. Whether easy mode asks the user to approve the plan. This record keeps the approval. If a beginner cannot judge a plan, starting at once and correcting on the result screen may serve better.
 
 ## Re-evaluate when
