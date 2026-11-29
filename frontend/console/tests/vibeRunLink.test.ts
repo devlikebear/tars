@@ -63,6 +63,17 @@ test('a first run a change replaced is placed by its folder, and handed over as 
   assert.equal(await runLinkAddress('b-first', r), '/console/easy/b?session=b-second')
 })
 
+test('a replaced first run whose session is gone leads to My projects, and not back to a run link', async () => {
+  // Until a change, the record itself names the first run.
+  assert.equal(await runLinkAddress('b-first', reads({ active: [project('b')] }).r), '/console/easy/b?session=b-first')
+  // After one, with its session deleted (folders fails), nothing places it.
+  const { r, asked } = reads({ active: [project('a'), changed] })
+  const address = await runLinkAddress('b-first', r)
+  assert.equal(address, '/console/easy/projects?session=b-first')
+  assert.deepEqual(asked, ['active', 'folders b-first'])
+  assert.equal(runLinkSession(false, false, resolveRoute(address)), '', 'the page it opens is not looked up again')
+})
+
 test('a run with no project leads to My projects, with the run kept for the app', async () => {
   const { r } = reads({ active: [project('a')], folders: { dev: ['/p/a-other'] } })
   assert.equal(await runLinkAddress('dev', r), '/console/easy/projects?session=dev')
