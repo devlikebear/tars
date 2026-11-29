@@ -1,10 +1,11 @@
 <script lang="ts">
-  // On an iPhone, a pipeline's page offers to open the same pipeline in the
-  // TARS app (docs/decisions/mobile-remote.md §7). A Telegram alert links to
+  // On an iPhone, a pipeline's page (in vibe mode, the project an alert
+  // opened) offers to open the same thing in the TARS app (docs/decisions/mobile-remote.md §7). A Telegram alert links to
   // the console because Telegram makes only http(s) links tappable; this line
   // is the step from there into the app. In flow, never over the page, so it
   // covers no button; closing it keeps the browser.
   import { t } from '../i18n'
+  import { consoleMode } from '../lib/stores/consoleMode.svelte'
 
   interface Props {
     link: string
@@ -17,7 +18,7 @@
 </script>
 
 <div class="app-handoff" class:top role="status" data-testid="app-handoff">
-  <span>{$t.phones.handoffText}</span>
+  <span>{consoleMode.expert ? $t.phones.handoffText : $t.easy.settings.phones.handoffText}</span>
   <a class="btn btn-primary btn-sm" href={link}>{$t.phones.handoffOpen}</a>
   <button type="button" class="app-handoff-dismiss" aria-label={$t.phones.handoffDismissAria} onclick={onDismiss}>×</button>
 </div>

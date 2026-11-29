@@ -258,6 +258,20 @@ test('no Korean phone sentence leaves the particle to the reader, like 이(가)'
   for (const text of phoneTexts([phoneKo, easyKo])) assert.doesNotMatch(text, /\((가|이|를|을|으|은|는|와|과)\)/, text)
 })
 
+test('the idea and change fields share a dictation hint that VoiceOver reads and that promises no microphone', () => {
+  // Dictation is off on some phones and missing in some languages, so the
+  // sentence starts from the microphone being there.
+  assert.match(phoneEn.dictationHint, /^If .*microphone/)
+  assert.match(phoneKo.dictationHint, /마이크가 보이면/)
+  for (const [file, field] of [['NewView', 'phone-idea'], ['MobileProject', 'phone-change-input']]) {
+    const source = readFileSync(new URL(`../src/mobile/${file}.svelte`, import.meta.url), 'utf8')
+    const textarea = source.match(new RegExp(`<textarea id="${field}"[^>]*>`))?.[0] ?? ''
+    const describedBy = textarea.match(/aria-describedby="([^"]+)"/)?.[1].split(' ') ?? []
+    const hint = source.match(/<p id="([^"]+)"[^>]*>\{\$t\.phone\.dictationHint\}<\/p>/)?.[1]
+    assert.ok(hint && describedBy.includes(hint), `${file}: ${field} is not described by the hint`)
+  }
+})
+
 test('the phone screens ask in their own sheet, never the system confirm (its buttons are English)', () => {
   const dir = new URL('../src/mobile/', import.meta.url)
   for (const file of readdirSync(dir).filter((f) => f.endsWith('.svelte'))) {
