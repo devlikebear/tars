@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The workspace header's four steps (plan, make, check, publish), each
+  // The workspace header's three steps (plan, make, check), each
   // done, now or next as easyView answers.
   import { t } from '../../i18n'
   import { EASY_STEPS, type EasyStep, type EasyStepState } from '../../lib/easy'

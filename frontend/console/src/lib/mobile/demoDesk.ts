@@ -1253,7 +1253,7 @@ const EASY_YOU_DECIDE_DEMO = 'You decide'
 
 // The leader's questions before the blueprint, the same for every idea.
 const webQuestions = [
-  { id: 'q1', question: 'Who will use it?', options: ['Just me', 'A small group I know', 'Anyone with the link'] },
+  { id: 'q1', question: 'Who will use it?', options: ['Just me', 'My family', 'A small group I know'] },
   { id: 'q2', question: 'How should it feel?', options: ['Calm and simple', 'Bright and playful'] },
 ]
 

@@ -10,14 +10,16 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { hiddenWordsIn } from '../src/lib/easy.ts'
+import { PUBLISHING_WORDS } from '../tests/helpers/publishing.ts'
 
 const idea = '[e2e:focus-template] [e2e:easy-write] A sign-up page for a book club'
 
-// The hidden words on the easy screen right now, read from its own root (the
+// The hidden words (and any offer to publish) on the easy screen right now, read from its own root (the
 // header and CASE around it are not easy mode's to word).
 async function expectNoHiddenWords(page: Page, where: string) {
   const text = await page.getByTestId('easy-root').innerText()
   expect(hiddenWordsIn(text), `${where}:\n${text}`).toEqual([])
+  expect(text, where).not.toMatch(PUBLISHING_WORDS)
 }
 
 test.describe.serial('easy mode', () => {
@@ -47,7 +49,8 @@ test.describe.serial('easy mode', () => {
     await expect(yourTurn).toContainText('Write a short story')
     await expect(yourTurn).toContainText('Write chapter one')
     await expect(page.getByTestId('easy-bot-leader')).toHaveAttribute('data-state', 'needs_you')
-    await expect(page.getByTestId('easy-bot-publisher')).toHaveAttribute('data-state', 'later')
+    await expect(page.locator('[data-testid^="easy-bot-"]')).toHaveCount(4)
+    await expect(page.getByTestId('easy-steps').locator('.step')).toHaveCount(3)
 
     // The person's only click. From here goal mode decides.
     await page.getByTestId('easy-approve').click()
@@ -56,10 +59,11 @@ test.describe.serial('easy mode', () => {
     await expectNoHiddenWords(page, 'being made')
 
     await expect(phase).toHaveAttribute('data-phase', 'finished', { timeout: 120_000 })
-    const saved = 'Only on this computer for now. Going back never removes a version. What people entered into your app does not go back.'
+    const saved = 'Your app runs on this computer. Going back never removes a version. What people entered into your app does not go back.'
     await expect(page.getByTestId('easy-message')).toHaveText(saved)
-    // Publishing comes later: the button is there, and says so.
-    await expect(page.getByTestId('easy-publish')).toBeDisabled()
+    await expect(phase).toHaveText('Finished')
+    // The bar only says where the app is: there is nothing to press.
+    await expect(page.getByTestId('easy-bar').getByRole('button')).toHaveCount(0)
     for (const bot of ['leader', 'maker', 'reviewer', 'checker']) {
       await expect(page.getByTestId(`easy-bot-${bot}`)).toHaveAttribute('data-state', 'done')
     }
@@ -151,14 +155,13 @@ test.describe.serial('easy mode', () => {
       await expectNoHiddenWords(page, 'make screen (ko)')
       expect(projectPath, 'the English test made a project').not.toBe('')
       await page.goto(projectPath)
-      await expect(page.getByTestId('easy-message')).toHaveText('아직 이 컴퓨터에서만 보여요. 되돌려도 버전은 사라지지 않아요. 앱에 쌓인 정보는 되돌아가지 않아요.')
-      await expect(page.getByTestId('easy-bot-publisher')).toContainText('출판봇')
+      await expect(page.getByTestId('easy-message')).toHaveText('앱은 이 컴퓨터에서 돌아가요. 되돌려도 버전은 사라지지 않아요. 앱에 쌓인 정보는 되돌아가지 않아요.')
+      await expect(page.getByTestId('easy-phase')).toHaveText('완성')
       await expect(page.getByTestId('easy-result')).toContainText('내 앱')
       await expect(page.getByTestId('easy-preview-frame')).toBeVisible()
       await expect(page.getByTestId('easy-change')).toContainText('이렇게 바꿔 줘')
       await expect(page.getByTestId('easy-result-version')).toHaveText('버전 3')
       await expect(page.getByTestId('easy-version').first()).toContainText('되돌림: Write a short story')
-      await expect(page.getByTestId('easy-publish')).toHaveText('공개하기')
       await page.getByTestId('easy-versions-all').click()
       await expect(page.getByTestId('easy-versions')).toContainText('처음 만든 빈 프로젝트')
       await expectNoHiddenWords(page, 'finished (ko)')

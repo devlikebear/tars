@@ -1,9 +1,19 @@
 # Decision: Publishing a vibe project
 
-Status: accepted 2026-11-29. PR 1 of 8 (this record, the publish guard and the data-change rules) is built; PRs 2 to 8 are planned. See "Order of work".
+Status: stopped by the owner on 2026-11-29, before any live check. TARS does not publish a vibe project. The publish guard stays.
 Date: 2026-11-29.
 
-## Context
+## Where this stands
+
+- **Publishing will not be built.** PRs 3 to 8 were never started and will not be built. No Cloudflare account was used: no live check, sign-in or deploy took place. Vibe mode still makes, checks and changes an app on the person's computer, and goes back to earlier versions.
+- **The approvals no longer apply.** Accepting this record approves nothing more, and neither do the decisions below. Publishing would need a new decision. The facts below would have to be checked again for it.
+- **PR 1** (devlikebear/tars#1433) was merged. Its publish guard stays, because a bot should not put an app on the internet when TARS itself cannot. Its data-change rules were removed, because they were only for publishing. What is still built is in "As built: the publish guard" and "Instructions".
+- **PR 2**, the publish skill and its CLI (`tars-skills` PR 13), was merged but never added to the registry. Its removal was requested.
+- **The screens** no longer show or promise publishing. The disabled Publish buttons, the publish step, the publisher bot, the board's Online column and the server's reserved `published` state were removed.
+
+"Context" through "Order of work" is **history**. It records what was found, designed and decided on 2026-11-29 before the work stopped. None of it is a plan. Where it says "today", "planned" or "will", it means that day.
+
+## Context (history)
 
 A vibe project's team makes a web app that runs on the owner's computer (`vibe-coder-identity.md` §7). Publishing puts a saved version of it on the internet. It is unit 9 of `docs/plans/vibe-mode-redesign/README.md` and phase 5 of `vibe-coder-identity.md`. Two rules were already decided: **publishing is always a person's click**, so goal mode never publishes, and **the server reads the published address itself** before saying the app is online.
 
@@ -16,13 +26,15 @@ The team can break the first rule today:
 
 Whether `auto` mode would allow a real deploy was not tested. The rule should not depend on it.
 
-## How facts are marked
+## How facts are marked (history)
 
 - **[doc]**: read on the linked official page on 2026-11-29.
 - **[src]**: seen in Wrangler 4.169.0, the version installed in that project, in its bundled code or its offline `--help`. It is what that version does, not a documented promise.
 - **Unverified**: neither settles it.
 
-## What was checked
+## What was checked (history)
+
+This research is kept as a record. It was read on 2026-11-29 and is not kept up to date.
 
 ### Limits and price
 
@@ -73,7 +85,7 @@ Whether `auto` mode would allow a real deploy was not tested. The rule should no
 - Versions are git commits. Nothing found records which commits passed their checks, and "Start the project" and "Unsaved work before going back" are commits that no run checked.
 - `skillhub` installs a skill's files and checks them against the registry's sha256. No server code that runs a skill's companion CLI was found, but the search was not exhaustive.
 
-## Design
+## Design (history, not built)
 
 1. **Tool.** A publish skill with a companion CLI in `devlikebear/tars-skills`. A person's click makes the server run the CLI, with no model involved. Publishing is never a builtin or MCP tool. If the server runs no skill's CLI today, running this one is a new mechanism, and its PR must justify it. The server checks the installed file's checksum and the CLI's protocol version. The Wrangler version is pinned.
 2. **Connect.** Device sign-in on the desk and the phone: the code and an "allow in the browser" button. It first tries only `account:read user:read workers_scripts:write d1:write`. The login stays separate from the person's own Wrangler login. If the account has no subdomain, the person chooses one; Wrangler never does.
@@ -83,7 +95,7 @@ Whether `auto` mode would allow a real deploy was not tested. The rule should no
 6. **Board.** `published` means that the team is done and the app is online. While the team works on a change the state stays `working`, with an "online" mark. A published project cannot be deleted.
 7. **Going back.** The existing restore, then publish again with the same database. No `wrangler rollback` and no D1 Time Travel.
 
-## Decisions (2026-11-29)
+## Decisions of 2026-11-29 (history, no longer in force)
 
 1. **Target:** Cloudflare, with `workers.dev` addresses. Custom domains come later.
 2. **Sign-in:** device sign-in on the desk and the phone. If the live check shows that it does not work, the owner decides again.
@@ -94,9 +106,9 @@ Whether `auto` mode would allow a real deploy was not tested. The rule should no
 7. **Takedown** turns off only the address. It keeps the app and its data, which still count toward the 10-database limit. Permanent deletion is a separate action that needs the app's name typed in. Both work on the desk and the phone, and ship only after the live check shows that turning the address off works and keeps the data. A takedown that keeps data never uses `wrangler delete`.
 8. **Release:** no unit 9 PR changes `VERSION.txt`. There is one release at the end, with the owner's go-ahead.
 
-## Order of work
+## Order of work (history)
 
-One PR at a time. Only the first is built.
+This was the order when the work stopped. PRs 1 and 2 were merged. The live check did not happen, and PRs 3 to 8 were not started. See "Where this stands".
 
 1. **tars:** this record, the publish guard and the data-change rules.
 2. **tars-skills (planned):** the skill and its CLI, tested against a fake Cloudflare.
@@ -112,7 +124,9 @@ PRs 7 and 8 include their own phone endpoint and scope checks and demo desk answ
 
 Accepting this record approves none of these: the live check; any sign-in, account, resource or deploy; any release; or any change to auth or Tailscale settings. Each needs its own go-ahead.
 
-## As built: the publish guard (PR 1)
+## As built: the publish guard
+
+This section describes what TARS does now. PR 1 added the guard, and it stays.
 
 **It is a guardrail, not a security boundary.** The bots run as the same macOS user as the owner. It stops the commands a model normally writes. It does not stop a determined program. Claude Code's documentation says the same of its rules: a deny rule covers the invocation Claude usually produces and "isn't a security boundary around the program" ([doc] [Permissions](https://code.claude.com/docs/en/permissions)). PR 1 adds no sandbox and no permission system.
 
@@ -175,15 +189,13 @@ The unit tests check the full list against a small stand-in for the documented m
 - **Other tools and hosts.** A connected MCP server that can deploy, the owner's browser, and other hosting companies' tools. The instructions forbid every host; the rules know only Cloudflare.
 - **Existing logins.** The guard does not remove a Wrangler login or API token from a run's environment.
 
-A publish the person asks for will not go through these runs. The server will run the CLI itself (design item 1), so the guard will not be in its way.
-
 ### Instructions
 
-The `webapp` template's plan, make and fix instructions now say: never deploy, in any form and to any host; never sign in to a hosting account or change anything in one; never add a check or script that does; never use `--remote` or a remote binding. If the folder is empty, they tell the team to run the scaffolder with `--no-deploy`. A pipeline copies its stages when it starts, so one already under way keeps its old instructions. It still gets the deny rules.
+The `webapp` template's plan, make and fix instructions say: never deploy, in any form and to any host; never sign in to a hosting account or change anything in one, because putting the app online is not part of the work; never add a check or script that does any of these; never use `--remote` or a remote binding. If the folder is empty, they tell the team to run the scaffolder with `--no-deploy`. A pipeline copies its stages when it starts, so one already under way keeps its old instructions. It still gets the deny rules.
 
-## As built: data-change rules (PR 1)
+## Removed: data-change rules
 
-The same three sets of instructions now say:
+PR 1 also added these rules to the same three sets of instructions. They were only for publishing, so they were **removed** when it was stopped. The template now sets no rules for how the database changes, as before PR 1. Its description of the stack still names the D1 binding `DB`. A pipeline that started while the rules were in place keeps its copy. The rules were:
 
 - The database structure lives only in numbered `.sql` files in `migrations/`, never in app code at runtime.
 - Those files only add tables, indexes or columns. They never insert, update or delete rows, and never drop or rename anything.
@@ -191,11 +203,10 @@ The same three sets of instructions now say:
 - Example or practice data never goes in a migration, so a published app starts empty.
 - The binding keeps its name, `DB`.
 
-These are instructions only, and nothing checks them yet. PR 4 (planned) refuses a version that breaks them when it is published.
+They were only instructions. Nothing ever checked them.
 
 ## What would change this
 
-- The live check shows that device sign-in, the four scopes or keeping the login separate does not work. The owner then decides again (decision 2).
-- The live check shows that turning an address off does not work or does not keep the data. Takedown and permanent deletion then do not ship as designed (decision 7).
+- The owner decides to build publishing again. That needs a new record, and the general rule still holds: publishing is always a person's click.
 - Claude Code changes how deny rules match, or Wrangler adds account commands. The rules and their tests change with them.
 - A vibe project's team publishes despite the guard. Adding more patterns would not fix that. The choice would be to keep credentials away from the team's runs or to sandbox them, as a decision of its own.

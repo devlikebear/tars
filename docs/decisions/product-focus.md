@@ -127,7 +127,7 @@ Review on 2026-12-31, or earlier if either failure condition is already clear.
 | The easy screens (Start, Make, Progress, Result, Connect) | did not exist | Core |
 | Result preview: running the user's app and showing it | did not exist | Core |
 | Scripted browser checks in `verify` | Core (verification) | Core, named |
-| Publish: the publish stage and the connect screen; deploy targets are skills in `tars-skills` | did not exist | Core |
+| Publish: the publish stage and the connect screen; deploy targets are skills in `tars-skills` | did not exist | Core *(stopped 2026-11-29 and not built; see `vibe-coder-identity.md`, "Amendment 2026-11-29". The Connect screen in the easy screens above is not built either)* |
 | Bot records, a bot's own model, instructions, skills, tools and memory, bots on template stages | proposed (`bot-mode.md`) | Core, in the phase `vibe-coder-identity.md` gives it |
 | The focus pipeline screens and the session board | Core | Core, shown as expert mode |
 | The Advanced workbench | Maintained | Maintained, part of expert mode |

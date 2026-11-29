@@ -28,7 +28,7 @@ import (
 )
 
 // publishGuardFixture is a workspace with one project whose record and
-// pipelines were written before publishing existed: a first pipeline, which
+// pipelines were written before the guard existed: a first pipeline, which
 // the record no longer names, and one change.
 type publishGuardFixture struct {
 	root, folder         string

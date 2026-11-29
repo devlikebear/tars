@@ -30,13 +30,10 @@ const (
 	// StateDone: finished, and its version saved (or saving it failed,
 	// which Board.SaveFailed says).
 	StateDone State = "done"
-	// StatePublished is reserved for publishing (unit 9); BoardOf never
-	// gives it yet.
-	StatePublished State = "published"
 )
 
 // States are the board's states in the order the board shows them.
-var States = []State{StateYourTurn, StateWorking, StatePaused, StateStuck, StateDone, StatePublished, StateStarting, StateFailed}
+var States = []State{StateYourTurn, StateWorking, StatePaused, StateStuck, StateDone, StateStarting, StateFailed}
 
 // Waiting kinds a your_turn project waits on.
 const (

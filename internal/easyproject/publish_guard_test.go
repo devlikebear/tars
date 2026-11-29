@@ -178,7 +178,7 @@ func TestPublishDenyRules(t *testing.T) {
 func TestWorksOn(t *testing.T) {
 	base := t.TempDir()
 	folder := filepath.Join(base, "book-club")
-	// A record as it was written before publishing existed: one change, and
+	// A record as it was written before the guard existed: one change, and
 	// the first pipeline's session no longer named.
 	p := Project{ID: "0123456789abcdef", Folder: folder, Status: StatusReady, SessionID: "change-2"}
 	p.Changes = []Change{{Request: "a", SessionID: "change-1", At: time.Now()}, {Request: "b", SessionID: "change-2", At: time.Now()}}

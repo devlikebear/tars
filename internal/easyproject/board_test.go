@@ -131,9 +131,6 @@ func TestBoardOf(t *testing.T) {
 			if (got.Check == nil) != (tt.want.Check == nil) || (got.Check != nil && *got.Check != *tt.want.Check) {
 				t.Fatalf("check = %+v, want %+v", got.Check, tt.want.Check)
 			}
-			if got.State == StatePublished {
-				t.Fatal("published is reserved")
-			}
 		})
 	}
 }

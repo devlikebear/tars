@@ -1,6 +1,6 @@
 <script lang="ts">
   // My projects (docs/plans/vibe-mode-redesign unit 2, screens/D-Projects):
-  // five columns by the server's board state (GET /v1/easy/projects, one
+  // four columns by the server's board state (GET /v1/easy/projects, one
   // state per request, five cards at a time), search by name, the card
   // menu, and the archive (?archived=1). A project changes column only when
   // the server says its state changed: the board reads again every few
@@ -418,7 +418,7 @@
   }
   .columns {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: var(--space-3);
     align-items: start;
   }
@@ -469,10 +469,6 @@
   .mark-done {
     border-radius: 2px;
     background: var(--text-primary);
-  }
-  .mark-published {
-    border-radius: 2px;
-    background: var(--primary);
   }
   .empty {
     margin: 0;

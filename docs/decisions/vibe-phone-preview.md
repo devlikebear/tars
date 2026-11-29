@@ -71,7 +71,7 @@ Throwaway experiment on 2026-11-25 (scratch folder, not in this PR): a project s
 The desk captures the app (the scripted browser check already drives it — `agent-browser`) and the phone shows images.
 - *Sees:* pictures, not an app; nothing to tap. Fails the owner's "use every vibe feature" decision.
 - *Security:* nothing served. *Size:* small, but capture needs a browser CLI on the desk.
-- Kept as the stated fallback only if 1b is judged unsafe in review: then the phone shows the result's checks, versions and images, and opens the app only after publishing (plan, unit 7).
+- Kept as the stated fallback only if 1b is judged unsafe in review: then the phone shows the result's checks, versions and images, and opens the app only after publishing (plan, unit 7). *(Since 2026-11-29 there is no publishing, so in this fallback the phone would not open the app.)*
 
 ## Decision (recommended)
 
@@ -102,7 +102,7 @@ Server only, behind the existing Tailscale card: the relay listener with the den
 - `tailscale serve` cannot keep 443 and 8443 at once on one node (unverified) → serve the relay on a Funnel-free alternative port the owner picks, or fall back to option 4.
 - WKWebView keeps the relay cookie in a cross-origin iframe after all → an in-app iframe becomes possible, but top level would still be preferred for sizing and isolation.
 - A Vite or Cloudflare plugin release breaks root-path proxying (host check, HMR token or explorer changes) → option 3 behind the same relay.
-- Review finds the remaining surface (the app's worker on the desk reaching loopback services) too wide to expose even to the owner's phone → option 4, with the app opened only after publishing.
+- Review finds the remaining surface (the app's worker on the desk reaching loopback services) too wide to expose even to the owner's phone → option 4, where the phone does not open the app. (The original text said "only after publishing"; publishing was stopped on 2026-11-29.)
 
 ## Owner's answers (2026-11-25)
 

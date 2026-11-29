@@ -11,7 +11,7 @@
 
   const resets = $derived(view.limit ? easyLimitResets(view.limit, $locale) : '')
   const stuck = $derived(view.phase === 'stuck' ? easyStuck(view) : null)
-  const stepOfBot = { leader: 'plan', maker: 'make', reviewer: 'check', checker: 'check', publisher: 'publish' } as const
+  const stepOfBot = { leader: 'plan', maker: 'make', reviewer: 'check', checker: 'check' } as const
 </script>
 
 {#if view.phase === 'creating'}

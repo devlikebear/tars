@@ -1,6 +1,6 @@
 <script lang="ts">
   // Easy mode's project workspace (docs/decisions/vibe-coder-identity.md
-  // §4–§5, docs/plans/vibe-mode-redesign unit 4): the four steps above,
+  // §4–§5, docs/plans/vibe-mode-redesign unit 4): the three steps above,
   // the bot team and its log on the left, the step's own content on the
   // right, and one bar with the single thing to press. The person answers
   // the leader's questions (decision cards), approves the blueprint (the
@@ -256,11 +256,6 @@
               <button type="button" class="btn btn-primary go" data-testid="easy-recreate" disabled={recreating} onclick={recreate}>
                 {recreating ? $t.easy.states.failed.retrying : $t.easy.states.failed.retry}
               </button>
-            {:else if view.phase === 'finished'}
-              <span class="later" id="easy-publish-later">{$t.easy.result.publishLater}</span>
-              <button type="button" class="btn btn-primary go" data-testid="easy-publish" disabled aria-describedby="easy-publish-later">
-                {$t.easy.result.publish}
-              </button>
             {/if}
           </footer>
         {/if}
@@ -494,14 +489,6 @@
   }
   .change .error {
     margin: 0;
-  }
-  .later {
-    margin-left: auto;
-    font-size: var(--text-xs);
-    color: var(--text-tertiary);
-  }
-  .later + .go {
-    margin-left: 0;
   }
   .check {
     border-left: 3px solid var(--warning);

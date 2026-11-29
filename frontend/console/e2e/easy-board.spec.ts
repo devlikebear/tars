@@ -8,10 +8,12 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 
 import { hiddenWordsIn } from '../src/lib/easy.ts'
+import { PUBLISHING_WORDS } from '../tests/helpers/publishing.ts'
 
 async function expectNoHiddenWords(page: Page, where: string) {
   const text = await page.getByTestId('easy-root').innerText()
   expect(hiddenWordsIn(text), `${where}:\n${text}`).toEqual([])
+  expect(text, where).not.toMatch(PUBLISHING_WORDS)
   const bar = await page.locator('.vibe-bar').innerText()
   expect(hiddenWordsIn(bar), `${where} (bar):\n${bar}`).toEqual([])
 }
@@ -66,7 +68,7 @@ test('an idea from the home screen shows up on the board', async ({ page }) => {
 
 // --- The board played in the browser ---------------------------------------
 
-type State = 'starting' | 'failed' | 'your_turn' | 'working' | 'paused' | 'stuck' | 'done' | 'published'
+type State = 'starting' | 'failed' | 'your_turn' | 'working' | 'paused' | 'stuck' | 'done'
 type FakeProject = {
   id: string
   name: string
@@ -78,7 +80,7 @@ type FakeProject = {
   busy?: boolean
 }
 
-const states: State[] = ['your_turn', 'working', 'paused', 'stuck', 'done', 'published', 'starting', 'failed']
+const states: State[] = ['your_turn', 'working', 'paused', 'stuck', 'done', 'starting', 'failed']
 const now = Date.now()
 
 function hexId(n: number): string {
@@ -184,7 +186,7 @@ test('the board groups projects by the server state and pages each column', asyn
     /Broken start.*Could not start/s,
   ])
   await expect(column(page, 'stopped').getByTestId('easy-column-count')).toHaveText('3')
-  await expect(column(page, 'published').getByTestId('easy-column-empty')).toBeVisible()
+  await expect(page.locator('[data-testid^="easy-column-"][aria-labelledby]')).toHaveCount(4)
 
   // Five cards, then more.
   const done = column(page, 'done')
@@ -325,7 +327,7 @@ test.describe('Korean', () => {
     await expect(column(page, 'your_turn')).toContainText('내 차례')
     await expect(column(page, 'your_turn')).toContainText('설계도를 확인해 주세요')
     await expect(column(page, 'stopped')).toContainText('멈춤')
-    await expect(column(page, 'done')).toContainText('완성 · 공개 전')
+    await expect(column(page, 'done').getByRole('heading')).toHaveText('완성')
     await expectNoHiddenWords(page, 'board (ko)')
   })
 })

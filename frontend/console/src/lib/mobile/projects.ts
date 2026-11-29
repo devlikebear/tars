@@ -2,7 +2,7 @@
 // screens/M-*): projects from every paired desktop that answers, in one
 // list by the server's board state, and which tabs a project's screen
 // shows at phone width. Pure: the stores and screens only render this.
-import { boardBefore, columnOf, type EasyColumn, type EasyListed } from '../easyBoard.ts'
+import { boardBefore, columnOf, type EasyListed } from '../easyBoard.ts'
 import type { EasyReadiness, EasyView } from '../easy.ts'
 import type { PairedDesktop } from './desktops.ts'
 
@@ -26,9 +26,7 @@ export const PHONE_SECTIONS = ['your_turn', 'working', 'stopped', 'done'] as con
 export type PhoneSection = (typeof PHONE_SECTIONS)[number]
 
 function sectionOf(p: PhoneProject): PhoneSection {
-  const column: EasyColumn = columnOf(p.board.state)
-  // Online (published, unit 9) reads as finished on the phone.
-  return column === 'published' ? 'done' : column
+  return columnOf(p.board.state)
 }
 
 function inFilter(section: PhoneSection, filter: PhoneFilter): boolean {
