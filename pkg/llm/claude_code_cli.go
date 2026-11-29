@@ -873,9 +873,9 @@ func writeClaudeCodeMCPConfigFile(servers []ClaudeCodeMCPServer) (string, func()
 // schema-level guarantee rather than a runtime filter.
 //
 // The two lists have different sources and different trust. deny comes from
-// session overrides, which a repository's .tars files can supply, and can
-// only tighten what Claude Code's self-executed tools may do. allow widens
-// it, so it must come only from the person's own "always allow" choices in
+// session overrides, which a repository's .tars files can supply, and from
+// the server's own guards, and can only tighten what Claude Code's
+// self-executed tools may do. allow widens it, so it must come only from the person's own "always allow" choices in
 // TARS' store (ChatOptions.ClaudeCodePermissionAllow); Claude Code applies
 // deny before allow.
 //

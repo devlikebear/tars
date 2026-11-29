@@ -149,6 +149,7 @@ func newAgentPromptRunnerWithToolsAndMemory(
 		}
 		workspaceID := normalizeWorkspaceID(serverauth.WorkspaceIDFromContext(ctx))
 		targetWorkspaceDir := resolveWorkspaceDir(workspaceDir, workspaceID)
+		sessions := session.NewStore(targetWorkspaceDir)
 		if executionRoot := agentruntime.ExecutionRootFromContext(ctx); executionRoot != "" {
 			targetWorkspaceDir = executionRoot
 		}
@@ -292,6 +293,7 @@ func newAgentPromptRunnerWithToolsAndMemory(
 		runtimeToolRecorder := agentruntime.RuntimeToolCallRecorderFromContext(ctx)
 		runtimeExecutionRecorder := agentruntime.RuntimeExecutionRecorderFromContext(ctx)
 		recoveryPlan := agentruntime.RecoveryExecutionFromContext(ctx)
+		runSessionID := usage.CallMetaFromContext(ctx).SessionID
 		meta := usage.CallMeta{Source: "agent_run"}
 		lowerLabel := strings.ToLower(label)
 		if strings.HasPrefix(lowerLabel, "cron") {
@@ -318,6 +320,9 @@ func newAgentPromptRunnerWithToolsAndMemory(
 		runOptions := agent.RunOptions{
 			MaxIterations: resolveAgentMaxIterations(profile.maxIterations(maxIters)),
 			Tools:         tools,
+			// Only the publish guard: a subagent takes no .tars deny rules.
+			ClaudeCodePermissionDeny: easyPublishDeny(nil, sessions, logger, targetWorkspaceDir,
+				runSessionID, agentruntime.ParentSessionFromContext(ctx)),
 		}
 		subagentRunOptions(ctx, targetWorkspaceDir, label).apply(&runOptions)
 		// A claude-code-cli subagent gets the tools it was allowed over the

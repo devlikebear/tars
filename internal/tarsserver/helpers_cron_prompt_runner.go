@@ -101,6 +101,8 @@ func newCronPromptRunnerWithSessionContext(fallback agentRuntimePromptRunner, de
 		runOptions := agent.RunOptions{
 			MaxIterations: deps.maxIters,
 			Tools:         tools,
+			// Only the publish guard: a cron run takes no .tars deny rules.
+			ClaudeCodePermissionDeny: easyPublishDeny(nil, deps.store, deps.logger, state.cwd, state.sessionID),
 		}
 		deps.tooling.Unattended.options(state.sessionID, state.cwd, "cron", runLabel).apply(&runOptions)
 		// A claude-code-cli run sees the session's skills and MCP servers,

@@ -102,6 +102,7 @@ func executeChatLoop(
 			}
 		}
 	}
+	permissionDeny = easyPublishDeny(permissionDeny, state.store, deps.logger, state.cwd, state.sessionID)
 
 	runOptions := agent.RunOptions{
 		MaxIterations:   deps.maxIters,

@@ -162,7 +162,7 @@ The preview answers only on the desk's loopback address, and the server refuses 
 
 ### Unit 9. Publish (phase 5 of the decision record)
 
-`screens/D-Publish.dc.html`, `screens/M-Publish.dc.html`. Its own track; it does not block units 0 to 8.
+`screens/D-Publish.dc.html`, `screens/M-Publish.dc.html`. Its own track; it does not block units 0 to 8. The design, the decisions and the order of its 8 PRs are in [`docs/decisions/vibe-publish.md`](../../decisions/vibe-publish.md) (2026-11-29). Only PR 1 is built: it keeps the team from publishing and sets the data-change rules.
 
 - First check the publishing target's limits and sign-in flow against its official documentation, including whether a phone can start the sign-in and whether an address can be chosen per project. The screens leave the price line and the address rule as placeholders until then.
 - Then: the deploy skill in `tars-skills`, the publish step, the Connect step, reading the published address before saying it is online, the `published` state, "see who signed up", and taking a publication down.
