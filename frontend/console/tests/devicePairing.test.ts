@@ -5,6 +5,7 @@ import {
   answerShare,
   appHandoffLink,
   focusAppLink,
+  handoffSessionOf,
   onApplePhone,
   parseFocusLink,
   pipelineSessionOf,
@@ -149,9 +150,26 @@ test('only a pipeline page has a pipeline to hand off', () => {
 
 test('the hand-off link: an iPhone on a pipeline page at an https address', () => {
   const origin = 'https://mac-mini.tail1.ts.net'
-  assert.equal(appHandoffLink(origin, '/console/focus/sess-1', iPhone), 'tars-mobile://focus?url=https%3A%2F%2Fmac-mini.tail1.ts.net&session=sess-1')
-  assert.equal(appHandoffLink(origin, '/console/focus/sess-1', mac), '')
-  assert.equal(appHandoffLink(origin, '/console/focus', iPhone), '')
+  assert.equal(appHandoffLink(origin, '/console/focus/sess-1', iPhone, true), 'tars-mobile://focus?url=https%3A%2F%2Fmac-mini.tail1.ts.net&session=sess-1')
+  assert.equal(appHandoffLink(origin, '/console/focus/sess-1', mac, true), '')
+  assert.equal(appHandoffLink(origin, '/console/focus', iPhone, true), '')
   // The app pairs only over https, so a loopback console offers nothing.
-  assert.equal(appHandoffLink('http://127.0.0.1:43180', '/console/focus/sess-1', iPhone), '')
+  assert.equal(appHandoffLink('http://127.0.0.1:43180', '/console/focus/sess-1', iPhone, true), '')
+})
+
+test('without expert mode a vibe page hands over the run its alert named', () => {
+  const origin = 'https://mac-mini.tail1.ts.net'
+  const page = '/console/easy/feedfacefeedface?session=sess%201'
+  assert.equal(handoffSessionOf(page, false), 'sess 1')
+  assert.equal(handoffSessionOf('/console/easy/projects?session=s', false), 's')
+  assert.equal(handoffSessionOf('/console/easy/feedfacefeedface', false), '')
+  // Before signing in the link still has its own address.
+  assert.equal(handoffSessionOf('/console/focus/sess-1', false), 'sess-1')
+  // Only vibe pages read the query, and never with expert mode on.
+  assert.equal(handoffSessionOf('/console/chat?session=s', false), '')
+  assert.equal(handoffSessionOf('/console/easyish?session=s', false), '')
+  assert.equal(handoffSessionOf(page, true), '')
+  assert.equal(handoffSessionOf('/console/focus/sess-1?session=other', true), 'sess-1')
+  assert.equal(appHandoffLink(origin, page, iPhone, false), focusAppLink(origin, 'sess 1'))
+  assert.equal(appHandoffLink(origin, page, mac, false), '')
 })
