@@ -36,7 +36,13 @@ test('questions, blueprint, making and checking on the workspace', async ({ page
   await expect(page.getByTestId('easy-log-you')).toContainText('A sign-up page for a book club')
   await expectNoHiddenWords(page, 'questions')
 
-  await questions.nth(0).getByRole('button', { name: 'Only members' }).click()
+  // One question is answered on another screen (a phone, another window);
+  // this one shows the answer without a reload.
+  const other = await page.context().newPage()
+  await other.goto(page.url())
+  await other.getByTestId('easy-question').nth(0).getByRole('button', { name: 'Only members' }).click()
+  await expect(other.getByTestId('easy-question').nth(0)).toHaveAttribute('data-answered', 'true')
+  await other.close()
   await expect(questions.nth(0)).toHaveAttribute('data-answered', 'true')
   await expect(questions.nth(0).getByRole('button', { name: 'Only members' })).toHaveAttribute('aria-pressed', 'true')
   await expect(phase).toHaveAttribute('data-phase', 'questions')

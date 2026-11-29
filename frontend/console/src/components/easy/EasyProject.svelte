@@ -7,7 +7,8 @@
   // plan gate) or says what to change in it; after that the server goes on
   // by goal mode's policy (GoalAfterPlan) and saves the finished version,
   // so the screen only reads: the project, then its pipeline, every two
-  // seconds while it still changes on its own. Everything shown comes from
+  // seconds while it still changes on its own and every five while it
+  // waits, since the answer may come from the phone. Everything shown comes from
   // easyView. When the team is done the right side is the result (unit 5):
   // the app running, its versions, and "change it like this" in the team
   // column; when it is not at work, the state it is in (EasyState) with

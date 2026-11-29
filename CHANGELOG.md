@@ -6,6 +6,10 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 
 ## [Unreleased]
 
+### Fixed
+
+- **A vibe project open on the computer follows what is done on the phone.** An answer, an approval, **Continue**, **Try again** or a change request made on the phone or in another window now shows within about five seconds. Before, the page had to be reloaded.
+
 ## [0.73.0] - 2026-11-29
 
 Vibe mode makes, checks and changes an app on your own computer. Putting the app online is not part of it, and the screens no longer promise it.
