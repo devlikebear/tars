@@ -6,6 +6,19 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 
 ## [Unreleased]
 
+## [0.73.0] - 2026-11-29
+
+Vibe mode makes, checks and changes an app on your own computer. Putting the app online is not part of it, and the screens no longer promise it.
+
+### Removed
+
+- **Publishing is gone from vibe mode's screens** (#1434). It was never built: the Publish button was always disabled. The button, the Publish step, the publisher bot and the board's Online column are removed, and a finished project now says **Finished** instead of "not online yet". This changes the console. An iPhone app already installed keeps its own screens until it is updated. If a vibe-mode board was open during the update, reload it.
+
+### Security
+
+- **A vibe project's team is kept from putting the app online** (#1433). After the plan is approved, the team runs without asking. The server now adds Claude Code deny rules to its runs in a vibe project, existing projects included. They block the usual commands that deploy, sign in to Cloudflare or change anything in an account. Normal builds and local data keep working, but some harmless commands that look similar, such as `wrangler deploy --dry-run`, are refused too. New runs of the team are also told never to deploy to any host.
+  This is a guardrail, not a security boundary. For example, it does not stop commands hidden in scripts, or the project's own check and preview scripts, which the server runs. Engines other than Claude Code get only the instructions. `docs/decisions/vibe-publish.md` lists the limits.
+
 ## [0.72.0] - 2026-11-28
 
 Vibe mode is now the product, on the desk and on the iPhone. This release gathers what shipped in 0.71.1 through 0.71.4 since 0.71.0; the details are in those entries below.
