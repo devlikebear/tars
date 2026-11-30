@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/devlikebear/tars/internal/agentruntime/agentruntimetest"
 	"github.com/devlikebear/tars/internal/session"
 )
 
@@ -24,6 +25,7 @@ func closeAgentRuntime(t *testing.T, rt *Runtime) {
 func TestRuntimeSpawnAndWait(t *testing.T) {
 	store := session.NewStore(t.TempDir())
 	rt := NewRuntime(RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		SessionStore: store,
 		RunPrompt: func(_ context.Context, _ string, prompt string) (string, error) {
@@ -71,6 +73,7 @@ func TestRuntimeSpawnAndWait(t *testing.T) {
 func TestRuntimePublishesRunsSnapshotWithoutFilePersistence(t *testing.T) {
 	snapshots := make(chan []Run, 16)
 	rt := NewRuntime(RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		SessionStore: session.NewStore(t.TempDir()),
 		RunPrompt: func(_ context.Context, _ string, prompt string) (string, error) {
@@ -113,6 +116,7 @@ func TestRuntimeSystemPromptAppendReachesPromptExecutor(t *testing.T) {
 	store := session.NewStore(t.TempDir())
 	var seenAppend string
 	rt := NewRuntime(RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		SessionStore: store,
 		RunPrompt: func(ctx context.Context, _ string, prompt string) (string, error) {
@@ -177,6 +181,7 @@ func TestRuntimeRestartFromCheckpointSpawnsDerivedRunWithOverrides(t *testing.T)
 		t.Fatalf("new reviewer executor: %v", err)
 	}
 	rt := NewRuntime(RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		SessionStore: store,
 		Executors:    []AgentExecutor{defaultExecutor, reviewerExecutor},
@@ -245,6 +250,7 @@ func TestRuntimeCapturesFileToolCallSummaryAndEvent(t *testing.T) {
 	entered := make(chan struct{})
 	release := make(chan struct{})
 	rt := NewRuntime(RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		SessionStore: store,
 		RunPrompt: func(ctx context.Context, _ string, _ string) (string, error) {
@@ -318,6 +324,7 @@ func TestRuntimeCapturesFileToolCallSummaryAndEvent(t *testing.T) {
 func TestRuntimeSpawn_PersistsSubagentLineageMetadata(t *testing.T) {
 	store := session.NewStore(t.TempDir())
 	rt := NewRuntime(RuntimeOptions{
+		CheckSession:                    agentruntimetest.AllowAllSessions(t),
 		Enabled:                         true,
 		SessionStore:                    store,
 		AgentRuntimeSubagentsMaxDepth:   1,
@@ -401,6 +408,7 @@ func TestRuntimeSpawn_UsesExecutorTierWhenRequestTierEmpty(t *testing.T) {
 	store := session.NewStore(t.TempDir())
 	var seenTier string
 	rt := NewRuntime(RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		SessionStore: store,
 		Executors: []AgentExecutor{
@@ -438,6 +446,7 @@ func TestRuntimeSpawn_UsesExecutorTierWhenRequestTierEmpty(t *testing.T) {
 func TestRuntimeSpawn_UnknownAgent(t *testing.T) {
 	store := session.NewStore(t.TempDir())
 	rt := NewRuntime(RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		SessionStore: store,
 		RunPrompt: func(_ context.Context, _ string, prompt string) (string, error) {
@@ -461,6 +470,7 @@ func TestRuntimeSpawn_UnknownAgent(t *testing.T) {
 func TestRuntimeRunWorkspaceScope(t *testing.T) {
 	store := session.NewStore(t.TempDir())
 	rt := NewRuntime(RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		SessionStore: store,
 		RunPrompt: func(_ context.Context, _ string, prompt string) (string, error) {
@@ -498,6 +508,7 @@ func TestRuntimeRunWorkspaceScope(t *testing.T) {
 func TestRuntimeSpawn_WithCustomExecutor(t *testing.T) {
 	store := session.NewStore(t.TempDir())
 	rt := NewRuntime(RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		SessionStore: store,
 		Executors: []AgentExecutor{
@@ -593,6 +604,7 @@ func TestRuntimeSpawn_PromptExecutorSessionRoutingModes(t *testing.T) {
 	}
 
 	rt := NewRuntime(RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		SessionStore: store,
 		Executors:    []AgentExecutor{newExecutor, callerExecutor, fixedExecutor},
@@ -640,6 +652,7 @@ func TestRuntimeSpawn_PromptExecutorSessionRoutingModes(t *testing.T) {
 func TestRuntimeSetExecutors_ReplacesAgentSetForNextSpawn(t *testing.T) {
 	store := session.NewStore(t.TempDir())
 	rt := NewRuntime(RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		SessionStore: store,
 		RunPrompt: func(_ context.Context, _ string, prompt string) (string, error) {
@@ -685,6 +698,7 @@ func TestRuntimeSetExecutors_ReplacesAgentSetForNextSpawn(t *testing.T) {
 func TestRuntimeCancelRun(t *testing.T) {
 	store := session.NewStore(t.TempDir())
 	rt := NewRuntime(RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		SessionStore: store,
 		RunPrompt: func(ctx context.Context, _ string, _ string) (string, error) {
@@ -725,6 +739,7 @@ func TestRuntimeCancelRun(t *testing.T) {
 func TestRuntimeRunFailure_SetsPolicyDiagnosticCode(t *testing.T) {
 	store := session.NewStore(t.TempDir())
 	rt := NewRuntime(RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		SessionStore: store,
 		Executors: []AgentExecutor{
@@ -781,6 +796,7 @@ func TestRuntimeRunFailure_SetsPolicyDiagnosticCode(t *testing.T) {
 
 func TestRuntimeChannelNodes(t *testing.T) {
 	rt := NewRuntime(RuntimeOptions{
+		CheckSession:            agentruntimetest.AllowAllSessions(t),
 		Enabled:                 true,
 		WorkspaceDir:            t.TempDir(),
 		ChannelsLocalEnabled:    true,
@@ -806,6 +822,7 @@ func TestRuntimeChannelNodes(t *testing.T) {
 
 func TestRuntime_OutboundTelegramRecordedAsTelegramSource(t *testing.T) {
 	rt := NewRuntime(RuntimeOptions{
+		CheckSession:            agentruntimetest.AllowAllSessions(t),
 		Enabled:                 true,
 		WorkspaceDir:            t.TempDir(),
 		ChannelsTelegramEnabled: true,
@@ -827,6 +844,7 @@ func TestRuntime_OutboundTelegramRecordedAsTelegramSource(t *testing.T) {
 func TestRuntimeClose_CancelsRunningAndBlocksNewSpawn(t *testing.T) {
 	store := session.NewStore(t.TempDir())
 	rt := NewRuntime(RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		SessionStore: store,
 		RunPrompt: func(ctx context.Context, _ string, _ string) (string, error) {
@@ -866,6 +884,7 @@ func TestRuntimeClose_CancelsRunningAndBlocksNewSpawn(t *testing.T) {
 func TestRuntimeStatus_AgentsTelemetry(t *testing.T) {
 	store := session.NewStore(t.TempDir())
 	rt := NewRuntime(RuntimeOptions{
+		CheckSession:                   agentruntimetest.AllowAllSessions(t),
 		Enabled:                        true,
 		SessionStore:                   store,
 		AgentRuntimeAgentsWatchEnabled: true,
@@ -952,6 +971,7 @@ func TestRuntimePersistence_RestoreSnapshotAndResumeSequences(t *testing.T) {
 	}
 
 	rt := NewRuntime(RuntimeOptions{
+		CheckSession:                           agentruntimetest.AllowAllSessions(t),
 		Enabled:                                true,
 		WorkspaceDir:                           t.TempDir(),
 		SessionStore:                           session.NewStore(t.TempDir()),
@@ -1019,6 +1039,7 @@ func TestRuntimePersistence_RestoreSnapshotAndResumeSequences(t *testing.T) {
 func TestRuntimePersistence_TrimsRunsAndChannelMessages(t *testing.T) {
 	persistDir := filepath.Join(t.TempDir(), "agentruntime")
 	rt := NewRuntime(RuntimeOptions{
+		CheckSession:                              agentruntimetest.AllowAllSessions(t),
 		Enabled:                                   true,
 		WorkspaceDir:                              t.TempDir(),
 		SessionStore:                              session.NewStore(t.TempDir()),
@@ -1078,6 +1099,7 @@ func TestRuntimePersistence_TrimsRunsAndChannelMessages(t *testing.T) {
 func TestRuntimePersistence_ConcurrentSnapshotsKeepLatestChannels(t *testing.T) {
 	persistDir := filepath.Join(t.TempDir(), "agentruntime")
 	rt := NewRuntime(RuntimeOptions{
+		CheckSession:                              agentruntimetest.AllowAllSessions(t),
 		Enabled:                                   true,
 		WorkspaceDir:                              t.TempDir(),
 		SessionStore:                              session.NewStore(t.TempDir()),
@@ -1142,6 +1164,7 @@ func TestRuntimeArchive_RotateAndRetention(t *testing.T) {
 	}
 
 	rt := NewRuntime(RuntimeOptions{
+		CheckSession:                     agentruntimetest.AllowAllSessions(t),
 		Enabled:                          true,
 		WorkspaceDir:                     workspace,
 		SessionStore:                     session.NewStore(t.TempDir()),
@@ -1206,6 +1229,7 @@ func TestRuntimeAppendsOriginAgentRunForUserPrompt(t *testing.T) {
 		t.Fatalf("EnsureMain: %v", err)
 	}
 	rt := NewRuntime(RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		SessionStore: store,
 		RunPrompt: func(_ context.Context, _ string, prompt string) (string, error) {

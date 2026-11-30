@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/devlikebear/tars/internal/agentruntime"
+	"github.com/devlikebear/tars/internal/agentruntime/agentruntimetest"
 	"github.com/devlikebear/tars/internal/serverauth"
 	"github.com/devlikebear/tars/internal/session"
 	"github.com/devlikebear/tars/internal/usage"
@@ -35,6 +36,7 @@ func newAgentRuntimeForSubagentToolTests(
 		t.Fatalf("new prompt executor: %v", err)
 	}
 	rt := agentruntime.NewRuntime(agentruntime.RuntimeOptions{
+		CheckSession:                    agentruntimetest.AllowAllSessions(t),
 		Enabled:                         true,
 		WorkspaceDir:                    workspaceDir,
 		SessionStore:                    store,
@@ -85,6 +87,7 @@ func newAgentRuntimeForSubagentCompareToolTests(
 		executors = append(executors, executor)
 	}
 	rt := agentruntime.NewRuntime(agentruntime.RuntimeOptions{
+		CheckSession:                    agentruntimetest.AllowAllSessions(t),
 		Enabled:                         true,
 		WorkspaceDir:                    workspaceDir,
 		SessionStore:                    store,
@@ -343,6 +346,7 @@ func TestSubagentsRunTool_HidesConsensusSchemaWhenRuntimeGateDisabled(t *testing
 
 func TestSubagentsRunTool_ExposesConsensusSchemaWhenRuntimeGateEnabled(t *testing.T) {
 	rt := agentruntime.NewRuntime(agentruntime.RuntimeOptions{
+		CheckSession:                   agentruntimetest.AllowAllSessions(t),
 		Enabled:                        true,
 		WorkspaceDir:                   t.TempDir(),
 		AgentRuntimeConsensusEnabled:   true,

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/devlikebear/tars/internal/agentruntime"
+	"github.com/devlikebear/tars/internal/agentruntime/agentruntimetest"
 	"github.com/devlikebear/tars/internal/serverauth"
 	"github.com/devlikebear/tars/internal/session"
 )
@@ -15,6 +16,7 @@ func newAgentRuntimeForToolTests(t *testing.T) *agentruntime.Runtime {
 	t.Helper()
 	store := session.NewStore(t.TempDir())
 	rt := agentruntime.NewRuntime(agentruntime.RuntimeOptions{
+		CheckSession:            agentruntimetest.AllowAllSessions(t),
 		Enabled:                 true,
 		WorkspaceDir:            t.TempDir(),
 		SessionStore:            store,
@@ -129,6 +131,7 @@ func TestMessageNodesAgentRuntimeTools(t *testing.T) {
 func TestSessionsRunsCancel(t *testing.T) {
 	store := session.NewStore(t.TempDir())
 	rt := agentruntime.NewRuntime(agentruntime.RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		SessionStore: store,
 		RunPrompt: func(ctx context.Context, _ string, _ string) (string, error) {

@@ -921,6 +921,9 @@ func (s *Store) resolveStepClaimTx(ctx context.Context, tx *sql.Tx, input Comple
 		}
 	} else if !input.Succeeded {
 		disposition = chooseFailureDisposition(schedule.Policy, schedule.CycleAttemptCount, consumedIterations, consumedTokens, consumedCost)
+		if input.NoRetry {
+			disposition = escalationDisposition(schedule.Policy.EscalationState)
+		}
 		nextAction, nextState, humanResume = dispositionOutcome(disposition)
 		if humanResume {
 			blockedReason = strings.TrimSpace(input.ErrorText)

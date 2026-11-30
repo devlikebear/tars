@@ -3,6 +3,7 @@ package apptool
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -208,6 +209,10 @@ func newSubagentsOrchestrateTool(runtime *agentruntime.Runtime, scheduler *works
 			flowID := strings.TrimSpace(input.FlowID)
 			if flowID == "" {
 				flowID = fmt.Sprintf("flow_%d", time.Now().UnixNano())
+			}
+			// Before the session's tasks change: Spawn checks too late for that.
+			if err := runtime.CheckSpawn(ctx, agentruntime.SpawnRequest{WorkspaceID: workspaceID, Agent: agentName}); errors.Is(err, agentruntime.ErrSessionRefused) {
+				return JSONTextResult(map[string]any{"message": err.Error()}, true), nil
 			}
 			if err := taskMirror.ensurePlan(flowID, input.Steps); err != nil {
 				zlog.Warn().

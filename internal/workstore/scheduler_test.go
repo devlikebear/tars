@@ -860,3 +860,63 @@ func hasEventType(events []Event, want EventType) bool {
 	}
 	return false
 }
+
+// A step refused before it started waits for a person at once, in the state
+// its policy names, with every retry left. Nothing new is stored: an older
+// version reads the same columns.
+func TestSchedulerNoRetryWaitsForAPerson(t *testing.T) {
+	t.Parallel()
+	for _, escalation := range []WorkState{WorkStateReview, WorkStateBlocked} {
+		for _, noRetry := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, NoRetry %v", escalation, noRetry), func(t *testing.T) {
+				t.Parallel()
+				ctx := context.Background()
+				store, err := Open(ctx, filepath.Join(t.TempDir(), "ledger.db"), Options{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = store.Close() })
+				work := mustCreateWork(t, store, "workspace", "no-retry")
+				step := mustCreateScheduledStep(t, store, work, "step", 1)
+				if _, err := store.ConfigureStepSchedule(ctx, ConfigureStepScheduleInput{
+					WorkspaceID: work.WorkspaceID, WorkID: work.ID, StepID: step.ID, ActorID: "scheduler",
+					Policy: StepSchedulePolicy{MaxAttempts: 4, RetryLimit: 1, ReplanLimit: 1, DecomposeLimit: 1, EscalationState: escalation},
+				}); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := store.PromoteReadySteps(ctx, PromoteReadyStepsInput{WorkspaceID: work.WorkspaceID, WorkID: work.ID, ActorID: "scheduler"}); err != nil {
+					t.Fatal(err)
+				}
+				claim := mustClaimStep(t, store, work, "worker", time.Minute)
+				resolution, err := store.CompleteStepAttempt(ctx, CompleteStepAttemptInput{
+					WorkspaceID: work.WorkspaceID, WorkID: work.ID, StepID: step.ID, AttemptID: claim.Attempt.ID,
+					WorkerID: "worker", ErrorText: "why", NoRetry: noRetry, ActorID: "scheduler",
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !noRetry {
+					if resolution.Disposition != StepDispositionRetry || resolution.Step.State != WorkStateReady || resolution.Schedule.HumanResumeRequired {
+						t.Fatalf("an ordinary failure = %+v", resolution)
+					}
+					return
+				}
+				if resolution.Step.State != escalation || !resolution.Schedule.HumanResumeRequired || resolution.Schedule.BlockedReason != "why" {
+					t.Fatalf("refused = %+v", resolution)
+				}
+				_, err = store.ClaimReadyStep(ctx, ClaimReadyStepInput{
+					WorkspaceID: work.WorkspaceID, WorkerID: "worker", Adapter: "local", LeaseDuration: time.Minute, ActorID: "scheduler",
+				})
+				if !errors.Is(err, ErrNoReadyStep) {
+					t.Fatalf("claimed again: %v", err)
+				}
+				resumed, err := store.ResumeScheduledStep(ctx, ResumeScheduledStepInput{
+					WorkspaceID: work.WorkspaceID, WorkID: work.ID, StepID: step.ID, ActorID: "person", Reason: "fixed",
+				})
+				if err != nil || resumed.Step.State != WorkStateReady || resumed.Schedule.CycleAttemptCount != 0 || resumed.Schedule.BlockedReason != "" {
+					t.Fatalf("resumed = %+v, %v", resumed, err)
+				}
+			})
+		}
+	}
+}

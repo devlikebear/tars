@@ -113,6 +113,21 @@ func (g *Gate) recordLocked(key string, now time.Time) {
 	g.recent[key] = append(g.recent[key], now)
 }
 
+// giveBack undoes the trigger Decide just used. Any earlier trigger was
+// already too old to hold this one back, so forgetting its time is enough.
+func (g *Gate) giveBack(percept Percept) {
+	if g == nil {
+		return
+	}
+	key := gateKey(percept)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	delete(g.lastTrigger, key)
+	if recent := g.recent[key]; len(recent) > 0 {
+		g.recent[key] = recent[:len(recent)-1]
+	}
+}
+
 func gateKey(percept Percept) string {
 	provider := normalizeName(percept.Provider)
 	sessionID := strings.TrimSpace(percept.SessionID)

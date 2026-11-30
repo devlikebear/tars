@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/devlikebear/tars/internal/agentruntime"
+	"github.com/devlikebear/tars/internal/agentruntime/agentruntimetest"
 	"github.com/devlikebear/tars/internal/llm"
 	"github.com/devlikebear/tars/internal/pulse"
 	"github.com/devlikebear/tars/internal/session"
@@ -376,7 +377,8 @@ func TestChatUpstream_TurnsOutsideTheUpstreamSession(t *testing.T) {
 				t.Fatal(err)
 			}
 			rt := agentruntime.NewRuntime(agentruntime.RuntimeOptions{
-				Enabled: true, WorkspaceDir: f.root, SessionStore: f.store,
+				CheckSession: agentruntimetest.AllowAllSessions(t),
+				Enabled:      true, WorkspaceDir: f.root, SessionStore: f.store,
 				Executors: []agentruntime.AgentExecutor{executor}, DefaultAgent: "outside",
 			})
 			t.Cleanup(func() { _ = rt.Close(context.Background()) })

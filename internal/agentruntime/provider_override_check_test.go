@@ -3,12 +3,15 @@ package agentruntime
 import (
 	"errors"
 	"testing"
+
+	"github.com/devlikebear/tars/internal/agentruntime/agentruntimetest"
 )
 
 func TestCheckProviderOverride(t *testing.T) {
 	unknown := errors.New(`unknown provider alias "default"`)
 	runtime := NewRuntime(RuntimeOptions{
-		Enabled: true, WorkspaceDir: t.TempDir(),
+		CheckSession: agentruntimetest.AllowAllSessions(t),
+		Enabled:      true, WorkspaceDir: t.TempDir(),
 		ResolveProviderOverride: func(_ string, override *ProviderOverride) (ResolvedProviderOverride, error) {
 			if override.Alias != "anthropic" {
 				return ResolvedProviderOverride{}, unknown
@@ -27,7 +30,7 @@ func TestCheckProviderOverride(t *testing.T) {
 		t.Fatalf("an unknown alias should be refused, got %v", err)
 	}
 
-	withoutResolver := NewRuntime(RuntimeOptions{Enabled: true, WorkspaceDir: t.TempDir()})
+	withoutResolver := NewRuntime(RuntimeOptions{CheckSession: agentruntimetest.AllowAllSessions(t), Enabled: true, WorkspaceDir: t.TempDir()})
 	if err := withoutResolver.CheckProviderOverride("standard", &ProviderOverride{Alias: "default"}); err != nil {
 		t.Fatalf("a runtime without a resolver cannot judge, got %v", err)
 	}

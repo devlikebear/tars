@@ -67,6 +67,9 @@ func executeDurableSubagentFlow(ctx context.Context, runtime *agentruntime.Runti
 			task.ProviderOverride = normalized
 		}
 	}
+	if err := runtime.CheckSpawn(ctx, agentruntime.SpawnRequest{WorkspaceID: workspaceID, Agent: agentName}); errors.Is(err, agentruntime.ErrSessionRefused) {
+		return JSONTextResult(map[string]any{"message": err.Error()}, true), nil
+	}
 	flowID := strings.TrimSpace(input.FlowID)
 	if flowID == "" {
 		flowID = fmt.Sprintf("flow_%d", time.Now().UnixNano())
@@ -375,7 +378,7 @@ func (executor *agentRuntimeWorkExecutor) Execute(ctx context.Context, execution
 		StepID: execution.Claim.Step.ID, Tier: tier, ProviderOverride: task.ProviderOverride,
 	})
 	if err != nil {
-		return workscheduler.ExecutionResult{}, err
+		return workscheduler.ExecutionResult{NoRetry: errors.Is(err, agentruntime.ErrSessionRefused)}, err
 	}
 	final, err := subagentFlowWait(executor.runtime, ctx, run.ID)
 	if err != nil {
@@ -386,7 +389,7 @@ func (executor *agentRuntimeWorkExecutor) Execute(ctx context.Context, execution
 
 func (executor *agentRuntimeWorkExecutor) Recover(ctx context.Context, execution workscheduler.Execution) (workscheduler.ExecutionResult, bool, error) {
 	run, found := executor.findRun(execution)
-	if !found {
+	if !found || !runAnswersAttempt(run, execution.Claim.Attempt) {
 		return workscheduler.ExecutionResult{}, false, nil
 	}
 	if run.Status == agentruntime.RunStatusAccepted || run.Status == agentruntime.RunStatusRunning {
@@ -398,6 +401,16 @@ func (executor *agentRuntimeWorkExecutor) Recover(ctx context.Context, execution
 	}
 	result, err := executor.executionResult(run)
 	return result, true, err
+}
+
+// runAnswersAttempt is false for a refusal from before the attempt: a person
+// resumed the step since then. A run's time is in whole seconds.
+func runAnswersAttempt(run agentruntime.Run, attempt workstore.Attempt) bool {
+	if !run.SessionRefused() {
+		return true
+	}
+	createdAt, err := time.Parse(time.RFC3339, run.CreatedAt)
+	return err != nil || !createdAt.Before(attempt.StartedAt.Truncate(time.Second))
 }
 
 func (executor *agentRuntimeWorkExecutor) Cancel(_ context.Context, execution workscheduler.Execution) error {
@@ -462,7 +475,7 @@ func agentRunExecutionResult(run agentruntime.Run) (workscheduler.ExecutionResul
 	}
 	result := workscheduler.ExecutionResult{
 		Succeeded: run.Status == agentruntime.RunStatusCompleted, OutputJSON: outputJSON,
-		Error: strings.TrimSpace(run.Error),
+		Error: strings.TrimSpace(run.Error), NoRetry: run.SessionRefused(),
 		Usage: workstore.StepAttemptUsage{Iterations: 1, Tokens: tokens, CostUSD: run.ConsensusCostUSD},
 	}
 	if !result.Succeeded && result.Error == "" {

@@ -3,13 +3,15 @@ package agentruntime
 import (
 	"context"
 	"testing"
+
+	"github.com/devlikebear/tars/internal/agentruntime/agentruntimetest"
 )
 
 func TestRuntimeRequireEnabled(t *testing.T) {
 	t.Parallel()
 
-	disabledRuntime := NewRuntime(RuntimeOptions{})
-	enabledRuntime := NewRuntime(RuntimeOptions{Enabled: true})
+	disabledRuntime := NewRuntime(RuntimeOptions{CheckSession: agentruntimetest.AllowAllSessions(t)})
+	enabledRuntime := NewRuntime(RuntimeOptions{CheckSession: agentruntimetest.AllowAllSessions(t), Enabled: true})
 	t.Cleanup(func() {
 		if disabledRuntime != nil {
 			_ = disabledRuntime.Close(context.Background())

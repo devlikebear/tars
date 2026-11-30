@@ -299,8 +299,11 @@ type CompleteStepAttemptInput struct {
 	Succeeded   bool
 	OutputJSON  json.RawMessage
 	ErrorText   string
-	Usage       StepAttemptUsage
-	ActorID     string
+	// NoRetry skips the retries a failed step has left. It is not stored:
+	// only the state it leads to is.
+	NoRetry bool
+	Usage   StepAttemptUsage
+	ActorID string
 }
 
 type StepResolution struct {

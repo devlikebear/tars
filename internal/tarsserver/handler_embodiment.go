@@ -43,13 +43,18 @@ func handleEmbodimentPercept(w http.ResponseWriter, r *http.Request, runtime *ag
 	if !ok {
 		return
 	}
+	// Before the message is saved: a refusal lasts until its file is fixed,
+	// and a sender that sends again would save another copy each time.
+	result, err := ingress.IngestPayload(r.Context(), provider, payload)
+	if writeIfTurnRefused(w, err) {
+		return
+	}
 	text := extractInboundText(payload)
 	if runtime != nil && text != "" {
 		if _, err := runtime.InboundWebhook(provider, strings.TrimSpace(asString(payload["thread_id"])), text, payload); err != nil {
 			logger.Debug().Err(err).Str("provider", provider).Msg("embodiment percept channel persistence skipped")
 		}
 	}
-	result, err := ingress.IngestPayload(r.Context(), provider, payload)
 	if err != nil {
 		logger.Error().Err(err).Str("provider", provider).Msg("embodiment percept ingest failed")
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})

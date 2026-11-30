@@ -2,10 +2,12 @@ package embodiment
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/devlikebear/tars/internal/agentruntime"
 	"github.com/devlikebear/tars/internal/config"
 	"github.com/rs/zerolog"
 )
@@ -171,6 +173,9 @@ func (s *Subsystem) IngestPercept(ctx context.Context, percept Percept) (IngestR
 	decision := s.gate.Decide(percept)
 	cognitionResult, err := s.cognition.Trigger(ctx, percept, decision)
 	if err != nil {
+		if errors.Is(err, agentruntime.ErrSessionRefused) {
+			s.gate.giveBack(percept)
+		}
 		return IngestResult{Percept: percept, Decision: decision}, err
 	}
 	return IngestResult{Percept: percept, Decision: decision, CognitionResult: cognitionResult}, nil

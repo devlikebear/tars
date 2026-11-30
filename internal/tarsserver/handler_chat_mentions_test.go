@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/devlikebear/tars/internal/agentruntime"
+	"github.com/devlikebear/tars/internal/agentruntime/agentruntimetest"
 	"github.com/devlikebear/tars/internal/llm"
 	"github.com/devlikebear/tars/internal/memory"
 	"github.com/devlikebear/tars/internal/session"
@@ -470,6 +471,7 @@ func newChatMentionTestRuntime(t *testing.T, root string, store *session.Store) 
 		t.Fatalf("new researcher executor: %v", err)
 	}
 	runtime := agentruntime.NewRuntime(agentruntime.RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		WorkspaceDir: root,
 		SessionStore: store,
