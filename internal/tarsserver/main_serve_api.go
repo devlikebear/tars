@@ -15,6 +15,7 @@ import (
 	"github.com/devlikebear/tars/internal/agentruntime"
 	"github.com/devlikebear/tars/internal/apihandlers"
 	"github.com/devlikebear/tars/internal/aside"
+	"github.com/devlikebear/tars/internal/bots"
 	"github.com/devlikebear/tars/internal/cli"
 	"github.com/devlikebear/tars/internal/config"
 	"github.com/devlikebear/tars/internal/consoleauth"
@@ -109,6 +110,7 @@ type apiRouteHandlers struct {
 	sessionFolders    http.Handler
 	focus             http.Handler
 	focusTemplateEdit http.Handler
+	bots              http.Handler
 	focusRelease      http.Handler
 	focusReads        http.Handler
 	focusReadiness    http.Handler
@@ -829,6 +831,18 @@ func buildAPIMux(
 	agentRunsHandler := newAgentRunsAPIHandlerWithWorkLedgerAndInflightLimit(agentRuntime, workLedger, logger, cfg.APIMaxInflightAgentRuns)
 	sessionHandler := newSessionAPIHandlerFullWithLocalSkillsAndWorkLedger(sessionStore, logger, deps.usageTracker, sessionStyleDefaultsFromConfig(cfg), dispatcher.Emit, overrideService, deps.llmRouter, localSkillsHandlerDeps{provider: extensionsManager, workspaceDir: cfg.WorkspaceDir}, workLedger)
 	workLedgerHandler := newWorkLedgerAPIHandler(workLedger, logger, workScheduler)
+	botsHandler := apihandlers.NewBotsHandler(apihandlers.BotsOptions{
+		Store: bots.NewStore(cfg.WorkspaceDir),
+		Available: newBotCatalog(chatHandlerDeps{
+			workspaceDir: cfg.WorkspaceDir,
+			store:        sessionStore,
+			router:       deps.llmRouter,
+			logger:       logger,
+			tooling:      chatTooling,
+			extraTools:   chatTools,
+		}),
+		Router: deps.llmRouter,
+	})
 	registerAPIRoutes(mux, apiRouteHandlers{
 		pulse:             pulseSetup.Handler,
 		caseBridge:        newCaseBridgeHandler(caseBridge),
@@ -841,6 +855,7 @@ func buildAPIMux(
 		sessionFolders:    newSessionFoldersHandler(sessionWorktrees),
 		focus:             newFocusPipelineHandler(sessionStore, sessionWorktrees, focusDriver, logger),
 		focusTemplateEdit: newFocusTemplateEditHandler(sessionStore, deps.llmRouter, logger),
+		bots:              botsHandler,
 		focusRelease:      newFocusReleaseHandler(sessionStore, logger),
 		focusReads:        apihandlers.NewFocusReadsHandler(sessionStore, checkpointStore, logger),
 		focusReadiness:    newFocusReadinessHandler(cfg),
@@ -1002,6 +1017,7 @@ func registerAPIRoutes(mux *http.ServeMux, handlers apiRouteHandlers) {
 	if handlers.focusTemplateEdit != nil {
 		mux.Handle("/v1/focus/templates/", handlers.focusTemplateEdit)
 	}
+	registerBotRoutes(mux, handlers.bots)
 	if handlers.focusRelease != nil {
 		mux.Handle("/v1/focus/release-train", handlers.focusRelease)
 	}
