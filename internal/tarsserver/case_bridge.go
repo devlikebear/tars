@@ -157,6 +157,9 @@ func (c *caseBridge) handleAsk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sessionID, status, err := c.ask(question, req.Scope, req.View, serverauth.RoleFromRequest(r))
+	if writeIfTurnRefused(w, err) {
+		return
+	}
 	if err != nil {
 		writeJSON(w, status, map[string]string{"error": err.Error(), "session_id": sessionID})
 		return
@@ -179,6 +182,10 @@ func (c *caseBridge) ask(question, scope string, view casebridge.View, role stri
 	sessionID, err := c.sessionLocked()
 	if err != nil {
 		c.mu.Unlock()
+		var refused *sessionTurnError
+		if errors.As(err, &refused) {
+			return "", http.StatusServiceUnavailable, refused
+		}
 		c.logger.Error().Err(err).Msg("case bridge: prepare session failed")
 		return "", http.StatusInternalServerError, errors.New("prepare CASE's session failed")
 	}
@@ -294,6 +301,11 @@ func (c *caseBridge) sessionLocked() (string, error) {
 		_ = json.Unmarshal(raw, &state)
 	}
 	id := strings.TrimSpace(state.SessionID)
+	// Before anything is made: an unreadable folder would look like a missing
+	// session. Yesterday's session is replaced, so only that matters for it.
+	if err := checkSessionTurn(c.sessions, id); err != nil && (state.Day == day || errors.Is(err, errFocusPipelineUnknown)) {
+		return "", err
+	}
 	if id != "" {
 		if _, err := c.sessions.Get(id); err != nil || state.Day != day {
 			id = ""

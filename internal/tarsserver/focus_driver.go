@@ -288,8 +288,12 @@ func (d *focusDriver) bind(deps chatHandlerDeps) {
 		return d.tierKind(tier)
 	})
 	d.runTurn = func(ctx context.Context, sessionID, message string) error {
-		tier := d.execTurnTier(sessionID, d.logger.With().Str("session_id", sessionID).Logger())
-		_, err := runServerChatTurnOnTier(ctx, deps, sessionID, message, tier)
+		p, err := requireTurnPipeline(deps.store, sessionID)
+		if err != nil {
+			return err
+		}
+		tier := d.execTierFor(p, d.logger.With().Str("session_id", sessionID).Logger())
+		_, err = runServerChatTurnOnTier(withFocusTurnOwner(ctx, sessionID), deps, sessionID, message, tier)
 		return err
 	}
 	d.qaTurn = func(ctx context.Context, qaSessionID, question, consoleContext string) error {

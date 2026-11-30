@@ -756,6 +756,50 @@ test('an instruction refused because a turn just started (409) stays queued, wit
   assert.deepEqual(fake.state.sent.map((r) => r.message), ['also rename it'])
 })
 
+// The server answers 503 when it cannot read the session's pipeline. That
+// does not clear by itself, so nothing may resend it: a 409 here would be.
+for (const code of ['focus_pipeline_unreadable', 'focus_pipeline_unknown']) {
+  test(`an instruction refused with 503 ${code} is sent once, shown and kept until the person tries again`, async () => {
+    const fake = fakeApi(pipeline('2026-10-01T00:00:02Z', [], { current: 'build' }))
+    fake.state.history = [{ id: 'u0', role: 'user', content: 'earlier', timestamp: '' }]
+    const storage = memoryStorage()
+    const store = newStore(fake, storage)
+    await store.load('s1')
+    let attempts = 0
+    let readable = false
+    fake.api.streamChat = async (req) => {
+      attempts++
+      if (!readable) throw Object.assign(new Error('TARS did not continue.'), { status: 503, payload: { code } })
+      fake.state.sent.push(req)
+    }
+    const queued = () => JSON.parse(storage.data.get('tars.focus.pending.s1') ?? '[]').map((e: { prompt: string }) => e.prompt)
+
+    await store.send('also rename it')
+    await settle(store)
+    for (let i = 0; i < 5; i++) {
+      await store.poll()
+      await settle(store)
+    }
+    assert.equal(attempts, 1)
+    assert.equal(store.actionError, 'TARS did not continue.')
+    assert.deepEqual(queued(), ['also rename it'])
+
+    // The file can be read again, but only the person's next try sends it.
+    readable = true
+    await store.poll()
+    await settle(store)
+    assert.equal(attempts, 1)
+    await store.load('s1')
+    await settle(store)
+    await store.poll()
+    await settle(store)
+    assert.equal(attempts, 2)
+    assert.deepEqual(fake.state.sent.map((r) => r.message), ['also rename it'])
+    assert.deepEqual(queued(), [])
+    store.dispose()
+  })
+}
+
 test('the kickoff is the one first message the console sends; every later prompt is the server\'s', async () => {
   const storage = memoryStorage()
   const fake = fakeApi({ ...pipeline('2026-10-01T00:00:00Z'), goal: 'Release: ship 2 changes', kickoff: 'Release: ship 2 changes\n- a\n- b' })

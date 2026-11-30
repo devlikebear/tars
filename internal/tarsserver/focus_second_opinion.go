@@ -196,6 +196,7 @@ func (d *focusDriver) secondOpinionResult(ctx context.Context, sessionID string,
 		log.Warn().Err(err).Msg("focus: prepare second opinion session failed")
 		return unavailable
 	}
+	ctx = withFocusTurnOwner(ctx, sessionID)
 	dir := strings.TrimSpace(parent.CurrentDir)
 	diff, _ := focusprobe.ReviewDiffOf(ctx, dir, p.BaseCommit)
 	reply, err := d.secondOpinionTurn(ctx, soID, focuspipeline.SecondOpinionPrompt(p, focusSecondOpinionChange(diff)))

@@ -43,6 +43,25 @@ func (h *telegramInboundHandler) resolveSession(userID int64, username string) (
 	return created.ID, nil
 }
 
+// turnRefused reports why no turn may run for userID. It asks about every
+// session resolveSession may use, before that one makes a new session for
+// one it could not read.
+func (h *telegramInboundHandler) turnRefused(userID int64) error {
+	ids := []string{}
+	if normalizeTelegramSessionScope(h.sessionScope) == "main" {
+		ids = append(ids, strings.TrimSpace(h.mainSessionID))
+	}
+	if h.pairings != nil && userID > 0 && (len(ids) == 0 || ids[0] == "") {
+		ids = append(ids, h.pairings.sessionID(userID))
+	}
+	for _, id := range ids {
+		if err := checkSessionTurn(h.store, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (h *telegramInboundHandler) currentSessionID(userID int64) string {
 	if normalizeTelegramSessionScope(h.sessionScope) == "main" {
 		return strings.TrimSpace(h.mainSessionID)

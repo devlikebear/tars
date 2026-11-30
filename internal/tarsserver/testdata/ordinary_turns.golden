@@ -1,0 +1,547 @@
+=== chat in a session
+200
+data: {"message":"stream connected","phase":"stream_open","session_id":"<session 1>","type":"status"}
+
+data: {"session_id":"<session 1>","type":"turn_started","user_message_id":"<id>"}
+
+data: {"command_count":0,"command_names":[],"compaction_keep_recent_fraction":0.3,"compaction_keep_recent_tokens":0,"compaction_last_mode":"","compaction_trigger_tokens":0,"history_messages":0,"history_tokens":0,"llm_model":"","llm_provider":"anthropic","llm_tier":"standard","llm_tier_source":"","memory_count":0,"memory_tokens":0,"mentioned_path_count":0,"mentioned_paths":null,"mentioned_subagent_count":0,"mentioned_subagents":[],"selected_capability_version_ids":null,"selected_command_name":"","selected_command_reason":"","selected_skill_name":"","selected_skill_reason":"","session_id":"<session 1>","skill_count":0,"skill_names":[],"style_effective":{"directness":70,"humor":20,"caution":60,"autonomy":40},"system_prompt_tokens":0,"tier_recommendation":{"accepted":true,"chosen_tier":"standard","confidence":0.62,"first_turn":true,"reason":"This looks like open-ended chat or planning that fits the standard tier.","recommended_tier":"standard","source":"server","task_type":"general"},"tool_count":8,"tool_names":["glob","list_dir","memory","read_file","session","subagents_run","tasks","usage_report"],"type":"context_info","used_tool_names":[]}
+
+data: {"message":"agent loop started","phase":"loop_start","session_id":"<session 1>","type":"status"}
+
+data: {"message":"calling llm","phase":"before_llm","session_id":"<session 1>","type":"status"}
+
+data: {"message":"llm response received","phase":"after_llm","session_id":"<session 1>","type":"status"}
+
+data: {"message":"agent loop completed","phase":"loop_end","session_id":"<session 1>","type":"status"}
+
+data: {"text":"anthropic reply 1","type":"delta"}
+
+data: {"session_id":"<session 1>","type":"done","usage":{"cache_read_tokens":0,"cache_write_tokens":0,"cached_tokens":0,"input_tokens":0,"output_tokens":0},"user_message_id":"<id>"}
+
+
+--- call 1, resume ""
+user: hello
+
+<turn-context>
+## Current Time
+
+Current time: <time>
+</turn-context>
+--- session <session 1> title="switching" kind="" hidden=false mode="" tier="" isolation=""
+user(): hello
+assistant(): anthropic reply 1
+--- files: json jsonl
+=== chat with a slash message
+200
+data: {"message":"stream connected","phase":"stream_open","session_id":"<session 1>","type":"status"}
+
+data: {"session_id":"<session 1>","type":"turn_started","user_message_id":"<id>"}
+
+data: {"command_count":0,"command_names":[],"compaction_keep_recent_fraction":0.3,"compaction_keep_recent_tokens":0,"compaction_last_mode":"","compaction_trigger_tokens":0,"history_messages":0,"history_tokens":0,"llm_model":"","llm_provider":"anthropic","llm_tier":"standard","llm_tier_source":"","memory_count":0,"memory_tokens":0,"mentioned_path_count":0,"mentioned_paths":null,"mentioned_subagent_count":0,"mentioned_subagents":[],"selected_capability_version_ids":null,"selected_command_name":"","selected_command_reason":"","selected_skill_name":"","selected_skill_reason":"","session_id":"<session 1>","skill_count":0,"skill_names":[],"style_effective":{"directness":70,"humor":20,"caution":60,"autonomy":40},"system_prompt_tokens":0,"tier_recommendation":{"accepted":true,"chosen_tier":"standard","confidence":0.62,"first_turn":true,"reason":"This looks like open-ended chat or planning that fits the standard tier.","recommended_tier":"standard","source":"server","task_type":"general"},"tool_count":8,"tool_names":["glob","list_dir","memory","read_file","session","subagents_run","tasks","usage_report"],"type":"context_info","used_tool_names":[]}
+
+data: {"message":"agent loop started","phase":"loop_start","session_id":"<session 1>","type":"status"}
+
+data: {"message":"calling llm","phase":"before_llm","session_id":"<session 1>","type":"status"}
+
+data: {"message":"llm response received","phase":"after_llm","session_id":"<session 1>","type":"status"}
+
+data: {"message":"agent loop completed","phase":"loop_end","session_id":"<session 1>","type":"status"}
+
+data: {"text":"anthropic reply 1","type":"delta"}
+
+data: {"session_id":"<session 1>","type":"done","usage":{"cache_read_tokens":0,"cache_write_tokens":0,"cached_tokens":0,"input_tokens":0,"output_tokens":0},"user_message_id":"<id>"}
+
+
+--- call 1, resume ""
+user: /nothing hello
+
+<turn-context>
+## Current Time
+
+Current time: <time>
+</turn-context>
+--- session <session 1> title="switching" kind="" hidden=false mode="" tier="" isolation=""
+user(): /nothing hello
+assistant(): anthropic reply 1
+--- files: json jsonl
+=== chat in main
+200
+data: {"message":"stream connected","phase":"stream_open","session_id":"<session 1>","type":"status"}
+
+data: {"session_id":"<session 1>","type":"turn_started","user_message_id":"<id>"}
+
+data: {"command_count":0,"command_names":[],"compaction_keep_recent_fraction":0.3,"compaction_keep_recent_tokens":0,"compaction_last_mode":"","compaction_trigger_tokens":0,"history_messages":0,"history_tokens":0,"llm_model":"","llm_provider":"anthropic","llm_tier":"standard","llm_tier_source":"","memory_count":0,"memory_tokens":0,"mentioned_path_count":0,"mentioned_paths":null,"mentioned_subagent_count":0,"mentioned_subagents":[],"selected_capability_version_ids":null,"selected_command_name":"","selected_command_reason":"","selected_skill_name":"","selected_skill_reason":"","session_id":"<session 1>","skill_count":0,"skill_names":[],"style_effective":{"directness":70,"humor":20,"caution":60,"autonomy":40},"system_prompt_tokens":0,"tier_recommendation":{"accepted":true,"chosen_tier":"standard","confidence":0.62,"first_turn":true,"reason":"This looks like open-ended chat or planning that fits the standard tier.","recommended_tier":"standard","source":"server","task_type":"general"},"tool_count":8,"tool_names":["glob","list_dir","memory","read_file","session","subagents_run","tasks","usage_report"],"type":"context_info","used_tool_names":[]}
+
+data: {"message":"agent loop started","phase":"loop_start","session_id":"<session 1>","type":"status"}
+
+data: {"message":"calling llm","phase":"before_llm","session_id":"<session 1>","type":"status"}
+
+data: {"message":"llm response received","phase":"after_llm","session_id":"<session 1>","type":"status"}
+
+data: {"message":"agent loop completed","phase":"loop_end","session_id":"<session 1>","type":"status"}
+
+data: {"text":"anthropic reply 1","type":"delta"}
+
+data: {"session_id":"<session 1>","type":"done","usage":{"cache_read_tokens":0,"cache_write_tokens":0,"cached_tokens":0,"input_tokens":0,"output_tokens":0},"user_message_id":"<id>"}
+
+
+--- call 1, resume ""
+user: hello
+
+<turn-context>
+## Current Time
+
+Current time: <time>
+</turn-context>
+--- session <session 1> title="switching" kind="" hidden=false mode="" tier="" isolation=""
+user(): hello
+assistant(): anthropic reply 1
+--- files: json jsonl
+=== chat with no session, so main
+200
+data: {"message":"stream connected","phase":"stream_open","session_id":"<session 1>","type":"status"}
+
+data: {"session_id":"<session 1>","type":"turn_started","user_message_id":"<id>"}
+
+data: {"command_count":0,"command_names":[],"compaction_keep_recent_fraction":0.3,"compaction_keep_recent_tokens":0,"compaction_last_mode":"","compaction_trigger_tokens":0,"history_messages":0,"history_tokens":0,"llm_model":"","llm_provider":"anthropic","llm_tier":"standard","llm_tier_source":"","memory_count":0,"memory_tokens":0,"mentioned_path_count":0,"mentioned_paths":null,"mentioned_subagent_count":0,"mentioned_subagents":[],"selected_capability_version_ids":null,"selected_command_name":"","selected_command_reason":"","selected_skill_name":"","selected_skill_reason":"","session_id":"<session 1>","skill_count":0,"skill_names":[],"style_effective":{"directness":70,"humor":20,"caution":60,"autonomy":40},"system_prompt_tokens":0,"tier_recommendation":{"accepted":true,"chosen_tier":"standard","confidence":0.62,"first_turn":true,"reason":"This looks like open-ended chat or planning that fits the standard tier.","recommended_tier":"standard","source":"server","task_type":"general"},"tool_count":8,"tool_names":["glob","list_dir","memory","read_file","session","subagents_run","tasks","usage_report"],"type":"context_info","used_tool_names":[]}
+
+data: {"message":"agent loop started","phase":"loop_start","session_id":"<session 1>","type":"status"}
+
+data: {"message":"calling llm","phase":"before_llm","session_id":"<session 1>","type":"status"}
+
+data: {"message":"llm response received","phase":"after_llm","session_id":"<session 1>","type":"status"}
+
+data: {"message":"agent loop completed","phase":"loop_end","session_id":"<session 1>","type":"status"}
+
+data: {"text":"anthropic reply 1","type":"delta"}
+
+data: {"session_id":"<session 1>","type":"done","usage":{"cache_read_tokens":0,"cache_write_tokens":0,"cached_tokens":0,"input_tokens":0,"output_tokens":0},"user_message_id":"<id>"}
+
+
+--- call 1, resume ""
+user: hello
+
+<turn-context>
+## Current Time
+
+Current time: <time>
+</turn-context>
+--- session <session 1> title="switching" kind="" hidden=false mode="" tier="" isolation=""
+user(): hello
+assistant(): anthropic reply 1
+--- files: json jsonl
+=== chat in main, with no main session
+200
+data: {"message":"stream connected","phase":"stream_open","session_id":"<session 2>","type":"status"}
+
+data: {"session_id":"<session 2>","type":"turn_started","user_message_id":"<id>"}
+
+data: {"command_count":0,"command_names":[],"compaction_keep_recent_fraction":0.3,"compaction_keep_recent_tokens":0,"compaction_last_mode":"","compaction_trigger_tokens":0,"history_messages":0,"history_tokens":0,"llm_model":"","llm_provider":"anthropic","llm_tier":"standard","llm_tier_source":"","memory_count":0,"memory_tokens":0,"mentioned_path_count":0,"mentioned_paths":null,"mentioned_subagent_count":0,"mentioned_subagents":[],"selected_capability_version_ids":null,"selected_command_name":"","selected_command_reason":"","selected_skill_name":"","selected_skill_reason":"","session_id":"<session 2>","skill_count":0,"skill_names":[],"style_effective":{"directness":70,"humor":20,"caution":60,"autonomy":40},"system_prompt_tokens":0,"tier_recommendation":{"accepted":true,"chosen_tier":"standard","confidence":0.62,"first_turn":true,"reason":"This looks like open-ended chat or planning that fits the standard tier.","recommended_tier":"standard","source":"server","task_type":"general"},"tool_count":8,"tool_names":["glob","list_dir","memory","read_file","session","subagents_run","tasks","usage_report"],"type":"context_info","used_tool_names":[]}
+
+data: {"message":"agent loop started","phase":"loop_start","session_id":"<session 2>","type":"status"}
+
+data: {"message":"calling llm","phase":"before_llm","session_id":"<session 2>","type":"status"}
+
+data: {"message":"llm response received","phase":"after_llm","session_id":"<session 2>","type":"status"}
+
+data: {"message":"agent loop completed","phase":"loop_end","session_id":"<session 2>","type":"status"}
+
+data: {"text":"anthropic reply 1","type":"delta"}
+
+data: {"session_id":"<session 2>","type":"done","usage":{"cache_read_tokens":0,"cache_write_tokens":0,"cached_tokens":0,"input_tokens":0,"output_tokens":0},"user_message_id":"<id>"}
+
+
+--- call 1, resume ""
+user: hello
+
+<turn-context>
+## Current Time
+
+Current time: <time>
+</turn-context>
+--- session <session 1> title="switching" kind="" hidden=false mode="" tier="" isolation=""
+--- session <session 2> title="chat" kind="" hidden=false mode="" tier="" isolation=""
+user(): hello
+assistant(): anthropic reply 1
+--- files: json jsonl
+=== chat in a new session
+200
+data: {"message":"stream connected","phase":"stream_open","session_id":"<session 2>","type":"status"}
+
+data: {"session_id":"<session 2>","type":"turn_started","user_message_id":"<id>"}
+
+data: {"command_count":0,"command_names":[],"compaction_keep_recent_fraction":0.3,"compaction_keep_recent_tokens":0,"compaction_last_mode":"","compaction_trigger_tokens":0,"history_messages":0,"history_tokens":0,"llm_model":"","llm_provider":"anthropic","llm_tier":"standard","llm_tier_source":"","memory_count":0,"memory_tokens":0,"mentioned_path_count":0,"mentioned_paths":null,"mentioned_subagent_count":0,"mentioned_subagents":[],"selected_capability_version_ids":null,"selected_command_name":"","selected_command_reason":"","selected_skill_name":"","selected_skill_reason":"","session_id":"<session 2>","skill_count":0,"skill_names":[],"style_effective":{"directness":70,"humor":20,"caution":60,"autonomy":40},"system_prompt_tokens":0,"tier_recommendation":{"accepted":true,"chosen_tier":"standard","confidence":0.62,"first_turn":true,"reason":"This looks like open-ended chat or planning that fits the standard tier.","recommended_tier":"standard","source":"server","task_type":"general"},"tool_count":8,"tool_names":["glob","list_dir","memory","read_file","session","subagents_run","tasks","usage_report"],"type":"context_info","used_tool_names":[]}
+
+data: {"message":"agent loop started","phase":"loop_start","session_id":"<session 2>","type":"status"}
+
+data: {"message":"calling llm","phase":"before_llm","session_id":"<session 2>","type":"status"}
+
+data: {"message":"llm response received","phase":"after_llm","session_id":"<session 2>","type":"status"}
+
+data: {"message":"agent loop completed","phase":"loop_end","session_id":"<session 2>","type":"status"}
+
+data: {"text":"anthropic reply 1","type":"delta"}
+
+data: {"session_id":"<session 2>","type":"done","usage":{"cache_read_tokens":0,"cache_write_tokens":0,"cached_tokens":0,"input_tokens":0,"output_tokens":0},"user_message_id":"<id>"}
+
+
+--- call 1, resume ""
+user: hello
+
+<turn-context>
+## Current Time
+
+Current time: <time>
+</turn-context>
+--- session <session 1> title="switching" kind="" hidden=false mode="" tier="" isolation=""
+--- session <session 2> title="chat" kind="" hidden=false mode="" tier="" isolation=""
+user(): hello
+assistant(): anthropic reply 1
+--- files: json jsonl
+=== chat in a session that is gone
+200
+data: {"message":"stream connected","phase":"stream_open","session_id":"<session 2>","type":"status"}
+
+data: {"session_id":"<session 2>","type":"turn_started","user_message_id":"<id>"}
+
+data: {"command_count":0,"command_names":[],"compaction_keep_recent_fraction":0.3,"compaction_keep_recent_tokens":0,"compaction_last_mode":"","compaction_trigger_tokens":0,"history_messages":0,"history_tokens":0,"llm_model":"","llm_provider":"anthropic","llm_tier":"standard","llm_tier_source":"","memory_count":0,"memory_tokens":0,"mentioned_path_count":0,"mentioned_paths":null,"mentioned_subagent_count":0,"mentioned_subagents":[],"selected_capability_version_ids":null,"selected_command_name":"","selected_command_reason":"","selected_skill_name":"","selected_skill_reason":"","session_id":"<session 2>","skill_count":0,"skill_names":[],"style_effective":{"directness":70,"humor":20,"caution":60,"autonomy":40},"system_prompt_tokens":0,"tier_recommendation":{"accepted":true,"chosen_tier":"standard","confidence":0.62,"first_turn":true,"reason":"This looks like open-ended chat or planning that fits the standard tier.","recommended_tier":"standard","source":"server","task_type":"general"},"tool_count":8,"tool_names":["glob","list_dir","memory","read_file","session","subagents_run","tasks","usage_report"],"type":"context_info","used_tool_names":[]}
+
+data: {"message":"agent loop started","phase":"loop_start","session_id":"<session 2>","type":"status"}
+
+data: {"message":"calling llm","phase":"before_llm","session_id":"<session 2>","type":"status"}
+
+data: {"message":"llm response received","phase":"after_llm","session_id":"<session 2>","type":"status"}
+
+data: {"message":"agent loop completed","phase":"loop_end","session_id":"<session 2>","type":"status"}
+
+data: {"text":"anthropic reply 1","type":"delta"}
+
+data: {"session_id":"<session 2>","type":"done","usage":{"cache_read_tokens":0,"cache_write_tokens":0,"cached_tokens":0,"input_tokens":0,"output_tokens":0},"user_message_id":"<id>"}
+
+
+--- call 1, resume ""
+user: hello
+
+<turn-context>
+## Current Time
+
+Current time: <time>
+</turn-context>
+--- session <session 1> title="switching" kind="" hidden=false mode="" tier="" isolation=""
+--- session <session 2> title="chat" kind="" hidden=false mode="" tier="" isolation=""
+user(): hello
+assistant(): anthropic reply 1
+--- files: json jsonl
+=== chat with an id outside the folder
+200
+data: {"message":"stream connected","phase":"stream_open","session_id":"<session 2>","type":"status"}
+
+data: {"session_id":"<session 2>","type":"turn_started","user_message_id":"<id>"}
+
+data: {"command_count":0,"command_names":[],"compaction_keep_recent_fraction":0.3,"compaction_keep_recent_tokens":0,"compaction_last_mode":"","compaction_trigger_tokens":0,"history_messages":0,"history_tokens":0,"llm_model":"","llm_provider":"anthropic","llm_tier":"standard","llm_tier_source":"","memory_count":0,"memory_tokens":0,"mentioned_path_count":0,"mentioned_paths":null,"mentioned_subagent_count":0,"mentioned_subagents":[],"selected_capability_version_ids":null,"selected_command_name":"","selected_command_reason":"","selected_skill_name":"","selected_skill_reason":"","session_id":"<session 2>","skill_count":0,"skill_names":[],"style_effective":{"directness":70,"humor":20,"caution":60,"autonomy":40},"system_prompt_tokens":0,"tier_recommendation":{"accepted":true,"chosen_tier":"standard","confidence":0.62,"first_turn":true,"reason":"This looks like open-ended chat or planning that fits the standard tier.","recommended_tier":"standard","source":"server","task_type":"general"},"tool_count":8,"tool_names":["glob","list_dir","memory","read_file","session","subagents_run","tasks","usage_report"],"type":"context_info","used_tool_names":[]}
+
+data: {"message":"agent loop started","phase":"loop_start","session_id":"<session 2>","type":"status"}
+
+data: {"message":"calling llm","phase":"before_llm","session_id":"<session 2>","type":"status"}
+
+data: {"message":"llm response received","phase":"after_llm","session_id":"<session 2>","type":"status"}
+
+data: {"message":"agent loop completed","phase":"loop_end","session_id":"<session 2>","type":"status"}
+
+data: {"text":"anthropic reply 1","type":"delta"}
+
+data: {"session_id":"<session 2>","type":"done","usage":{"cache_read_tokens":0,"cache_write_tokens":0,"cached_tokens":0,"input_tokens":0,"output_tokens":0},"user_message_id":"<id>"}
+
+
+--- call 1, resume ""
+user: hello
+
+<turn-context>
+## Current Time
+
+Current time: <time>
+</turn-context>
+--- session <session 1> title="switching" kind="" hidden=false mode="" tier="" isolation=""
+--- session <session 2> title="chat" kind="" hidden=false mode="" tier="" isolation=""
+user(): hello
+assistant(): anthropic reply 1
+--- files: json jsonl
+=== chat with an id that names no file
+200
+data: {"message":"stream connected","phase":"stream_open","session_id":"<session 2>","type":"status"}
+
+data: {"session_id":"<session 2>","type":"turn_started","user_message_id":"<id>"}
+
+data: {"command_count":0,"command_names":[],"compaction_keep_recent_fraction":0.3,"compaction_keep_recent_tokens":0,"compaction_last_mode":"","compaction_trigger_tokens":0,"history_messages":0,"history_tokens":0,"llm_model":"","llm_provider":"anthropic","llm_tier":"standard","llm_tier_source":"","memory_count":0,"memory_tokens":0,"mentioned_path_count":0,"mentioned_paths":null,"mentioned_subagent_count":0,"mentioned_subagents":[],"selected_capability_version_ids":null,"selected_command_name":"","selected_command_reason":"","selected_skill_name":"","selected_skill_reason":"","session_id":"<session 2>","skill_count":0,"skill_names":[],"style_effective":{"directness":70,"humor":20,"caution":60,"autonomy":40},"system_prompt_tokens":0,"tier_recommendation":{"accepted":true,"chosen_tier":"standard","confidence":0.62,"first_turn":true,"reason":"This looks like open-ended chat or planning that fits the standard tier.","recommended_tier":"standard","source":"server","task_type":"general"},"tool_count":8,"tool_names":["glob","list_dir","memory","read_file","session","subagents_run","tasks","usage_report"],"type":"context_info","used_tool_names":[]}
+
+data: {"message":"agent loop started","phase":"loop_start","session_id":"<session 2>","type":"status"}
+
+data: {"message":"calling llm","phase":"before_llm","session_id":"<session 2>","type":"status"}
+
+data: {"message":"llm response received","phase":"after_llm","session_id":"<session 2>","type":"status"}
+
+data: {"message":"agent loop completed","phase":"loop_end","session_id":"<session 2>","type":"status"}
+
+data: {"text":"anthropic reply 1","type":"delta"}
+
+data: {"session_id":"<session 2>","type":"done","usage":{"cache_read_tokens":0,"cache_write_tokens":0,"cached_tokens":0,"input_tokens":0,"output_tokens":0},"user_message_id":"<id>"}
+
+
+--- call 1, resume ""
+user: hello
+
+<turn-context>
+## Current Time
+
+Current time: <time>
+</turn-context>
+--- session <session 1> title="switching" kind="" hidden=false mode="" tier="" isolation=""
+--- session <session 2> title="chat" kind="" hidden=false mode="" tier="" isolation=""
+user(): hello
+assistant(): anthropic reply 1
+--- files: json jsonl
+=== a turn the server starts
+anthropic reply 1|<nil>
+--- call 1, resume ""
+user: hello
+
+<turn-context>
+## Current Time
+
+Current time: <time>
+</turn-context>
+--- session <session 1> title="switching" kind="" hidden=false mode="" tier="" isolation=""
+user(focus): hello
+assistant(): anthropic reply 1
+--- files: json jsonl
+=== a turn the server starts in a session that is gone
+true
+--- session <session 1> title="switching" kind="" hidden=false mode="" tier="" isolation=""
+--- files: json
+=== pulse
+anthropic reply 1|<nil>
+--- call 1, resume ""
+user: go on
+
+<turn-context>
+## Current Time
+
+Current time: <time>
+</turn-context>
+--- session <session 1> title="switching" kind="" hidden=false mode="" tier="" isolation=""
+user(pulse): go on
+assistant(): anthropic reply 1
+--- files: json jsonl
+=== telegram in main
+anthropic reply 1|<session 1>|<nil>
+--- call 1, resume ""
+user: hello
+
+<turn-context>
+## Current Time
+
+Current time: <time>
+</turn-context>
+--- session <session 1> title="switching" kind="" hidden=false mode="" tier="" isolation=""
+user(): hello
+assistant(): anthropic reply 1
+--- files: json jsonl
+=== telegram in a main session that is gone
+||session not found
+--- session <session 1> title="switching" kind="" hidden=false mode="" tier="" isolation=""
+--- files: json
+=== telegram with no session yet
+anthropic reply 1|<session 2>|<nil>
+--- call 1, resume ""
+user: hello
+
+<turn-context>
+## Current Time
+
+Current time: <time>
+</turn-context>
+--- session <session 1> title="switching" kind="" hidden=false mode="" tier="" isolation=""
+--- session <session 2> title="telegram:alice" kind="" hidden=false mode="" tier="" isolation=""
+user(): hello
+assistant(): anthropic reply 1
+--- files: json jsonl
+=== CASE, twice in one day
+<session 2> 0 <nil> anthropic reply 1 
+<session 2> 0 <nil> anthropic reply 2 
+
+--- call 1, resume ""
+user: first
+
+<console-context>
+You are CASE, TARS's on-call companion robot, answering a question in the Bridge panel.
+Answer from the <tars-status> block in this turn's context: it is the live state of TARS, computed by the server for this question. Do not use tools to look things up.
+Lead with the answer in one or two short sentences, in the language of the question. Use the exact numbers and names from the status. Suggest at most one next step. No exclamation marks, no emoji.
+You cannot change anything. Never offer to approve, run, retry, cancel or delete; point to the screen where the user can do it.
+If the status does not answer the question, say so plainly.
+When the answer is about specific items, end with a <case-cards> block: a JSON array of at most 4 objects {"kind","id","title","sub","severity"}. kind is focus, session or cron with the id in brackets from the status, or approvals, usage or pulse with no id. severity is "block" for something waiting on the user or failed, otherwise "info". Example:
+<case-cards>[{"kind":"focus","id":"abc123","title":"Fix login","sub":"waits at G2","severity":"block"}]</case-cards>
+
+The user is looking at the board screen.
+Answer about TARS as a whole.
+</console-context>
+
+<turn-context>
+## Current Time
+
+Current time: <time>
+</turn-context>
+--- call 2, resume ""
+user: first
+
+<console-context>
+You are CASE, TARS's on-call companion robot, answering a question in the Bridge panel.
+Answer from the <tars-status> block in this turn's context: it is the live state of TARS, computed by the server for this question. Do not use tools to look things up.
+Lead with the answer in one or two short sentences, in the language of the question. Use the exact numbers and names from the status. Suggest at most one next step. No exclamation marks, no emoji.
+You cannot change anything. Never offer to approve, run, retry, cancel or delete; point to the screen where the user can do it.
+If the status does not answer the question, say so plainly.
+When the answer is about specific items, end with a <case-cards> block: a JSON array of at most 4 objects {"kind","id","title","sub","severity"}. kind is focus, session or cron with the id in brackets from the status, or approvals, usage or pulse with no id. severity is "block" for something waiting on the user or failed, otherwise "info". Example:
+<case-cards>[{"kind":"focus","id":"abc123","title":"Fix login","sub":"waits at G2","severity":"block"}]</case-cards>
+
+The user is looking at the board screen.
+Answer about TARS as a whole.
+</console-context>
+assistant: anthropic reply 1
+user: second
+
+<console-context>
+You are CASE, TARS's on-call companion robot, answering a question in the Bridge panel.
+Answer from the <tars-status> block in this turn's context: it is the live state of TARS, computed by the server for this question. Do not use tools to look things up.
+Lead with the answer in one or two short sentences, in the language of the question. Use the exact numbers and names from the status. Suggest at most one next step. No exclamation marks, no emoji.
+You cannot change anything. Never offer to approve, run, retry, cancel or delete; point to the screen where the user can do it.
+If the status does not answer the question, say so plainly.
+When the answer is about specific items, end with a <case-cards> block: a JSON array of at most 4 objects {"kind","id","title","sub","severity"}. kind is focus, session or cron with the id in brackets from the status, or approvals, usage or pulse with no id. severity is "block" for something waiting on the user or failed, otherwise "info". Example:
+<case-cards>[{"kind":"focus","id":"abc123","title":"Fix login","sub":"waits at G2","severity":"block"}]</case-cards>
+
+The user is looking at the board screen.
+Answer about TARS as a whole.
+</console-context>
+
+<turn-context>
+## Prior Context
+
+- [daily|memory/<date>.md] chat session=<session 2> user="first" assistant="anthropic reply 1"
+
+
+## Current Time
+
+Current time: <time>
+</turn-context>
+--- session <session 1> title="switching" kind="" hidden=false mode="" tier="" isolation=""
+--- session <session 2> title="CASE Bridge" kind="worker" hidden=true mode="plan" tier="light" isolation="off"
+user(case_bridge): first
+
+<console-context>
+You are CASE, TARS's on-call companion robot, answering a question in the Bridge panel.
+Answer from the <tars-status> block in this turn's context: it is the live state of TARS, computed by the server for this question. Do not use tools to look things up.
+Lead with the answer in one or two short sentences, in the language of the question. Use the exact numbers and names fr…
+assistant(): anthropic reply 1
+user(case_bridge): second
+
+<console-context>
+You are CASE, TARS's on-call companion robot, answering a question in the Bridge panel.
+Answer from the <tars-status> block in this turn's context: it is the live state of TARS, computed by the server for this question. Do not use tools to look things up.
+Lead with the answer in one or two short sentences, in the language of the question. Use the exact numbers and names f…
+assistant(): anthropic reply 2
+--- files: json jsonl
+=== compact
+200
+{"compacted":true,"final_count":12,"message":"compaction complete (session=<session 1> compacted=1 final=12)","original_count":12,"session_id":"<session 1>"}
+
+--- session <session 1> title="switching" kind="" hidden=false mode="" tier="" isolation=""
+system(): [COMPACTION SUMMARY]
+Compacted 1 messages.
+
+Topic:
+- message 0 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...
+
+Current State:
+- [user] message 0 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 1 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 2 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 3 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 4 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 5 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 6 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 7 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 8 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 9 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 10 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 11 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+--- files: json jsonl
+=== compact a session that is gone
+404
+{"error":"session not found"}
+
+--- session <session 1> title="switching" kind="" hidden=false mode="" tier="" isolation=""
+user(): message 0 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 1 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 2 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 3 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 4 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 5 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 6 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 7 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 8 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 9 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 10 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 11 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+--- files: json jsonl
+=== compact an id outside the folder
+404
+{"error":"session not found"}
+
+--- session <session 1> title="switching" kind="" hidden=false mode="" tier="" isolation=""
+user(): message 0 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 1 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 2 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 3 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 4 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 5 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 6 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 7 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 8 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 9 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 10 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 11 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+--- files: json jsonl
+=== compact from the admin route
+403
+{"error":"forbidden"}
+
+--- session <session 1> title="switching" kind="" hidden=false mode="" tier="" isolation=""
+user(): message 0 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 1 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 2 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 3 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 4 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 5 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 6 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 7 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 8 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 9 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 10 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 11 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+--- files: json jsonl
+=== compact a session that is gone from the admin route
+403
+{"error":"forbidden"}
+
+--- session <session 1> title="switching" kind="" hidden=false mode="" tier="" isolation=""
+user(): message 0 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 1 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 2 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 3 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 4 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 5 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 6 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 7 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 8 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 9 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 10 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+user(): message 11 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+--- files: json jsonl

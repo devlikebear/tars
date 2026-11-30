@@ -556,6 +556,9 @@ func newSessionAPIHandlerFullWithLocalSkillsAndWorkLedger(store *session.Store, 
 			if !requireMethod(w, r, http.MethodPost) {
 				return
 			}
+			if writeIfTurnRefused(w, checkSessionTurn(reqStore, sessionID)) {
+				return
+			}
 			if _, err := reqStore.Get(sessionID); err != nil {
 				if strings.Contains(err.Error(), "session not found") {
 					writeJSON(w, http.StatusNotFound, map[string]string{"error": "session not found"})
@@ -1406,6 +1409,9 @@ func newCompactAPIHandler(workspaceDir string, store *session.Store, router llm.
 			}
 			sessionID = resolvedMainID
 			publicSessionID = publicMainSessionLabel(resolvedMainID)
+		}
+		if writeIfTurnRefused(w, checkSessionTurn(reqStore, sessionID)) {
+			return
 		}
 		if _, err := reqStore.Get(sessionID); err != nil {
 			if strings.Contains(err.Error(), "session not found") {

@@ -383,6 +383,11 @@ func prepareChatRunState(r *http.Request, req chatRequestPayload, deps chatHandl
 		return chatRunState{}, http.StatusInternalServerError, "resolve workspace failed", err
 	}
 
+	// beginTurn may have taken a while, and an unreadable folder would look
+	// like a missing session below.
+	if err := checkChatTurn(r.Context(), reqStore, chatClaimKey(req.SessionID, deps.mainSessionID)); err != nil {
+		return chatRunState{}, http.StatusServiceUnavailable, err.Error(), err
+	}
 	sessionID, err := resolveChatSession(reqStore, req.SessionID, deps.mainSessionID)
 	if err != nil {
 		if strings.TrimSpace(req.SessionID) == "" {
@@ -436,8 +441,17 @@ func prepareChatRunState(r *http.Request, req chatRequestPayload, deps chatHandl
 		initiativeNote = strings.TrimPrefix(noted, strings.TrimRight(req.Message, "\n"))
 		req.Message = noted
 	}
+	// Read again: compaction can call a model, and the pipeline may have
+	// moved on or become unreadable meanwhile. Nothing of this turn is saved
+	// yet, but a worktree, its lease and a compaction stay.
+	pipeline, hasPipeline, err := readTurnPipeline(reqStore, sessionID)
+	if err != nil {
+		return chatRunState{}, http.StatusServiceUnavailable, err.Error(), err
+	}
 	var focusMark *focusTurnMark
-	req.Message, focusMark = appendFocusGuidanceAt(req.Message, reqStore, sessionID, focusQuestionGateFrom(r.Context()), deps.logger)
+	if hasPipeline {
+		req.Message, focusMark = appendFocusGuidanceTo(pipeline, req.Message, reqStore, sessionID, focusQuestionGateFrom(r.Context()), deps.logger)
+	}
 	req.Message, err = appendReviewNotes(r.Context(), deps.tooling.Checkpoints, sessionID, req.Message, req.ReviewNotes)
 	if err != nil {
 		return chatRunState{}, http.StatusBadRequest, err.Error(), err

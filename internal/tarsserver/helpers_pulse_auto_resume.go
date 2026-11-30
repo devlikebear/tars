@@ -2,6 +2,7 @@ package tarsserver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -48,6 +49,10 @@ func (c *sessionAutoResumeController) AutoContinueStalledChats(ctx context.Conte
 		if err := ctx.Err(); err != nil {
 			return result, err
 		}
+		if c.turnRefused(candidate.SessionID, autofix.AutoContinueChatName, checkSessionTurn(c.store, candidate.SessionID)) {
+			result.Skipped++
+			continue
+		}
 		if !candidate.CanAutoResume {
 			result.Skipped++
 			c.recordAutoResumeAudit(candidate, "blocked", blockedAutoResumeReason(candidate), "")
@@ -67,6 +72,9 @@ func (c *sessionAutoResumeController) AutoContinueStalledChats(ctx context.Conte
 		summary, err := runTurn(ctx, candidate, prompt)
 		if err != nil {
 			result.Skipped++
+			if c.turnRefused(candidate.SessionID, autofix.AutoContinueChatName, err) {
+				continue
+			}
 			c.recordAutoResumeAudit(candidate, "failed", "auto-resume chat run failed", err.Error())
 			continue
 		}
@@ -88,6 +96,9 @@ func (c *sessionAutoResumeController) runAutoResumeTurn(ctx context.Context, can
 	}
 	if requestWorkspaceDir == "" {
 		return "", fmt.Errorf("workspace dir is not configured")
+	}
+	if err := checkSessionTurn(c.store, candidate.SessionID); err != nil {
+		return "", err
 	}
 	if _, err := maybeAutoCompactSession(
 		requestWorkspaceDir,
@@ -185,6 +196,38 @@ func (c *sessionAutoResumeController) runAutoResumeTurn(ctx context.Context, can
 		c.chatDeps.tooling.PlanClarifyMode,
 	)
 	return trimForMemory(resp.Message.Content, 240), nil
+}
+
+// turnRefused reports whether err is a turn refused because of the session's
+// pipeline. Pulse asks on every tick, so the refusal is audited only when the
+// session's last entry for this action does not already say so. The audit
+// file is the only state: it holds across a restart. A refusal has its own
+// result, so it never counts as a successful resume, and sends no notice.
+func (c *sessionAutoResumeController) turnRefused(sessionID, action string, err error) bool {
+	var refused *sessionTurnError
+	if !errors.As(err, &refused) {
+		return false
+	}
+	if c.manager == nil {
+		return true
+	}
+	items, listErr := c.manager.ListAutomationAudit(ops.AutomationAuditListOptions{SessionID: sessionID, Limit: 500})
+	if listErr != nil {
+		return true // cannot tell, so do not risk one entry per tick
+	}
+	for _, item := range items { // newest first
+		if item.Action != action {
+			continue
+		}
+		if item.Result == "refused" && item.Reason == refused.code {
+			return true
+		}
+		break
+	}
+	_, _ = c.manager.RecordAutomationAudit(ops.AutomationAuditEntry{
+		Actor: "pulse", Action: action, SessionID: sessionID, Result: "refused", Reason: refused.code,
+	})
+	return true
 }
 
 func (c *sessionAutoResumeController) recentAutoResumeCount(sessionID string, now time.Time) int {
@@ -306,6 +349,10 @@ func (c *sessionAutoResumeController) ResumeFailedChats(ctx context.Context) (au
 		if err := ctx.Err(); err != nil {
 			return result, err
 		}
+		if c.turnRefused(candidate.SessionID, autofix.AutoResumeFailedChatName, checkSessionTurn(c.store, candidate.SessionID)) {
+			result.Skipped++
+			continue
+		}
 		if !candidate.CanAutoResume {
 			result.Skipped++
 			c.recordFailedChatAudit(candidate, "blocked", blockedFailedChatReason(candidate), "")
@@ -333,6 +380,9 @@ func (c *sessionAutoResumeController) ResumeFailedChats(ctx context.Context) (au
 		summary, err := runTurn(ctx, shimmed, prompt)
 		if err != nil {
 			result.Skipped++
+			if c.turnRefused(candidate.SessionID, autofix.AutoResumeFailedChatName, err) {
+				continue
+			}
 			c.recordFailedChatAudit(candidate, "failed", "auto-resume failed-chat run failed", err.Error())
 			continue
 		}
@@ -476,6 +526,10 @@ func (c *sessionAutoResumeController) ContinueGoalPlans(ctx context.Context) (au
 		if err := ctx.Err(); err != nil {
 			return result, err
 		}
+		if c.turnRefused(candidate.SessionID, autofix.AutoContinueGoalPlanName, checkSessionTurn(c.store, candidate.SessionID)) {
+			result.Skipped++
+			continue
+		}
 		if !candidate.CanAutoContinue {
 			result.Skipped++
 			c.recordGoalPlanAudit(candidate, "blocked", blockedGoalPlanReason(candidate), "")
@@ -502,6 +556,9 @@ func (c *sessionAutoResumeController) ContinueGoalPlans(ctx context.Context) (au
 		summary, err := runTurn(ctx, shimmed, prompt)
 		if err != nil {
 			result.Skipped++
+			if c.turnRefused(candidate.SessionID, autofix.AutoContinueGoalPlanName, err) {
+				continue
+			}
 			c.recordGoalPlanAudit(candidate, "failed", "goal-plan auto-continue run failed", err.Error())
 			continue
 		}
