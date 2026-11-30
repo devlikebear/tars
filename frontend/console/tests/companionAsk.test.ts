@@ -74,6 +74,24 @@ test('companionAskTierRecommendation reads the default tier when nothing is pinn
   assert.equal(rec, undefined)
 })
 
+test('companionAskTierRecommendation keeps the CLI session from a native light tier', () => {
+  const tiers = [
+    { name: 'light', kind: 'openai' },
+    { name: 'standard', kind: 'claude-code-cli' },
+  ]
+  const session = { upstream_session_id: 'sess-1', upstream_session_kind: 'claude-code-cli' }
+  assert.equal(companionAskTierRecommendation(session, tiers, 'standard'), undefined)
+})
+
+test('companionAskTierRecommendation uses light when the session tier would not resume anyway', () => {
+  const tiers = [
+    { name: 'light', kind: 'antigravity-cli' },
+    { name: 'standard', kind: 'claude-code-cli' },
+  ]
+  const session = { upstream_session_id: 'conversation-1', upstream_session_kind: 'antigravity-cli' }
+  assert.equal(companionAskTierRecommendation(session, tiers, 'standard')?.chosen_tier, 'light')
+})
+
 test('isMainSessionBusy reads the activity snapshot by session id', () => {
   assert.equal(isMainSessionBusy({ m1: { running: true, pending: 0, queued: 0, title: '' } }, 'm1'), true)
   assert.equal(isMainSessionBusy({ m1: { running: false, pending: 0, queued: 0, title: '' } }, 'm1'), false)

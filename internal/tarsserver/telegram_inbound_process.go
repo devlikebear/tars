@@ -79,6 +79,10 @@ func (h *telegramInboundHandler) processMessage(
 	resolvedTools := resolveInjectedToolPolicy(registry, "user", h.tooling.ToolsAllowHighRiskUser)
 	injectedSchemas := resolvedTools.Schemas
 
+	// This turn runs on the transcript alone, outside any upstream session.
+	if err := leaveUpstreamSession(h.store, sessionID); err != nil {
+		return "", sessionID, err
+	}
 	now := time.Now().UTC()
 	if err := session.AppendMessage(transcriptPath, session.Message{
 		Role:      "user",
@@ -132,6 +136,11 @@ func (h *telegramInboundHandler) processMessage(
 			notice += " reason=" + strings.TrimSpace(resolvedSkill.Reason)
 		}
 		answer = notice + "\n\n" + answer
+	}
+	// Again for the reply: a console turn may have ended in the meantime and
+	// stored a session that does not have it.
+	if err := leaveUpstreamSession(h.store, sessionID); err != nil {
+		return "", sessionID, err
 	}
 	assistantAt := time.Now().UTC()
 	if err := session.AppendMessage(transcriptPath, session.Message{

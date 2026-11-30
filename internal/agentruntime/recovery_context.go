@@ -14,14 +14,16 @@ type RecoveryToolResult struct {
 }
 
 type RecoveryExecutionPlan struct {
-	Mode            RecoveryMode         `json:"mode"`
-	SourceRunID     string               `json:"source_run_id"`
-	CheckpointID    string               `json:"checkpoint_id"`
-	ContinuationID  string               `json:"continuation_id,omitempty"`
-	ToolResults     []RecoveryToolResult `json:"tool_results,omitempty"`
-	Requests        []ToolRequestRecord  `json:"requests,omitempty"`
-	RecordedResults []ToolResultRecord   `json:"recorded_results,omitempty"`
-	EffectReceipts  []EffectReceipt      `json:"effect_receipts,omitempty"`
+	Mode           RecoveryMode `json:"mode"`
+	SourceRunID    string       `json:"source_run_id"`
+	CheckpointID   string       `json:"checkpoint_id"`
+	ContinuationID string       `json:"continuation_id,omitempty"`
+	// ContinuationProvider is the provider kind that created ContinuationID.
+	ContinuationProvider string               `json:"continuation_provider,omitempty"`
+	ToolResults          []RecoveryToolResult `json:"tool_results,omitempty"`
+	Requests             []ToolRequestRecord  `json:"requests,omitempty"`
+	RecordedResults      []ToolResultRecord   `json:"recorded_results,omitempty"`
+	EffectReceipts       []EffectReceipt      `json:"effect_receipts,omitempty"`
 }
 
 type recoveryExecutionContextKey struct{}

@@ -101,7 +101,7 @@ func TestRecoveryResumeRequiresAndPassesProviderContinuation(t *testing.T) {
 			callCount++
 			if callCount == 1 {
 				recorder := RuntimeExecutionRecorderFromContext(ctx)
-				if err := recorder(RuntimeToolCall{Phase: RuntimeToolPhaseAfterLLM, ContinuationID: "provider-session-7"}); err != nil {
+				if err := recorder(RuntimeToolCall{Phase: RuntimeToolPhaseAfterLLM, ContinuationID: "provider-session-7", ContinuationProvider: "antigravity-cli"}); err != nil {
 					return "", err
 				}
 				return "", errors.New("provider disconnected")
@@ -131,7 +131,8 @@ func TestRecoveryResumeRequiresAndPassesProviderContinuation(t *testing.T) {
 		t.Fatalf("resume from checkpoint: %v", err)
 	}
 	_ = waitRuntimeEffectRun(t, rt, retry.ID)
-	if resumed == nil || resumed.ContinuationID != "provider-session-7" || resumed.Mode != RecoveryModeResumeFromCheckpoint {
+	if resumed == nil || resumed.ContinuationID != "provider-session-7" || resumed.Mode != RecoveryModeResumeFromCheckpoint ||
+		resumed.ContinuationProvider != "antigravity-cli" {
 		t.Fatalf("resume plan: %+v", resumed)
 	}
 }

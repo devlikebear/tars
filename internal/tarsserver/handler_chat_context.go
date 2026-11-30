@@ -50,10 +50,13 @@ type chatRunState struct {
 	relevantMemoryTokens  int
 	llmClient             llm.Client
 	llmResolution         llm.TierResolution
-	tierRecommendation    chatTierRecommendationState
-	sessionStyle          sessionStyleValues
-	sessionGoal           *session.SessionGoal
-	sessionCritic         *session.SessionCritic
+	// resumeID is the upstream session this turn resumes; empty starts a
+	// fresh one from the transcript (chat_upstream_session.go).
+	resumeID           string
+	tierRecommendation chatTierRecommendationState
+	sessionStyle       sessionStyleValues
+	sessionGoal        *session.SessionGoal
+	sessionCritic      *session.SessionCritic
 	// claudeCodeMCPServers is the session-effective MCP server list (global
 	// extensions ∪ session-scoped extras, filtered by session tool config)
 	// converted into the provider-agnostic shape consumed by
@@ -409,7 +412,8 @@ func prepareChatRunState(r *http.Request, req chatRequestPayload, deps chatHandl
 	// replays the transcript, so an initiative-authored message it never
 	// generated itself needs to ride along on the next user turn once,
 	// the same way console context/review notes do (tars#1220).
-	req.Message = maybeAppendInitiativeContext(req.Message, transcriptPath, turnProviderKind, priorSess.UpstreamSessionID, deps.logger)
+	resumeID := resumableUpstreamSession(priorSess, turnProviderKind, transcriptPath, deps.tooling.UsageTracker, deps.logger)
+	req.Message = maybeAppendInitiativeContext(req.Message, transcriptPath, turnProviderKind, resumeID, deps.logger)
 	var focusMark *focusTurnMark
 	req.Message, focusMark = appendFocusGuidanceAt(req.Message, reqStore, sessionID, focusQuestionGateFrom(r.Context()), deps.logger)
 	req.Message, err = appendReviewNotes(r.Context(), deps.tooling.Checkpoints, sessionID, req.Message, req.ReviewNotes)
@@ -433,6 +437,16 @@ func prepareChatRunState(r *http.Request, req chatRequestPayload, deps chatHandl
 	if err != nil {
 		deps.logger.Error().Err(err).Msg("build chat run state failed")
 		return chatRunState{}, http.StatusInternalServerError, "prepare chat context failed", err
+	}
+	if state.llmResolution.Provider != turnProviderKind {
+		resumeID = resumableUpstreamSession(priorSess, state.llmResolution.Provider, transcriptPath, deps.tooling.UsageTracker, deps.logger)
+	}
+	// On disk before the turn is: a server that dies while another kind's
+	// turn runs must not resume past it.
+	state.resumeID, err = settleUpstreamSession(reqStore, sessionID, priorSess.UpstreamSessionID, state.llmResolution.Provider, resumeID)
+	if err != nil {
+		deps.logger.Error().Err(err).Str("session_id", sessionID).Msg("save upstream session failed")
+		return chatRunState{}, http.StatusInternalServerError, "save session failed", err
 	}
 	state.compaction = compactionInfo
 	state.focusMark = focusMark

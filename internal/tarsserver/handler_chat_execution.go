@@ -74,19 +74,16 @@ func executeChatLoop(
 	state.turnToolCalls = toolCallRecords
 	onTurnEnd := buildChatTurnEndHook(deps, state, stream)
 
-	// Resume the upstream provider session (claude-code-cli only today) when
-	// one was captured on a previous turn so we don't replay history. Same
-	// load also lets us read the session-scoped claude-code-cli permission
-	// mode override from .tars/settings*.json (falls back to the global
-	// config value otherwise).
-	resumeID := ""
+	// The session's own permission mode, its deny rules and its extra
+	// folders, from .tars/settings*.json and the session record (falling
+	// back to the global config value). Which upstream session to resume was
+	// settled while the turn was prepared (chat_upstream_session.go).
 	permissionMode := strings.TrimSpace(deps.tooling.ClaudeCodeCLIPermissionMode)
 	gateMode := chatPermissionModeManual
 	var permissionDeny []string
 	var addDirs []string
 	if state.store != nil {
 		if priorSess, lookupErr := state.store.Get(state.sessionID); lookupErr == nil {
-			resumeID = strings.TrimSpace(priorSess.UpstreamSessionID)
 			// The session's own mode (#970) wins over the .tars override and
 			// the configured default.
 			permissionMode = chatPermissionModeResolver{overrides: deps.tooling.OverrideService, configFlag: permissionMode}.claudeCodeFlag(priorSess)
@@ -109,7 +106,7 @@ func executeChatLoop(
 		Tools:           state.injectedSchemas,
 		BlockedTools:    state.blockedTools,
 		OnTurnEnd:       onTurnEnd,
-		ResumeSessionID: resumeID,
+		ResumeSessionID: state.resumeID,
 		CacheKey:        state.sessionID,
 		// The session resumes this upstream session next turn, so the first
 		// call must save it; and the CLI works in the session's directory.
@@ -160,7 +157,7 @@ func executeChatLoop(
 		// A CLI provider can fail (timeout, cancel, crash) after saving the
 		// upstream session it started; keep it so the next turn resumes
 		// with the context this one built instead of starting over.
-		rememberUpstreamSession(deps, state, llm.UpstreamSessionIDFromError(err), resumeID)
+		rememberUpstreamSession(deps, state, llm.UpstreamSessionIDFromError(err))
 		if ctx.Err() == context.Canceled {
 			// Return partial content on cancellation
 			partial := accumulated.String()
@@ -172,7 +169,7 @@ func executeChatLoop(
 		// say) stay on record so the reopened session still shows them.
 		return llm.ChatResponse{}, false, *toolCallRecords, err
 	}
-	rememberUpstreamSession(deps, state, chatResp.SessionID, resumeID)
+	rememberUpstreamSession(deps, state, chatResp.SessionID)
 
 	deps.logger.Debug().
 		Str("session_id", state.sessionID).
@@ -183,20 +180,6 @@ func executeChatLoop(
 		Msg("llm chat call complete")
 
 	return chatResp, deltaSent, *toolCallRecords, nil
-}
-
-// rememberUpstreamSession stores the upstream session the turn ended on so
-// the next turn resumes it. Empty or unchanged IDs are left alone.
-func rememberUpstreamSession(deps chatHandlerDeps, state chatRunState, upstream, resumeID string) {
-	upstream = strings.TrimSpace(upstream)
-	if state.store == nil || upstream == "" || upstream == resumeID {
-		return
-	}
-	if err := state.store.SetUpstreamSessionID(state.sessionID, upstream); err != nil {
-		// Non-fatal: the next turn will just start a fresh upstream
-		// session instead of resuming. Log and continue.
-		deps.logger.Debug().Str("session_id", state.sessionID).Str("upstream_session_id", upstream).Err(err).Msg("persist upstream session id failed")
-	}
 }
 
 // persistInterruptedTurn saves what a failed or cancelled turn got done. A

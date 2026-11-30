@@ -204,6 +204,22 @@ test('a resumed claude-code-cli session gets no transcript-length compaction adv
   assert.equal(note?.detail, sessionHealthKo.notes.providerContext.detail(104))
 })
 
+test('only the CLI that made the upstream session manages its context', () => {
+  for (const [madeBy, managed] of [['claude-code-cli', true], ['antigravity-cli', false]] as const) {
+    const report = buildSessionHealthReport(sessionHealthEn, {
+      session: session({ upstream_session_id: 'upstream-1', upstream_session_kind: madeBy }),
+      messages: messages(104),
+      tasks: { tasks: [] },
+      config: {},
+      tools: [],
+      provider: { kind: 'claude-code-cli' },
+      now: new Date('2026-04-28T11:00:00Z'),
+    })
+    assert.equal(report.notes.some((item) => item.kind === 'provider_context'), managed, madeBy)
+    assert.equal(report.signals.some((item) => item.kind === 'long_context'), !managed, madeBy)
+  }
+})
+
 test('a claude-code-cli session that has not resumed yet still warns about length', () => {
   // No upstream session: the next turn starts a fresh CLI session from the
   // whole transcript, so its length matters as it does for native providers.

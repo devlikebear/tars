@@ -171,7 +171,7 @@ export class CompanionAskStore {
       return false
     }
     await this.loadTierOptionsOnce()
-    let mainSession: Pick<Session, 'tier_pin' | 'upstream_session_id'> = {}
+    let mainSession: Pick<Session, 'tier_pin' | 'upstream_session_id' | 'upstream_session_kind'> = {}
     if (this.mainSessionId) {
       try {
         const sessions = await this.api.listSessions()
