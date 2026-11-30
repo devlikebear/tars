@@ -185,3 +185,34 @@ func TestKBCleanupDeleteErrorRecorded(t *testing.T) {
 		t.Errorf("errors not recorded: %+v", r.Details)
 	}
 }
+
+type fakeKeeper map[string]error // id → error; a nil error keeps it
+
+func (f fakeKeeper) KeepSession(id string) (bool, error) {
+	err, ok := f[id]
+	return ok && err == nil, err
+}
+
+func TestKBCleanupKeepsWhatItsKeeperWantsOrCannotTell(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now()
+	src := &fakeSessionDeleter{dir: dir}
+	for _, id := range []string{"pipeline", "unknown", "ordinary"} {
+		touchEmptyTranscript(t, dir, id)
+		src.sessions = append(src.sessions, session.Session{ID: id, UpdatedAt: now.Add(-48 * time.Hour)})
+	}
+	job := &KBCleanupJob{
+		Sessions: src, EmptySessionAge: 24 * time.Hour, Now: func() time.Time { return now },
+		Keep: fakeKeeper{"pipeline": nil, "unknown": errors.New("cannot read")},
+	}
+	r, err := job.Run(context.Background())
+	if err != nil || !r.Success {
+		t.Fatalf("result = %+v, %v", r, err)
+	}
+	if len(src.deleted) != 1 || src.deleted[0] != "ordinary" || r.Details["skipped_count"] != 2 {
+		t.Fatalf("deleted = %v, details = %v", src.deleted, r.Details)
+	}
+	if errs, _ := r.Details["errors"].([]string); len(errs) != 1 {
+		t.Fatalf("errors = %v", r.Details["errors"])
+	}
+}

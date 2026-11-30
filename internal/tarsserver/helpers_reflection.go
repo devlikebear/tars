@@ -43,6 +43,18 @@ type reflectionSetup struct {
 	Handler http.Handler
 }
 
+// pipelineSessionKeeper keeps every session that has a focus pipeline file,
+// readable or not, out of the nightly cleanup of empty sessions.
+type pipelineSessionKeeper struct{ sessions *session.Store }
+
+func (k pipelineSessionKeeper) KeepSession(id string) (bool, error) {
+	store := focusStoreFor(k.sessions)
+	if store == nil {
+		return false, nil
+	}
+	return store.Exists(id)
+}
+
 // buildReflectionRuntime wires the reflection pipeline from config.
 // Returns an empty setup (nil Runtime, disabled handler) when
 // reflection is disabled so the rest of server bootstrap code never
@@ -79,6 +91,7 @@ func buildReflectionRuntime(in reflectionSetupInputs) reflectionSetup {
 		&reflection.KBCleanupJob{
 			Sessions:        in.SessionStore,
 			EmptySessionAge: cfg.EffectiveEmptySessionAge(),
+			Keep:            pipelineSessionKeeper{sessions: in.SessionStore},
 		},
 	}
 

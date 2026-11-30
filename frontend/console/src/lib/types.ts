@@ -2587,6 +2587,17 @@ export type FocusTemplateStage = {
   // or editing a template (focus_template_edit.go).
   instructions?: string
   fix_instructions?: string
+  // The bot that does the stage. Send it back as it came: leaving it out
+  // removes the bot, which the server refuses unless it was confirmed.
+  bot?: string
+}
+// One change to which bot does a stage. before is absent when it had none,
+// after when it will have none.
+export type FocusBotChange = {
+  stage: string
+  before?: string
+  after?: string
+  reason: 'added' | 'replaced' | 'cleared' | 'stage_removed' | 'kind_changed'
 }
 export type FocusTemplate = {
   id: string
@@ -2633,6 +2644,11 @@ export type FocusTemplateDraftResponse = {
   // True when base_id named a built-in template: the draft is a new,
   // separate template rather than a replacement of the built-in one.
   copied_from_builtin?: boolean
+  // What saving or deleting would do to the stages' bots, and the saved
+  // template it was worked out from. The person confirms the changes, and
+  // the save sends both back. Absent when no bot changes.
+  bot_changes?: FocusBotChange[]
+  base_version?: string
 }
 
 // Goal mode: the server decides every gate and pushes the pipeline to its

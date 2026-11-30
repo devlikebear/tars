@@ -72,6 +72,9 @@ type focusDriver struct {
 	// reads pipeline sessions' costs for its report.
 	tierKind  focusTierKind
 	execCosts func(starts map[string]time.Time) map[string]usage.SessionCost
+	// bots checks the bots a template names (focus_bots.go). With or
+	// without it, no pipeline is created with bots.
+	bots *focusBotChecks
 	// harnessLLM asks the focus_harness role for harness lessons, harnessCost
 	// reads a session's recorded cost, and openPipeline opens the proposal
 	// pipeline through the create path (focus_harness.go). Without the
@@ -278,6 +281,12 @@ func (d *focusDriver) bind(deps chatHandlerDeps) {
 	d.activity = deps.chatActivity
 	d.cancels = deps.cancelRegistry
 	d.bindPR(deps.tooling)
+	d.bots = newFocusBotChecks(deps, func(tier string) (string, error) {
+		if d.tierKind == nil {
+			return "", errors.New("tiers are not configured")
+		}
+		return d.tierKind(tier)
+	})
 	d.runTurn = func(ctx context.Context, sessionID, message string) error {
 		tier := d.execTurnTier(sessionID, d.logger.With().Str("session_id", sessionID).Logger())
 		_, err := runServerChatTurnOnTier(ctx, deps, sessionID, message, tier)

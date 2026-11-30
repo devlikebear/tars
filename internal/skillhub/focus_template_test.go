@@ -296,3 +296,49 @@ func TestInstallFocusTemplateUnknownName(t *testing.T) {
 		t.Fatal("expected an unknown template to be an error")
 	}
 }
+
+// Which bot does a stage is chosen at the desk. A package cannot choose one,
+// and no hub action replaces or removes a choice.
+func TestFocusTemplateHubNeverChangesBots(t *testing.T) {
+	withBot := strings.Replace(hotfixTemplateYAML, "  - id: build\n", "  - id: build\n    bot: coder\n", 1)
+	ctx := context.Background()
+
+	workspace := t.TempDir()
+	if _, err := newFocusTemplateHub(t, withBot).installer(workspace).InstallFocusTemplate(ctx, "hotfix"); err == nil {
+		t.Fatal("a package that names a bot was installed")
+	}
+
+	hub := newFocusTemplateHub(t, hotfixTemplateYAML)
+	inst := hub.installer(workspace)
+	if _, err := inst.InstallFocusTemplate(ctx, "hotfix"); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(workspace, focuspipeline.TemplateDirName, "hotfix.yaml")
+	if err := os.WriteFile(path, []byte(withBot), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Without a recorded hash, only the bot says the file was changed here.
+	db, err := inst.loadDB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.FocusTemplates[0].SHA256 = ""
+	if err := inst.saveDB(db); err != nil {
+		t.Fatal(err)
+	}
+	hub.publish("0.2.0", strings.Replace(hotfixTemplateYAML, "fast.", "faster.", 1))
+
+	result, err := inst.UpdateFocusTemplates(ctx)
+	if err != nil || len(result.Updated) != 0 || len(result.Skipped) != 1 || !strings.Contains(result.Skipped[0].Reason, "bots") {
+		t.Fatalf("update = %+v, %v", result, err)
+	}
+	if _, err := inst.InstallFocusTemplate(ctx, "hotfix"); !errors.Is(err, focuspipeline.ErrBotAssignments) {
+		t.Fatalf("install over it: %v", err)
+	}
+	if err := inst.UninstallFocusTemplate("hotfix"); !errors.Is(err, focuspipeline.ErrBotAssignments) {
+		t.Fatalf("uninstall: %v", err)
+	}
+	if raw, err := os.ReadFile(path); err != nil || string(raw) != withBot {
+		t.Fatalf("the template changed: %v\n%s", err, raw)
+	}
+}

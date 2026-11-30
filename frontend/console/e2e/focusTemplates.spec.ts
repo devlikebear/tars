@@ -208,6 +208,92 @@ test('a described copy of the web app template keeps its settings', async ({ pag
   }
 })
 
+test('a change to a template\'s bots is shown and confirmed, and nothing starts with bots', async ({ page }) => {
+  const id = 'bot-team'
+  const template = {
+    id,
+    name: 'Bot team',
+    stages: [
+      { id: 'plan' },
+      { id: 'draft', kind: 'build', label: 'Draft', bot: 'maker' },
+      { id: 'polish', kind: 'build', label: 'Polish', bot: 'reviewer' },
+    ],
+  }
+  // Sent by the console's own page, as the server requires for bots.
+  const send = (method: string, path: string, body?: unknown) =>
+    page.evaluate(async ([method, path, body]) => {
+      const res = await fetch(path as string, {
+        method: method as string,
+        headers: { 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined,
+      })
+      return { status: res.status, body: await res.json() }
+    }, [method, path, body] as const)
+  const saved = async () => {
+    const listed = await (await page.request.get('/v1/focus/templates')).json()
+    return listed.templates.find((t: { id: string }) => t.id === id)
+  }
+
+  await page.goto('/console/focus/templates')
+  const asked = await send('PUT', `/v1/focus/templates/${id}`, { template })
+  expect(asked).toMatchObject({ status: 409, body: { code: 'bot_changes_unconfirmed' } })
+  expect(await send('PUT', `/v1/focus/templates/${id}`, {
+    template, bot_changes: asked.body.bot_changes, base_version: asked.body.base_version,
+  })).toMatchObject({ status: 200 })
+  try {
+    // Starting a task from it is refused, and leaves no task behind.
+    const before = await (await page.request.get('/v1/focus/pipelines')).json()
+    // Outside the shared workspace, which holds other specs' vibe projects.
+    const cwd = newRepo('tars-e2e-bots-')
+    expect(await send('POST', '/v1/focus/pipelines', { goal: 'g', cwd, template: id, start: true }))
+      .toMatchObject({ status: 409, body: { code: 'bots_not_available' } })
+    expect((await page.request.post('/v1/focus/pipelines', { data: { goal: 'g', cwd, template: id } })).status()).toBe(403)
+    expect(await (await page.request.get('/v1/focus/pipelines')).json()).toHaveLength(before.length)
+
+    // An older console leaves the field out: nothing is removed.
+    const withoutBots = { ...template, stages: template.stages.map(({ id, kind, label }) => ({ id, kind, label })) }
+    expect(await send('PUT', `/v1/focus/templates/${id}`, { template: withoutBots, original_id: id }))
+      .toMatchObject({ status: 409, body: { code: 'bot_changes_unconfirmed' } })
+    expect(await saved()).toMatchObject({ stages: template.stages })
+
+    // The draft keeps the bot of the stage it keeps and lists the other.
+    await page.reload()
+    const row = page.locator(`[data-testid="focus-templates-row"][data-template-id="${id}"]`)
+    await row.getByTestId('focus-templates-edit').click()
+    await page.getByTestId('focus-templates-request').fill(`${templateEditMarker} add an illustration stage`)
+    await page.getByTestId('focus-templates-draft').click()
+    const changes = page.getByTestId('focus-templates-bot-change')
+    await expect(changes).toHaveCount(1)
+    await expect(changes).toContainText('Polish: reviewer → no bot.')
+    const save = page.getByTestId('focus-templates-save')
+    const confirm = page.getByTestId('focus-templates-confirm-bots')
+    await expect(save).toBeDisabled()
+    await confirm.check()
+    await expect(save).toBeEnabled()
+
+    // A new draft has to be confirmed again.
+    await page.getByTestId('focus-templates-refine-request').fill(`${templateEditMarker} the illustration stage again`)
+    await page.getByTestId('focus-templates-refine').click()
+    await expect(confirm).not.toBeChecked()
+    await expect(changes).toHaveCount(1)
+    await expect(save).toBeDisabled()
+    await confirm.check()
+    await save.click()
+    await expect(page.getByTestId('focus-templates-editor')).toHaveCount(0)
+    const stages = (await saved()).stages as { id: string; bot?: string }[]
+    expect(stages.filter((s) => s.bot)).toMatchObject([{ id: 'draft', bot: 'maker' }])
+
+    // Only the console's page at this computer deletes it, and it lists the bot.
+    expect((await page.request.delete(`/v1/focus/templates/${id}`)).status()).toBe(403)
+    await row.getByTestId('focus-templates-delete').click()
+    await expect(row.getByTestId('focus-templates-delete-bot')).toContainText('Draft: maker → no bot.')
+    await row.getByTestId('focus-templates-confirm-delete').click()
+    await expect(row).toHaveCount(0)
+  } finally {
+    await send('DELETE', `/v1/focus/templates/${id}`).catch(() => undefined)
+  }
+})
+
 test('a user template offers share commands for the TARS Hub, and the hub is one click away', async ({ page }) => {
   const template = { id: 'share-me', name: 'Share me', stages: [{ id: 'plan' }, { id: 'build' }] }
   expect((await page.request.put('/v1/focus/templates/share-me', { data: { template } })).ok()).toBe(true)

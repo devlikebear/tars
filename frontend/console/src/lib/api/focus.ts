@@ -195,11 +195,20 @@ export function draftFocusTemplate(request: FocusTemplateDraftRequest): Promise<
   })
 }
 
-export function saveFocusTemplate(template: FocusTemplate, originalId?: string): Promise<FocusTemplate> {
+// confirmed is the draft whose bot changes the person has confirmed, if it
+// had any.
+export function saveFocusTemplate(
+  template: FocusTemplate,
+  originalId?: string,
+  confirmed?: Pick<FocusTemplateDraftResponse, 'bot_changes' | 'base_version'>,
+): Promise<FocusTemplate> {
+  const bots = confirmed?.bot_changes?.length
+    ? { bot_changes: confirmed.bot_changes, base_version: confirmed.base_version ?? '' }
+    : {}
   return requestJSON<FocusTemplate>(templatePath(template.id), {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ template, ...(originalId ? { original_id: originalId } : {}) }),
+    body: JSON.stringify({ template, ...(originalId ? { original_id: originalId } : {}), ...bots }),
   })
 }
 

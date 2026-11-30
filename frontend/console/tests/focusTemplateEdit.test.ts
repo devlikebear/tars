@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { diffFocusTemplateStages, focusTemplateDraftHasChanges, focusTemplateDraftSummary, focusTemplateShareCommands } from '../src/lib/focusTemplateEdit.ts'
+import { diffFocusTemplateStages, focusBotChangeText, focusTemplateBotError, focusTemplateDraftHasChanges, focusTemplateDraftSummary, focusTemplateShareCommands } from '../src/lib/focusTemplateEdit.ts'
 import { draftFocusTemplate, saveFocusTemplate } from '../src/lib/api/focus.ts'
-import type { FocusTemplate, FocusTemplateDraftResponse } from '../src/lib/types.ts'
+import { focusEn, focusKo } from '../src/i18n/sections/focus.ts'
+import type { FocusBotChange, FocusTemplate, FocusTemplateDraftResponse } from '../src/lib/types.ts'
 
 function template(id: string, stages: FocusTemplate['stages'], extra: Partial<FocusTemplate> = {}): FocusTemplate {
   return { id, name: id, stages, builtin: false, ...extra }
@@ -129,4 +130,55 @@ test('draftFocusTemplate and saveFocusTemplate send the template settings they w
   assert.match(requests[1].url, /\/v1\/focus\/templates\/webapp-custom$/)
   assert.equal(requests[1].method, 'PUT')
   assert.deepEqual(requests[1].body, { template: draft })
+})
+
+test('diffFocusTemplateStages: setting, changing or removing a bot counts as changed', () => {
+  const stage = { id: 'draft', kind: 'build' } as const
+  assert.equal(stageChange(stage, { ...stage, bot: 'coder' }), 'changed')
+  assert.equal(stageChange({ ...stage, bot: 'coder' }, { ...stage, bot: 'writer' }), 'changed')
+  assert.equal(stageChange({ ...stage, bot: 'coder' }, stage), 'changed')
+  assert.equal(stageChange({ ...stage, bot: 'coder' }, { ...stage, bot: 'coder' }), 'unchanged')
+})
+
+test('saveFocusTemplate sends a template\'s bots, and the confirmed changes only when there are any', async () => {
+  const withBot = template('team', [{ id: 'plan', bot: 'coder' }])
+  const changes: FocusBotChange[] = [{ stage: 'make', before: 'maker', reason: 'stage_removed' }]
+  const originalFetch = globalThis.fetch
+  const bodies: unknown[] = []
+  globalThis.fetch = async (_input, init) => {
+    bodies.push(JSON.parse(String(init?.body)))
+    return new Response(JSON.stringify(withBot), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }
+  try {
+    await saveFocusTemplate(withBot, 'team', { bot_changes: changes, base_version: 'v1' })
+    await saveFocusTemplate(withBot, 'team', { bot_changes: changes })
+    await saveFocusTemplate(withBot, 'team', { bot_changes: [], base_version: 'v1' })
+    await saveFocusTemplate(withBot, 'team', {})
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+  const plain = { template: withBot, original_id: 'team' }
+  assert.deepEqual(bodies, [
+    { ...plain, bot_changes: changes, base_version: 'v1' },
+    { ...plain, bot_changes: changes, base_version: '' },
+    plain,
+    plain,
+  ])
+})
+
+test('bot changes and refusals are worded in both languages', () => {
+  for (const { templateEditor } of [focusEn, focusKo]) {
+    const text = templateEditor.bots
+    const say = (change: FocusBotChange) => focusBotChangeText(change, 'Make', text)
+    assert.ok(say({ stage: 'make', after: 'coder', reason: 'added' }).includes(`Make: ${text.none} → coder`))
+    assert.ok(say({ stage: 'make', before: 'coder', after: 'writer', reason: 'replaced' }).endsWith('coder → writer.'))
+    assert.ok(say({ stage: 'make', before: 'coder', reason: 'stage_removed' }).endsWith(text.stageRemoved))
+    assert.ok(say({ stage: 'make', before: 'coder', reason: 'kind_changed' }).endsWith(text.kindChanged))
+    assert.equal(focusTemplateBotError('bots_desk_only', text), text.deskOnly)
+    assert.equal(focusTemplateBotError('bots_cross_origin', text), text.deskOnly)
+    assert.equal(focusTemplateBotError('bot_changes_unconfirmed', text), text.outOfDate)
+    assert.equal(focusTemplateBotError('template_in_the_way', text), text.inTheWay)
+    assert.equal(focusTemplateBotError('other', text), null)
+    assert.equal(focusTemplateBotError(undefined, text), null)
+  }
 })

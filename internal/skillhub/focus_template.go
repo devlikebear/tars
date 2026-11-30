@@ -145,6 +145,10 @@ func (inst *Installer) focusTemplateUpdateBlocker(row InstalledFocusTemplate) st
 	if row.SHA256 != "" && computeSHA256Hex(raw) != row.SHA256 {
 		return "edited locally; uninstall and install again to replace your changes"
 	}
+	// Bots are always a local choice, whatever the recorded hash says.
+	if focuspipeline.TemplateFileMayNameBots(inst.focusTemplateDir(), filepath.Base(inst.focusTemplatePath(row))) {
+		return "its stages name bots chosen at this computer"
+	}
 	return ""
 }
 
@@ -232,6 +236,10 @@ func validateFocusTemplateManifest(entryName string, raw []byte) (focuspipeline.
 	tmpl, err := focuspipeline.ParseTemplate(raw, ".yaml", entryName)
 	if err != nil {
 		return fail(err.Error())
+	}
+	// Which bot does a stage is chosen at this computer, never by a package.
+	if tmpl.NamesBots() {
+		return fail("a hub template must not name bots")
 	}
 	if tmpl.ID != entryName {
 		return fail(fmt.Sprintf("template id %q does not match registry name %q", tmpl.ID, entryName))
