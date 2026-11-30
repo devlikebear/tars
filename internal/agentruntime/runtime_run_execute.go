@@ -395,7 +395,7 @@ func (r *Runtime) appendSessionMessage(workspaceID, sessionID, role, content str
 		// The run works outside the session's upstream session, so a chat
 		// turn that resumed it would not know about this one. A session
 		// missing from the index has no upstream session to leave.
-		if err := sessionStore.SetUpstreamSession(sessionID, "", ""); err != nil && !errors.Is(err, session.ErrSessionNotFound) {
+		if err := sessionStore.SetUpstreamSession(sessionID, "", "", nil); err != nil && !errors.Is(err, session.ErrSessionNotFound) {
 			return err
 		}
 	}

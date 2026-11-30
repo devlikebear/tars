@@ -18,6 +18,7 @@ type RuntimeToolCall struct {
 	ToolReceiptID              string
 	ContinuationID             string
 	ContinuationProvider       string
+	ContinuationInstructions   map[string]string
 }
 
 type runtimeExecutionRecorderKey struct{}

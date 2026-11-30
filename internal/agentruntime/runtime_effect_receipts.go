@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -42,7 +43,8 @@ func (r *Runtime) recordRuntimeContinuation(runID string, call RuntimeToolCall) 
 	}
 	state.run.LatestContinuation = &CheckpointContinuation{
 		Kind: "provider_session", ID: continuationID, Provider: strings.TrimSpace(call.ContinuationProvider),
-		Executor: agentRuntimeAgentInfo(state.executor).Kind, RecordedAt: now,
+		Instructions: maps.Clone(call.ContinuationInstructions),
+		Executor:     agentRuntimeAgentInfo(state.executor).Kind, RecordedAt: now,
 	}
 	state.run.UpdatedAt = now
 	r.appendRunCheckpointLocked(state, "continuation", "Provider continuation", "", resolveRunAllowedTools(

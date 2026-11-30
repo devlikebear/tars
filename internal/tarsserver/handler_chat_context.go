@@ -52,7 +52,13 @@ type chatRunState struct {
 	llmResolution         llm.TierResolution
 	// resumeID is the upstream session this turn resumes; empty starts a
 	// fresh one from the transcript (chat_upstream_session.go).
-	resumeID           string
+	resumeID string
+	// instructions is the system prompt in named sections, with their
+	// fingerprints, and instructionPlan what a resumed session must still be
+	// told of it (chat_instructions.go).
+	instructions       []instructionSection
+	instructionPrints  map[string]string
+	instructionPlan    instructionPlan
 	tierRecommendation chatTierRecommendationState
 	sessionStyle       sessionStyleValues
 	sessionGoal        *session.SessionGoal
@@ -201,6 +207,7 @@ func buildSessionChatRunState(
 	if err != nil {
 		return chatRunState{}, err
 	}
+	instructions := contextDetails.Instructions
 	systemPrompt := contextDetails.SystemPrompt
 	deps.logger.Debug().
 		Str("session_id", sessionID).
@@ -237,23 +244,33 @@ func buildSessionChatRunState(
 	}
 
 	if sessErr == nil && strings.TrimSpace(effectivePromptOverride) != "" {
-		systemPrompt += "\n\n## Session Prompt Override\n" + strings.TrimSpace(effectivePromptOverride) + "\n"
+		instructions = append(instructions, instructionSection{
+			name: instructionOverride, text: "\n\n## Session Prompt Override\n" + strings.TrimSpace(effectivePromptOverride) + "\n",
+		})
 	}
 	sessionStyle := effectiveSessionStyle(deps.tooling.StyleDefaults, nil)
 	if sessErr == nil {
 		sessionStyle = effectiveSessionStyle(deps.tooling.StyleDefaults, sess.StyleControl)
-		systemPrompt += formatSessionStylePrompt(sessionStyle, sess.AutomationConsent)
+		instructions = append(instructions, instructionSection{
+			name: instructionStyle, text: formatSessionStylePrompt(sessionStyle, sess.AutomationConsent),
+		})
+		if sess.AutomationConsent.AllowsAutonomousMutation() {
+			instructions = append(instructions, instructionSection{
+				name: instructionMutationConsent, text: "granted", inStyle: true,
+			})
+		}
 	}
 	var sessionGoal *session.SessionGoal
 	if sessErr == nil && sess.Goal.IsActive() {
 		sessionGoal = sess.Goal
-		systemPrompt += formatSessionGoalPrompt(sessionGoal)
+		instructions = append(instructions, instructionSection{name: instructionGoal, text: formatSessionGoalPrompt(sessionGoal)})
 	}
 	var sessionCritic *session.SessionCritic
 	if sessErr == nil && sess.Critic.IsEnabled() {
 		sessionCritic = sess.Critic
-		systemPrompt += formatSessionCriticPrompt(sessionCritic)
+		instructions = append(instructions, instructionSection{name: instructionCritic, text: formatSessionCriticPrompt(sessionCritic)})
 	}
+	systemPrompt = instructionsPrompt(instructions)
 	// Drain any pending critic feedback queued by the async reviewer on a
 	// previous turn into this turn's context.
 	criticFeedback := ""
@@ -297,6 +314,7 @@ func buildSessionChatRunState(
 
 	return chatRunState{
 		cwd:                   policy.PrimaryDir,
+		instructions:          instructions,
 		requestWorkspaceDir:   requestWorkspaceDir,
 		memorySemantic:        deps.tooling.MemorySemanticConfig,
 		workspaceID:           workspaceID,
@@ -413,7 +431,11 @@ func prepareChatRunState(r *http.Request, req chatRequestPayload, deps chatHandl
 	// generated itself needs to ride along on the next user turn once,
 	// the same way console context/review notes do (tars#1220).
 	resumeID := resumableUpstreamSession(priorSess, turnProviderKind, transcriptPath, deps.tooling.UsageTracker, deps.logger)
-	req.Message = maybeAppendInitiativeContext(req.Message, transcriptPath, turnProviderKind, resumeID, deps.logger)
+	initiativeNote := ""
+	if noted := maybeAppendInitiativeContext(req.Message, transcriptPath, turnProviderKind, resumeID, deps.logger); noted != req.Message {
+		initiativeNote = strings.TrimPrefix(noted, strings.TrimRight(req.Message, "\n"))
+		req.Message = noted
+	}
 	var focusMark *focusTurnMark
 	req.Message, focusMark = appendFocusGuidanceAt(req.Message, reqStore, sessionID, focusQuestionGateFrom(r.Context()), deps.logger)
 	req.Message, err = appendReviewNotes(r.Context(), deps.tooling.Checkpoints, sessionID, req.Message, req.ReviewNotes)
@@ -441,13 +463,35 @@ func prepareChatRunState(r *http.Request, req chatRequestPayload, deps chatHandl
 	if state.llmResolution.Provider != turnProviderKind {
 		resumeID = resumableUpstreamSession(priorSess, state.llmResolution.Provider, transcriptPath, deps.tooling.UsageTracker, deps.logger)
 	}
+	if providerResumesUpstream(state.llmResolution.Provider) {
+		state.instructionPrints = instructionFingerprints(instructionKey(requestWorkspaceDir, deps.logger), state.instructions)
+	}
+	if resumeID != "" {
+		state.instructionPlan = planInstructions(priorSess.UpstreamInstructions, state.instructions, state.instructionPrints)
+		if state.instructionPlan.fresh {
+			deps.logger.Info().Str("session_id", sessionID).
+				Msg("instructions that must not linger changed; starting a fresh upstream session")
+			resumeID = ""
+		}
+	}
 	// On disk before the turn is: a server that dies while another kind's
-	// turn runs must not resume past it.
-	state.resumeID, err = settleUpstreamSession(reqStore, sessionID, priorSess.UpstreamSessionID, state.llmResolution.Provider, resumeID)
+	// turn runs must not resume past it, and instructions on their way to
+	// the upstream session are neither delivered nor the ones it had.
+	state.resumeID, err = settleUpstreamSession(reqStore, sessionID, priorSess.UpstreamSessionID, state.llmResolution.Provider, resumeID, state.instructionPlan.pending)
 	if err != nil {
 		deps.logger.Error().Err(err).Str("session_id", sessionID).Msg("save upstream session failed")
 		return chatRunState{}, http.StatusInternalServerError, "save session failed", err
 	}
+	lastMessage := &state.llmMessages[len(state.llmMessages)-1]
+	if state.resumeID == "" {
+		// The whole prompt and transcript go out: nothing to add to them.
+		state.instructionPlan = instructionPlan{}
+		if initiativeNote != "" {
+			req.Message = strings.Replace(req.Message, initiativeNote, "", 1)
+			lastMessage.Content = strings.Replace(lastMessage.Content, initiativeNote, "", 1)
+		}
+	}
+	lastMessage.Content = appendToTurnContext(lastMessage.Content, state.instructionPlan.block)
 	state.compaction = compactionInfo
 	state.focusMark = focusMark
 	state.mentionedPaths = mentionedPaths

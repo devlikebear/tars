@@ -86,11 +86,11 @@ func TestStoreSetUpstreamSession_KeepsIDAndKindTogether(t *testing.T) {
 		set              func() error
 		wantID, wantKind string
 	}{
-		{"both", func() error { return store.SetUpstreamSession(sess.ID, " claude-code-cli ", " c-1 ") }, "c-1", "claude-code-cli"},
-		{"kind only", func() error { return store.SetUpstreamSession(sess.ID, "antigravity-cli", "c-1") }, "c-1", "antigravity-cli"},
+		{"both", func() error { return store.SetUpstreamSession(sess.ID, " claude-code-cli ", " c-1 ", nil) }, "c-1", "claude-code-cli"},
+		{"kind only", func() error { return store.SetUpstreamSession(sess.ID, "antigravity-cli", "c-1", nil) }, "c-1", "antigravity-cli"},
 		{"an ID without a kind", func() error { return store.SetUpstreamSessionID(sess.ID, "c-2") }, "c-2", ""},
-		{"both again", func() error { return store.SetUpstreamSession(sess.ID, "claude-code-cli", "c-3") }, "c-3", "claude-code-cli"},
-		{"cleared", func() error { return store.SetUpstreamSession(sess.ID, "claude-code-cli", "") }, "", ""},
+		{"both again", func() error { return store.SetUpstreamSession(sess.ID, "claude-code-cli", "c-3", nil) }, "c-3", "claude-code-cli"},
+		{"cleared", func() error { return store.SetUpstreamSession(sess.ID, "claude-code-cli", "", nil) }, "", ""},
 	} {
 		if err := step.set(); err != nil {
 			t.Fatalf("%s: %v", step.name, err)
@@ -128,5 +128,44 @@ func TestStoreLoadsSessionSavedWithoutUpstreamKind(t *testing.T) {
 	got, err := NewStore(dir).Get(sess.ID)
 	if err != nil || got.UpstreamSessionID != "saved-before" || got.UpstreamSessionKind != "" {
 		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
+// The three fields change in one write, and a swap leaves a session whose ID
+// changed meanwhile alone.
+func TestStoreSwapUpstreamSession(t *testing.T) {
+	dir := t.TempDir()
+	store := NewStore(dir)
+	sess, err := store.Create("main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	given := map[string]string{"User": "one"}
+	if err := store.SetUpstreamSession(sess.ID, "claude-code-cli", "c-1", given); err != nil {
+		t.Fatal(err)
+	}
+	given["User"] = "changed by the caller"
+	want := func(id, kind, user string) {
+		t.Helper()
+		got, err := NewStore(dir).Get(sess.ID)
+		if err != nil || got.UpstreamSessionID != id || got.UpstreamSessionKind != kind || got.UpstreamInstructions["User"] != user {
+			t.Fatalf("stored %q %q %v, %v; want %q %q %q", got.UpstreamSessionID, got.UpstreamSessionKind, got.UpstreamInstructions, err, id, kind, user)
+		}
+	}
+	want("c-1", "claude-code-cli", "one")
+	if ok, err := store.SwapUpstreamSession(sess.ID, "c-1", "claude-code-cli", "c-1", map[string]string{"User": "two"}); err != nil || !ok {
+		t.Fatalf("swap = %v, %v", ok, err)
+	}
+	want("c-1", "claude-code-cli", "two")
+	if ok, err := store.SwapUpstreamSession(sess.ID, "c-0", "antigravity-cli", "c-2", nil); err != nil || ok {
+		t.Fatalf("swap from another ID = %v, %v", ok, err)
+	}
+	want("c-1", "claude-code-cli", "two")
+	if err := store.SetUpstreamSession(sess.ID, "claude-code-cli", "", map[string]string{"User": "three"}); err != nil {
+		t.Fatal(err)
+	}
+	want("", "", "")
+	if _, err := store.SwapUpstreamSession("missing", "", "", "", nil); !errors.Is(err, ErrSessionNotFound) {
+		t.Fatalf("err = %v", err)
 	}
 }
