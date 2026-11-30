@@ -167,7 +167,14 @@ func (e *easyProjectsAPI) boardOf(p easyproject.Project) easyproject.Board {
 		return easyproject.BoardOf(p, nil)
 	}
 	pipe, ok, err := e.pipelines().Get(p.SessionID)
-	if err != nil || !ok {
+	if err != nil {
+		// There is a pipeline, but not one that can be read: not "done",
+		// which is what a project without one is.
+		b := easyproject.BoardOf(p, nil)
+		b.State, b.Stuck = easyproject.StateStuck, easyproject.StuckBlocked
+		return b
+	}
+	if !ok {
 		return easyproject.BoardOf(p, nil)
 	}
 	return easyproject.BoardOf(p, &pipe)

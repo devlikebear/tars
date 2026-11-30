@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -475,6 +476,9 @@ type focusCreateRequest struct {
 	// the folder, not move into a worktree the project never sees. Never
 	// read from a request.
 	stayInFolder bool
+	// atDesk says that an admin at this computer, on the console's own
+	// page, sent the request (focusBotsAtDesk). Never read from a request.
+	atDesk bool
 	// ReleaseItems and ReleaseSince (kind release only) are the release
 	// train's list and cut-off the release ships.
 	ReleaseItems []string   `json:"release_items,omitempty"`
@@ -504,6 +508,7 @@ func (a *focusAPI) create(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "starting a focus task in a folder needs the admin token"})
 		return
 	}
+	req.atDesk = focusBotsAtDesk(r) == nil
 	status, resp := a.open(r.Context(), req, role)
 	writeJSON(w, status, resp)
 }
@@ -530,6 +535,10 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 	tpl, ok := focuspipeline.FindTemplate(focusTemplateDir(a.sessions), req.Template)
 	if !ok {
 		return http.StatusBadRequest, map[string]any{"error": "unknown focus template"}
+	}
+	if tpl.NamesBots() {
+		refused := a.driver.botChecks().refuseBots(ctx, tpl, req, role)
+		return refused.status, refused.body()
 	}
 	if kind == focuspipeline.KindRelease && tpl.ID != focuspipeline.DevTemplateID {
 		return http.StatusBadRequest, map[string]any{"error": "a release runs the development template"}
@@ -761,16 +770,28 @@ func focusTemplateDir(sessions *session.Store) string {
 
 // templates lists the templates a pipeline can start from: the built-in
 // ones, then the workspace's, with a diagnostic for each file not loaded.
-func (a *focusAPI) templates(w http.ResponseWriter, _ *http.Request) {
+//
+// A phone is not shown the templates that name bots: it may not start one,
+// and create refuses it anyway.
+func (a *focusAPI) templates(w http.ResponseWriter, r *http.Request) {
 	dir := focusTemplateDir(a.sessions)
 	templates, diagnostics := focuspipeline.LoadTemplates(dir)
+	hub := hubFocusTemplateVersions(dir)
+	if isFocusDevice(r) {
+		templates = slices.DeleteFunc(templates, func(t focuspipeline.Template) bool {
+			if t.NamesBots() {
+				delete(hub, t.ID)
+			}
+			return t.NamesBots()
+		})
+	}
 	if diagnostics == nil {
 		diagnostics = []focuspipeline.TemplateDiagnostic{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"templates":   templates,
 		"diagnostics": diagnostics,
-		"hub":         hubFocusTemplateVersions(dir),
+		"hub":         hub,
 		"dir":         dir,
 	})
 }

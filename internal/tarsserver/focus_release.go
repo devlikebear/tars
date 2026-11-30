@@ -28,6 +28,7 @@ package tarsserver
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"slices"
 	"sort"
@@ -297,19 +298,31 @@ func (a *focusReleaseAPI) inLastTag(ctx context.Context, g *releaseTrainGroup, p
 var releaseCreateMu sync.Mutex
 
 // activeReleaseIn is the session of a release pipeline still running in the
-// repository of dir, or "".
+// repository of dir, or "". It is an error when one cannot be ruled out.
 func activeReleaseIn(ctx context.Context, sessions *session.Store, repoRoot func(ctx context.Context, dir string) string, dir string) (string, error) {
 	repos := newReleaseRepos(sessions, repoRoot)
 	repo := repos.dir(ctx, dir)
 	if repo == "" {
 		return "", nil
 	}
-	_, releases, err := scanReleases(ctx, focusStoreFor(sessions), repos)
+	store := focusStoreFor(sessions)
+	_, releases, err := scanReleases(ctx, store, repos)
 	if err != nil {
 		return "", err
 	}
 	if rel := releases[repo]; rel != nil {
 		return rel.active, nil
+	}
+	// A pipeline of this repository that cannot be read may be its running
+	// release.
+	unreadable, err := store.Unreadable()
+	if err != nil {
+		return "", err
+	}
+	for _, id := range unreadable {
+		if sess, err := sessions.Get(id); err == nil && repos.of(ctx, sess) == repo {
+			return "", fmt.Errorf("the pipeline of session %s cannot be read, so it may be a running release", id)
+		}
 	}
 	return "", nil
 }

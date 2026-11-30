@@ -73,6 +73,10 @@ type TemplateStage struct {
 	// turns; FixInstructions those of a review-kind stage's fix turn.
 	Instructions    string `json:"instructions,omitempty" yaml:"instructions"`
 	FixInstructions string `json:"fix_instructions,omitempty" yaml:"fix_instructions"`
+	// Bot is the id of the bot that does the stage; empty names none. Only
+	// a person at the desk sets it (template_bots.go). Whether that bot can
+	// be used is checked when a pipeline is created.
+	Bot string `json:"bot,omitempty" yaml:"bot,omitempty"`
 }
 
 // TemplateDiagnostic is a template file that was not loaded, and why.
@@ -133,6 +137,9 @@ func (t Template) Validate() error {
 		}
 		if strings.Contains(s.Instructions+s.FixInstructions, "<focus-") || strings.Contains(s.Instructions+s.FixInstructions, "</focus-") {
 			return fail("stage %q: instructions must not contain <focus-…> tags", s.ID)
+		}
+		if !s.checkBotID() {
+			return fail("stage %q: bot %q cannot do a stage", s.ID, s.Bot)
 		}
 	}
 	if t.Stages[0].ID != StagePlan {
@@ -340,6 +347,7 @@ func normalizeTemplate(t Template) Template {
 		s.Label = strings.TrimSpace(s.Label)
 		s.Instructions = strings.TrimSpace(s.Instructions)
 		s.FixInstructions = strings.TrimSpace(s.FixInstructions)
+		s.Bot = strings.TrimSpace(s.Bot)
 	}
 	return t
 }
@@ -497,10 +505,20 @@ func PrepareTemplateSave(dir, originalID string, t Template) (Template, error) {
 // id changed (a rename) or because the template was hand-authored under a
 // different file name to begin with. It returns the normalized template
 // actually saved.
+//
+// It never changes which bot does a stage (ErrBotAssignments);
+// SaveTemplateWith does, when its caller allows it.
 func SaveTemplate(dir, originalID string, t Template) (Template, error) {
+	return SaveTemplateWith(dir, originalID, t, nil)
+}
+
+// SaveTemplateWith is SaveTemplate that calls allow before it changes which
+// bot does a stage. allow's error is returned as is and nothing is written.
+func SaveTemplateWith(dir, originalID string, t Template, allow func(BotEdit) error) (Template, error) {
 	if strings.TrimSpace(dir) == "" {
 		return Template{}, fmt.Errorf("%w: no workspace to save templates in", ErrInvalidTemplate)
 	}
+	defer lockTemplates(dir)()
 	originalID = strings.TrimSpace(originalID)
 	// Looked up before anything is written: once the new file exists, an
 	// id shared with a hand-authored file (same id, mismatched name) would
@@ -517,6 +535,13 @@ func SaveTemplate(dir, originalID string, t Template) (Template, error) {
 	}
 	if len(raw) > maxTemplateFileBytes {
 		return Template{}, fmt.Errorf("%w: file is larger than %d bytes", ErrInvalidTemplate, maxTemplateFileBytes)
+	}
+	replaced := []string{t.ID + ".yaml"}
+	if oldSource == "" && originalID != t.ID {
+		replaced = append(replaced, templateFileNames(originalID)...)
+	}
+	if err := allowBotEdit(dir, originalID, t, replaced, allow); err != nil {
+		return Template{}, err
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return Template{}, fmt.Errorf("create %s: %w", TemplateDirName, err)
@@ -555,14 +580,33 @@ func SaveTemplate(dir, originalID string, t Template) (Template, error) {
 // unknown id is an error. The file removed is the one LoadTemplates
 // actually read it from (existingTemplateSource), not a guessed
 // "<id>.yaml" — the same reasoning as SaveTemplate's cleanup.
+//
+// It never deletes a template that names bots (ErrBotAssignments);
+// DeleteTemplateWith does, when its caller allows it.
 func DeleteTemplate(dir, id string) error {
+	return DeleteTemplateWith(dir, id, nil)
+}
+
+// DeleteTemplateWith is DeleteTemplate that calls allow before it deletes a
+// template that names bots. allow's error is returned as is and nothing is
+// deleted.
+func DeleteTemplateWith(dir, id string, allow func(BotEdit) error) error {
+	defer lockTemplates(dir)()
 	id = strings.TrimSpace(id)
 	for _, b := range BuiltinTemplates() {
 		if b.ID == id {
 			return fmt.Errorf("%w: id %q is a built-in template and cannot be deleted", ErrInvalidTemplate, id)
 		}
 	}
-	if source := existingTemplateSource(dir, id); source != "" {
+	source := existingTemplateSource(dir, id)
+	var replaced []string
+	if source == "" {
+		replaced = templateFileNames(id)
+	}
+	if err := allowBotEdit(dir, id, Template{}, replaced, allow); err != nil {
+		return err
+	}
+	if source != "" {
 		if err := os.Remove(filepath.Join(dir, source)); err != nil {
 			return fmt.Errorf("%w: id %q not found", ErrInvalidTemplate, id)
 		}

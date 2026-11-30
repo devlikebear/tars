@@ -1,9 +1,10 @@
 package focuspipeline
 
 import (
-	"encoding/json"
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -21,7 +22,12 @@ const fileSuffix = ".pipeline.json"
 // sessions folder.
 var ErrInvalidSessionID = errors.New("invalid session id")
 
-// Store keeps one pipeline per session as <sessions>/<id>.pipeline.json.
+// Store keeps one pipeline per session as <sessions>/<id>.pipeline.json:
+// a JSON object, or the array format when the pipeline has bots (bots.go).
+//
+// A file that exists but cannot be read is an error from Get, never "no
+// pipeline". List skips it (Unreadable names it), so code that has to know
+// whether a session has a pipeline asks Get or Exists.
 type Store struct {
 	dir string
 }
@@ -75,14 +81,12 @@ func (s *Store) Get(sessionID string) (Pipeline, bool, error) {
 func readPipeline(path string) (Pipeline, bool, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return Pipeline{}, false, nil
-		}
-		return Pipeline{}, false, err
+		return Pipeline{}, false, confirmFileMissing(path, err)
 	}
-	var p Pipeline
-	if err := json.Unmarshal(raw, &p); err != nil {
-		return Pipeline{}, false, fmt.Errorf("read pipeline %s: %w", filepath.Base(path), err)
+	name := filepath.Base(path)
+	p, err := decodePipeline(raw, strings.TrimSuffix(name, fileSuffix))
+	if err != nil {
+		return Pipeline{}, false, fmt.Errorf("read pipeline %s: %w", name, err)
 	}
 	if p.Cards == nil {
 		p.Cards = []Card{}
@@ -105,8 +109,11 @@ func (s *Store) save(p Pipeline) error {
 	if p.Cards == nil {
 		p.Cards = []Card{}
 	}
-	raw, err := json.Marshal(p)
+	raw, err := encodePipeline(p)
 	if err != nil {
+		return err
+	}
+	if err := mayReplace(path, p); err != nil {
 		return err
 	}
 	if err := atomicwrite.Write(path, raw); err != nil {
@@ -114,6 +121,71 @@ func (s *Store) save(p Pipeline) error {
 	}
 	s.changed(p.SessionID)
 	return nil
+}
+
+// mayReplace reports why p must not be written over the file at path. A
+// pipeline keeps the bots it was created with: a file in the bot format is
+// replaced only by a pipeline with the same bots, and not at all when this
+// TARS cannot read it, and a plain file never becomes one with bots. It
+// covers a caller whose Pipeline did not come from this store, such as one
+// decoded from a response, which has no copies.
+func mayReplace(path string, p Pipeline) error {
+	botFile, exists, err := startsAsBotFile(path)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return nil
+	}
+	if !botFile {
+		if p.hasBots() {
+			return ErrBotData
+		}
+		return nil
+	}
+	current, _, err := readPipeline(path)
+	if err != nil {
+		return err
+	}
+	if !sameBots(current, p) {
+		return ErrBotData
+	}
+	return nil
+}
+
+// startsAsBotFile reads just enough of the file at path to tell its format.
+func startsAsBotFile(path string) (botFile, exists bool, err error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return false, false, confirmFileMissing(path, err)
+	}
+	defer func() { _ = f.Close() }()
+	head := make([]byte, 64)
+	for {
+		n, err := f.Read(head)
+		if trimmed := bytes.TrimLeft(head[:n], " \t\r\n"); len(trimmed) > 0 {
+			return isBotFile(trimmed), true, nil
+		}
+		if errors.Is(err, io.EOF) {
+			return false, true, nil
+		}
+		if err != nil {
+			return false, true, err
+		}
+	}
+}
+
+// Exists reports whether a session has a pipeline file, readable or not. An
+// error means that it could not tell. An id that cannot name a file has none.
+func (s *Store) Exists(sessionID string) (bool, error) {
+	path, err := s.path(sessionID)
+	if err != nil {
+		return false, nil
+	}
+	if _, err := os.Lstat(path); err != nil {
+		return false, confirmFileMissing(path, err)
+	}
+	return true, nil
 }
 
 // Update reads a session's pipeline, applies fn and saves the result, all
@@ -162,6 +234,25 @@ func (s *Store) Delete(sessionID string) error {
 	}
 	s.changed(sessionID)
 	return nil
+}
+
+// Unreadable lists the sessions whose pipeline file exists but cannot be
+// read: the ones List leaves out.
+func (s *Store) Unreadable() ([]string, error) {
+	entries, err := os.ReadDir(s.dir)
+	if err != nil {
+		return nil, confirmFolderMissing(s.dir, err)
+	}
+	var out []string
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), fileSuffix) {
+			continue
+		}
+		if _, _, err := readPipeline(filepath.Join(s.dir, e.Name())); err != nil {
+			out = append(out, strings.TrimSuffix(e.Name(), fileSuffix))
+		}
+	}
+	return out, nil
 }
 
 // List returns every pipeline, most recently updated first. Unreadable

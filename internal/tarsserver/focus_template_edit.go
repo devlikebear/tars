@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,8 +19,8 @@ import (
 
 // Natural-language focus template editing (ADR §4.1 follow-up):
 //
-//	POST   /v1/focus/templates/draft   {request, base_id?, draft?} → {action, template?, original_id?, summary, warnings?, copied_from_builtin?}
-//	PUT    /v1/focus/templates/{id}    {template, original_id?}     → the saved template
+//	POST   /v1/focus/templates/draft   {request, base_id?, draft?} → {action, template?, original_id?, summary, warnings?, copied_from_builtin?, bot_changes?, base_version?}
+//	PUT    /v1/focus/templates/{id}    {template, original_id?, base_version?, bot_changes?} → the saved template
 //	DELETE /v1/focus/templates/{id}                                 → {deleted: true}
 //
 // The draft route only asks an LLM for a proposal and validates it; it
@@ -29,6 +30,15 @@ import (
 // a copy under a new id — a built-in template is never replaced or
 // deleted. All three routes need the admin token, like starting a
 // pipeline in a folder (focus_pipeline.go's create).
+//
+// Which bot does a stage (focuspipeline/template_bots.go) is never the
+// model's choice: it is not shown any, and a draft takes them from the saved
+// base template. A save that changes one, and a delete of a template that
+// names one, need focusBotsAtDesk. Such a save must also send back the exact
+// changes the person was shown and the version of the template they were
+// shown for, or it is 409 bot_changes_unconfirmed: a client that does not
+// know the field would otherwise remove a bot by leaving it out. A save that
+// changes no bot works as it always has.
 type focusTemplateEditAPI struct {
 	sessions *session.Store
 	router   llm.Router
@@ -69,6 +79,11 @@ type focusTemplateDraftResponse struct {
 	Summary           string                  `json:"summary,omitempty"`
 	Warnings          []string                `json:"warnings,omitempty"`
 	CopiedFromBuiltin bool                    `json:"copied_from_builtin,omitempty"`
+	// BotChanges is what saving (or deleting) would do to the stages' bots,
+	// for the person to confirm, and BaseVersion the saved template it was
+	// worked out from. Both are left out when no bot changes.
+	BotChanges  []focuspipeline.BotChange `json:"bot_changes,omitempty"`
+	BaseVersion string                    `json:"base_version,omitempty"`
 }
 
 const focusTemplateDraftSystemPrompt = `You edit TARS focus-mode pipeline templates from a natural-language request.
@@ -122,6 +137,17 @@ func (a *focusTemplateEditAPI) draft(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// The base and its version come from one read, so a save that follows
+	// is about the template this draft was made from.
+	version := ""
+	if base != nil && !base.Builtin {
+		saved, at, err := focuspipeline.SavedTemplate(dir, base.ID)
+		if err != nil || at == "" {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": focuspipeline.ErrTemplateChanged.Error()})
+			return
+		}
+		base, version = &saved, at
+	}
 	resp, err := draftFocusTemplateWithLLM(r.Context(), a.router, req, request, dir, templates, base)
 	if err != nil {
 		if errors.Is(err, errFocusTemplateDraftInvalid) {
@@ -131,6 +157,9 @@ func (a *focusTemplateEditAPI) draft(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 		return
 	}
+	if len(resp.BotChanges) > 0 {
+		resp.BaseVersion = version
+	}
 	writeJSON(w, http.StatusOK, resp)
 }
 
@@ -139,6 +168,25 @@ type focusTemplateSaveRequest struct {
 	// OriginalID is the template being replaced (a draftFocusTemplateWithLLM
 	// response's original_id); empty saves a new template.
 	OriginalID string `json:"original_id,omitempty"`
+	// BotChanges and BaseVersion confirm a change of bots, as the draft (or
+	// the 409) gave them. Not needed when no bot changes.
+	BotChanges  []focuspipeline.BotChange `json:"bot_changes,omitempty"`
+	BaseVersion string                    `json:"base_version,omitempty"`
+}
+
+// writeTemplateError answers a save or delete that was refused.
+func writeTemplateError(w http.ResponseWriter, err error) {
+	var refused *focusBotError
+	switch {
+	case errors.As(err, &refused):
+		writeJSON(w, refused.status, refused.body())
+	case errors.Is(err, focuspipeline.ErrTemplateInTheWay):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": focusTemplateInTheWay})
+	case errors.Is(err, focuspipeline.ErrTemplateChanged):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+	}
 }
 
 func (a *focusTemplateEditAPI) save(w http.ResponseWriter, r *http.Request) {
@@ -157,9 +205,20 @@ func (a *focusTemplateEditAPI) save(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "the path id and the template's id must match"})
 		return
 	}
-	saved, err := focuspipeline.SaveTemplate(a.dir(), req.OriginalID, tpl)
+	saved, err := focuspipeline.SaveTemplateWith(a.dir(), req.OriginalID, tpl, func(edit focuspipeline.BotEdit) error {
+		if refused := focusBotsAtDesk(r); refused != nil {
+			return refused
+		}
+		if req.BaseVersion != edit.Version || !slices.Equal(req.BotChanges, edit.Changes) {
+			return &focusBotError{
+				status: http.StatusConflict, code: focusBotChangesUnconfirmed, edit: &edit,
+				text: "saving this would change which bots do the stages; look at the changes and confirm them first",
+			}
+		}
+		return nil
+	})
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		writeTemplateError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, saved)
@@ -170,8 +229,14 @@ func (a *focusTemplateEditAPI) delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := strings.TrimSpace(r.PathValue("id"))
-	if err := focuspipeline.DeleteTemplate(a.dir(), id); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+	err := focuspipeline.DeleteTemplateWith(a.dir(), id, func(focuspipeline.BotEdit) error {
+		if refused := focusBotsAtDesk(r); refused != nil {
+			return refused
+		}
+		return nil
+	})
+	if err != nil {
+		writeTemplateError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
@@ -185,15 +250,36 @@ var errFocusTemplateDraftInvalid = errors.New("focus template draft: invalid")
 
 // focusTemplateLLMDraft is the json object the model is asked to return:
 // only what a draft may change. A template's settings (web_ui, blueprint)
-// are left out on purpose, so a model can neither drop nor set them —
-// focusTemplateDraftStart carries them over instead.
+// and its stages' bots are left out on purpose, so a model can neither drop
+// nor set them — focusTemplateDraftStart and KeepBots carry them over
+// instead.
 type focusTemplateLLMDraft struct {
-	Action      string                        `json:"action"`
-	ID          string                        `json:"id"`
-	Name        string                        `json:"name"`
-	Description string                        `json:"description"`
-	Stages      []focuspipeline.TemplateStage `json:"stages"`
-	Summary     string                        `json:"summary"`
+	Action      string                  `json:"action"`
+	ID          string                  `json:"id"`
+	Name        string                  `json:"name"`
+	Description string                  `json:"description"`
+	Stages      []focusTemplateLLMStage `json:"stages"`
+	Summary     string                  `json:"summary"`
+}
+
+// focusTemplateLLMStage is a stage as the model writes it. A field added to
+// a template stage later is not the model's until it is added here too.
+type focusTemplateLLMStage struct {
+	ID              focuspipeline.StageID `json:"id"`
+	Kind            focuspipeline.StageID `json:"kind"`
+	Label           string                `json:"label"`
+	Instructions    string                `json:"instructions"`
+	FixInstructions string                `json:"fix_instructions"`
+}
+
+func (d focusTemplateLLMDraft) templateStages() []focuspipeline.TemplateStage {
+	out := make([]focuspipeline.TemplateStage, 0, len(d.Stages))
+	for _, s := range d.Stages {
+		out = append(out, focuspipeline.TemplateStage{
+			ID: s.ID, Kind: s.Kind, Label: s.Label, Instructions: s.Instructions, FixInstructions: s.FixInstructions,
+		})
+	}
+	return out
 }
 
 // draftFocusTemplateWithLLM asks the model for one draft, retrying once
@@ -220,10 +306,10 @@ func draftFocusTemplateWithLLM(
 	}
 	basePayload := map[string]any{"request": request, "existing_ids": ids}
 	if base != nil {
-		basePayload["base"] = base
+		basePayload["base"] = base.WithoutBots()
 	}
 	if req.Draft != nil {
-		basePayload["previous_draft"] = req.Draft
+		basePayload["previous_draft"] = req.Draft.WithoutBots()
 	}
 
 	var lastErr error
@@ -302,9 +388,10 @@ func normalizeFocusTemplateDeleteDraft(templates []focuspipeline.Template, id, s
 		return focusTemplateDraftResponse{}, fmt.Errorf("delete needs an id")
 	}
 	found, builtin := false, false
+	var target focuspipeline.Template
 	for _, t := range templates {
 		if t.ID == id {
-			found, builtin = true, t.Builtin
+			found, builtin, target = true, t.Builtin, t
 		}
 	}
 	if !found {
@@ -313,7 +400,10 @@ func normalizeFocusTemplateDeleteDraft(templates []focuspipeline.Template, id, s
 	if builtin {
 		return focusTemplateDraftResponse{}, fmt.Errorf("id %q is a built-in template and cannot be deleted", id)
 	}
-	return focusTemplateDraftResponse{Action: "delete", OriginalID: id, Summary: strings.TrimSpace(summary)}, nil
+	return focusTemplateDraftResponse{
+		Action: "delete", OriginalID: id, Summary: strings.TrimSpace(summary),
+		BotChanges: focuspipeline.BotChanges(target, focuspipeline.Template{}),
+	}, nil
 }
 
 // focusTemplateDraftStart is the template a "save" draft starts from, before
@@ -342,7 +432,7 @@ func focusTemplateDraftStart(base, previous *focuspipeline.Template) focuspipeli
 // than replacing when base is a built-in template.
 func normalizeFocusTemplateSaveDraft(dir string, templates []focuspipeline.Template, base, previous *focuspipeline.Template, id string, d focusTemplateLLMDraft) (focusTemplateDraftResponse, error) {
 	tpl := focusTemplateDraftStart(base, previous)
-	tpl.ID, tpl.Name, tpl.Description, tpl.Stages = id, d.Name, d.Description, d.Stages
+	tpl.ID, tpl.Name, tpl.Description, tpl.Stages = id, d.Name, d.Description, d.templateStages()
 	originalID, copied := "", false
 	if base != nil {
 		originalID = base.ID
@@ -357,6 +447,19 @@ func normalizeFocusTemplateSaveDraft(dir string, templates []focuspipeline.Templ
 	if err != nil {
 		return focusTemplateDraftResponse{}, err
 	}
+	// Only the server's own copy of the base says which bots do the stages;
+	// the previous draft came through the client. Worked out again on every
+	// draft, so a removed bot is still listed after a refinement. After
+	// PrepareTemplateSave, which trims the ids the stages are matched by.
+	var botBase focuspipeline.Template
+	if base != nil {
+		botBase = *base
+	}
+	saved = saved.KeepBots(botBase)
+	replaces := botBase
+	if base != nil && base.Builtin {
+		replaces = focuspipeline.Template{} // a copy replaces nothing
+	}
 	var warnings []string
 	if copied {
 		warnings = append(warnings, fmt.Sprintf("%q is a built-in template, so the edit was saved as a new template %q instead of replacing it.", base.ID, saved.ID))
@@ -364,6 +467,7 @@ func normalizeFocusTemplateSaveDraft(dir string, templates []focuspipeline.Templ
 	return focusTemplateDraftResponse{
 		Action: "save", Template: &saved, OriginalID: originalID,
 		Summary: strings.TrimSpace(d.Summary), Warnings: warnings, CopiedFromBuiltin: copied,
+		BotChanges: focuspipeline.BotChanges(replaces, saved),
 	}, nil
 }
 

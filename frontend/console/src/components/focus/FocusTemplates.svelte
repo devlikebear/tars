@@ -8,9 +8,10 @@
   import { onMount } from 'svelte'
   import { t } from '../../i18n'
   import { deleteFocusTemplate, draftFocusTemplate, listFocusTemplates, saveFocusTemplate } from '../../lib/api'
-  import { diffFocusTemplateStages, focusTemplateDraftHasChanges, focusTemplateDraftSummary, focusTemplateShareCommands } from '../../lib/focusTemplateEdit'
+  import { APIRequestError } from '../../lib/api/client'
+  import { diffFocusTemplateStages, focusBotChangeText, focusTemplateBotError, focusTemplateDraftHasChanges, focusTemplateDraftSummary, focusTemplateShareCommands } from '../../lib/focusTemplateEdit'
   import { stageLabel, templateText } from '../../lib/focus'
-  import type { FocusTemplate, FocusTemplateDraftResponse } from '../../lib/types'
+  import type { FocusBotChange, FocusTemplate, FocusTemplateDraftResponse } from '../../lib/types'
 
   interface Props {
     onNavigate: (path: string) => void
@@ -40,6 +41,9 @@
   let draft = $state<FocusTemplateDraftResponse | null>(null)
   let saving = $state(false)
   let saveError = $state('')
+  // The person has checked this draft's changes to the stages' bots. Every
+  // new draft asks again.
+  let botsConfirmed = $state(false)
 
   // A quick delete from the list, without going through natural language —
   // an inline two-step confirm rather than a native dialog, so it is as
@@ -50,6 +54,8 @@
 
   let baseTemplate = $derived(templates.find((item) => item.id === baseId) ?? null)
   let stageDiff = $derived.by(() => (draft?.action === 'save' ? diffFocusTemplateStages(baseTemplate, draft.template ?? null) : []))
+  let botChanges = $derived(draft?.bot_changes ?? [])
+  let botsUnconfirmed = $derived(botChanges.length > 0 && (!botsConfirmed || drafting))
   let hasChanges = $derived(draft ? focusTemplateDraftHasChanges(baseTemplate, draft) : false)
 
   function templateName(item: FocusTemplate): string {
@@ -62,6 +68,17 @@
 
   function templateStageSummary(item: FocusTemplate): string {
     return item.stages.map((s) => stageLabel({ template: item.builtin ? item.id : undefined, stages: item.stages }, s.id, $t.focus)).join(' → ')
+  }
+
+  function botChangeLine(change: FocusBotChange): string {
+    const stages = [...(draft?.template?.stages ?? []), ...(baseTemplate?.stages ?? [])]
+    const name = stages.find((s) => s.id === change.stage)?.label || change.stage
+    return focusBotChangeText(change, name, $t.focus.templateEditor.bots)
+  }
+
+  function editErrorText(err: unknown): string {
+    const code = err instanceof APIRequestError ? err.payload?.code : undefined
+    return focusTemplateBotError(code, $t.focus.templateEditor.bots) ?? (err instanceof Error ? err.message : String(err))
   }
 
   async function refresh() {
@@ -123,6 +140,8 @@
         ...(draft?.template ? { draft: draft.template } : {}),
       })
       request = ''
+      botsConfirmed = false
+      saveError = ''
     } catch (err) {
       draftError = err instanceof Error ? err.message : String(err)
     } finally {
@@ -131,7 +150,7 @@
   }
 
   async function confirmDraft() {
-    if (!draft || saving) return
+    if (!draft || saving || botsUnconfirmed) return
     saving = true
     saveError = ''
     try {
@@ -139,13 +158,13 @@
         await deleteFocusTemplate(draft.original_id)
         status = $t.focus.templateEditor.deleted(draft.original_id)
       } else if (draft.action === 'save' && draft.template) {
-        const saved = await saveFocusTemplate(draft.template, draft.original_id)
+        const saved = await saveFocusTemplate(draft.template, draft.original_id, draft)
         status = $t.focus.templateEditor.saved(templateName(saved))
       }
       closeEditor()
       await refresh()
     } catch (err) {
-      saveError = err instanceof Error ? err.message : String(err)
+      saveError = editErrorText(err)
     } finally {
       saving = false
     }
@@ -154,6 +173,7 @@
   function discardDraft() {
     draft = null
     draftError = ''
+    saveError = ''
   }
 
   function toggleShare(id: string) {
@@ -180,7 +200,7 @@
       confirmingDeleteId = ''
       await refresh()
     } catch (err) {
-      deleteError = err instanceof Error ? err.message : String(err)
+      deleteError = editErrorText(err)
     } finally {
       deleting = false
     }
@@ -255,6 +275,21 @@
             {#if !hasChanges}<p class="hint">{$t.focus.templateEditor.stageUnchanged}</p>{/if}
           {/if}
 
+          {#if botChanges.length > 0}
+            <div class="banner warning bot-changes" data-testid="focus-templates-bot-changes">
+              <strong>{draft.action === 'delete' ? $t.focus.templateEditor.bots.deleteTitle : $t.focus.templateEditor.bots.title}</strong>
+              <ul>
+                {#each botChanges as change (change.stage)}
+                  <li data-testid="focus-templates-bot-change" data-content>{botChangeLine(change)}</li>
+                {/each}
+              </ul>
+              <label class="confirm-bots">
+                <input type="checkbox" bind:checked={botsConfirmed} disabled={saving || drafting} data-testid="focus-templates-confirm-bots" />
+                {$t.focus.templateEditor.bots.confirm}
+              </label>
+            </div>
+          {/if}
+
           <label class="label" for="focus-template-refine">{$t.focus.templateEditor.requestLabel}</label>
           <textarea
             id="focus-template-refine"
@@ -271,7 +306,7 @@
             <button type="button" class="btn btn-secondary btn-sm" disabled={!request.trim() || drafting} onclick={() => void runDraft()} data-testid="focus-templates-refine">
               {drafting ? $t.focus.templateEditor.drafting : $t.focus.templateEditor.refine}
             </button>
-            <button type="button" class="btn btn-primary btn-sm" disabled={saving} onclick={() => void confirmDraft()} data-testid="focus-templates-save">
+            <button type="button" class="btn btn-primary btn-sm" disabled={saving || botsUnconfirmed} onclick={() => void confirmDraft()} data-testid="focus-templates-save">
               {saving ? $t.focus.templateEditor.saving : draft.action === 'delete' ? $t.focus.templateEditor.confirmDelete : $t.focus.templateEditor.save}
             </button>
           </div>
@@ -303,6 +338,11 @@
           {:else if confirmingDeleteId === item.id}
             <span class="confirm-delete">
               <span class="hint">{$t.focus.templateEditor.deleteConfirm(templateName(item))}</span>
+              {#each item.stages.filter((s) => s.bot) as stage (stage.id)}
+                <span class="hint" data-testid="focus-templates-delete-bot" data-content>
+                  {$t.focus.templateEditor.bots.change(stage.label || stage.id, stage.bot ?? '', $t.focus.templateEditor.bots.none)}
+                </span>
+              {/each}
               <button type="button" class="btn btn-ghost btn-sm" onclick={() => { confirmingDeleteId = '' }} disabled={deleting}>{$t.focus.templateEditor.cancel}</button>
               <button type="button" class="btn btn-danger btn-sm" onclick={() => void deleteRow(item)} disabled={deleting} data-testid="focus-templates-confirm-delete">
                 {$t.focus.templateEditor.confirmDelete}
@@ -528,6 +568,25 @@
   .banner.warning {
     background: var(--warning-muted);
     color: var(--warning);
+  }
+
+  .bot-changes {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .bot-changes ul {
+    margin: 0;
+    padding-left: var(--space-4);
+    overflow-wrap: anywhere;
+  }
+
+  .confirm-bots {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--text-primary);
   }
 
   .banner.success {

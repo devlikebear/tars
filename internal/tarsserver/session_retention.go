@@ -3,6 +3,7 @@ package tarsserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -136,10 +137,14 @@ type sessionRetentionResult struct {
 
 // pipelineInUse reports a session whose focus pipeline is still being
 // driven without a person: goal mode is on, or the server is waiting on its
-// pull request. A pipeline waiting at a gate for a week is not in use.
+// pull request. A pipeline waiting at a gate for a week is not in use. One
+// that cannot be read may be, and deleting its session would delete it.
 func (r *sessionRetention) pipelineInUse(sess session.Session) bool {
 	p, ok, err := focusStoreFor(r.store).Get(sess.ID)
-	if err != nil || !ok || focuspipeline.Finished(p) {
+	if err != nil {
+		return !errors.Is(err, focuspipeline.ErrInvalidSessionID)
+	}
+	if !ok || focuspipeline.Finished(p) {
 		return false
 	}
 	return pipelineDrivenWithoutPerson(p)

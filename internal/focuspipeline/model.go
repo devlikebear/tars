@@ -121,6 +121,9 @@ type Stage struct {
 	// FixInstructions a review-kind stage's fix-turn instructions.
 	Instructions    string `json:"instructions,omitempty"`
 	FixInstructions string `json:"fix_instructions,omitempty"`
+	// Bot is the id of the bot that does the stage (bots.go); empty names
+	// none. Nothing reads it to run a turn yet.
+	Bot string `json:"bot,omitempty"`
 }
 
 // KindOf is the behaviour the stage runs with: its Kind, or its id.
@@ -360,6 +363,11 @@ type Pipeline struct {
 	// every plan carries them and no edit removes them. Nil — every
 	// pipeline started without them — changes nothing.
 	Checks *PinnedChecks `json:"pinned_checks,omitempty"`
+	// Bots are the bots the stages name, as people see them, and
+	// botSnapshot the server's full copies (bots.go). Set together, by
+	// WithBots, and never changed after the pipeline's first save.
+	Bots        []PipelineBot `json:"bots,omitempty"`
+	botSnapshot *botSnapshot
 }
 
 // KindRelease marks a release pipeline, which the release train never lists.
@@ -380,6 +388,7 @@ func NewFromTemplate(sessionID, goal string, tpl Template, now time.Time) Pipeli
 		stage := Stage{
 			ID: ts.ID, Status: StatusPending, Label: strings.TrimSpace(ts.Label),
 			Instructions: strings.TrimSpace(ts.Instructions), FixInstructions: strings.TrimSpace(ts.FixInstructions),
+			Bot: strings.TrimSpace(ts.Bot),
 		}
 		if ts.Kind != "" && ts.Kind != ts.ID {
 			stage.Kind = ts.Kind
@@ -516,6 +525,8 @@ func (p Pipeline) clone() Pipeline {
 	out.Stages = append([]Stage(nil), p.Stages...)
 	out.Cards = append([]Card{}, p.Cards...)
 	out.CheckResults = append([]CheckResult(nil), p.CheckResults...)
+	out.Bots = append([]PipelineBot(nil), p.Bots...)
+	out.botSnapshot = p.botSnapshot.clone()
 	if p.Plan != nil {
 		plan := clonePlan(*p.Plan)
 		out.Plan = &plan

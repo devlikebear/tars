@@ -34,11 +34,17 @@ import (
 // and drops the record; the pipeline's session is left to session
 // retention, which keeps it only while the project exists.
 
-// easyIdle reports whether nothing works in the project now.
+// easyIdle reports whether nothing works in the project now. A pipeline
+// that cannot be read counts as working: it cannot be ruled out.
 func (e *easyProjectsAPI) easyIdle(p easyproject.Project, board easyproject.Board) bool {
 	switch board.State {
 	case easyproject.StateStarting, easyproject.StateWorking:
 		return false
+	}
+	if p.SessionID != "" {
+		if _, _, err := e.pipelines().Get(p.SessionID); err != nil {
+			return false
+		}
 	}
 	return p.SessionID == "" || e.turnRunning == nil || !e.turnRunning(p.SessionID)
 }

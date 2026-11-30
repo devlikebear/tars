@@ -18,6 +18,14 @@ type SessionDeleter interface {
 	Delete(id string) error
 }
 
+// SessionKeeper says which sessions are more than their transcript, because
+// something else is kept beside them: a focus pipeline's session can have
+// no messages of its own, and deleting it deletes the pipeline. An error
+// means that it cannot tell, and the session is kept.
+type SessionKeeper interface {
+	KeepSession(id string) (bool, error)
+}
+
 // KBCleanupJob runs the "knowledge base cleanup" half of reflection.
 // Phase 1 scope is intentionally minimal: remove sessions whose
 // transcript contains zero messages AND whose UpdatedAt is older than
@@ -28,6 +36,7 @@ type SessionDeleter interface {
 //     the middle of composing a first turn for;
 //   - Main sessions (kind="main") are never touched, so the always-on
 //     main chat is never deleted out from under a running UI;
+//   - A session that Keep wants, or cannot rule out, is never touched;
 //
 // Session compression (gzip old transcripts) is a deliberate follow-up
 // — it requires read-side decompression changes that widen the blast
@@ -36,6 +45,8 @@ type KBCleanupJob struct {
 	Sessions        SessionDeleter
 	EmptySessionAge time.Duration
 	Now             func() time.Time
+	// Keep is optional; nil keeps nothing more.
+	Keep SessionKeeper
 }
 
 // Name implements Job.
@@ -91,6 +102,16 @@ func (k *KBCleanupJob) Run(ctx context.Context) (JobResult, error) {
 		if len(messages) > 0 {
 			skipped++
 			continue
+		}
+		if k.Keep != nil {
+			keep, err := k.Keep.KeepSession(sess.ID)
+			if err != nil {
+				errs = append(errs, fmt.Sprintf("check %s: %s", sess.ID, err.Error()))
+			}
+			if keep || err != nil {
+				skipped++
+				continue
+			}
 		}
 		if err := k.Sessions.Delete(sess.ID); err != nil {
 			errs = append(errs, fmt.Sprintf("delete %s: %s", sess.ID, err.Error()))

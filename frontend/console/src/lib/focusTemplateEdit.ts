@@ -4,7 +4,8 @@
 // a draft; this module only turns the draft response into what the preview
 // shows — a per-stage before/after diff and a one-line status — so the
 // component stays thin. Tested under Node (tests/focusTemplateEdit.test.ts).
-import type { FocusTemplate, FocusTemplateDraftResponse, FocusTemplateStage } from './types'
+import type { FocusTranslations } from '../i18n/sections/focus'
+import type { FocusBotChange, FocusTemplate, FocusTemplateDraftResponse, FocusTemplateStage } from './types'
 
 export type FocusTemplateStageChange = 'added' | 'removed' | 'changed' | 'unchanged'
 
@@ -59,6 +60,32 @@ export function focusTemplateDraftHasChanges(before: FocusTemplate | null | unde
   if (!before) return true
   if (before.name !== draft.template.name || (before.description ?? '') !== (draft.template.description ?? '')) return true
   return diffFocusTemplateStages(before, draft.template).some((d) => d.change !== 'unchanged')
+}
+
+type BotTexts = FocusTranslations['templateEditor']['bots']
+
+// focusBotChangeText says one change to a stage's bot.
+export function focusBotChangeText(change: FocusBotChange, stageName: string, text: BotTexts): string {
+  const line = text.change(stageName, change.before || text.none, change.after || text.none)
+  if (change.reason === 'stage_removed') return `${line} ${text.stageRemoved}`
+  if (change.reason === 'kind_changed') return `${line} ${text.kindChanged}`
+  return line
+}
+
+// focusTemplateBotError puts the server's refusal of a bot change in the
+// console's language; null for any other error.
+export function focusTemplateBotError(code: string | undefined, text: BotTexts): string | null {
+  switch (code) {
+    case 'bots_desk_only':
+    case 'bots_cross_origin':
+      return text.deskOnly
+    case 'bot_changes_unconfirmed':
+      return text.outOfDate
+    case 'template_in_the_way':
+      return text.inTheWay
+    default:
+      return null
+  }
 }
 
 // focusTemplateDraftSummary is the one line shown above the diff: the
