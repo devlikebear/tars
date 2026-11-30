@@ -57,6 +57,9 @@ var AppPackages = []string{
 	"apihandlers",
 	"apptool",
 	"assistant",
+	// bots keeps the bot records a person adds and what was approved
+	// (docs/decisions/vibe-coder-identity.md phase 6). It runs none of them.
+	"bots",
 	"casebridge",
 	"checkpoint",
 	"consoleauth",
