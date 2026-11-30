@@ -64,7 +64,8 @@ func (h *focusReads) pipeline(w http.ResponseWriter, r *http.Request) (focuspipe
 
 func (h *focusReads) session(w http.ResponseWriter, r *http.Request) {
 	if _, sess, ok := h.pipeline(w, r); ok {
-		sess.UpstreamSessionKind = "" // server bookkeeping a phone has no use for
+		// Server bookkeeping a phone has no use for.
+		sess.UpstreamSessionKind, sess.UpstreamInstructions = "", nil
 		httpapi.WriteJSON(w, http.StatusOK, sess)
 	}
 }

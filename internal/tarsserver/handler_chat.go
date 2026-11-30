@@ -71,6 +71,9 @@ type preparedChatContext struct {
 	// their own static sections to it — see the ordering invariant on
 	// prompt.BuildResultFor.
 	SystemPrompt string
+	// Instructions are SystemPrompt cut into named sections; a caller that
+	// adds to the prompt adds a section (chat_instructions.go).
+	Instructions []instructionSection
 	// SystemPromptTail is the per-turn region (prior-context recall, current
 	// time). buildLLMMessagesWithTail sends it on the user turn, after the
 	// history, so the system prompt and history stay a provider cache prefix.
@@ -142,21 +145,24 @@ func buildContextFromResult(
 	extSnapshot extensions.Snapshot,
 	invokedSkill *skill.Definition,
 ) preparedChatContext {
-	systemPrompt := buildResult.StaticPrompt
-	systemPrompt += "\n" + strings.TrimSpace(memoryToolSystemRule) + "\n"
-	skillPrompt := skillPromptForChatContext(workspaceDir, extSnapshot)
-	if strings.TrimSpace(skillPrompt) != "" {
-		systemPrompt += "\n## Skills\n"
-		systemPrompt += strings.TrimSpace(skillPrompt) + "\n"
-		systemPrompt += "\n## Skill Usage Policy\n"
-		systemPrompt += "- Skill body content is not preloaded in the prompt.\n"
-		systemPrompt += "- If you need a skill, call read_file with the listed skill path first.\n"
+	instructions := staticInstructions(buildResult.StaticSections)
+	instructions = append(instructions, instructionSection{
+		name: instructionToolRules, text: "\n" + strings.TrimSpace(memoryToolSystemRule) + "\n",
+	})
+	if skillPrompt := strings.TrimSpace(skillPromptForChatContext(workspaceDir, extSnapshot)); skillPrompt != "" {
+		instructions = append(instructions, instructionSection{name: instructionSkills, text: "\n## Skills\n" +
+			skillPrompt + "\n" +
+			"\n## Skill Usage Policy\n" +
+			"- Skill body content is not preloaded in the prompt.\n" +
+			"- If you need a skill, call read_file with the listed skill path first.\n"})
 	}
+	systemPrompt := instructionsPrompt(instructions)
 	// Only the turns that invoke a skill carry this, so it rides on the user
 	// turn with the recall and clock rather than moving the system prompt.
 	tail := joinTurnContext(formatInvokedSkillPrompt(workspaceDir, invokedSkill), buildResult.DynamicTail)
 	return preparedChatContext{
 		SystemPrompt:               systemPrompt,
+		Instructions:               instructions,
 		SystemPromptTail:           tail,
 		SystemPromptTokens:         promptTokenEstimate(systemPrompt + tail),
 		RelevantMemoryCount:        buildResult.RelevantMemoryCount,

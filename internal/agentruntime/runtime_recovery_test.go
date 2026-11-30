@@ -101,7 +101,7 @@ func TestRecoveryResumeRequiresAndPassesProviderContinuation(t *testing.T) {
 			callCount++
 			if callCount == 1 {
 				recorder := RuntimeExecutionRecorderFromContext(ctx)
-				if err := recorder(RuntimeToolCall{Phase: RuntimeToolPhaseAfterLLM, ContinuationID: "provider-session-7", ContinuationProvider: "antigravity-cli"}); err != nil {
+				if err := recorder(RuntimeToolCall{Phase: RuntimeToolPhaseAfterLLM, ContinuationID: "provider-session-7", ContinuationProvider: "antigravity-cli", ContinuationInstructions: map[string]string{"General rules": "abc"}}); err != nil {
 					return "", err
 				}
 				return "", errors.New("provider disconnected")
@@ -132,8 +132,18 @@ func TestRecoveryResumeRequiresAndPassesProviderContinuation(t *testing.T) {
 	}
 	_ = waitRuntimeEffectRun(t, rt, retry.ID)
 	if resumed == nil || resumed.ContinuationID != "provider-session-7" || resumed.Mode != RecoveryModeResumeFromCheckpoint ||
-		resumed.ContinuationProvider != "antigravity-cli" {
+		resumed.ContinuationProvider != "antigravity-cli" || resumed.ContinuationInstructions["General rules"] != "abc" || resumed.ContinuationReused {
 		t.Fatalf("resume plan: %+v", resumed)
+	}
+	again, err := rt.RestartFromCheckpoint(context.Background(), RestartRequest{
+		RunID: failed.ID, CheckpointID: checkpoint.ID, Mode: RecoveryModeResumeFromCheckpoint,
+	})
+	if err != nil {
+		t.Fatalf("second resume: %v", err)
+	}
+	_ = waitRuntimeEffectRun(t, rt, again.ID)
+	if !resumed.ContinuationReused {
+		t.Fatalf("a second restart must say the continuation was used: %+v", resumed)
 	}
 }
 

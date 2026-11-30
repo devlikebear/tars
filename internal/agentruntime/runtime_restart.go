@@ -3,6 +3,7 @@ package agentruntime
 import (
 	"context"
 	"fmt"
+	"maps"
 	"strings"
 )
 
@@ -32,6 +33,10 @@ func (r *Runtime) RestartFromCheckpoint(ctx context.Context, req RestartRequest)
 	recoveryPlan, err := buildRecoveryExecutionPlan(source, checkpoint, mode)
 	if err != nil {
 		return Run{}, err
+	}
+	attempt := r.nextRestartAttempt(source.ID)
+	if recoveryPlan != nil {
+		recoveryPlan.ContinuationReused = attempt > 1
 	}
 	agent := firstNonEmpty(req.Agent, checkpoint.Agent, source.Agent)
 	tier := firstNonEmpty(req.Tier, checkpoint.Tier, source.Tier)
@@ -72,7 +77,7 @@ func (r *Runtime) RestartFromCheckpoint(ctx context.Context, req RestartRequest)
 		ProviderOverride:          providerOverride,
 		RestartedFromRunID:        source.ID,
 		RestartedFromCheckpointID: checkpoint.ID,
-		RestartAttempt:            r.nextRestartAttempt(source.ID),
+		RestartAttempt:            attempt,
 		RestartReason:             strings.TrimSpace(req.PromptAdjustment),
 		RecoveryMode:              mode,
 		RecoveryPlan:              recoveryPlan,
@@ -175,6 +180,7 @@ func buildRecoveryExecutionPlan(source Run, checkpoint RunCheckpoint, mode Recov
 	}
 	if checkpoint.Continuation != nil {
 		plan.ContinuationProvider = strings.TrimSpace(checkpoint.Continuation.Provider)
+		plan.ContinuationInstructions = maps.Clone(checkpoint.Continuation.Instructions)
 	}
 	requestRefs := referenceIDs(checkpoint.ToolRequestRefs)
 	resultRefs := referenceIDs(checkpoint.ToolResultRefs)

@@ -157,7 +157,7 @@ func executeChatLoop(
 		// A CLI provider can fail (timeout, cancel, crash) after saving the
 		// upstream session it started; keep it so the next turn resumes
 		// with the context this one built instead of starting over.
-		rememberUpstreamSession(deps, state, llm.UpstreamSessionIDFromError(err))
+		rememberUpstreamSession(deps, state, llm.UpstreamSessionIDFromError(err), false)
 		if ctx.Err() == context.Canceled {
 			// Return partial content on cancellation
 			partial := accumulated.String()
@@ -169,7 +169,7 @@ func executeChatLoop(
 		// say) stay on record so the reopened session still shows them.
 		return llm.ChatResponse{}, false, *toolCallRecords, err
 	}
-	rememberUpstreamSession(deps, state, chatResp.SessionID)
+	rememberUpstreamSession(deps, state, chatResp.SessionID, true)
 
 	deps.logger.Debug().
 		Str("session_id", state.sessionID).

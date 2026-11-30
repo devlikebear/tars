@@ -61,8 +61,11 @@ type RelevantMemoryItem struct {
 // session style, goal, critic) *before* the dynamic tail — see the ordering
 // invariant on BuildResultFor.
 type BuildResult struct {
-	Prompt               string
-	StaticPrompt         string
+	Prompt       string
+	StaticPrompt string
+	// StaticSections is StaticPrompt cut into named parts: their texts join
+	// to exactly StaticPrompt.
+	StaticSections       []StaticSection
 	DynamicTail          string
 	StaticTokens         int
 	RelevantTokens       int
@@ -72,6 +75,19 @@ type BuildResult struct {
 	RelevantBudgetTokens int
 	TotalTokens          int
 }
+
+// StaticSection is one named part of the static prompt.
+type StaticSection struct {
+	Name string
+	Text string
+}
+
+// Names of the static sections that are not a workspace file's.
+const (
+	SectionGeneral            = "General rules"
+	SectionIdentity           = "Identity"
+	SectionWorkingDirectories = "Working Directories"
+)
 
 // Build assembles a system prompt by reading workspace bootstrap files.
 func Build(opts BuildOptions) string {
@@ -171,6 +187,11 @@ func BuildResultFor(opts BuildOptions) BuildResult {
 	b.WriteString("3. If the wait times out (`wait_timed_out:true`), decide: call `process wait` again with a longer timeout, `process log` to peek at output, or `process kill` to abort.\n\n")
 	b.WriteString("Foreground `exec` is fine for fast commands (git status, ls, simple greps). Reach for `background:true` + `process wait` whenever the command might genuinely take more than half a minute.\n\n")
 
+	sections := []StaticSection{{Name: SectionGeneral, Text: b.String()}}
+	endSection := func(name string, start int) {
+		sections = append(sections, StaticSection{Name: name, Text: b.String()[start:]})
+	}
+
 	totalBudgetTokens := opts.TotalBudgetTokens
 	if totalBudgetTokens <= 0 {
 		totalBudgetTokens = defaultTotalBudgetTokens
@@ -205,9 +226,11 @@ func BuildResultFor(opts BuildOptions) BuildResult {
 		if content == "" {
 			continue
 		}
+		start := b.Len()
 		b.WriteString(fmt.Sprintf("## %s\n\n", section.name))
 		b.WriteString(content)
 		b.WriteString("\n\n")
+		endSection(section.name, start)
 		sectionTokens := estimateTokens(content) + sectionHeaderTokenCost
 		staticTokens += sectionTokens
 		totalTokens += sectionTokens
@@ -239,7 +262,9 @@ func BuildResultFor(opts BuildOptions) BuildResult {
 		}
 		dirSection.WriteString("\n")
 		content := dirSection.String()
+		start := b.Len()
 		b.WriteString(content)
+		endSection(SectionWorkingDirectories, start)
 		sectionTokens := estimateTokens(content)
 		staticTokens += sectionTokens
 		totalTokens += sectionTokens
@@ -288,6 +313,7 @@ func BuildResultFor(opts BuildOptions) BuildResult {
 	return BuildResult{
 		Prompt:               staticPrompt + dynamicTail,
 		StaticPrompt:         staticPrompt,
+		StaticSections:       sections,
 		DynamicTail:          dynamicTail,
 		StaticTokens:         staticTokens,
 		RelevantTokens:       relevantTokens,

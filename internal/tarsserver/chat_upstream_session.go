@@ -98,38 +98,50 @@ func upstreamMadeByKind(kind string, messages []session.Message, calls []usage.E
 // settleUpstreamSession saves what was decided for a turn on kind: an ID it
 // does not resume is dropped, one it resumes is marked with its kind. priorID
 // is the ID read when preparing the turn began; if it was dropped or replaced
-// since, the turn starts fresh. It returns the ID the turn resumes.
-func settleUpstreamSession(store *session.Store, sessionID, priorID, kind, resumeID string) (string, error) {
-	current, err := store.Get(sessionID)
+// since, the turn starts fresh. instructions is what to store with a resumed
+// ID. It returns the ID the turn resumes.
+func settleUpstreamSession(store *session.Store, sessionID, priorID, kind, resumeID string, instructions map[string]string) (string, error) {
+	swapped, err := store.SwapUpstreamSession(sessionID, priorID, kind, resumeID, instructions)
 	if errors.Is(err, session.ErrSessionNotFound) {
 		return "", nil // no record, so nothing to resume or drop
 	}
 	if err != nil {
 		return "", err
 	}
-	if current.UpstreamSessionID != priorID {
-		resumeID = ""
+	if !swapped {
+		return "", store.SetUpstreamSession(sessionID, "", "", nil)
 	}
-	if resumeID != "" && current.UpstreamSessionKind == kind {
-		return resumeID, nil // nothing to save
-	}
-	return resumeID, store.SetUpstreamSession(sessionID, kind, resumeID)
+	return resumeID, nil
 }
 
 // rememberUpstreamSession stores the upstream session the turn ended on, with
-// its kind, so the next turn resumes it. Empty or unchanged IDs are left
-// alone: an ID another turn dropped meanwhile must stay dropped.
-func rememberUpstreamSession(deps chatHandlerDeps, state chatRunState, upstream string) {
+// its kind and the instructions it has, so the next turn resumes it. Only a
+// turn that succeeded delivered its instructions. An ID another turn dropped
+// meanwhile stays dropped.
+func rememberUpstreamSession(deps chatHandlerDeps, state chatRunState, upstream string, succeeded bool) {
 	upstream = strings.TrimSpace(upstream)
 	kind := state.llmResolution.Provider
-	if state.store == nil || upstream == "" || upstream == state.resumeID || !providerResumesUpstream(kind) {
+	if state.store == nil || upstream == "" || !providerResumesUpstream(kind) {
 		return
 	}
-	if turnSavedAfter(state.transcriptPath, state.turnID) {
-		// The new session began from a transcript without that turn.
-		upstream = ""
+	instructions := state.instructionPrints
+	var err error
+	if upstream == state.resumeID {
+		if !succeeded || state.instructionPlan.block == "" {
+			return // nothing new to save
+		}
+		_, err = state.store.SwapUpstreamSession(state.sessionID, upstream, kind, upstream, instructions)
+	} else {
+		if !succeeded {
+			instructions = undelivered(instructions)
+		}
+		if turnSavedAfter(state.transcriptPath, state.turnID) {
+			// The new session began from a transcript without that turn.
+			upstream = ""
+		}
+		err = state.store.SetUpstreamSession(state.sessionID, kind, upstream, instructions)
 	}
-	if err := state.store.SetUpstreamSession(state.sessionID, kind, upstream); err != nil {
+	if err != nil {
 		// Non-fatal: the next turn will just start a fresh upstream
 		// session instead of resuming. Log and continue.
 		deps.logger.Debug().Str("session_id", state.sessionID).Str("upstream_session_id", upstream).Err(err).Msg("persist upstream session id failed")
@@ -157,7 +169,7 @@ func turnSavedAfter(transcriptPath, turnID string) bool {
 // runs on the transcript alone, whatever its provider: call it before each
 // message the upstream session will not have.
 func leaveUpstreamSession(store *session.Store, sessionID string) error {
-	err := store.SetUpstreamSession(sessionID, "", "")
+	err := store.SetUpstreamSession(sessionID, "", "", nil)
 	if errors.Is(err, session.ErrSessionNotFound) {
 		return nil // no record, so no upstream session to leave
 	}

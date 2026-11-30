@@ -48,9 +48,12 @@ type CheckpointContinuation struct {
 	ID   string `json:"id"`
 	// Provider is the provider kind that created ID, the only one that may
 	// resume it. Empty for continuations saved before this field existed.
-	Provider   string `json:"provider,omitempty"`
-	Executor   string `json:"executor,omitempty"`
-	RecordedAt string `json:"recorded_at,omitempty"`
+	Provider string `json:"provider,omitempty"`
+	// Instructions are the fingerprints of the instructions ID was given,
+	// opaque here and recorded with it. Nil means not known.
+	Instructions map[string]string `json:"instructions,omitempty"`
+	Executor     string            `json:"executor,omitempty"`
+	RecordedAt   string            `json:"recorded_at,omitempty"`
 }
 
 type ExecutorCheckpointSupport struct {

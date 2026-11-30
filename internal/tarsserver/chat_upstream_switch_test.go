@@ -59,7 +59,9 @@ func (p *standInProvider) Chat(_ context.Context, msgs []llm.ChatMessage, opts l
 	}
 	if fail := p.fail; fail != nil {
 		p.fail = nil
-		return llm.ChatResponse{}, fail(id)
+		if err := fail(id); err != nil {
+			return llm.ChatResponse{}, err
+		}
 	}
 	return llm.ChatResponse{
 		Message:   llm.ChatMessage{Role: "assistant", Content: fmt.Sprintf("%s reply %d", p.kind, len(p.calls))},
@@ -77,7 +79,13 @@ func (r *switchRouter) resolve() (llm.Client, llm.TierResolution, error) {
 		Tier: llm.TierStandard, Provider: r.current.kind, Model: r.current.model,
 	}, nil
 }
-func (r *switchRouter) ClientFor(llm.Role) (llm.Client, llm.TierResolution, error) {
+
+// Only chat turns get the stand-in: a goal's judge or a critic must not
+// count as one of its calls.
+func (r *switchRouter) ClientFor(role llm.Role) (llm.Client, llm.TierResolution, error) {
+	if role != llm.RoleChatMain {
+		return nil, llm.TierResolution{}, errors.New("not configured")
+	}
 	return r.resolve()
 }
 func (r *switchRouter) ClientForTier(llm.Tier) (llm.Client, llm.TierResolution, error) {
@@ -185,15 +193,17 @@ func TestChatUpstream_SwitchAwayAndBack(t *testing.T) {
 	}
 }
 
+// chatFailures are the ways a provider's call ends without succeeding.
+var chatFailures = map[string]error{
+	"error":   errors.New("boom"),
+	"timeout": errors.New("claude-code-cli request: cli timed out: no output for 15m0s"),
+	"cancel":  context.Canceled,
+}
+
 // A turn that fails, times out or is cancelled on either side of a switch
 // still counts as a turn on that kind.
 func TestChatUpstream_SwitchAroundAFailedTurn(t *testing.T) {
-	failures := map[string]error{
-		"error":   errors.New("boom"),
-		"timeout": errors.New("claude-code-cli request: cli timed out: no output for 15m0s"),
-		"cancel":  context.Canceled,
-	}
-	for name, cause := range failures {
+	for name, cause := range chatFailures {
 		named := func(id string) error {
 			if id == "" {
 				return cause
@@ -581,13 +591,13 @@ func TestSettleUpstreamSession_KeepsAChangeMadeMeanwhile(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := store.SetUpstreamSession(created.ID, recordedKind, "old"); err != nil {
+			if err := store.SetUpstreamSession(created.ID, recordedKind, "old", nil); err != nil {
 				t.Fatal(err)
 			}
-			if err := store.SetUpstreamSession(created.ID, "claude-code-cli", changed); err != nil {
+			if err := store.SetUpstreamSession(created.ID, "claude-code-cli", changed, nil); err != nil {
 				t.Fatal(err)
 			}
-			resumeID, err := settleUpstreamSession(store, created.ID, "old", "claude-code-cli", "old")
+			resumeID, err := settleUpstreamSession(store, created.ID, "old", "claude-code-cli", "old", nil)
 			if err != nil || resumeID != "" {
 				t.Fatalf("kind %q, changed to %q: resumes %q, %v; want a fresh start", recordedKind, changed, resumeID, err)
 			}

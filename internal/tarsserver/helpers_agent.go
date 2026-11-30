@@ -262,9 +262,14 @@ func newAgentPromptRunnerWithToolsAndMemory(
 		})
 
 		profile := agentPromptProfileForLabel(label)
-		systemPrompt := buildAgentSystemPrompt(targetWorkspaceDir, profile, semanticCfg)
+		systemPrompt, instructions := buildAgentSystemPrompt(targetWorkspaceDir, profile, semanticCfg)
 		if appendBlock := agentruntime.SystemPromptAppendFromContext(ctx); appendBlock != "" {
 			systemPrompt += "\n" + appendBlock + "\n"
+			instructions = append(instructions, instructionSection{name: instructionAgentRole, text: appendBlock})
+		}
+		var instructionPrints map[string]string
+		if providerResumesUpstream(selection.Provider) {
+			instructionPrints = instructionFingerprints(instructionKey(resolveWorkspaceDir(workspaceDir, workspaceID), logger), instructions)
 		}
 		baseRegistry := newBaseToolRegistryWithOptions(targetWorkspaceDir, tool.SingleDirPolicy(targetWorkspaceDir), nil, tracker, baseToolRegistryOptions{ExecSandbox: execSandboxFromConfig(cfg)}, semanticCfg)
 		for _, extra := range extraTools {
@@ -349,6 +354,7 @@ func newAgentPromptRunnerWithToolsAndMemory(
 				return runtimeExecutionRecorder(agentruntime.RuntimeToolCall{
 					Phase: agentruntime.RuntimeToolPhaseAfterLLM, Iteration: evt.Iteration,
 					ContinuationID: evt.SessionID, ContinuationProvider: selection.Provider,
+					ContinuationInstructions: instructionPrints,
 				})
 			}
 			runOptions.ProviderTool = func(_ context.Context, evt agent.Event) error {
@@ -361,7 +367,16 @@ func newAgentPromptRunnerWithToolsAndMemory(
 			// carries the recorded results, starts a fresh session.
 			if recoveryPlan.Mode == agentruntime.RecoveryModeResumeFromCheckpoint &&
 				recoveryPlan.ContinuationProvider == selection.Provider {
-				runOptions.ResumeSessionID = strings.TrimSpace(recoveryPlan.ContinuationID)
+				given := recoveryPlan.ContinuationInstructions
+				if recoveryPlan.ContinuationReused {
+					given = undelivered(given)
+				}
+				// Like a chat turn: what changed goes in the message, and what
+				// must not linger means a fresh session.
+				if plan := planInstructions(given, instructions, instructionPrints); !plan.fresh {
+					runOptions.ResumeSessionID = strings.TrimSpace(recoveryPlan.ContinuationID)
+					promptText = appendToTurnContext(promptText, plan.block)
+				}
 			}
 			if recoveryPlan.Mode == agentruntime.RecoveryModeReplayFromCheckpoint {
 				runOptions.ReplayToolResult = func(_ context.Context, request agent.ToolReplayRequest) (agent.ToolReplayResult, bool) {
@@ -499,21 +514,26 @@ func agentPromptProfileForLabel(label string) agentPromptProfile {
 	return agentPromptProfile{includeMemory: true}
 }
 
-func buildAgentSystemPrompt(workspaceDir string, profile agentPromptProfile, semanticCfg ...memory.SemanticConfig) string {
+// buildAgentSystemPrompt returns the system prompt and, as sections, the
+// instructions in it: everything but the clock and recall.
+func buildAgentSystemPrompt(workspaceDir string, profile agentPromptProfile, semanticCfg ...memory.SemanticConfig) (string, []instructionSection) {
 	if profile.minimalPrompt {
-		return strings.TrimSpace(fmt.Sprintf(
-			"You are TARS running an automated background job.\nCurrent time: %s\nKeep output minimal and action-oriented.\nNever echo tool calls, JSON arguments, or pseudo-tool syntax in your final answer.\nIf no durable project change is needed, return a short plain-text summary only.\nIf telegram_send is available and the prompt includes CRON_TELEGRAM_CONTEXT with a default paired chat, you may call telegram_send without chat_id to notify that paired Telegram chat.",
-			time.Now().UTC().Format(time.RFC3339),
-		)) + "\n"
+		const layout = "You are TARS running an automated background job.\nCurrent time: %s\nKeep output minimal and action-oriented.\nNever echo tool calls, JSON arguments, or pseudo-tool syntax in your final answer.\nIf no durable project change is needed, return a short plain-text summary only.\nIf telegram_send is available and the prompt includes CRON_TELEGRAM_CONTEXT with a default paired chat, you may call telegram_send without chat_id to notify that paired Telegram chat."
+		return strings.TrimSpace(fmt.Sprintf(layout, time.Now().UTC().Format(time.RFC3339))) + "\n",
+			[]instructionSection{{name: prompt.SectionGeneral, text: strings.Replace(layout, "Current time: %s\n", "", 1)}}
 	}
-	systemPrompt := prompt.Build(prompt.BuildOptions{
+	result := prompt.BuildResultFor(prompt.BuildOptions{
 		WorkspaceDir:   workspaceDir,
 		MemorySearcher: buildSemanticMemoryService(workspaceDir, firstSemanticConfig(semanticCfg...)),
 	})
+	systemPrompt := result.Prompt
+	instructions := staticInstructions(result.StaticSections)
 	if profile.includeMemory {
-		systemPrompt += "\n" + strings.TrimSpace(memoryToolSystemRule) + "\n"
+		rules := "\n" + strings.TrimSpace(memoryToolSystemRule) + "\n"
+		systemPrompt += rules
+		instructions = append(instructions, instructionSection{name: instructionToolRules, text: rules})
 	}
-	return systemPrompt
+	return systemPrompt, instructions
 }
 
 func newToolRegistryForAgentProfile(workspaceDir string, profile agentPromptProfile, extraAllowed []string, semanticCfg ...memory.SemanticConfig) *tool.Registry {

@@ -164,7 +164,7 @@ func TestChatAPI_InitiativeContextRidesOnceOnAResumingProvidersNextTurn(t *testi
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.SetUpstreamSession(sess.ID, "claude-code-cli", "sess-upstream"); err != nil {
+	if err := store.SetUpstreamSession(sess.ID, "claude-code-cli", "sess-upstream", nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -217,7 +217,7 @@ func TestChatAPI_InitiativeContextNeverAppendsForNativeProvider(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.SetUpstreamSession(sess.ID, "claude-code-cli", "sess-upstream"); err != nil {
+	if err := store.SetUpstreamSession(sess.ID, "claude-code-cli", "sess-upstream", nil); err != nil {
 		t.Fatal(err)
 	}
 

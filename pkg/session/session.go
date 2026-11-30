@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -329,6 +330,12 @@ type Session struct {
 	// always written together (SetUpstreamSession). Empty beside an ID saved
 	// before this field existed, or by a TARS that does not know it.
 	UpstreamSessionKind string `json:"upstream_session_kind,omitempty"`
+	// UpstreamInstructions are fingerprints, by section, of the standing
+	// instructions that upstream session was given, so a resumed turn sends
+	// only what changed. The server owns the values; they hold no
+	// instruction text. Nil means not known. Written only together with the
+	// two fields above.
+	UpstreamInstructions map[string]string `json:"upstream_instructions,omitempty"`
 	// PermissionMode is the tool permission mode picked for this session in
 	// the console (manual, accept_edits, plan, auto). Empty keeps the
 	// configured default.
@@ -1541,41 +1548,58 @@ func appendUniquePath(list []string, value string) []string {
 // provider kind created it. Use SetUpstreamSession, which keeps the two
 // together; this drops any recorded kind, so it never describes another ID.
 func (s *Store) SetUpstreamSessionID(id string, upstreamID string) error {
-	return s.SetUpstreamSession(id, "", upstreamID)
+	return s.SetUpstreamSession(id, "", upstreamID, nil)
 }
 
 // SetUpstreamSession records the upstream handle a resumable provider
-// returned and the provider kind that created it, in one write. An empty
-// upstreamID clears both. No-op when nothing changes so we don't bump
+// returned, the provider kind that created it and the fingerprints of the
+// instructions it was given (nil when not known), in one write. An empty
+// upstreamID clears all three. No-op when nothing changes so we don't bump
 // UpdatedAt on every turn.
-func (s *Store) SetUpstreamSession(id string, kind string, upstreamID string) error {
+func (s *Store) SetUpstreamSession(id, kind, upstreamID string, instructions map[string]string) error {
+	_, err := s.putUpstreamSession(id, nil, kind, upstreamID, instructions)
+	return err
+}
+
+// SwapUpstreamSession is SetUpstreamSession for a caller that read priorID
+// earlier: it writes only while that is still the stored ID, and reports
+// whether it was. A handle dropped or replaced meanwhile is left alone.
+func (s *Store) SwapUpstreamSession(id, priorID, kind, upstreamID string, instructions map[string]string) (bool, error) {
+	return s.putUpstreamSession(id, &priorID, kind, upstreamID, instructions)
+}
+
+func (s *Store) putUpstreamSession(id string, priorID *string, kind, upstreamID string, instructions map[string]string) (bool, error) {
 	unlock := lockPath(s.indexPath())
 	defer unlock()
 	index, err := s.loadIndex()
 	if err != nil {
-		return err
+		return false, err
 	}
 	sess, ok := index[id]
 	if !ok {
-		return ErrSessionNotFound
+		return false, ErrSessionNotFound
+	}
+	if priorID != nil && sess.UpstreamSessionID != *priorID {
+		return false, nil
 	}
 	sess, _, err = s.applySessionDefaults(sess)
 	if err != nil {
-		return err
+		return false, err
 	}
 	upstreamID = strings.TrimSpace(upstreamID)
 	kind = strings.TrimSpace(kind)
 	if upstreamID == "" {
-		kind = ""
+		kind, instructions = "", nil
 	}
-	if sess.UpstreamSessionID == upstreamID && sess.UpstreamSessionKind == kind {
-		return nil
+	if sess.UpstreamSessionID == upstreamID && sess.UpstreamSessionKind == kind && maps.Equal(sess.UpstreamInstructions, instructions) {
+		return true, nil
 	}
 	sess.UpstreamSessionID = upstreamID
 	sess.UpstreamSessionKind = kind
+	sess.UpstreamInstructions = maps.Clone(instructions)
 	sess.UpdatedAt = time.Now().UTC()
 	index[id] = sess
-	return s.saveIndex(index)
+	return true, s.saveIndex(index)
 }
 
 // SetPermissionMode records the session's tool permission mode; "" clears

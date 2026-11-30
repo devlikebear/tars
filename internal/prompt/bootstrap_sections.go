@@ -27,7 +27,7 @@ const (
 
 var bootstrapSections = []bootstrapSection{
 	{name: "User", files: []string{"USER.md"}, maxChars: userSectionMaxChars},
-	{name: "Identity", files: []string{"IDENTITY.md"}, maxChars: identitySectionMaxChars},
+	{name: SectionIdentity, files: []string{"IDENTITY.md"}, maxChars: identitySectionMaxChars},
 	{name: "Agent Guidelines", files: []string{"AGENTS.md"}, subAgent: true, maxChars: defaultSectionMaxChars},
 	{name: "Tools", files: []string{"TOOLS.md"}, subAgent: true, maxChars: defaultSectionMaxChars},
 }

@@ -2,6 +2,7 @@ package agentruntime
 
 import (
 	"context"
+	"maps"
 	"strings"
 )
 
@@ -19,11 +20,17 @@ type RecoveryExecutionPlan struct {
 	CheckpointID   string       `json:"checkpoint_id"`
 	ContinuationID string       `json:"continuation_id,omitempty"`
 	// ContinuationProvider is the provider kind that created ContinuationID.
-	ContinuationProvider string               `json:"continuation_provider,omitempty"`
-	ToolResults          []RecoveryToolResult `json:"tool_results,omitempty"`
-	Requests             []ToolRequestRecord  `json:"requests,omitempty"`
-	RecordedResults      []ToolResultRecord   `json:"recorded_results,omitempty"`
-	EffectReceipts       []EffectReceipt      `json:"effect_receipts,omitempty"`
+	ContinuationProvider string `json:"continuation_provider,omitempty"`
+	// ContinuationInstructions are the fingerprints of the instructions
+	// ContinuationID was given.
+	ContinuationInstructions map[string]string `json:"continuation_instructions,omitempty"`
+	// ContinuationReused: an earlier restart of the same run may have given
+	// ContinuationID other instructions since they were recorded.
+	ContinuationReused bool                 `json:"continuation_reused,omitempty"`
+	ToolResults        []RecoveryToolResult `json:"tool_results,omitempty"`
+	Requests           []ToolRequestRecord  `json:"requests,omitempty"`
+	RecordedResults    []ToolResultRecord   `json:"recorded_results,omitempty"`
+	EffectReceipts     []EffectReceipt      `json:"effect_receipts,omitempty"`
 }
 
 type recoveryExecutionContextKey struct{}
@@ -71,6 +78,7 @@ func cloneRecoveryExecutionPlan(plan *RecoveryExecutionPlan) *RecoveryExecutionP
 		return nil
 	}
 	cloned := *plan
+	cloned.ContinuationInstructions = maps.Clone(plan.ContinuationInstructions)
 	cloned.ToolResults = append([]RecoveryToolResult(nil), plan.ToolResults...)
 	cloned.Requests = append([]ToolRequestRecord(nil), plan.Requests...)
 	cloned.RecordedResults = append([]ToolResultRecord(nil), plan.RecordedResults...)

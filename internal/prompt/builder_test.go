@@ -472,3 +472,31 @@ func TestBuildResult_DynamicTailOrdersRecallBeforeClock(t *testing.T) {
 		t.Fatal("expected the dynamic tail to close the prompt")
 	}
 }
+
+func TestBuildResultFor_StaticSectionsJoinToTheStaticPrompt(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"USER.md", "IDENTITY.md", "AGENTS.md", "TOOLS.md"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte("text of "+name+"\n\n## Its own heading"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		opts BuildOptions
+		want string
+	}{
+		{BuildOptions{WorkspaceDir: root, WorkDirs: []string{root}}, "General rules,User,Identity,Working Directories"},
+		{BuildOptions{WorkspaceDir: root, SubAgent: true}, "General rules,Agent Guidelines,Tools"},
+		{BuildOptions{WorkspaceDir: t.TempDir()}, "General rules"},
+	} {
+		result := BuildResultFor(tc.opts)
+		var names []string
+		joined := ""
+		for _, s := range result.StaticSections {
+			names = append(names, s.Name)
+			joined += s.Text
+		}
+		if got := strings.Join(names, ","); got != tc.want || joined != result.StaticPrompt {
+			t.Fatalf("sections %q, want %q; joined equals the prompt: %v", got, tc.want, joined == result.StaticPrompt)
+		}
+	}
+}
