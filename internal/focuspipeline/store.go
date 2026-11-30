@@ -81,10 +81,7 @@ func (s *Store) Get(sessionID string) (Pipeline, bool, error) {
 func readPipeline(path string) (Pipeline, bool, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return Pipeline{}, false, nil
-		}
-		return Pipeline{}, false, err
+		return Pipeline{}, false, confirmFileMissing(path, err)
 	}
 	name := filepath.Base(path)
 	p, err := decodePipeline(raw, strings.TrimSuffix(name, fileSuffix))
@@ -160,10 +157,7 @@ func mayReplace(path string, p Pipeline) error {
 func startsAsBotFile(path string) (botFile, exists bool, err error) {
 	f, err := os.Open(path)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return false, false, nil
-		}
-		return false, false, err
+		return false, false, confirmFileMissing(path, err)
 	}
 	defer func() { _ = f.Close() }()
 	head := make([]byte, 64)
@@ -189,10 +183,7 @@ func (s *Store) Exists(sessionID string) (bool, error) {
 		return false, nil
 	}
 	if _, err := os.Lstat(path); err != nil {
-		if os.IsNotExist(err) {
-			return false, nil
-		}
-		return false, err
+		return false, confirmFileMissing(path, err)
 	}
 	return true, nil
 }
@@ -250,10 +241,7 @@ func (s *Store) Delete(sessionID string) error {
 func (s *Store) Unreadable() ([]string, error) {
 	entries, err := os.ReadDir(s.dir)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return nil, err
+		return nil, confirmFolderMissing(s.dir, err)
 	}
 	var out []string
 	for _, e := range entries {

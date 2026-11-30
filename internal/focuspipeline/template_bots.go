@@ -222,9 +222,10 @@ func TemplateFileMayNameBots(dir, name string) bool {
 	if !templateFilePattern.MatchString(name) {
 		return true
 	}
-	raw, err := os.ReadFile(filepath.Join(dir, name))
+	path := filepath.Join(dir, name)
+	raw, err := os.ReadFile(path)
 	if err != nil {
-		return !os.IsNotExist(err)
+		return confirmFileMissing(path, err) != nil
 	}
 	var t Template
 	if strings.EqualFold(filepath.Ext(name), ".json") {

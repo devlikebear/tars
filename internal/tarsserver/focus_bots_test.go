@@ -814,3 +814,35 @@ func TestEasyProject_UnreadablePipelineIsNotDone(t *testing.T) {
 		t.Fatalf("an unreadable pipeline: %+v", b)
 	}
 }
+
+// The cleanups delete sessions, so when the sessions folder cannot be read
+// they must be told so and not that there is no pipeline. On Windows reading
+// below a file counts as not exist.
+func TestFocusBots_CleanupsKeepASessionTheyCannotCheck(t *testing.T) {
+	store := session.NewStore(t.TempDir())
+	sess, err := store.Create("s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &sessionRetention{store: store, logger: zerolog.Nop(), now: time.Now}
+	if keep, err := (pipelineSessionKeeper{sessions: store}).KeepSession(sess.ID); keep || err != nil {
+		t.Fatalf("no pipeline: %v %v", keep, err)
+	}
+	if r.pipelineInUse(sess) {
+		t.Fatal("no pipeline, and in use")
+	}
+
+	folder := filepath.Join(store.WorkspaceDir(), "sessions")
+	if err := os.Rename(folder, folder+".moved"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(folder, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if keep, err := (pipelineSessionKeeper{sessions: store}).KeepSession(sess.ID); keep || err == nil {
+		t.Errorf("the nightly cleanup was told %v %v", keep, err)
+	}
+	if !r.pipelineInUse(sess) {
+		t.Error("retention may delete the session")
+	}
+}
