@@ -203,6 +203,16 @@ The owner approved this design on 2026-11-29, after a small experiment with Clau
 - **Memory.** Facts about the user and the project are shared. What a bot learned in its role is its own. A bot cannot freely change the shared facts about the user. This keeps memory organized; it does not keep it secret.
 - **Phones.** A phone cannot add, edit, delete or choose bots. Work started from a phone uses the team saved at the desk: the project's own team, or the desk's default team for a new project.
 
+Two more decisions, made by the owner on 2026-11-30:
+
+- **Who makes fixes.** The bot that built the work fixes review findings, failed checks and pull request findings: the bot of the latest earlier build stage that was not skipped. With no such stage, the bot of the review or PR review stage makes the fixes and then reviews them.
+- **Every stage has a bot.** In a pipeline that names at least one bot, the server gives each unnamed stage that runs a model a built-in bot: the leader for plan; the maker for build, pull request and merge; and the reviewer for review and PR review. This is saved in the pipeline and never in its template. After an unnamed build stage, the built-in maker makes the fixes.
+  - No model turn runs in such a pipeline's own visible session. That gives one rule to check, and other bots' text no longer reaches it through fix prompts or answers. Bot text can still get out in other known ways, such as task notes, forks and follow-ups, and each of those is blocked separately.
+  - After the pipeline stops or finishes, a typed message goes to the last bot that worked and never moves the pipeline. Automatic model turns stay refused in that session.
+  - The owner accepted more conversations, which may cost more. If the usual engine is not supported and any stage needs a default bot, the pipeline cannot start.
+  - The server refuses to start when giving out default bots would make one built-in bot both make and review work. A person can still choose one bot for both. This does not make reviews independent in every case.
+  - Pipelines that name no bot do not change. Bots may still reach other conversations through files or the shell, so this is not a security boundary.
+
 **The design the owner approved**
 
 - **Records.** A bot's engine is a tier. A bot names only skills, tools and MCP servers that are already configured. It holds no commands, MCP server definitions or credentials. The server checks the record, and a person at the desk approves it before it is saved. The built-in bots cannot be overwritten, and records are never read from a repository.
