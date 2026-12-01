@@ -115,21 +115,18 @@ func focusQuestionGateFrom(ctx context.Context) string {
 	return gate
 }
 
-// appendFocusGuidanceAt is appendFocusGuidance for a turn that is the
-// developer's question at questionGate (decision answers given there):
-// the turn gets that gate's guidance and is marked with it, even when the
-// gate was decided before the turn started.
-func appendFocusGuidanceAt(message string, sessions *session.Store, sessionID, questionGate string, logger zerolog.Logger) (string, *focusTurnMark) {
-	store := focusStoreFor(sessions)
-	if store == nil || strings.HasPrefix(strings.TrimSpace(message), "/") {
-		return message, nil
-	}
-	p, ok, err := store.Get(sessionID)
-	if err != nil {
-		logger.Warn().Err(err).Str("session_id", sessionID).Msg("focus: read pipeline failed")
-		return message, nil
-	}
-	if !ok {
+// appendFocusGuidanceTo puts the current stage's instructions after the
+// user's message as one <focus-stage> block when p is active, and returns
+// the mark the turn carries to focusAfterTurn (nil when no guidance was
+// added). Unlike <console-context> it has no size cap: the block format it
+// quotes must arrive whole. Slash commands keep their arguments clean and do
+// not feed the pipeline.
+//
+// A turn that is the developer's question at questionGate (decision answers
+// given there) gets that gate's guidance and is marked with it, even when
+// the gate was decided before the turn started.
+func appendFocusGuidanceTo(p focuspipeline.Pipeline, message string, sessions *session.Store, sessionID, questionGate string, logger zerolog.Logger) (string, *focusTurnMark) {
+	if strings.HasPrefix(strings.TrimSpace(message), "/") {
 		return message, nil
 	}
 	p = focusRecordBaseCommit(sessions, sessionID, p, logger)

@@ -112,6 +112,11 @@ func handleChatRequest(w http.ResponseWriter, r *http.Request, deps chatHandlerD
 	if newFocusDeviceScope(deps.store).refuseChatRequest(w, r, req) {
 		return
 	}
+	// Before the line below: a turn that cannot run must not stop one that
+	// does. runChatTurn checks again once it holds the session.
+	if writeIfTurnRefused(w, checkRequestedTurn(r.Context(), deps, req.SessionID)) {
+		return
+	}
 	// A person's turn wins over the focus driver: its pending step (a
 	// verification, a queued turn) stops, and this turn's post-turn hook
 	// starts a new run.
@@ -131,6 +136,24 @@ func chatClaimKey(requested, mainSessionID string) string {
 		return strings.TrimSpace(mainSessionID)
 	}
 	return id
+}
+
+// checkRequestedTurn checks the session a request names. A request for a new
+// session names none.
+func checkRequestedTurn(ctx context.Context, deps chatHandlerDeps, requested string) error {
+	sessions := deps.store
+	if sessions == nil {
+		sessions = session.NewStore(deps.workspaceDir)
+	}
+	return checkChatTurn(ctx, sessions, chatClaimKey(requested, deps.mainSessionID))
+}
+
+// writeTurnRejected answers a turn that never started. A sessionTurnError
+// brings its own status and code.
+func writeTurnRejected(w http.ResponseWriter, status int, msg string, err error) {
+	if !writeIfTurnRefused(w, err) {
+		writeError(w, status, "", msg)
+	}
 }
 
 // chatTurnOrigin says who started a turn.
@@ -200,6 +223,11 @@ func runChatTurn(w http.ResponseWriter, r *http.Request, req chatRequestPayload,
 		})
 	}
 	defer endClaim()
+	// Nothing has changed yet: no activity, worktree or lease.
+	if err := checkRequestedTurn(r.Context(), deps, req.SessionID); err != nil {
+		writeIfTurnRefused(w, err)
+		return llm.ChatResponse{}, &errChatTurnRejected{status: http.StatusServiceUnavailable, msg: err.Error(), cause: err}
+	}
 	endBusy := deps.activity.beginChat()
 	defer endBusy()
 	var worktreeMoved *worktreeNotice
@@ -216,7 +244,7 @@ func runChatTurn(w http.ResponseWriter, r *http.Request, req chatRequestPayload,
 
 	state, status, errMessage, err := prepareChatRunState(r, req, deps, origin)
 	if err != nil {
-		writeError(w, status, "", errMessage)
+		writeTurnRejected(w, status, errMessage, err)
 		return llm.ChatResponse{}, &errChatTurnRejected{status: status, msg: errMessage, cause: err}
 	}
 	if state.sessionID != claimKey {

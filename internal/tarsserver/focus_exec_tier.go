@@ -128,20 +128,15 @@ func (d *focusDriver) adoptedHarnessLessons(repo string) int {
 	return n
 }
 
-// execTurnTier is the tier the session's next focus turn runs on: the
+// execTierFor is the tier p's next focus turn runs on: the
 // pipeline's execution tier for an execution turn it can safely switch to,
 // else "" (the session's own tier). A switch it refuses leaves the
 // pipeline's fallback notice once.
-func (d *focusDriver) execTurnTier(sessionID string, log zerolog.Logger) string {
+func (d *focusDriver) execTierFor(p focuspipeline.Pipeline, log zerolog.Logger) string {
 	if d == nil || d.tierKind == nil || d.sessions == nil {
 		return ""
 	}
-	store := focusStoreFor(d.sessions)
-	p, ok, err := store.Get(sessionID)
-	if err != nil || !ok {
-		return ""
-	}
-	tier := p.ExecTurnTier()
+	sessionID, tier := p.SessionID, p.ExecTurnTier()
 	if tier == "" {
 		return ""
 	}

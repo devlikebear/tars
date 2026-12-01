@@ -2,6 +2,7 @@ package tarsserver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -114,6 +115,15 @@ func (h *telegramInboundHandler) HandleUpdate(ctx context.Context, update telegr
 
 	currentSessionID := h.currentSessionID(userID)
 	inputText := text
+	if hasMedia && text != "" && !strings.HasPrefix(text, "/") {
+		// The attachment is for a turn: do not save it when none may run.
+		if err := h.turnRefused(userID); err != nil {
+			_ = h.sendMessageChunks(ctx, chatID, threadID, err.Error())
+			h.recordInbound(update.UpdateID, userID, chatID, threadID, text, currentSessionID, policyTag, inboundPayload)
+			h.recordOutbound(chatID, threadID, err.Error(), currentSessionID, inboundPayload)
+			return
+		}
+	}
 	if hasMedia {
 		if h.media == nil {
 			responseText := "attachment support is not configured on this server."
@@ -186,6 +196,10 @@ func (h *telegramInboundHandler) HandleUpdate(ctx context.Context, update telegr
 	if err != nil {
 		h.logger.Error().Err(err).Int64("user_id", userID).Str("chat_id", chatID).Msg("telegram inbound processing failed")
 		responseText = "tars failed to process your request. please try again."
+		var refused *sessionTurnError
+		if errors.As(err, &refused) {
+			responseText = refused.text
+		}
 	}
 	if strings.TrimSpace(responseText) == "" {
 		responseText = "done."

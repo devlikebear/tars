@@ -9,6 +9,7 @@ import (
 	"github.com/devlikebear/tars/internal/agentruntime"
 	"github.com/devlikebear/tars/internal/config"
 	"github.com/devlikebear/tars/internal/cron"
+	"github.com/devlikebear/tars/internal/focuspipeline"
 	"github.com/devlikebear/tars/internal/llm"
 	"github.com/devlikebear/tars/internal/memory"
 	"github.com/devlikebear/tars/internal/session"
@@ -37,6 +38,26 @@ func (d *focusDriver) running(sessionID string) bool {
 // arguments clean and do not feed the pipeline.
 func appendFocusGuidance(message string, sessions *session.Store, sessionID string, logger zerolog.Logger) (string, *focusTurnMark) {
 	return appendFocusGuidanceAt(message, sessions, sessionID, "", logger)
+}
+
+func appendFocusGuidanceAt(message string, sessions *session.Store, sessionID, questionGate string, logger zerolog.Logger) (string, *focusTurnMark) {
+	p, ok, err := readTurnPipeline(sessions, sessionID)
+	if err != nil || !ok {
+		return message, nil
+	}
+	return appendFocusGuidanceTo(p, message, sessions, sessionID, questionGate, logger)
+}
+
+// execTurnTier is execTierFor the session's saved pipeline.
+func (d *focusDriver) execTurnTier(sessionID string, log zerolog.Logger) string {
+	if d == nil {
+		return d.execTierFor(focuspipeline.Pipeline{}, log)
+	}
+	p, ok, err := readTurnPipeline(d.sessions, sessionID)
+	if err != nil || !ok {
+		return ""
+	}
+	return d.execTierFor(p, log)
 }
 
 // polling reports whether the session has a PR poller.

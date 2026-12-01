@@ -48,6 +48,9 @@ type focusQARequest struct {
 
 func (a *focusAPI) qa(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if writeIfTurnRefused(w, checkSessionTurn(a.sessions, id)) {
+		return
+	}
 	p, ok := a.load(w, id)
 	if !ok {
 		return
@@ -95,7 +98,7 @@ func (a *focusAPI) qa(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	context := focusQAContext(card, focusCardExcerpt(a.sessions.TranscriptPath(id), card.Turn))
-	a.driver.ask(qaID, question, context, serverauth.RoleFromRequest(r), release)
+	a.driver.ask(id, qaID, question, context, serverauth.RoleFromRequest(r), release)
 	writeJSON(w, http.StatusAccepted, map[string]any{"qa_session_id": qaID, "turn": turn})
 }
 
@@ -240,7 +243,7 @@ func (d *focusDriver) reserveQA(qaID string) (func(), error) {
 }
 
 // ask runs one Q&A turn in the background, bound to the server's lifetime.
-func (d *focusDriver) ask(qaID, question, consoleContext, role string, release func()) {
+func (d *focusDriver) ask(pipelineID, qaID, question, consoleContext, role string, release func()) {
 	d.mu.Lock()
 	if d.ctx.Err() != nil {
 		d.mu.Unlock()
@@ -252,7 +255,7 @@ func (d *focusDriver) ask(qaID, question, consoleContext, role string, release f
 	go func() {
 		defer d.wg.Done()
 		defer release()
-		ctx := serverauth.WithRoleContext(d.ctx, role)
+		ctx := withFocusTurnOwner(serverauth.WithRoleContext(d.ctx, role), pipelineID)
 		if err := d.qaTurn(ctx, qaID, question, consoleContext); err != nil {
 			d.logger.Info().Err(err).Str("session_id", qaID).Msg("focus: Q&A turn ended without an answer")
 		}

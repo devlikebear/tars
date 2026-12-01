@@ -28,6 +28,9 @@ func (h *telegramInboundHandler) processMessage(
 	if h.store == nil {
 		return "", "", fmt.Errorf("session store is not configured")
 	}
+	if err := h.turnRefused(userID); err != nil {
+		return "", "", err
+	}
 	chatClient, providerKind, err := h.resolveChatClient()
 	if err != nil {
 		return "", "", err
