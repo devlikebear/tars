@@ -250,6 +250,11 @@ func runChatTurn(w http.ResponseWriter, r *http.Request, req chatRequestPayload,
 		Msg("chat request accepted")
 
 	state, status, errMessage, err := prepareChatRunState(r, req, deps, origin)
+	if err == nil {
+		// A bot's turn is saved as started before any model call.
+		err = startFocusAttempt(state, time.Now())
+		status, errMessage = http.StatusServiceUnavailable, errorText(err)
+	}
 	if err != nil {
 		writeTurnRejected(w, status, errMessage, err)
 		return llm.ChatResponse{}, &errChatTurnRejected{status: status, msg: errMessage, cause: err}

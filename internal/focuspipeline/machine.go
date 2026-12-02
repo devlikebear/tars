@@ -223,6 +223,7 @@ func applyEvent(p Pipeline, ev Event, now time.Time) (Pipeline, Action, error) {
 		next.OpenGate = GateNone
 		next.AwaitingVerification, next.PendingTurn = false, ""
 		next.Review.SecondOpinionOwed = false
+		next.Attempt = nil // a stopped turn's result is never recorded
 		next.setStatus(next.Current, StatusBlocked)
 		next.UpdatedAt = now.UTC()
 		return next, noAction, nil

@@ -115,6 +115,9 @@ type BlockedFact struct {
 	// could not be used (FailBotUnavailable). A retry tries the same bot on
 	// the same engine; goal mode never retries it.
 	BotUnavailable bool `json:"bot_unavailable,omitempty"`
+	// Attempt is the bot turn that had started when it was cut off
+	// (Interrupt): a retry says it may already have changed files.
+	Attempt string `json:"attempt,omitempty"`
 }
 
 var (
@@ -258,6 +261,8 @@ func (p *Pipeline) raiseBlocked(title string, fact BlockedFact, turn int, now ti
 	p.OpenGate = GateBlocked
 	p.AwaitingVerification = false
 	p.PendingTurn = ""
+	// No result of a started attempt is recorded once its gate is up.
+	p.Attempt = nil
 	p.Review.SecondOpinionOwed = false
 	p.addCard(CardGate, turn, title, fact, now)
 }
@@ -273,10 +278,14 @@ func Interrupt(p Pipeline, now time.Time) (Pipeline, bool) {
 	}
 	next := p.clone()
 	stage, _ := next.Stage(next.Current)
-	next.raiseBlocked(InterruptedTitle, BlockedFact{
+	fact := BlockedFact{
 		Reason: BlockedInterrupted, Iteration: stage.Iteration, Limit: next.stageLimit(next.Current),
 		Prompt: p.PendingTurn, Verify: p.AwaitingVerification, SecondOpinion: p.Review.SecondOpinionOwed,
-	}, 0, now.UTC())
+	}
+	if p.Attempt != nil {
+		fact.Attempt = p.Attempt.ID
+	}
+	next.raiseBlocked(InterruptedTitle, fact, 0, now.UTC())
 	next.UpdatedAt = now.UTC()
 	return next, true
 }
@@ -374,7 +383,7 @@ func applyBlockedGate(p *Pipeline, ev Event, decide func()) (Pipeline, Action, e
 			}
 		}
 		if prompt == fact.Prompt {
-			return *p, Action{Kind: ActionSendTurn, Prompt: prompt, Worker: fact.Worker}, nil
+			return *p, Action{Kind: ActionSendTurn, Prompt: withAttemptNote(prompt, fact), Worker: fact.Worker}, nil
 		}
 		return *p, Action{Kind: ActionSendTurn, Prompt: prompt}, nil
 	}
