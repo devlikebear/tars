@@ -251,15 +251,32 @@ func focusTurnContext(ctx context.Context, store *session.Store, p focuspipeline
 // pipelineBotConversation is the conversation of bot, which must be one of
 // p's own bots: a worker it does not have is never given one.
 func pipelineBotConversation(store *session.Store, p focuspipeline.Pipeline, bot string) (botConversation, error) {
-	if !slices.Contains(p.BotIDs(), strings.TrimSpace(bot)) {
+	bot = strings.TrimSpace(bot)
+	if !slices.Contains(p.BotIDs(), bot) {
 		return botConversation{}, errBotConversation
 	}
-	conv, err := focusBotConversation(store, p.SessionID, bot)
-	if err != nil {
+	conv, err := focusPrivateConversation(store, p.SessionID, session.PrivateBot, bot, false)
+	if err == nil {
+		return conv, nil
+	}
+	if !errors.Is(err, errFocusPrivateNone) {
+		return botConversation{}, errBotConversation
+	}
+	// Used before and gone: never made again by itself.
+	if p.BotWorked(bot) && !p.FreshAllowed(bot) {
+		return botConversation{}, errBotSessionMissing
+	}
+	if conv, err = focusBotConversation(store, p.SessionID, bot); err != nil {
 		return botConversation{}, errBotConversation
 	}
 	return conv, nil
 }
+
+// errBotSessionMissing refuses a bot's turn whose conversation it already
+// used is gone: the bot would start over without its history. A person may
+// ask for a fresh conversation on the blocked gate's retry.
+var errBotSessionMissing = &sessionTurnError{"bot_session_missing",
+	"This bot's conversation is gone, so the turn did not run. Retry with a fresh conversation to start the bot over.", http.StatusServiceUnavailable}
 
 // upstreamStore saves a turn's resumed provider session: the session store
 // for an ordinary turn, a privateUpstream for a bot's.

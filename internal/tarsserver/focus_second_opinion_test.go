@@ -338,7 +338,10 @@ func TestFocusSecondOpinionStepAllowed(t *testing.T) {
 	d := newFocusDriver(zerolog.Nop())
 	d.sessions = store
 	act := focuspipeline.Action{Kind: focuspipeline.ActionSecondOpinion}
-	if !d.stepAllowed(owed.ID, act) || d.stepAllowed(idle.ID, act) {
+	if allowed, _ := d.stepAllowed(owed.ID, act); !allowed {
+		t.Fatal("a second opinion runs only while one is owed")
+	}
+	if allowed, _ := d.stepAllowed(idle.ID, act); allowed {
 		t.Fatal("a second opinion runs only while one is owed")
 	}
 }

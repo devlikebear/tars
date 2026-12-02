@@ -429,6 +429,8 @@ func newFocusPipelineHandler(sessions *session.Store, worktrees *chatWorktrees, 
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/advance", api.advance)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/stop", api.stop)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/resume", api.resume)
+	mux.HandleFunc("GET /v1/focus/pipelines/{id}/held", api.held)
+	mux.HandleFunc("POST /v1/focus/pipelines/{id}/recover", api.recover)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/cleanup", api.cleanup)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/qa", api.qa)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/goal", api.goal)
@@ -920,6 +922,10 @@ type focusGateRequest struct {
 	// CardID is the gate card the console showed: a gate replaced since
 	// (G4 reopened on a new head) refuses the action with 409.
 	CardID string `json:"card_id,omitempty"`
+	// FreshConversation, on the blocked gate's retry, starts a bot whose
+	// own conversation is gone over in a new, empty one
+	// (focuspipeline.FailBotSessionMissing).
+	FreshConversation bool `json:"fresh_conversation,omitempty"`
 	// By is where the action came from, set by the server (never the body).
 	By string `json:"-"`
 }
@@ -996,6 +1002,7 @@ func focusApplyGate(ctx context.Context, sessions *session.Store, driver *focusD
 			Note:   req.Note,
 			CardID: strings.TrimSpace(req.CardID),
 			By:     req.By,
+			Fresh:  req.FreshConversation,
 		}, now)
 		if err != nil {
 			goalOn = false
@@ -1149,12 +1156,22 @@ func (a *focusAPI) advance(w http.ResponseWriter, r *http.Request) {
 // stop stops the pipeline whether or not a gate is open.
 func (a *focusAPI) stop(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if _, ok := a.load(w, id); !ok {
+	p, ok := a.load(w, id)
+	if !ok {
 		return
 	}
 	// A stopped pipeline starts nothing more: end the driver's run (and
 	// with it a turn it started) first.
 	a.driver.cancel(id)
+	// A bot pipeline's turn, a person's included, ends before it stops: a
+	// turn still running could record its result after the stop. If it
+	// does not end in time, nothing is stopped.
+	if p.HasBots() && !a.driver.endTurn(id) {
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error": "the turn did not end in time, so the task was not stopped; try again", "code": "turn_still_running", "pipeline": p,
+		})
+		return
+	}
 	a.applyEvent(w, r, id, focuspipeline.Event{Kind: focuspipeline.EventStop}, focuspipeline.ErrNotActive)
 }
 
