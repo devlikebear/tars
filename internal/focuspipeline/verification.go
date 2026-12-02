@@ -111,6 +111,10 @@ type BlockedFact struct {
 	UsageLimit bool       `json:"usage_limit,omitempty"`
 	Resets     string     `json:"resets,omitempty"`
 	ResetsAt   *time.Time `json:"resets_at,omitempty"`
+	// BotUnavailable says the turn did not run because its bot's engine
+	// could not be used (FailBotUnavailable). A retry tries the same bot on
+	// the same engine; goal mode never retries it.
+	BotUnavailable bool `json:"bot_unavailable,omitempty"`
 }
 
 var (
@@ -281,6 +285,17 @@ func Interrupt(p Pipeline, now time.Time) (Pipeline, bool) {
 // an error, so the loop never stops silently; retry sends the turn again.
 // ok is false, and p is returned unchanged, when no turn was owed.
 func FailTurn(p Pipeline, errText string, now time.Time) (Pipeline, bool) {
+	return failTurn(p, errText, false, now)
+}
+
+// FailBotUnavailable is FailTurn for a bot's turn that did not run because
+// its engine could not be used: the blocked gate says so, and goal mode
+// ends on it instead of retrying (GoalEndBotUnavailable).
+func FailBotUnavailable(p Pipeline, errText string, now time.Time) (Pipeline, bool) {
+	return failTurn(p, errText, true, now)
+}
+
+func failTurn(p Pipeline, errText string, botUnavailable bool, now time.Time) (Pipeline, bool) {
 	if !p.Active() || p.OpenGate != GateNone || p.PendingTurn == "" {
 		return p, false
 	}
@@ -294,6 +309,7 @@ func FailTurn(p Pipeline, errText string, now time.Time) (Pipeline, bool) {
 		fact.UsageLimit = true
 		fact.Resets, fact.ResetsAt = UsageLimitResets(errText)
 	}
+	fact.BotUnavailable = botUnavailable
 	next.raiseBlocked(TurnFailedTitle, fact, 0, now.UTC())
 	next.UpdatedAt = now.UTC()
 	return next, true

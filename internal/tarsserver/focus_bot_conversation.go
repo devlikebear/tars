@@ -29,6 +29,9 @@ import (
 type botConversation struct {
 	id     string
 	access session.PrivateAccess
+	// role is the bot's own instructions, read for its turn
+	// (focusBotIdentity); never set by a caller.
+	role string
 }
 
 type botConversationKey struct{}

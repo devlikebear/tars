@@ -60,6 +60,11 @@ const (
 	// GoalEndUsageLimit: a turn failed on the provider's usage limit
 	// (UsageLimitError).
 	GoalEndUsageLimit = "usage_limit"
+	// GoalEndBotUnavailable: a bot's turn did not run because its engine
+	// could not be used (FailBotUnavailable). Another engine or bot is never
+	// chosen, and retrying the same one gets the same answer, so the gate is
+	// left to the person.
+	GoalEndBotUnavailable = "bot_unavailable"
 	// GoalEndRepeatedQuestion: the agent asks again a question goal mode
 	// already answered in this stage. "Decide yourself" did not settle it
 	// the first time and will not the next: answering it again only spends
@@ -228,7 +233,7 @@ func EndGoal(p Pipeline, reason string, now time.Time) (Pipeline, bool) {
 	// restore before this).
 	next.GoalMode.PermissionSet, next.GoalMode.RestorePermission = false, ""
 	switch reason {
-	case GoalEndExhausted, GoalEndPRClosed, GoalEndE2EFailed, GoalEndUsageLimit, GoalEndRepeatedQuestion, GoalEndNoProgress, GoalEndCancelled:
+	case GoalEndExhausted, GoalEndPRClosed, GoalEndE2EFailed, GoalEndUsageLimit, GoalEndBotUnavailable, GoalEndRepeatedQuestion, GoalEndNoProgress, GoalEndCancelled:
 		payload := map[string]any{
 			"reason": reason, "pushes": next.GoalMode.Pushes, "max_pushes": next.GoalMode.MaxPushes,
 		}
@@ -438,6 +443,9 @@ func goalBlockedStep(p Pipeline, g GoalMode, spent bool, now time.Time) GoalStep
 	}
 	if p.UsageLimitStop() != nil {
 		return GoalStep{Kind: GoalEnd, Reason: GoalEndUsageLimit}
+	}
+	if fact.BotUnavailable {
+		return GoalStep{Kind: GoalEnd, Reason: GoalEndBotUnavailable}
 	}
 	if spent {
 		return GoalStep{Kind: GoalEnd, Reason: GoalEndExhausted}
