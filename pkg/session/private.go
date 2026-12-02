@@ -128,6 +128,9 @@ func (a PrivateAccess) Allows(sess Session) bool {
 		sess.PrivatePurpose == a.purpose && sess.BotID == a.botID
 }
 
+// sessionLookup finds the session a store method may change.
+type sessionLookup func(index map[string]Session, id string) (Session, error)
+
 // writableSession is index[id] for a store method that changes it.
 func writableSession(index map[string]Session, id string) (Session, error) {
 	sess, ok := index[id]
@@ -212,4 +215,46 @@ func (s *Store) deletePrivate(match func(Session, map[string]Session) bool) (int
 		s.notifyDeleted(id)
 	}
 	return len(ids), nil
+}
+
+// privateSessionFor finds the one private session access names; anything
+// else, ordinary sessions included, is refused.
+func privateSessionFor(access PrivateAccess) sessionLookup {
+	return func(index map[string]Session, id string) (Session, error) {
+		sess, ok := index[id]
+		if !ok {
+			return Session{}, ErrSessionNotFound
+		}
+		if !access.Allows(sess) {
+			return Session{}, ErrSessionPrivate
+		}
+		return sess, nil
+	}
+}
+
+// What a pipeline's own turn in its private session saves on it. Each takes
+// the PrivateAccess that names the session, and changes nothing else.
+
+// TouchPrivate is Touch for the private session access names.
+func (s *Store) TouchPrivate(access PrivateAccess, id string, updatedAt time.Time) error {
+	return s.touch(privateSessionFor(access), id, updatedAt)
+}
+
+// SetPrivateLastCompactionMode is SetLastCompactionMode for the private
+// session access names.
+func (s *Store) SetPrivateLastCompactionMode(access PrivateAccess, id, mode string) error {
+	return s.setLastCompactionMode(privateSessionFor(access), id, mode)
+}
+
+// SetPrivateUpstreamSession is SetUpstreamSession for the private session
+// access names.
+func (s *Store) SetPrivateUpstreamSession(access PrivateAccess, id, kind, upstreamID string, instructions map[string]string) error {
+	_, err := s.putUpstreamSession(privateSessionFor(access), id, nil, kind, upstreamID, instructions)
+	return err
+}
+
+// SwapPrivateUpstreamSession is SwapUpstreamSession for the private session
+// access names.
+func (s *Store) SwapPrivateUpstreamSession(access PrivateAccess, id, priorID, kind, upstreamID string, instructions map[string]string) (bool, error) {
+	return s.putUpstreamSession(privateSessionFor(access), id, &priorID, kind, upstreamID, instructions)
 }

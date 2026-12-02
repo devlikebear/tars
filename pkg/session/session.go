@@ -1064,13 +1064,17 @@ func (s *Store) list(includeHidden bool) ([]Session, error) {
 }
 
 func (s *Store) Touch(id string, updatedAt time.Time) error {
+	return s.touch(writableSession, id, updatedAt)
+}
+
+func (s *Store) touch(lookup sessionLookup, id string, updatedAt time.Time) error {
 	unlock := lockPath(s.indexPath())
 	defer unlock()
 	index, err := s.loadIndex()
 	if err != nil {
 		return err
 	}
-	sess, err := writableSession(index, id)
+	sess, err := lookup(index, id)
 	if err != nil {
 		return err
 	}
@@ -1433,13 +1437,17 @@ func (s *Store) UpdateGoalProgress(id string, mutate func(*SessionGoal) *Session
 }
 
 func (s *Store) SetLastCompactionMode(id string, mode string) error {
+	return s.setLastCompactionMode(writableSession, id, mode)
+}
+
+func (s *Store) setLastCompactionMode(lookup sessionLookup, id string, mode string) error {
 	unlock := lockPath(s.indexPath())
 	defer unlock()
 	index, err := s.loadIndex()
 	if err != nil {
 		return err
 	}
-	sess, err := writableSession(index, id)
+	sess, err := lookup(index, id)
 	if err != nil {
 		return err
 	}
@@ -1568,7 +1576,7 @@ func (s *Store) SetUpstreamSessionID(id string, upstreamID string) error {
 // upstreamID clears all three. No-op when nothing changes so we don't bump
 // UpdatedAt on every turn.
 func (s *Store) SetUpstreamSession(id, kind, upstreamID string, instructions map[string]string) error {
-	_, err := s.putUpstreamSession(id, nil, kind, upstreamID, instructions)
+	_, err := s.putUpstreamSession(writableSession, id, nil, kind, upstreamID, instructions)
 	return err
 }
 
@@ -1576,17 +1584,17 @@ func (s *Store) SetUpstreamSession(id, kind, upstreamID string, instructions map
 // earlier: it writes only while that is still the stored ID, and reports
 // whether it was. A handle dropped or replaced meanwhile is left alone.
 func (s *Store) SwapUpstreamSession(id, priorID, kind, upstreamID string, instructions map[string]string) (bool, error) {
-	return s.putUpstreamSession(id, &priorID, kind, upstreamID, instructions)
+	return s.putUpstreamSession(writableSession, id, &priorID, kind, upstreamID, instructions)
 }
 
-func (s *Store) putUpstreamSession(id string, priorID *string, kind, upstreamID string, instructions map[string]string) (bool, error) {
+func (s *Store) putUpstreamSession(lookup sessionLookup, id string, priorID *string, kind, upstreamID string, instructions map[string]string) (bool, error) {
 	unlock := lockPath(s.indexPath())
 	defer unlock()
 	index, err := s.loadIndex()
 	if err != nil {
 		return false, err
 	}
-	sess, err := writableSession(index, id)
+	sess, err := lookup(index, id)
 	if err != nil {
 		return false, err
 	}

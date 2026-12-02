@@ -100,7 +100,7 @@ func upstreamMadeByKind(kind string, messages []session.Message, calls []usage.E
 // is the ID read when preparing the turn began; if it was dropped or replaced
 // since, the turn starts fresh. instructions is what to store with a resumed
 // ID. It returns the ID the turn resumes.
-func settleUpstreamSession(store *session.Store, sessionID, priorID, kind, resumeID string, instructions map[string]string) (string, error) {
+func settleUpstreamSession(store upstreamStore, sessionID, priorID, kind, resumeID string, instructions map[string]string) (string, error) {
 	swapped, err := store.SwapUpstreamSession(sessionID, priorID, kind, resumeID, instructions)
 	if errors.Is(err, session.ErrSessionNotFound) {
 		return "", nil // no record, so nothing to resume or drop
@@ -130,7 +130,7 @@ func rememberUpstreamSession(deps chatHandlerDeps, state chatRunState, upstream 
 		if !succeeded || state.instructionPlan.block == "" {
 			return // nothing new to save
 		}
-		_, err = state.store.SwapUpstreamSession(state.sessionID, upstream, kind, upstream, instructions)
+		_, err = state.upstream().SwapUpstreamSession(state.conversationID(), upstream, kind, upstream, instructions)
 	} else {
 		if !succeeded {
 			instructions = undelivered(instructions)
@@ -139,7 +139,7 @@ func rememberUpstreamSession(deps chatHandlerDeps, state chatRunState, upstream 
 			// The new session began from a transcript without that turn.
 			upstream = ""
 		}
-		err = state.store.SetUpstreamSession(state.sessionID, kind, upstream, instructions)
+		err = state.upstream().SetUpstreamSession(state.conversationID(), kind, upstream, instructions)
 	}
 	if err != nil {
 		// Non-fatal: the next turn will just start a fresh upstream

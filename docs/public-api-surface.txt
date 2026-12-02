@@ -964,6 +964,8 @@ pkg/session method Store.SetIsolation
 pkg/session method Store.SetLastCompactionMode
 pkg/session method Store.SetPermissionMode
 pkg/session method Store.SetPinned
+pkg/session method Store.SetPrivateLastCompactionMode
+pkg/session method Store.SetPrivateUpstreamSession
 pkg/session method Store.SetPromptOverride
 pkg/session method Store.SetStyleControl
 pkg/session method Store.SetTasksSavedHook
@@ -974,11 +976,13 @@ pkg/session method Store.SetUpstreamSession
 pkg/session method Store.SetUpstreamSessionID
 pkg/session method Store.SetWorkDirs
 pkg/session method Store.SetWorktree
+pkg/session method Store.SwapPrivateUpstreamSession
 pkg/session method Store.SwapUpstreamSession
 pkg/session method Store.SweepOrphanPrivate
 pkg/session method Store.SwitchCurrentDir
 pkg/session method Store.TakePendingCriticFeedback
 pkg/session method Store.Touch
+pkg/session method Store.TouchPrivate
 pkg/session method Store.TranscriptPath
 pkg/session method Store.UpdateCriticProgress
 pkg/session method Store.UpdateGoalProgress
