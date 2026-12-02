@@ -198,6 +198,68 @@ func TestFocusReadsWithoutSessions(t *testing.T) {
 // holds only the settings; with none yet it is empty.
 func TestFocusReadsQAHistoryOfABotPipeline(t *testing.T) {
 	f := newFocusReadsFixture(t, false)
+	withBotPipeline(t, f)
+	path := "/v1/focus/pipelines/" + f.pipeline.ID + "/history?session=qa"
+	if rec := f.get(t, path); rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "[]" {
+		t.Fatalf("before its private session: %d %s", rec.Code, rec.Body.String())
+	}
+	private, err := f.sessions.CreatePrivate(session.PrivateOwner{OwnerSessionID: f.pipeline.ID, Purpose: session.PrivateQA})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := session.AppendMessage(f.sessions.TranscriptPath(private.ID), session.Message{Role: "user", Content: "asked privately", Timestamp: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	rec := f.get(t, path)
+	var messages []session.Message
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &messages) != nil || len(messages) != 1 || messages[0].Content != "asked privately" {
+		t.Fatalf("its private session: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// ?bot= reads one of the pipeline's bots' own conversation, found by its
+// saved owner and bot: never another bot's, never a bot the pipeline does
+// not have, never with ?session.
+func TestFocusReadsABotsConversation(t *testing.T) {
+	f := newFocusReadsFixture(t, false)
+	withBotPipeline(t, f)
+	base := "/v1/focus/pipelines/" + f.pipeline.ID + "/history"
+	if rec := f.get(t, base+"?bot=planner"); rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "[]" {
+		t.Fatalf("before it worked: %d %s", rec.Code, rec.Body.String())
+	}
+	for bot, text := range map[string]string{"planner": "the planner's reply", "maker": "the maker's reply"} {
+		conv, err := f.sessions.CreatePrivate(session.PrivateOwner{OwnerSessionID: f.pipeline.ID, Purpose: session.PrivateBot, BotID: bot})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := session.AppendMessage(f.sessions.TranscriptPath(conv.ID), session.Message{Role: "assistant", Content: text, Timestamp: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for bot, want := range map[string]string{"planner": "the planner's reply", "maker": "the maker's reply"} {
+		rec := f.get(t, base+"?bot="+bot)
+		var messages []session.Message
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &messages) != nil || len(messages) != 1 || messages[0].Content != want {
+			t.Fatalf("%s: %d %s", bot, rec.Code, rec.Body.String())
+		}
+	}
+	if rec := f.get(t, base+"?bot=stranger"); rec.Code != http.StatusNotFound {
+		t.Fatalf("a bot it lacks: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := f.get(t, base+"?bot=planner&session=qa"); rec.Code != http.StatusBadRequest {
+		t.Fatalf("with session: %d %s", rec.Code, rec.Body.String())
+	}
+	// A pipeline without bots has none.
+	plain := newFocusReadsFixture(t, false)
+	if rec := plain.get(t, "/v1/focus/pipelines/"+plain.pipeline.ID+"/history?bot=planner"); rec.Code != http.StatusNotFound {
+		t.Fatalf("a plain pipeline: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// withBotPipeline makes f's pipeline one with bots: planner and the
+// built-ins.
+func withBotPipeline(t *testing.T, f focusReadsFixture) {
+	t.Helper()
 	pipelines := focuspipeline.NewStore(filepath.Join(f.sessions.WorkspaceDir(), "sessions"))
 	p, _, err := pipelines.Get(f.pipeline.ID)
 	if err != nil {
@@ -224,21 +286,5 @@ func TestFocusReadsQAHistoryOfABotPipeline(t *testing.T) {
 	}
 	if err := pipelines.Save(p); err != nil {
 		t.Fatal(err)
-	}
-	path := "/v1/focus/pipelines/" + f.pipeline.ID + "/history?session=qa"
-	if rec := f.get(t, path); rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "[]" {
-		t.Fatalf("before its private session: %d %s", rec.Code, rec.Body.String())
-	}
-	private, err := f.sessions.CreatePrivate(session.PrivateOwner{OwnerSessionID: f.pipeline.ID, Purpose: session.PrivateQA})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := session.AppendMessage(f.sessions.TranscriptPath(private.ID), session.Message{Role: "user", Content: "asked privately", Timestamp: time.Now()}); err != nil {
-		t.Fatal(err)
-	}
-	rec := f.get(t, path)
-	var messages []session.Message
-	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &messages) != nil || len(messages) != 1 || messages[0].Content != "asked privately" {
-		t.Fatalf("its private session: %d %s", rec.Code, rec.Body.String())
 	}
 }

@@ -18,6 +18,7 @@
     FocusPRDraft,
     FocusReport,
   } from '../../lib/types'
+  import { botName } from '../../lib/focusBots'
   import { e2ePassedNotice, excerptLines, execTierNotice, findingReviewBadges, harnessNotice, promotionNotice, reportCardText, secondOpinionNotice, stageKindOf, stageLabel } from '../../lib/focus'
   import { mergeSummary, prDraftOf } from '../../lib/focusPR'
   import FocusChangeCard from './FocusChangeCard.svelte'
@@ -31,6 +32,9 @@
     openGate: string
     busy: boolean
     onGate: (gate: string, action: FocusGateAction, note?: string, edits?: FocusPlan, pr?: FocusPRDraft) => void
+    // A bot pipeline's blocked gate for a bot whose conversation is gone:
+    // retry in a fresh conversation, once the person confirms.
+    onFresh?: () => void
     onDecide: (card: FocusCard, decision: string) => void
     // Opens the card's Q&A drawer; absent hides a finding's Ask.
     onAsk?: () => void
@@ -38,7 +42,12 @@
     pipeline?: FocusPipeline | null
   }
 
-  let { card, openGate, busy, onGate, onDecide, onAsk, pipeline = null }: Props = $props()
+  let { card, openGate, busy, onGate, onDecide, onAsk, onFresh, pipeline = null }: Props = $props()
+
+  function freshConversation(bot: string) {
+    const name = pipeline ? botName(pipeline, bot) : bot
+    if (onFresh && confirm($t.focus.bots.freshConfirm(name))) onFresh()
+  }
 
   // A template's review stage ("revise", "check") blocks like review.
   let isReview = $derived(stageKindOf(pipeline?.stages, card.stage) === 'review')
@@ -219,6 +228,15 @@
       {:else if isBlocked}
         {@const b = card.payload as FocusBlocked}
         <p class="prose" data-testid="focus-blocked-reason">{blockedReason(b)}</p>
+        {#if b.bot_unavailable}
+          <p class="prose" data-testid="focus-blocked-bot-unavailable">{$t.focus.bots.unavailable}</p>
+        {/if}
+        {#if b.bot_session_missing}
+          <p class="prose" data-testid="focus-blocked-bot-missing">{$t.focus.bots.sessionMissing(pipeline ? botName(pipeline, b.bot_session_missing) : b.bot_session_missing)}</p>
+        {/if}
+        {#if b.attempt}
+          <p class="muted" data-testid="focus-blocked-attempt">{$t.focus.bots.retryWarning}</p>
+        {/if}
         {#if b.error}<pre class="mono" data-content>{b.error}</pre>{/if}
         {#if b.prompt}<p class="muted" data-content>{b.prompt}</p>{/if}
         {#if b.failure}
@@ -242,6 +260,12 @@
               <button type="button" class="btn btn-secondary" disabled={busy} onclick={() => { asking = true }} data-testid="focus-blocked-instruct">{$t.focus.gate.instruct}</button>
               <button type="button" class="btn btn-danger" disabled={busy} onclick={() => onGate('blocked', 'stop')}>{$t.focus.gate.stop}</button>
             </div>
+            {#if b.bot_session_missing && onFresh}
+              {@const missing = b.bot_session_missing}
+              <div class="actions">
+                <button type="button" class="btn btn-secondary btn-sm" disabled={busy} onclick={() => freshConversation(missing)} data-testid="focus-blocked-fresh">{$t.focus.bots.freshConversation}</button>
+              </div>
+            {/if}
           {/if}
         {/if}
       {:else if prDraft}

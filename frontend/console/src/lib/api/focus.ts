@@ -42,6 +42,13 @@ export function getFocusQAHistory(sessionId: string): Promise<SessionMessage[]> 
   return requestJSON<SessionMessage[]>(`${pipelinePath(sessionId)}/history?session=qa`)
 }
 
+// getFocusBotHistory reads one of a pipeline's bots' own conversation
+// (`?bot=`): the server finds it by the pipeline and the bot, never by a
+// session id the request names.
+export function getFocusBotHistory(sessionId: string, bot: string): Promise<SessionMessage[]> {
+  return requestJSON<SessionMessage[]>(`${pipelinePath(sessionId)}/history?bot=${encodeURIComponent(bot)}`)
+}
+
 export function listFocusPipelines(): Promise<FocusListItem[]> {
   return requestJSON<FocusListItem[]>(base)
 }
@@ -143,7 +150,9 @@ export function focusGate(
   action: FocusGateAction,
   // card_id is the gate card on screen: a gate the server replaced since
   // (G4 reopened on a new head) refuses the action with 409.
-  options: { note?: string; edits?: FocusPlan; pr?: FocusPRDraft; card_id?: string } = {},
+  // fresh_conversation: on the blocked gate's retry, a bot whose own
+  // conversation is gone starts over in a new one.
+  options: { note?: string; edits?: FocusPlan; pr?: FocusPRDraft; card_id?: string; fresh_conversation?: boolean } = {},
 ): Promise<FocusActionResult> {
   return postAction(`${pipelinePath(sessionId)}/gates/${encodeURIComponent(gate)}`, { action, ...options })
 }

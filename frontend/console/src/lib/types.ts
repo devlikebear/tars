@@ -2570,7 +2570,16 @@ export type FocusStage = {
   // the template's name for it.
   kind?: FocusStageKind
   label?: string
+  // A pipeline with bots: the stage's bot, and whether the server gave it
+  // the built-in because no one named one.
+  bot?: string
+  bot_default?: boolean
 }
+
+// A pipeline's bot, as people see it.
+export type FocusPipelineBot = { id: string; name: string; role?: string; tier?: string }
+// Which bot ran a turn of a pipeline with bots, by the turn's id.
+export type FocusTurnLogEntry = { turn_id: string; bot: string; stage: FocusStageId; iteration: number; at: string }
 
 // stage is the work stage a task belongs to, in a template with several.
 export type FocusPlanTask = { title: string; done: string; stage?: FocusStageId }
@@ -2733,6 +2742,11 @@ export type FocusBlocked = {
   usage_limit?: boolean
   resets?: string
   resets_at?: string
+  // A bot's turn: its engine could not be used, its own conversation is
+  // gone (the bot), or a started attempt was cut off.
+  bot_unavailable?: boolean
+  bot_session_missing?: string
+  attempt?: string
 }
 // excerpt: the diff around file:line since the pipeline's base commit, set
 // by the server (P3). key and url are set on findings from the PR's checks
@@ -2813,6 +2827,8 @@ export type FocusCard = {
   // Where and when the developer decided it: 'phone', 'desk' or 'goal'.
   decided_by?: 'phone' | 'desk' | 'goal'
   decided_at?: string
+  // The bot whose turn added the card; turn is then that bot's own turn.
+  bot?: string
 }
 
 // The PR stages (P4): the latest gh probe's checks, normalized by the server.
@@ -2898,6 +2914,11 @@ export type FocusPipeline = {
   // A blueprint pipeline (webapp) and its checks' latest results.
   blueprint?: boolean
   check_results?: FocusCheckResult[]
+  // A pipeline with bots: its bots, the bot the owed turn goes to, and which
+  // bot ran each of the newest turns.
+  bots?: FocusPipelineBot[]
+  worker?: string
+  turn_log?: FocusTurnLogEntry[]
 }
 
 // outcome: proposed | no_candidates | no_checks | failed | unavailable; absent until it ran.

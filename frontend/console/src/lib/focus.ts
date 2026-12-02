@@ -2,6 +2,7 @@
 // screen — deck ordering, the stepper, the one-line progress of a running
 // turn, folding the hidden <focus-*> blocks out of chat text, and mapping
 // cards back to the transcript turn they came from. Tested under Node.
+import { stageBot } from './focusBots.ts'
 import { focusEn, type FocusTranslations } from '../i18n/sections/focus.ts'
 import { userVisibleText } from './consoleContext.ts'
 import type {
@@ -126,20 +127,28 @@ export type StepperItem = {
   status: FocusStageStatus
   iteration: number
   current: boolean
+  // A pipeline with bots: the stage's bot as shown (lib/focusBots stageBot).
+  bot?: string
 }
 
 export function stepperItems(
   p: FocusPipeline,
   labels: FocusTranslations['stages'] = focusEn.stages,
   templates: FocusTranslations['templates'] = focusEn.templates,
+  bots: FocusTranslations['bots'] = focusEn.bots,
 ): StepperItem[] {
-  return p.stages.map((s) => ({
-    id: s.id,
-    label: stageLabel(p, s.id, { stages: labels, templates }),
-    status: s.status,
-    iteration: s.iteration,
-    current: s.id === p.current,
-  }))
+  return p.stages.map((s) => {
+    const item: StepperItem = {
+      id: s.id,
+      label: stageLabel(p, s.id, { stages: labels, templates }),
+      status: s.status,
+      iteration: s.iteration,
+      current: s.id === p.current,
+    }
+    const bot = stageBot(p, s.id, bots)
+    if (bot) item.bot = bot
+    return item
+  })
 }
 
 // pipelinePhase mirrors Pipeline.Active in Go: a pipeline is active while
@@ -495,6 +504,8 @@ export type ChangeTurn = {
   turnId: string
   turn: number
   stage: FocusStageId
+  // A pipeline with bots: the bot whose turn made the change.
+  bot?: string
   at: string
   files: { path: string; status: string; additions: number; deletions: number; binary?: boolean; patch?: string }[]
 }
@@ -530,7 +541,7 @@ export function changeCards(turns: ChangeTurn[], acknowledged: ReadonlySet<strin
     }
     const id = changeCardId(t.turnId)
     const acked = acknowledged.has(id) || files.every((f) => acknowledged.has(changeCardId(t.turnId, f.path)))
-    out.push({
+    const card: FocusCard = {
       id,
       kind: 'change',
       stage: t.stage,
@@ -539,7 +550,9 @@ export function changeCards(turns: ChangeTurn[], acknowledged: ReadonlySet<strin
       payload,
       state: acked ? 'decided' : 'unseen',
       created_at: t.at,
-    })
+    }
+    if (t.bot) card.bot = t.bot
+    out.push(card)
   }
   return out
 }
