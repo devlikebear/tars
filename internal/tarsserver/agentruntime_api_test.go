@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/devlikebear/tars/internal/agentruntime"
+	"github.com/devlikebear/tars/internal/agentruntime/agentruntimetest"
 	"github.com/devlikebear/tars/internal/config"
 	"github.com/devlikebear/tars/internal/session"
 	"github.com/rs/zerolog"
@@ -30,6 +31,7 @@ func newTestAgentRuntimeWithStore(t *testing.T) (*agentruntime.Runtime, *session
 	t.Helper()
 	store := session.NewStore(filepath.Join(t.TempDir(), "workspace"))
 	rt := agentruntime.NewRuntime(agentruntime.RuntimeOptions{
+		CheckSession:                     agentruntimetest.AllowAllSessions(t),
 		Enabled:                          true,
 		WorkspaceDir:                     t.TempDir(),
 		SessionStore:                     store,
@@ -81,6 +83,7 @@ func TestAgentRunsAPIHandler_RestartFromCheckpoint(t *testing.T) {
 	store := session.NewStore(filepath.Join(t.TempDir(), "workspace"))
 	callCount := 0
 	runtime := agentruntime.NewRuntime(agentruntime.RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		SessionStore: store,
 		RunPrompt: func(_ context.Context, _ string, prompt string) (string, error) {
@@ -145,6 +148,7 @@ func TestAgentRunsAPIHandler_RestartFromCheckpoint(t *testing.T) {
 func TestAgentRunsAPIHandler_UnsafePendingEffectRequiresExplicitDecision(t *testing.T) {
 	store := session.NewStore(filepath.Join(t.TempDir(), "workspace"))
 	runtime := agentruntime.NewRuntime(agentruntime.RuntimeOptions{
+		CheckSession:               agentruntimetest.AllowAllSessions(t),
 		Enabled:                    true,
 		SessionStore:               store,
 		RunPromptCheckpointSupport: agentruntime.ExecutorCheckpointSupport{Capability: agentruntime.CheckpointCapabilityReplay},
@@ -419,6 +423,7 @@ func TestAgentRunsAPIHandler_AgentsListIncludesAllowlistPolicyValues(t *testing.
 		t.Fatalf("new prompt executor: %v", err)
 	}
 	runtime := agentruntime.NewRuntime(agentruntime.RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		SessionStore: store,
 		Executors:    []agentruntime.AgentExecutor{promptExecutor},
@@ -540,6 +545,7 @@ func TestAgentRuntimeSubagentsAPIHandler_ListIncludesTiersAndRunTelemetry(t *tes
 		t.Fatalf("new prompt executor: %v", err)
 	}
 	runtime := agentruntime.NewRuntime(agentruntime.RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		SessionStore: store,
 		Executors:    []agentruntime.AgentExecutor{promptExecutor},
@@ -657,6 +663,7 @@ func TestAgentRuntimeSubagentsAPIHandler_DetailMarksMissingTier(t *testing.T) {
 		t.Fatalf("new prompt executor: %v", err)
 	}
 	runtime := agentruntime.NewRuntime(agentruntime.RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		SessionStore: store,
 		Executors:    []agentruntime.AgentExecutor{promptExecutor},
@@ -741,6 +748,7 @@ func TestAgentRuntimeSubagentsAPIHandler_PatchWorkspaceTierReloadsExecutor(t *te
 	}
 	executors := buildAgentRuntimeExecutors(cfg, runPrompt, zerolog.New(io.Discard))
 	runtime := agentruntime.NewRuntime(agentruntime.RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		SessionStore: store,
 		Executors:    executors,
@@ -822,6 +830,7 @@ func TestAgentRuntimeSubagentsAPIHandler_PatchRejectsUnknownTier(t *testing.T) {
 	}
 	store := session.NewStore(filepath.Join(workspaceDir, "sessions"))
 	runtime := agentruntime.NewRuntime(agentruntime.RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		SessionStore: store,
 		Executors: buildAgentRuntimeExecutors(cfg, func(_ context.Context, _ string, _ string, _ []string, _ string, _ *agentruntime.ProviderOverride) (string, error) {
@@ -876,6 +885,7 @@ func TestAgentRuntimeSubagentsAPIHandler_BuilderCreateDraftAndApply(t *testing.T
 		return "ok", nil
 	}
 	runtime := agentruntime.NewRuntime(agentruntime.RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		SessionStore: store,
 		Executors:    buildAgentRuntimeExecutors(cfg, runPrompt, zerolog.New(io.Discard)),
@@ -1083,6 +1093,7 @@ func TestAgentRuntimeSubagentsAPIHandler_BuilderEditAndArchiveRequiresConfirm(t 
 		return "ok", nil
 	}
 	runtime := agentruntime.NewRuntime(agentruntime.RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		SessionStore: store,
 		Executors:    buildAgentRuntimeExecutors(cfg, runPrompt, zerolog.New(io.Discard)),
@@ -1253,6 +1264,7 @@ func TestAgentRunsAPIHandler_SpawnUnknownAgentReturnsDiagnosticCode(t *testing.T
 func TestAgentRunsAPIHandler_Cancel(t *testing.T) {
 	store := session.NewStore(filepath.Join(t.TempDir(), "workspace"))
 	runtime := agentruntime.NewRuntime(agentruntime.RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		SessionStore: store,
 		RunPrompt: func(ctx context.Context, _ string, _ string) (string, error) {
@@ -1484,14 +1496,15 @@ func TestAgentRuntimeAPIHandler_StatusWhenRuntimeMissingHasConsistentDefaults(t 
 func TestAgentRuntimeAPIHandler_StatusIncludesPersistenceTelemetryValues(t *testing.T) {
 	workspaceDir := t.TempDir()
 	runtime := agentruntime.NewRuntime(agentruntime.RuntimeOptions{
-		Enabled:                                   true,
-		WorkspaceDir:                              workspaceDir,
-		SessionStore:                              session.NewStore(filepath.Join(workspaceDir, "workspace")),
-		RunPrompt:                                 func(_ context.Context, _ string, prompt string) (string, error) { return prompt, nil },
-		AgentRuntimePersistenceEnabled:            true,
-		AgentRuntimeRunsPersistenceEnabled:        true,
-		AgentRuntimeChannelsPersistenceEnabled:    false,
-		AgentRuntimeRunsMaxRecords:                50,
+		CheckSession:                           agentruntimetest.AllowAllSessions(t),
+		Enabled:                                true,
+		WorkspaceDir:                           workspaceDir,
+		SessionStore:                           session.NewStore(filepath.Join(workspaceDir, "workspace")),
+		RunPrompt:                              func(_ context.Context, _ string, prompt string) (string, error) { return prompt, nil },
+		AgentRuntimePersistenceEnabled:         true,
+		AgentRuntimeRunsPersistenceEnabled:     true,
+		AgentRuntimeChannelsPersistenceEnabled: false,
+		AgentRuntimeRunsMaxRecords:             50,
 		AgentRuntimeChannelsMaxMessagesPerChannel: 10,
 		AgentRuntimePersistenceDir:                filepath.Join(workspaceDir, "_shared", "agentruntime"),
 		AgentRuntimeRestoreOnStartup:              true,
@@ -1656,6 +1669,7 @@ func TestAgentRuntimeAPIHandler_ReportDetailEndpointsBehindArchiveFlag(t *testin
 
 	store := session.NewStore(filepath.Join(t.TempDir(), "workspace"))
 	archiveRuntime := agentruntime.NewRuntime(agentruntime.RuntimeOptions{
+		CheckSession:                     agentruntimetest.AllowAllSessions(t),
 		Enabled:                          true,
 		WorkspaceDir:                     t.TempDir(),
 		SessionStore:                     store,
@@ -1740,6 +1754,7 @@ func TestAgentRuntimeAPIHandler_ReloadRefreshesWorkspaceAgents(t *testing.T) {
 		return "ok", nil
 	}
 	runtime := agentruntime.NewRuntime(agentruntime.RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		WorkspaceDir: workspace,
 		SessionStore: store,

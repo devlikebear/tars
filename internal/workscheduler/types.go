@@ -50,7 +50,11 @@ type ExecutionResult struct {
 	Succeeded  bool
 	OutputJSON json.RawMessage
 	Error      string
-	Usage      workstore.StepAttemptUsage
+	// NoRetry hands a failed step to a person at once. It is only for a step
+	// refused before it started, which would be refused again: the attempt
+	// does not count as a failure of the capabilities it names.
+	NoRetry bool
+	Usage   workstore.StepAttemptUsage
 }
 
 type VerifierIdentity struct {

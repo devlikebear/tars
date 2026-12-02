@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/devlikebear/tars/internal/agentruntime/agentruntimetest"
 	"github.com/devlikebear/tars/internal/session"
 )
 
@@ -36,7 +37,7 @@ func TestRecoveryModesReplayCommittedEffectAndCarrySiblingResults(t *testing.T) 
 	if err != nil {
 		t.Fatalf("new executor: %v", err)
 	}
-	rt := NewRuntime(RuntimeOptions{Enabled: true, SessionStore: session.NewStore(t.TempDir()), Executors: []AgentExecutor{executor}, DefaultAgent: "worker"})
+	rt := NewRuntime(RuntimeOptions{CheckSession: agentruntimetest.AllowAllSessions(t), Enabled: true, SessionStore: session.NewStore(t.TempDir()), Executors: []AgentExecutor{executor}, DefaultAgent: "worker"})
 	t.Cleanup(func() { closeAgentRuntime(t, rt) })
 	first, err := rt.Spawn(context.Background(), SpawnRequest{Prompt: "parallel work"})
 	if err != nil {
@@ -76,7 +77,7 @@ func TestRecoveryRequiresHumanDecisionForPendingUnsafeEffect(t *testing.T) {
 		}
 		return errors.New("crash after effect")
 	})
-	rt := NewRuntime(RuntimeOptions{Enabled: true, SessionStore: session.NewStore(t.TempDir()), Executors: []AgentExecutor{executor}, DefaultAgent: "effect-worker"})
+	rt := NewRuntime(RuntimeOptions{CheckSession: agentruntimetest.AllowAllSessions(t), Enabled: true, SessionStore: session.NewStore(t.TempDir()), Executors: []AgentExecutor{executor}, DefaultAgent: "effect-worker"})
 	t.Cleanup(func() { closeAgentRuntime(t, rt) })
 	first, err := rt.Spawn(context.Background(), SpawnRequest{Prompt: "send"})
 	if err != nil {
@@ -113,7 +114,7 @@ func TestRecoveryResumeRequiresAndPassesProviderContinuation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new executor: %v", err)
 	}
-	rt := NewRuntime(RuntimeOptions{Enabled: true, SessionStore: session.NewStore(t.TempDir()), Executors: []AgentExecutor{executor}, DefaultAgent: "resumable"})
+	rt := NewRuntime(RuntimeOptions{CheckSession: agentruntimetest.AllowAllSessions(t), Enabled: true, SessionStore: session.NewStore(t.TempDir()), Executors: []AgentExecutor{executor}, DefaultAgent: "resumable"})
 	t.Cleanup(func() { closeAgentRuntime(t, rt) })
 	first, err := rt.Spawn(context.Background(), SpawnRequest{Prompt: "continue"})
 	if err != nil {
@@ -162,7 +163,7 @@ func TestRecoveryPreservesDurableWorkCorrelation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new executor: %v", err)
 	}
-	rt := NewRuntime(RuntimeOptions{Enabled: true, SessionStore: session.NewStore(t.TempDir()), Executors: []AgentExecutor{executor}, DefaultAgent: "worker"})
+	rt := NewRuntime(RuntimeOptions{CheckSession: agentruntimetest.AllowAllSessions(t), Enabled: true, SessionStore: session.NewStore(t.TempDir()), Executors: []AgentExecutor{executor}, DefaultAgent: "worker"})
 	t.Cleanup(func() { closeAgentRuntime(t, rt) })
 	first, err := rt.Spawn(context.Background(), SpawnRequest{
 		Prompt: "continue durable work", WorkID: "work-7", TaskID: "task-7", FlowID: "flow-7", StepID: "step-7",

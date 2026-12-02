@@ -36,6 +36,20 @@ func (r *Runtime) executeRun(ctx context.Context, runID string) {
 	}
 	defer r.releaseExecutionSlot()
 
+	// Again after the wait for a slot, before the prompt is saved.
+	if err := r.checkSessions(state.req.WorkspaceID, state.sessions...); err != nil {
+		r.mu.Lock()
+		refused := state.run.Status != RunStatusCanceled
+		if refused {
+			r.finalizeRunLocked(state, "", PromptExecutionMetadata{}, err, nil)
+		}
+		r.mu.Unlock()
+		if refused {
+			r.persistSnapshot()
+			return
+		}
+	}
+
 	executor, runSnapshot, ok := r.startRunExecution(state)
 	if !ok {
 		return
@@ -417,7 +431,7 @@ func (r *Runtime) appendRunSummaryToMain(run Run, response string, awaited bool)
 	summary := buildRunSummaryMessage(run, response)
 	if r.resultRouter != nil {
 		note := ""
-		if targetSessionID != "" {
+		if targetSessionID != "" && !run.SessionRefused() {
 			note = summary
 		}
 		if r.resultRouter(FinishedRun{Run: run, Awaited: awaited, NoteSessionID: targetSessionID, Note: note}) {
@@ -425,6 +439,11 @@ func (r *Runtime) appendRunSummaryToMain(run Run, response string, awaited bool)
 		}
 	}
 	if targetSessionID == "" {
+		return
+	}
+	// A refused run leaves nothing in a session: it may be that one. The
+	// run's own record and event say why.
+	if run.SessionRefused() {
 		return
 	}
 	_ = r.appendSessionMessage(run.WorkspaceID, targetSessionID, "system", summary, r.nowFn().UTC())

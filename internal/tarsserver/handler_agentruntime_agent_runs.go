@@ -97,6 +97,9 @@ func handleAgentRunSpawn(w http.ResponseWriter, r *http.Request, runtime *agentr
 		Prompt:      message,
 		Agent:       req.Agent,
 	})
+	if writeIfTurnRefused(w, err) {
+		return
+	}
 	if err != nil {
 		writeJSON(w, spawnErrorStatus(err), map[string]string{
 			"error": err.Error(),
@@ -361,6 +364,9 @@ func handleAgentRunByID(w http.ResponseWriter, r *http.Request, runtime *agentru
 			Mode:                  req.Mode,
 			ConfirmUnsafeRecovery: req.ConfirmUnsafeRecovery,
 		})
+		if writeIfTurnRefused(w, err) {
+			return
+		}
 		if err != nil {
 			logger.Error().Err(err).Str("run_id", runID).Msg("restart run failed")
 			writeJSON(w, restartErrorStatus(err), map[string]string{"error": err.Error(), "code": restartErrorCode(err)})

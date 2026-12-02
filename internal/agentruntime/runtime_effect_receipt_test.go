@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/devlikebear/tars/internal/agentruntime/agentruntimetest"
 	"github.com/devlikebear/tars/internal/session"
 	"github.com/devlikebear/tars/internal/workstore"
 )
@@ -150,7 +151,8 @@ func effectTestExecutor(t *testing.T, execute func(context.Context) error) Agent
 func newRuntimeWithEffectLedger(t *testing.T, ledger *workstore.Store, executor AgentExecutor) *Runtime {
 	t.Helper()
 	rt := NewRuntime(RuntimeOptions{
-		Enabled: true, SessionStore: session.NewStore(t.TempDir()),
+		CheckSession: agentruntimetest.AllowAllSessions(t),
+		Enabled:      true, SessionStore: session.NewStore(t.TempDir()),
 		Executors: []AgentExecutor{executor}, DefaultAgent: "effect-worker",
 	})
 	rt.SetEffectReceiptStore(ledger)

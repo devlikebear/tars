@@ -352,6 +352,7 @@ func buildAPIMux(
 		WorkspaceDir:                              cfg.WorkspaceDir,
 		SessionStore:                              sessionStore,
 		SessionStoreForWorkspace:                  sessionStoreResolver,
+		CheckSession:                              checkSessionTurn,
 		RunPrompt:                                 apiRunPrompt,
 		RunPromptCheckpointSupport:                agentruntime.ExecutorCheckpointSupport{Capability: agentruntime.CheckpointCapabilityResumableStep},
 		Executors:                                 nil,

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/devlikebear/tars/internal/agentruntime/agentruntimetest"
 	"github.com/devlikebear/tars/internal/session"
 )
 
@@ -27,6 +28,7 @@ func TestRuntime_ExecutionSemaphoreKeepsSecondRunAcceptedUntilSlotFree(t *testin
 		t.Fatalf("new prompt executor: %v", err)
 	}
 	rt := NewRuntime(RuntimeOptions{
+		CheckSession:                    agentruntimetest.AllowAllSessions(t),
 		Enabled:                         true,
 		SessionStore:                    store,
 		Executors:                       []AgentExecutor{executor},

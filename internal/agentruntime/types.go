@@ -372,10 +372,13 @@ type ReportChannels struct {
 }
 
 type RuntimeOptions struct {
-	Enabled                                   bool
-	WorkspaceDir                              string
-	SessionStore                              *session.Store
-	SessionStoreForWorkspace                  func(workspaceID string) *session.Store
+	Enabled                  bool
+	WorkspaceDir             string
+	SessionStore             *session.Store
+	SessionStoreForWorkspace func(workspaceID string) *session.Store
+	// CheckSession reports why no run may use a session, nil when one may.
+	// It is required: without it every run is refused (session_check.go).
+	CheckSession                              func(store *session.Store, sessionID string) error
 	RunPrompt                                 func(ctx context.Context, runLabel string, prompt string) (string, error)
 	RunPromptCheckpointSupport                ExecutorCheckpointSupport
 	Executors                                 []AgentExecutor
@@ -422,6 +425,9 @@ type runState struct {
 	cancel   context.CancelFunc
 	done     chan struct{}
 	closed   bool
+	// sessions are those checked before the run starts. They never change,
+	// and a run restored after a restart has none.
+	sessions []string
 	// waiters counts Wait calls currently blocked on this run (guarded by
 	// Runtime.mu). A run that ends with a waiter hands its result to that
 	// caller — a chat turn's subagent or sessions_send tool — so it is

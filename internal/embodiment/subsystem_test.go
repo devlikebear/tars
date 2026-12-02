@@ -2,12 +2,15 @@ package embodiment
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/devlikebear/tars/internal/agentruntime"
 	"github.com/devlikebear/tars/internal/config"
 	"github.com/rs/zerolog"
 )
@@ -211,5 +214,60 @@ func TestSubsystemActDropsUnknownProvider(t *testing.T) {
 	res := subsystem.Act(context.Background(), "ghost", BodyAction{Kind: ActionExpress, Payload: map[string]any{"emotion": "happy"}})
 	if !res.Dropped || res.Reason != "unknown_provider" || len(dispatcher.actions) != 0 {
 		t.Fatalf("result = %+v", res)
+	}
+}
+
+type refusingCognitionRuntime struct {
+	fakeCognitionRuntime
+	err error
+}
+
+func (r *refusingCognitionRuntime) Spawn(ctx context.Context, req agentruntime.SpawnRequest) (agentruntime.Run, error) {
+	if r.err != nil {
+		return agentruntime.Run{}, r.err
+	}
+	return r.fakeCognitionRuntime.Spawn(ctx, req)
+}
+
+// A refused percept ran nothing, so sending it again must not find the
+// trigger already used and be answered as if it had been handled.
+func TestSubsystemRefusedPerceptDoesNotUseItsTrigger(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err     error
+		trigger bool
+	}{
+		"refused":           {fmt.Errorf("refused: %w", agentruntime.ErrSessionRefused), true},
+		"failed, as it was": {errors.New("spawn failed"), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rt := &refusingCognitionRuntime{fakeCognitionRuntime: fakeCognitionRuntime{waitCh: make(chan struct{})}, err: tc.err}
+			defer close(rt.waitCh)
+			now := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+			subsystem := NewWithOptions(config.EmbodimentConfig{
+				Enabled: true,
+				Providers: []config.EmbodimentProviderConfig{{
+					Name: "stackchan", Enabled: true, Transport: "webhook", Capabilities: []string{"hearing"},
+					MinTriggerInterval: "30s", MaxTriggersPerHour: 1,
+				}},
+			}, zerolog.New(io.Discard), Options{Runtime: rt, DefaultSessionID: "main", Now: func() time.Time { return now }})
+			percept := map[string]any{"x-embodiment": true, "modality": "audio", "owner": "owner", "summary": "hello"}
+
+			for range 2 {
+				_, err := subsystem.IngestPayload(context.Background(), "stackchan", percept)
+				if tc.trigger && !errors.Is(err, tc.err) {
+					t.Fatalf("error = %v", err)
+				}
+			}
+			rt.err = nil
+			result, err := subsystem.IngestPayload(context.Background(), "stackchan", percept)
+			if err != nil || result.CognitionResult.Triggered != tc.trigger {
+				t.Fatalf("sent again = %+v, %v", result, err)
+			}
+			// What did run still counts toward both limits.
+			result, err = subsystem.IngestPayload(context.Background(), "stackchan", percept)
+			if err != nil || result.Decision.Trigger {
+				t.Fatalf("after a run = %+v, %v", result, err)
+			}
+		})
 	}
 }

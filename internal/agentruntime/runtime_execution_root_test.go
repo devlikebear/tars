@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/devlikebear/tars/internal/agentruntime/agentruntimetest"
 	"github.com/devlikebear/tars/internal/session"
 )
 
@@ -26,7 +27,8 @@ func TestRuntimePropagatesDurableExecutionRoot(t *testing.T) {
 		t.Fatalf("new prompt executor: %v", err)
 	}
 	runtime := NewRuntime(RuntimeOptions{
-		Enabled: true, SessionStore: session.NewStore(t.TempDir()),
+		CheckSession: agentruntimetest.AllowAllSessions(t),
+		Enabled:      true, SessionStore: session.NewStore(t.TempDir()),
 		Executors: []AgentExecutor{executor}, DefaultAgent: "worker", WorkspaceDir: t.TempDir(),
 	})
 	t.Cleanup(func() { closeAgentRuntime(t, runtime) })
@@ -51,7 +53,7 @@ func TestRuntimePropagatesDurableExecutionRoot(t *testing.T) {
 func TestRuntimeRejectsUnavailableExecutionRoot(t *testing.T) {
 	t.Parallel()
 
-	runtime := NewRuntime(RuntimeOptions{Enabled: true, SessionStore: session.NewStore(t.TempDir())})
+	runtime := NewRuntime(RuntimeOptions{CheckSession: agentruntimetest.AllowAllSessions(t), Enabled: true, SessionStore: session.NewStore(t.TempDir())})
 	t.Cleanup(func() { closeAgentRuntime(t, runtime) })
 	if _, err := runtime.Spawn(context.Background(), SpawnRequest{Prompt: "work", ExecutionRoot: filepath.Join(t.TempDir(), "missing")}); err == nil {
 		t.Fatal("spawn accepted an unavailable execution root")

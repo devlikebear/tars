@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/devlikebear/tars/internal/agentruntime/agentruntimetest"
 	"github.com/devlikebear/tars/internal/session"
 )
 
@@ -41,6 +42,7 @@ func TestResolveSpawnSessionID_CreatesHiddenSubagentSessionWhenRequested(t *test
 func TestFinalizeRunLocked_PopulatesPolicyFailureMetadata(t *testing.T) {
 	fixedNow := time.Date(2026, 3, 7, 1, 2, 3, 0, time.UTC)
 	rt := NewRuntime(RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		SessionStore: session.NewStore(t.TempDir()),
 		Now: func() time.Time {
@@ -122,6 +124,7 @@ func TestFinalizeRunLocked_HiddenWorkerSessionAppendsSummaryToMain(t *testing.T)
 	}
 	fixedNow := time.Date(2026, 3, 7, 3, 4, 5, 0, time.UTC)
 	rt := NewRuntime(RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		SessionStore: store,
 		Now: func() time.Time {

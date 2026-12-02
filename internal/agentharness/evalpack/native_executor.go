@@ -120,6 +120,9 @@ func newNativeRuntime(root string, runPrompt func(context.Context, string, strin
 		return runPrompt(ctx, runLabel, prompt)
 	}
 	return agentruntime.NewRuntime(agentruntime.RuntimeOptions{
+		// Every session here was made by the scenario in its own temporary
+		// folder. There is no focus task to protect.
+		CheckSession:                           func(*session.Store, string) error { return nil },
 		Enabled:                                true,
 		WorkspaceDir:                           root,
 		SessionStore:                           session.NewStore(filepath.Join(root, "session-store")),

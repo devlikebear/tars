@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/devlikebear/tars/internal/agentruntime"
+	"github.com/devlikebear/tars/internal/agentruntime/agentruntimetest"
 	"github.com/devlikebear/tars/internal/buildinfo"
 	"github.com/devlikebear/tars/internal/cli"
 	"github.com/devlikebear/tars/internal/config"
@@ -1746,6 +1747,7 @@ func TestChatAPI_ToolCallSubagentsRun(t *testing.T) {
 		t.Fatalf("new explorer executor: %v", err)
 	}
 	runtime := agentruntime.NewRuntime(agentruntime.RuntimeOptions{
+		CheckSession:                    agentruntimetest.AllowAllSessions(t),
 		Enabled:                         true,
 		WorkspaceDir:                    root,
 		SessionStore:                    store,

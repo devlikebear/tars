@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/devlikebear/tars/internal/agentruntime"
+	"github.com/devlikebear/tars/internal/agentruntime/agentruntimetest"
 	"github.com/devlikebear/tars/internal/session"
 	"github.com/rs/zerolog"
 )
@@ -31,6 +32,7 @@ func TestAgentRunsAPIHandler_AgentRuntimeRunEventsEndpointStreamsRunLifecycle(t 
 		t.Fatalf("new prompt executor: %v", err)
 	}
 	runtime := agentruntime.NewRuntime(agentruntime.RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		SessionStore: store,
 		Executors:    []agentruntime.AgentExecutor{executor},

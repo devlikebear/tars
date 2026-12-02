@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/devlikebear/tars/internal/agentruntime/agentruntimetest"
 	"github.com/devlikebear/tars/internal/session"
 )
 
@@ -23,6 +24,7 @@ func TestRuntimeCapturesGitDiffTimelineForShellStyleChanges(t *testing.T) {
 
 	store := session.NewStore(t.TempDir())
 	rt := NewRuntime(RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		WorkspaceDir: repo,
 		SessionStore: store,

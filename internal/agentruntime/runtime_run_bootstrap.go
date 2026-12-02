@@ -26,14 +26,23 @@ func (r *Runtime) Spawn(ctx context.Context, req SpawnRequest) (Run, error) {
 	if sessionStore == nil {
 		return Run{}, fmt.Errorf("session store is not configured")
 	}
-	if executionRoot == "" {
-		executionRoot = parentSessionExecutionRoot(sessionStore, req.ParentSessionID)
-	}
-	req.ExecutionRoot = executionRoot
 	selectedAgent, executor, err := r.resolveExecutor(req.Agent)
 	if err != nil {
 		return Run{}, err
 	}
+	routedID, err := routedSessionID(req, agentRuntimeAgentInfo(executor), selectedAgent)
+	if err != nil {
+		return Run{}, err
+	}
+	// Before a session, a run or anything else is made.
+	sessions := r.spawnSessions(ctx, req, routedID)
+	if err := r.checkSessions(req.WorkspaceID, sessions...); err != nil {
+		return Run{}, err
+	}
+	if executionRoot == "" {
+		executionRoot = parentSessionExecutionRoot(sessionStore, req.ParentSessionID)
+	}
+	req.ExecutionRoot = executionRoot
 
 	sessionID, err := resolveSpawnSessionID(sessionStore, req, agentRuntimeAgentInfo(executor), selectedAgent)
 	if err != nil {
@@ -41,6 +50,7 @@ func (r *Runtime) Spawn(ctx context.Context, req SpawnRequest) (Run, error) {
 	}
 
 	runCtx, state := r.newAcceptedRunState(req, prompt, selectedAgent, executor, sessionID)
+	state.sessions = append(sessions, sessionID)
 	if err := r.registerAcceptedRunState(state); err != nil {
 		if state.cancel != nil {
 			state.cancel()
@@ -83,16 +93,25 @@ func parentSessionExecutionRoot(store *session.Store, parentSessionID string) st
 	return root
 }
 
-func resolveSpawnSessionID(sessionStore *session.Store, req SpawnRequest, info AgentInfo, selectedAgent string) (string, error) {
-	sessionID := strings.TrimSpace(req.SessionID)
+// routedSessionID is the existing session a run uses; "" makes a new one.
+func routedSessionID(req SpawnRequest, info AgentInfo, selectedAgent string) (string, error) {
 	switch normalizeSessionRoutingMode(info.SessionRoutingMode) {
 	case "new":
-		sessionID = ""
+		return "", nil
 	case "fixed":
-		sessionID = strings.TrimSpace(info.SessionFixedID)
+		sessionID := strings.TrimSpace(info.SessionFixedID)
 		if sessionID == "" {
 			return "", fmt.Errorf("agent %q is configured with fixed session routing but session_fixed_id is empty", selectedAgent)
 		}
+		return sessionID, nil
+	}
+	return strings.TrimSpace(req.SessionID), nil
+}
+
+func resolveSpawnSessionID(sessionStore *session.Store, req SpawnRequest, info AgentInfo, selectedAgent string) (string, error) {
+	sessionID, err := routedSessionID(req, info, selectedAgent)
+	if err != nil {
+		return "", err
 	}
 	if sessionID == "" {
 		if strings.TrimSpace(req.SessionKind) != "" || req.SessionHidden {

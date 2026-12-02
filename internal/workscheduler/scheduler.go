@@ -646,7 +646,7 @@ func (s *Scheduler) startActive(
 			WorkspaceID: claim.Step.WorkspaceID, WorkID: claim.Step.WorkID, StepID: claim.Step.ID,
 			AttemptID: claim.Attempt.ID, WorkerID: claim.Schedule.LeaseOwner,
 			Succeeded: result.Succeeded, OutputJSON: result.OutputJSON, ErrorText: strings.TrimSpace(result.Error),
-			Usage: result.Usage, ActorID: s.actorID,
+			NoRetry: result.NoRetry, Usage: result.Usage, ActorID: s.actorID,
 		})
 		completeCancel()
 		cancel()
@@ -665,6 +665,9 @@ func (s *Scheduler) startActive(
 			outcomeStatus := workstore.CapabilityOutcomeFailed
 			if result.Succeeded {
 				outcomeStatus = workstore.CapabilityOutcomeSucceeded
+			} else if result.NoRetry {
+				// It did not start, so it says nothing about the capability.
+				outcomeStatus, verifierStatus = workstore.CapabilityOutcomeCancelled, workstore.ProofStatusPending
 			}
 			outcomeCtx, outcomeCancel := context.WithTimeout(context.Background(), 5*time.Second)
 			if outcomeErr := s.recordCapabilityOutcomes(outcomeCtx, execution, outcomeStatus, verifierStatus, result.Usage.CostUSD, executionLatency); outcomeErr != nil {

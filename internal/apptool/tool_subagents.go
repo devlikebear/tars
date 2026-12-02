@@ -3,6 +3,7 @@ package apptool
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -106,6 +107,16 @@ func NewSubagentsRunTool(runtime *agentruntime.Runtime) Tool {
 				return JSONTextResult(map[string]any{
 					"message": fmt.Sprintf("subagent depth %d exceeds agentruntime_subagents_max_depth=%d", nextDepth, maxDepth),
 				}, true), nil
+			}
+
+			// Every task before the first one starts. The loop below reports
+			// any other problem with a task, as before.
+			for _, task := range input.Tasks {
+				taskAgent := firstNonEmptyString(task.Agent, agentName)
+				err := runtime.CheckSpawn(ctx, agentruntime.SpawnRequest{WorkspaceID: workspaceID, Agent: taskAgent})
+				if errors.Is(err, agentruntime.ErrSessionRefused) {
+					return JSONTextResult(map[string]any{"message": err.Error()}, true), nil
+				}
 			}
 
 			timeout := input.TimeoutMS

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/devlikebear/tars/internal/agentruntime/agentruntimetest"
 	"github.com/devlikebear/tars/internal/session"
 )
 
@@ -22,7 +23,7 @@ func newRouterTestRun(t *testing.T) (*Runtime, *session.Store, session.Session, 
 		t.Fatalf("ensure worker: %v", err)
 	}
 	fixedNow := time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)
-	rt := NewRuntime(RuntimeOptions{Enabled: true, SessionStore: store, Now: func() time.Time { return fixedNow }})
+	rt := NewRuntime(RuntimeOptions{CheckSession: agentruntimetest.AllowAllSessions(t), Enabled: true, SessionStore: store, Now: func() time.Time { return fixedNow }})
 	t.Cleanup(func() { closeAgentRuntime(t, rt) })
 	state := &runState{
 		run: Run{

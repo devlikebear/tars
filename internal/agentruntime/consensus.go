@@ -121,6 +121,12 @@ func (r *Runtime) runConsensus(ctx context.Context, state *runState, executor Ag
 		return "", err
 	}
 	defer r.consensusRuns.Release()
+	// Again after this wait, before any model is called. The prompt is
+	// already saved in the run's own session.
+	if err := r.checkSessions(state.req.WorkspaceID, state.sessions...); err != nil {
+		markConsensusOutcome(decision, sessionRefusedCode, r.nowFn())
+		return "", err
+	}
 	consensusCtx, cancel := context.WithTimeout(ctx, time.Duration(r.opts.AgentRuntimeConsensusTimeoutSeconds)*time.Second)
 	defer cancel()
 

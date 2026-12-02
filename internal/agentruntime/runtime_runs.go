@@ -2,6 +2,7 @@ package agentruntime
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -215,6 +216,8 @@ func classifyRunDiagnostic(err error) (string, string) {
 	}
 	lower := strings.ToLower(reason)
 	switch {
+	case errors.Is(err, ErrSessionRefused):
+		return sessionRefusedCode, reason
 	case strings.Contains(lower, "tool not injected for this request"):
 		return "policy_tool_blocked", reason
 	case strings.Contains(lower, "repeated tool call pattern"):

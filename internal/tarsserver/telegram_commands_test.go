@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/devlikebear/tars/internal/agentruntime"
+	"github.com/devlikebear/tars/internal/agentruntime/agentruntimetest"
 	"github.com/devlikebear/tars/internal/cron"
 	"github.com/devlikebear/tars/internal/session"
 	"github.com/rs/zerolog"
@@ -363,6 +364,7 @@ func TestTelegramCommand_Allowed_AgentRuntimeStatus(t *testing.T) {
 	workspace := t.TempDir()
 	store := session.NewStore(workspace)
 	runtime := agentruntime.NewRuntime(agentruntime.RuntimeOptions{
+		CheckSession:            agentruntimetest.AllowAllSessions(t),
 		Enabled:                 true,
 		WorkspaceDir:            workspace,
 		SessionStore:            store,

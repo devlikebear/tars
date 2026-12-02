@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/devlikebear/tars/internal/agentruntime"
+	"github.com/devlikebear/tars/internal/agentruntime/agentruntimetest"
 	"github.com/devlikebear/tars/internal/config"
 	"github.com/devlikebear/tars/internal/session"
 	"github.com/devlikebear/tars/internal/usage"
@@ -24,7 +25,8 @@ func TestBuildWorkSchedulerHonorsRollbackAndValidatesLease(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = ledger.Close() })
 	runtime := agentruntime.NewRuntime(agentruntime.RuntimeOptions{
-		Enabled: true, WorkspaceDir: workspaceDir, SessionStore: session.NewStore(workspaceDir),
+		CheckSession: agentruntimetest.AllowAllSessions(t),
+		Enabled:      true, WorkspaceDir: workspaceDir, SessionStore: session.NewStore(workspaceDir),
 	})
 	t.Cleanup(func() { _ = runtime.Close(context.Background()) })
 
@@ -44,7 +46,8 @@ func TestBuildWorkSchedulerHonorsRollbackAndValidatesLease(t *testing.T) {
 
 	cfg.WorkLedger.Enabled = true
 	disabledRuntime := agentruntime.NewRuntime(agentruntime.RuntimeOptions{
-		Enabled: false, WorkspaceDir: workspaceDir, SessionStore: session.NewStore(workspaceDir),
+		CheckSession: agentruntimetest.AllowAllSessions(t),
+		Enabled:      false, WorkspaceDir: workspaceDir, SessionStore: session.NewStore(workspaceDir),
 	})
 	t.Cleanup(func() { _ = disabledRuntime.Close(context.Background()) })
 	if scheduler, err = buildWorkSchedulerIfEnabled(cfg, ledger, disabledRuntime, zerolog.Nop()); err != nil || scheduler != nil {

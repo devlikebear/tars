@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/devlikebear/tars/internal/agentruntime/agentruntimetest"
 	"github.com/devlikebear/tars/internal/session"
 )
 
@@ -70,7 +71,8 @@ func TestAutomaticConsensusRecordsDecisionBudgetAndObservedResult(t *testing.T) 
 func newConsensusDecisionTestRuntime(t *testing.T) *Runtime {
 	t.Helper()
 	runtime := NewRuntime(RuntimeOptions{
-		Enabled: true, SessionStore: session.NewStore(t.TempDir()), AgentRuntimeConsensusEnabled: true,
+		CheckSession: agentruntimetest.AllowAllSessions(t),
+		Enabled:      true, SessionStore: session.NewStore(t.TempDir()), AgentRuntimeConsensusEnabled: true,
 		AgentRuntimeConsensusMaxFanout: 3, AgentRuntimeConsensusBudgetTokens: 20000,
 		AgentRuntimeConsensusBudgetUSD: 0.5, AgentRuntimeConsensusTimeoutSeconds: 5,
 		RunPrompt: func(_ context.Context, _ string, prompt string) (string, error) {

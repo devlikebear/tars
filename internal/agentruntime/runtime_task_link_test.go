@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/devlikebear/tars/internal/agentruntime/agentruntimetest"
 	"github.com/devlikebear/tars/internal/session"
 )
 
@@ -14,6 +15,7 @@ import (
 func TestSpawn_PreservesTaskID(t *testing.T) {
 	store := session.NewStore(t.TempDir())
 	rt := NewRuntime(RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		SessionStore: store,
 		RunPrompt: func(_ context.Context, _ string, prompt string) (string, error) {
@@ -49,6 +51,7 @@ func TestSpawn_PreservesTaskID(t *testing.T) {
 func TestSpawn_EmptyTaskID(t *testing.T) {
 	store := session.NewStore(t.TempDir())
 	rt := NewRuntime(RuntimeOptions{
+		CheckSession: agentruntimetest.AllowAllSessions(t),
 		Enabled:      true,
 		SessionStore: store,
 		RunPrompt: func(_ context.Context, _ string, prompt string) (string, error) {

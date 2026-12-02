@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/devlikebear/tars/internal/agentruntime/agentruntimetest"
 	"github.com/devlikebear/tars/internal/session"
 )
 
@@ -33,7 +34,8 @@ func TestLegacyCheckpointNormalizesToPromptV0RetryOnly(t *testing.T) {
 	}
 
 	rt := NewRuntime(RuntimeOptions{
-		Enabled: true, SessionStore: session.NewStore(t.TempDir()),
+		CheckSession: agentruntimetest.AllowAllSessions(t),
+		Enabled:      true, SessionStore: session.NewStore(t.TempDir()),
 		AgentRuntimePersistenceEnabled: true, AgentRuntimeRunsPersistenceEnabled: true,
 		AgentRuntimePersistenceDir: persistenceDir, AgentRuntimeRestoreOnStartup: true,
 		RunPrompt: func(context.Context, string, string) (string, error) { return "", nil },
@@ -70,7 +72,8 @@ func TestNewCheckpointsDeclareVersionCapabilityAndReason(t *testing.T) {
 		t.Fatalf("new prompt executor: %v", err)
 	}
 	rt := NewRuntime(RuntimeOptions{
-		Enabled: true, SessionStore: session.NewStore(t.TempDir()), Executors: []AgentExecutor{executor}, DefaultAgent: "recoverable",
+		CheckSession: agentruntimetest.AllowAllSessions(t),
+		Enabled:      true, SessionStore: session.NewStore(t.TempDir()), Executors: []AgentExecutor{executor}, DefaultAgent: "recoverable",
 	})
 	t.Cleanup(func() { closeAgentRuntime(t, rt) })
 	run, err := rt.Spawn(context.Background(), SpawnRequest{Prompt: "do work"})

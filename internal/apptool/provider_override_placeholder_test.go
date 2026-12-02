@@ -6,12 +6,14 @@ import (
 	"testing"
 
 	"github.com/devlikebear/tars/internal/agentruntime"
+	"github.com/devlikebear/tars/internal/agentruntime/agentruntimetest"
 )
 
 func TestResolveTaskProviderOverride(t *testing.T) {
 	newRuntime := func(aliases ...string) *agentruntime.Runtime {
 		return agentruntime.NewRuntime(agentruntime.RuntimeOptions{
-			Enabled: true, WorkspaceDir: t.TempDir(),
+			CheckSession: agentruntimetest.AllowAllSessions(t),
+			Enabled:      true, WorkspaceDir: t.TempDir(),
 			ResolveProviderOverride: func(_ string, override *agentruntime.ProviderOverride) (agentruntime.ResolvedProviderOverride, error) {
 				for _, alias := range aliases {
 					if alias == override.Alias {

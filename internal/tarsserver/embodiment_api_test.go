@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/devlikebear/tars/internal/agentruntime"
+	"github.com/devlikebear/tars/internal/agentruntime/agentruntimetest"
 	"github.com/devlikebear/tars/internal/config"
 	"github.com/devlikebear/tars/internal/embodiment"
 	"github.com/devlikebear/tars/internal/session"
@@ -106,6 +107,7 @@ func TestWebhookInboundNonEmbodimentPayloadKeepsExistingBehavior(t *testing.T) {
 
 func TestEmbodimentPerceptAPIIngestsAndPersists(t *testing.T) {
 	runtime := agentruntime.NewRuntime(agentruntime.RuntimeOptions{
+		CheckSession:           agentruntimetest.AllowAllSessions(t),
 		Enabled:                true,
 		WorkspaceDir:           t.TempDir(),
 		ChannelsWebhookEnabled: true,
@@ -143,6 +145,7 @@ func TestEmbodimentPerceptAPIIngestsAndPersists(t *testing.T) {
 
 func TestEmbodimentPerceptAPIEmitsCompanionFeedbackEvent(t *testing.T) {
 	runtime := agentruntime.NewRuntime(agentruntime.RuntimeOptions{
+		CheckSession:           agentruntimetest.AllowAllSessions(t),
 		Enabled:                true,
 		WorkspaceDir:           t.TempDir(),
 		ChannelsWebhookEnabled: true,
@@ -200,6 +203,7 @@ func TestEmbodimentPerceptAPITriggersAgentRuntimeForOwnerVoice(t *testing.T) {
 		t.Fatalf("create session: %v", err)
 	}
 	runtime := agentruntime.NewRuntime(agentruntime.RuntimeOptions{
+		CheckSession:           agentruntimetest.AllowAllSessions(t),
 		Enabled:                true,
 		WorkspaceDir:           t.TempDir(),
 		SessionStore:           store,
