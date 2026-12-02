@@ -342,6 +342,11 @@ func (s *initiativeSpeaker) writeMessage(sessionID string, req initiative.SpeakR
 			Ref:     initiativeMessageRef(req),
 		},
 	}
+	// Never into a focus pipeline's own team (its Telegram reply session
+	// could name one).
+	if err := refusePrivateSession(s.store, sessionID, nil); err != nil {
+		return err
+	}
 	path := s.store.TranscriptPath(sessionID)
 	if err := session.AppendMessage(path, msg); err != nil {
 		return err

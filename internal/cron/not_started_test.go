@@ -311,3 +311,69 @@ func TestConcurrentRefusalsStartOnePeriod(t *testing.T) {
 		t.Fatalf("%d refusals started a period, want 1", news)
 	}
 }
+
+func paused() error { return Paused("session_private", errRefused) }
+
+// A paused job is kept, turned off with its reason, and records no run. Only
+// the first refusal is new; turning it on clears the reason.
+func TestAPausedJobIsKeptAndTurnedOff(t *testing.T) {
+	root := t.TempDir()
+	store := NewStore(root)
+	job := createJob(t, store, "at:2026-12-02T08:00:00Z", true)
+	at := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
+	var p *PausedError
+	errors.As(paused(), &p)
+
+	got, isNew, err := store.MarkPaused(job.ID, at, p)
+	if err != nil || !isNew || got.Enabled || got.Paused == nil || got.Paused.Code != "session_private" || got.LastRunAt != nil {
+		t.Fatalf("paused = %+v, new %v, %v", got, isNew, err)
+	}
+	if _, isNew, _ := NewStore(root).MarkPaused(job.ID, at.Add(time.Hour), p); isNew {
+		t.Fatal("a second refusal (after a restart) was new")
+	}
+	if _, err := store.MarkRunResult(job.ID, at, "", paused()); err != nil {
+		t.Fatal(err)
+	}
+	if runs := mustRuns(t, store, job.ID); len(runs) != 0 {
+		t.Fatalf("runs = %+v", runs)
+	}
+	on := true
+	got, err = store.Update(job.ID, UpdateInput{Enabled: &on})
+	if err != nil || !got.Enabled || got.Paused != nil {
+		t.Fatalf("turned on = %+v, %v", got, err)
+	}
+	if !errors.Is(paused(), errRefused) || paused().Error() != errRefused.Error() {
+		t.Fatal("Paused lost its cause")
+	}
+}
+
+// The session check refuses a job aimed at a session it may not use, when
+// it is made and when what aims it changes, but not a rename.
+func TestTheSessionCheckRefusesJobsAimedWhereTheyMayNotRun(t *testing.T) {
+	store := NewStore(t.TempDir())
+	store.SetSessionCheck(func(sessionID, sessionTarget string) error {
+		if sessionID == "private" || sessionTarget == "private" {
+			return errRefused
+		}
+		return nil
+	})
+	for _, in := range []CreateInput{
+		{Prompt: "p", Schedule: "every:1h", SessionID: "private"},
+		{Prompt: "p", Schedule: "every:1h", SessionTarget: "private"},
+	} {
+		if _, err := store.CreateWithOptions(in); !errors.Is(err, errRefused) {
+			t.Fatalf("create %+v: %v", in, err)
+		}
+	}
+	job := createJob(t, store, "every:1h", false)
+	target, name, on := "private", "renamed", true
+	if _, err := store.Update(job.ID, UpdateInput{SessionTarget: &target}); !errors.Is(err, errRefused) {
+		t.Fatalf("aim it there: %v", err)
+	}
+	if _, err := store.Update(job.ID, UpdateInput{Name: &name, Enabled: &on}); err != nil {
+		t.Fatalf("rename and turn on: %v", err)
+	}
+	if jobs, _ := store.List(); len(jobs) != 1 || jobs[0].SessionTarget == "private" {
+		t.Fatalf("jobs = %+v", jobs)
+	}
+}

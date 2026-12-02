@@ -85,6 +85,9 @@ func newCronAPIHandlerWithRunnerAndResolver(
 				DeleteAfterRun:    req.DeleteAfterRun != nil && *req.DeleteAfterRun,
 				HasDeleteAfterRun: req.DeleteAfterRun != nil,
 			})
+			if writeIfTurnRefused(w, err) {
+				return
+			}
 			if err != nil {
 				if strings.Contains(err.Error(), "required") || strings.Contains(err.Error(), "invalid") || strings.Contains(err.Error(), "payload") {
 					writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
@@ -157,6 +160,9 @@ func newCronAPIHandlerWithRunnerAndResolver(
 					Payload:        req.Payload,
 					DeleteAfterRun: req.DeleteAfterRun,
 				})
+				if writeIfTurnRefused(w, err) {
+					return
+				}
 				if err != nil {
 					switch {
 					case strings.Contains(err.Error(), "job not found"):

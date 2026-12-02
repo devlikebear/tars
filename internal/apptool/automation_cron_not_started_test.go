@@ -47,3 +47,22 @@ func TestCronRunToolKeepsAJobThatDidNotStart(t *testing.T) {
 		t.Fatalf("result = %s", result.Text())
 	}
 }
+
+// A job turned off for good says so, and is kept.
+func TestCronRunToolSaysAPausedJobIsTurnedOff(t *testing.T) {
+	store := cron.NewStore(t.TempDir())
+	job, err := store.CreateWithOptions(cron.CreateInput{Name: "j", Prompt: "p", Schedule: "every:1h", Enabled: true, HasEnable: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tl := NewCronRunTool(store, func(context.Context, cron.Job) (string, error) {
+		return "", cron.Paused("session_private", errors.New("private"))
+	})
+	result, err := tl.Execute(context.Background(), json.RawMessage(`{"job_id":"`+job.ID+`"}`))
+	if err != nil || !result.IsError || !strings.Contains(result.Text(), "kept but turned off") {
+		t.Fatalf("result = %s, %v", result.Text(), err)
+	}
+	if kept, err := store.Get(job.ID); err != nil || kept.Enabled {
+		t.Fatalf("job = %+v, %v", kept, err)
+	}
+}

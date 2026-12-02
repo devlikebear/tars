@@ -458,6 +458,10 @@ func NewCronRunTool(store *cron.Store, runJob func(ctx context.Context, job cron
 
 			response, runErr := runJob(ctx, job)
 			_, _ = store.MarkRunResult(job.ID, time.Now().UTC(), response, runErr)
+			var paused *cron.PausedError
+			if errors.As(runErr, &paused) {
+				return automationErrorResult(fmt.Sprintf("cron job did not start, and it is kept but turned off: %v", runErr)), nil
+			}
 			var refusal *cron.NotStartedError
 			if errors.As(runErr, &refusal) {
 				return automationErrorResult(fmt.Sprintf("cron job did not start, and it is kept: %v", runErr)), nil

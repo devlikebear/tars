@@ -1028,6 +1028,9 @@ func syncSessionTasksSnapshotToWorkLedger(ctx context.Context, ledger *workstore
 	if err != nil {
 		return fmt.Errorf("read session for work ledger sync: %w", err)
 	}
+	if sess.IsPrivate() {
+		return nil // A focus pipeline's own team stays out of the ledger.
+	}
 	sessionJSON, err := json.Marshal(sess)
 	if err != nil {
 		return fmt.Errorf("encode session for work ledger sync: %w", err)

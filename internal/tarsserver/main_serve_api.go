@@ -235,6 +235,7 @@ func buildAPIMux(
 		RunHistoryLimit: cfg.CronRunHistoryLimit,
 	})
 	opsManager := ops.NewManager(cfg.WorkspaceDir, ops.Options{})
+	cronStore.SetSessionCheck(cronSessionCheck(sessionStore))
 	cronStoreResolver := newWorkspaceCronStoreResolver(cfg.WorkspaceDir, cfg.CronRunHistoryLimit, cronStore)
 	activity := &runtimeActivity{}
 	broker := newEventBroker()
@@ -913,7 +914,7 @@ func buildAPIMux(
 
 	server := &http.Server{
 		Addr:    opts.APIAddr,
-		Handler: applyAPIMiddleware(cfg, logger, mux, stderr),
+		Handler: applyAPIMiddleware(cfg, logger, privateSessionGuard(sessionStore, mux), stderr),
 	}
 	agentRuntimeAgentsWatch := newAgentRuntimeAgentsWatcher(agentRuntimeAgentsWatcherOptions{
 		WorkspaceDir: cfg.WorkspaceDir,

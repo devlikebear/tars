@@ -146,7 +146,8 @@ func newCronJobRunner(
 		response, err := runPrompt(runCtx, runLabel, prepared.promptText, prepared.allowedTools, "", nil)
 		artifactNow := time.Now().UTC()
 		var refusal *cron.NotStartedError
-		if errors.As(err, &refusal) {
+		var paused *cron.PausedError
+		if errors.As(err, &refusal) || errors.As(err, &paused) {
 			return "", err // Its caller tells a person, once.
 		}
 		if err != nil {
@@ -238,6 +239,8 @@ func prepareCronJobRun(
 		if err := checkCronSessions(prepared.targetStore, prepared.targetSessionID); err != nil {
 			return prepared, err
 		}
+	} else if err := checkCronReminder(prepared.targetStore, prepared.targetSessionID); err != nil {
+		return prepared, err
 	}
 	if prepared.targetSessionID != "" && prepared.executionSessionID == "" {
 		{
@@ -642,6 +645,10 @@ func deliverCronSessionAndReminder(
 func appendCronSessionMessage(store *session.Store, sessionID string, content string, now time.Time) error {
 	if store == nil || strings.TrimSpace(sessionID) == "" {
 		return nil
+	}
+	// Every way a note gets here, the reminder queue's fallback included.
+	if err := refusePrivateSession(store, sessionID, nil); err != nil {
+		return err
 	}
 	if err := session.AppendMessage(store.TranscriptPath(sessionID), session.Message{
 		Role:      "system",
