@@ -114,21 +114,21 @@ func handleChatRequest(w http.ResponseWriter, r *http.Request, deps chatHandlerD
 	}
 	// A message for a bot pipeline's own session goes to one of its bots,
 	// or nowhere.
+	// A new variable, never r: the limiter's goroutine above still reads r.
 	routed, err := routeTypedMessage(r, deps.store, chatClaimKey(req.SessionID, deps.mainSessionID), req)
 	if writeIfTurnRefused(w, err) {
 		return
 	}
-	r = routed
 	// Before the line below: a turn that cannot run must not stop one that
 	// does. runChatTurn checks again once it holds the session.
-	if writeIfTurnRefused(w, checkRequestedTurn(r.Context(), deps, req.SessionID)) {
+	if writeIfTurnRefused(w, checkRequestedTurn(routed.Context(), deps, req.SessionID)) {
 		return
 	}
 	// A person's turn wins over the focus driver: its pending step (a
 	// verification, a queued turn) stops, and this turn's post-turn hook
 	// starts a new run.
 	deps.tooling.Focus.cancel(chatClaimKey(req.SessionID, deps.mainSessionID))
-	_, _ = runChatTurn(w, r, req, deps, chatTurnOrigin{})
+	_, _ = runChatTurn(w, routed, req, deps, chatTurnOrigin{})
 }
 
 // chatClaimKey is the session a chat request will run in, as far as it is
