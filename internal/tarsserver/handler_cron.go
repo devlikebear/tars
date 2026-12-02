@@ -240,6 +240,11 @@ func newCronAPIHandlerWithRunnerAndResolver(
 		runCtx := serverauth.WithWorkspaceID(r.Context(), workspaceID)
 		response, err := runJob(runCtx, job)
 		_, _ = reqStore.MarkRunResult(jobID, time.Now().UTC(), response, err)
+		// The same 503 as a refused chat turn. The job is kept.
+		if writeIfTurnRefused(w, err) {
+			logger.Warn().Str("job_id", jobID).Msg("cron job did not start")
+			return
+		}
 		if err != nil {
 			logger.Error().Err(err).Str("job_id", jobID).Msg("run cron job failed")
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "run cron job failed"})
