@@ -301,11 +301,24 @@ func (d *focusDriver) bind(deps chatHandlerDeps) {
 		_, err = runServerChatTurnOnTier(withFocusTurnOwner(ctx, sessionID), deps, sessionID, message, tier)
 		return err
 	}
+	// For a bot pipeline, a question or second opinion runs in a private
+	// session of its own purpose (focusSideTurnContext); ctx names the
+	// pipeline as the turn's owner.
 	d.qaTurn = func(ctx context.Context, qaSessionID, question, consoleContext string) error {
-		_, err := runServerChatTurnAs(ctx, deps, qaSessionID, question, consoleContext, chatTurnOrigin{unattended: focusQASource, readOnly: true})
+		owner, _ := ctx.Value(focusTurnOwnerKey{}).(string)
+		ctx, err := focusSideTurnContext(ctx, deps.store, owner, session.PrivateQA)
+		if err != nil {
+			return err
+		}
+		_, err = runServerChatTurnAs(ctx, deps, qaSessionID, question, consoleContext, chatTurnOrigin{unattended: focusQASource, readOnly: true})
 		return err
 	}
 	d.secondOpinionTurn = func(ctx context.Context, sessionID, prompt string) (string, error) {
+		owner, _ := ctx.Value(focusTurnOwnerKey{}).(string)
+		ctx, err := focusSideTurnContext(ctx, deps.store, owner, session.PrivateSecondOpinion)
+		if err != nil {
+			return "", err
+		}
 		resp, err := runServerChatTurnAs(ctx, deps, sessionID, prompt, "", chatTurnOrigin{unattended: focusSecondOpinionSource, readOnly: true})
 		return resp.Message.Content, err
 	}

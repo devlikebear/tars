@@ -2,6 +2,7 @@ package tarsserver
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -106,31 +107,66 @@ func refuseBotPipelineSession(sessions *session.Store, sessionID string) error {
 	return nil
 }
 
-// turnConversation is the bot conversation ctx gives the turn in
+// turnConversation is the private conversation ctx gives the turn in
 // sessionID, nil for an ordinary turn. The conversation must be a private
-// session of sessionID's that ctx's access names.
+// session that ctx's access names, owned by sessionID (a bot's turn), or
+// by the pipeline ctx's turn works for when sessionID is that pipeline's
+// saved Q&A or second opinion session (focusSideConversation).
 func turnConversation(ctx context.Context, store *session.Store, sessionID string) (*botConversation, error) {
 	conv, ok := ctx.Value(botConversationKey{}).(botConversation)
 	if !ok {
 		return nil, nil
 	}
 	sess, err := store.Get(conv.id)
-	if err != nil || !conv.access.Allows(sess) || sess.OwnerSessionID != strings.TrimSpace(sessionID) {
+	if err != nil || !conv.access.Allows(sess) {
+		return nil, errBotConversation
+	}
+	sessionID = strings.TrimSpace(sessionID)
+	if sess.OwnerSessionID == sessionID && sess.PrivatePurpose == session.PrivateBot {
+		return &conv, nil
+	}
+	owner, _ := ctx.Value(focusTurnOwnerKey{}).(string)
+	if sess.OwnerSessionID != owner || sess.PrivatePurpose == session.PrivateBot {
+		return nil, errBotConversation
+	}
+	p, ok, err := readTurnPipeline(store, owner)
+	if err != nil || !ok || focusSideSessionID(p, sess.PrivatePurpose) != sessionID {
 		return nil, errBotConversation
 	}
 	return &conv, nil
 }
 
-// botConversationsMu makes finding or making a bot's conversation one step.
+// focusSideSessionID is the saved session of p's Q&A or second opinion.
+func focusSideSessionID(p focuspipeline.Pipeline, purpose session.PrivatePurpose) string {
+	switch purpose {
+	case session.PrivateQA:
+		return strings.TrimSpace(p.QASessionID)
+	case session.PrivateSecondOpinion:
+		if p.SecondOpinion != nil {
+			return strings.TrimSpace(p.SecondOpinion.SessionID)
+		}
+	}
+	return ""
+}
+
+// botConversationsMu makes finding or making a private conversation one
+// step.
 var botConversationsMu sync.Mutex
 
 // focusBotConversation is bot's conversation in the pipeline of ownerID,
 // made the first time it is asked for.
 func focusBotConversation(store *session.Store, ownerID, bot string) (botConversation, error) {
-	ownerID, bot = strings.TrimSpace(ownerID), strings.TrimSpace(bot)
-	if bot == "" {
+	if strings.TrimSpace(bot) == "" {
 		return botConversation{}, errBotConversation
 	}
+	return focusPrivateConversation(store, ownerID, session.PrivateBot, bot, true)
+}
+
+// focusPrivateConversation finds the private session of purpose (and bot)
+// that ownerID owns, making it when create is set. Without create, none is
+// errFocusPrivateNone.
+func focusPrivateConversation(store *session.Store, ownerID string, purpose session.PrivatePurpose, bot string, create bool) (botConversation, error) {
+	ownerID, bot = strings.TrimSpace(ownerID), strings.TrimSpace(bot)
 	botConversationsMu.Lock()
 	defer botConversationsMu.Unlock()
 	all, err := store.ListAll()
@@ -139,22 +175,60 @@ func focusBotConversation(store *session.Store, ownerID, bot string) (botConvers
 	}
 	var owner session.Session
 	for _, s := range all {
-		if s.IsPrivate() && s.OwnerSessionID == ownerID && s.PrivatePurpose == session.PrivateBot && s.BotID == bot {
-			return botConversation{id: s.ID, access: session.NewPrivateAccess(s.ID, ownerID, session.PrivateBot, bot)}, nil
+		if s.IsPrivate() && s.OwnerSessionID == ownerID && s.PrivatePurpose == purpose && s.BotID == bot {
+			return botConversation{id: s.ID, access: session.NewPrivateAccess(s.ID, ownerID, purpose, bot)}, nil
 		}
 		if s.ID == ownerID {
 			owner = s
 		}
 	}
-	title := bot
-	if t := strings.TrimSpace(owner.Title); t != "" {
-		title = bot + " · " + t
+	if !create {
+		return botConversation{}, errFocusPrivateNone
 	}
-	created, err := store.CreatePrivate(session.PrivateOwner{OwnerSessionID: ownerID, Purpose: session.PrivateBot, BotID: bot, Title: title})
+	created, err := store.CreatePrivate(session.PrivateOwner{OwnerSessionID: ownerID, Purpose: purpose, BotID: bot, Title: privateTitle(purpose, bot, owner.Title)})
 	if err != nil {
 		return botConversation{}, err
 	}
-	return botConversation{id: created.ID, access: session.NewPrivateAccess(created.ID, ownerID, session.PrivateBot, bot)}, nil
+	return botConversation{id: created.ID, access: session.NewPrivateAccess(created.ID, ownerID, purpose, bot)}, nil
+}
+
+var errFocusPrivateNone = errors.New("no such private session")
+
+func privateTitle(purpose session.PrivatePurpose, bot, ownerTitle string) string {
+	name := bot
+	switch purpose {
+	case session.PrivateQA:
+		name = "Q&A"
+	case session.PrivateSecondOpinion:
+		name = "Second opinion"
+	}
+	if t := strings.TrimSpace(ownerTitle); t != "" {
+		return name + " · " + t
+	}
+	return name
+}
+
+// focusSideTurnContext is ctx for a Q&A or second opinion turn about the
+// pipeline of pipelineID: for a bot pipeline, its transcript, provider
+// session and memory policy are a private session's of that purpose, so a
+// bot's text never lands in an ordinary session. Another pipeline is left
+// as it is; one that cannot be read gives its refusal.
+func focusSideTurnContext(ctx context.Context, store *session.Store, pipelineID string, purpose session.PrivatePurpose) (context.Context, error) {
+	if strings.TrimSpace(pipelineID) == "" {
+		return ctx, nil
+	}
+	bots, err := focusBotPipeline(store, pipelineID)
+	if err != nil {
+		return ctx, err
+	}
+	if !bots {
+		return ctx, nil
+	}
+	conv, err := focusPrivateConversation(store, pipelineID, purpose, "", true)
+	if err != nil {
+		return ctx, errBotConversation
+	}
+	return withBotConversation(ctx, conv), nil
 }
 
 // focusTurnContext is ctx for the pipeline's next server turn: in its saved

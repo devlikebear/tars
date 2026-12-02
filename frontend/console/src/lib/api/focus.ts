@@ -16,6 +16,7 @@ import type {
   FocusTemplateDraftResponse,
   FocusTemplateList,
   ReleaseTrain,
+  SessionMessage,
 } from '../types'
 
 // --- Focus mode (docs/decisions/focus-mode.md) ---
@@ -33,6 +34,13 @@ export function focusPipelinePath(sessionId: string): string {
 }
 
 const pipelinePath = focusPipelinePath
+
+// getFocusQAHistory reads a pipeline's Q&A transcript through the pipeline
+// (`?session=qa`): for a pipeline with bots, the server reads its private
+// Q&A session, which the session routes do not show.
+export function getFocusQAHistory(sessionId: string): Promise<SessionMessage[]> {
+  return requestJSON<SessionMessage[]>(`${pipelinePath(sessionId)}/history?session=qa`)
+}
 
 export function listFocusPipelines(): Promise<FocusListItem[]> {
   return requestJSON<FocusListItem[]>(base)

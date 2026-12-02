@@ -82,6 +82,11 @@ func (h *focusReads) history(w http.ResponseWriter, r *http.Request) {
 	case "":
 	case "qa":
 		id = strings.TrimSpace(p.QASessionID)
+		if p.HasBots() {
+			// A bot pipeline's questions and answers are in its private Q&A
+			// session; its saved Q&A session keeps only the settings.
+			id = h.privateQA(p.SessionID)
+		}
 		if id == "" {
 			httpapi.WriteJSON(w, http.StatusOK, []session.Message{})
 			return
@@ -104,6 +109,21 @@ func (h *focusReads) history(w http.ResponseWriter, r *http.Request) {
 		messages = []session.Message{}
 	}
 	httpapi.WriteJSON(w, http.StatusOK, messages)
+}
+
+// privateQA is the focus_private Q&A session owner owns, "" when there is
+// none or the index cannot be read.
+func (h *focusReads) privateQA(owner string) string {
+	all, err := h.sessions.ListAll()
+	if err != nil {
+		return ""
+	}
+	for _, s := range all {
+		if s.IsPrivate() && s.OwnerSessionID == owner && s.PrivatePurpose == session.PrivateQA {
+			return s.ID
+		}
+	}
+	return ""
 }
 
 func (h *focusReads) listCheckpoints(w http.ResponseWriter, r *http.Request) {
