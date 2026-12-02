@@ -237,7 +237,7 @@ func (a *focusReleaseAPI) groups(ctx context.Context) ([]releaseTrainGroup, erro
 		g.Items = append(g.Items, releaseTrainItem{
 			SessionID:  p.SessionID,
 			Title:      lp.sess.Title,
-			Goal:       p.Goal,
+			Goal:       releaseGoal(p),
 			PR:         p.PR,
 			FinishedAt: finished,
 			UpdatedAt:  p.UpdatedAt,

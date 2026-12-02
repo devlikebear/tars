@@ -98,7 +98,7 @@ func recapFacts(now time.Time, sessions []session.Session, pipelines []focuspipe
 		if !visible[p.SessionID] || p.FinishedAt == nil || !today(*p.FinishedAt) {
 			continue
 		}
-		done = append(done, dated{*p.FinishedAt, initiative.WorkItem{Title: workTitle(titles[p.SessionID], p.Goal), Href: "/console/focus/" + p.SessionID}})
+		done = append(done, dated{*p.FinishedAt, initiative.WorkItem{Title: workTitle(titles[p.SessionID], focusGoalText(p)), Href: "/console/focus/" + p.SessionID}})
 	}
 	for _, sess := range sessions {
 		g := sess.Goal
@@ -139,7 +139,7 @@ func openWork(sessions []session.Session, pipelines []focuspipeline.Pipeline) []
 			continue
 		}
 		items = append(items, dated{p.UpdatedAt, initiative.WorkItem{
-			Title: workTitle(titles[p.SessionID], p.Goal),
+			Title: workTitle(titles[p.SessionID], focusGoalText(p)),
 			Stage: focusStageName(p),
 			Href:  "/console/focus/" + p.SessionID,
 		}})

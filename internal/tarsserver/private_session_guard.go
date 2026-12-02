@@ -27,6 +27,9 @@ func privateSessionGuard(store *session.Store, next http.Handler) http.Handler {
 		if id := guardedSessionID(r); id != "" && writeIfTurnRefused(w, refusePrivateSession(store, id, nil)) {
 			return
 		}
+		if id := botPipelineGuardedID(r); id != "" && writeIfTurnRefused(w, refuseBotPipelineChange(store, id)) {
+			return
+		}
 		next.ServeHTTP(w, r)
 	})
 }
@@ -73,4 +76,27 @@ func bodySessionID(r *http.Request) string {
 	}
 	_ = json.Unmarshal(raw, &body)
 	return strings.TrimSpace(body.SessionID)
+}
+
+// botPipelineGuardedID is the session a fork, a manual compaction or a
+// change through the tasks route names: a bot pipeline's own session refuses
+// them (refuseBotPipelineChange), and so does one whose pipeline cannot be
+// read. Task checks (…/tasks/verify) are not changes to the tasks.
+func botPipelineGuardedID(r *http.Request) string {
+	if r.Method != http.MethodPost {
+		return ""
+	}
+	if r.URL.Path == "/v1/compact" {
+		return bodySessionID(r)
+	}
+	rest, ok := strings.CutPrefix(r.URL.Path, "/v1/admin/sessions/")
+	if !ok {
+		return ""
+	}
+	id, sub, _ := strings.Cut(rest, "/")
+	switch sub {
+	case "fork", "compact", "tasks":
+		return id
+	}
+	return ""
 }

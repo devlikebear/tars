@@ -48,6 +48,10 @@ func (s *botSnapshot) clone() *botSnapshot {
 	return &botSnapshot{Records: slices.Clone(s.Records)}
 }
 
+// HasBots reports whether p is a pipeline with bots: its stages' turns run
+// in private sessions, and its own session keeps no shared memory.
+func (p Pipeline) HasBots() bool { return p.hasBots() }
+
 // hasBots reports whether any part of p says that it has bots. Such a
 // pipeline is never written as a plain file.
 func (p Pipeline) hasBots() bool {

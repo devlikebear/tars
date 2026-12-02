@@ -34,7 +34,11 @@ type chatRunState struct {
 	// recall, cache, prefetch, memory writes or memory and session tools,
 	// and Claude Code is asked to turn its auto-memory off for the run.
 	// Decided from the saved session before the turn is built.
-	privateMemory         bool
+	privateMemory bool
+	// noMemoryWrites is set for privateMemory and for a bot pipeline's own
+	// session (or one TARS cannot tell about): no daily log, "remember",
+	// experience or task note.
+	noMemoryWrites        bool
 	invokedSkill          *skill.Definition
 	invokedSkillReason    string
 	invokedCommand        *skill.Definition
@@ -167,6 +171,8 @@ func buildSessionChatRunState(
 	}
 	policy := tool.NewPathPolicy(requestWorkspaceDir, sessionWorkDirs, sessionCurrentDir)
 	privateMemory := sessErr == nil && sess.IsPrivate()
+	// A bot pipeline's own session reads memory as before, but writes none.
+	noMemoryWrites := privateMemory || noSharedMemory(reqStore, sessionID)
 
 	registry := buildChatToolRegistry(
 		reqStore,
@@ -335,6 +341,7 @@ func buildSessionChatRunState(
 		sessionID:             sessionID,
 		sessionKind:           strings.TrimSpace(sess.Kind),
 		privateMemory:         privateMemory,
+		noMemoryWrites:        noMemoryWrites,
 		invokedSkill:          invokedSkill,
 		invokedSkillReason:    resolvedSkill.Reason,
 		invokedCommand:        resolvedCommand.Definition,

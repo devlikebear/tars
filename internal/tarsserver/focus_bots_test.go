@@ -249,6 +249,8 @@ func TestFocusBotChecks(t *testing.T) {
 		{name: "a folder that is not there", req: func(r *focusCreateRequest) { r.Cwd = filepath.Join(r.Cwd, "gone") }, code: focusBotsFolder},
 		{name: "an extra folder that is not there", req: func(r *focusCreateRequest) { r.ExtraDirs = []string{filepath.Join(r.Cwd, "gone")} }, code: focusBotsFolder},
 		{name: "an execution tier", req: func(r *focusCreateRequest) { r.ExecTier = "light" }, code: focusBotsWithExecTier},
+		{name: "a harness proposal", req: func(r *focusCreateRequest) { r.HarnessProposal = true }, code: focusBotsWithHarness},
+		{name: "verify promotion", req: func(r *focusCreateRequest) { r.VerifyPromotion = true }, code: focusBotsWithHarness},
 		{name: "a second opinion is fine", req: func(r *focusCreateRequest) { r.SecondOpinion = &focusSecondOpinionRequest{Tier: "heavy"} }},
 		{name: "the vibe folder flag", req: func(r *focusCreateRequest) { r.stayInFolder = true }, code: focusBotsInVibeProject},
 		{name: "the vibe version flag", req: func(r *focusCreateRequest) { r.saveVersion = true }, code: focusBotsInVibeProject},
