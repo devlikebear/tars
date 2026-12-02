@@ -89,8 +89,8 @@ func (m *MemoryJob) Run(ctx context.Context) (JobResult, error) {
 			errs = append(errs, err.Error())
 			break
 		}
-		if sess.UpdatedAt.Before(cutoff) {
-			continue
+		if sess.IsPrivate() || sess.UpdatedAt.Before(cutoff) {
+			continue // A focus pipeline's own team is never read for memory.
 		}
 		sessionsScanned++
 

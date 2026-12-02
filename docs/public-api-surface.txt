@@ -43,6 +43,7 @@ pkg/agentloop field RunOptions.AutoExpandOnce
 pkg/agentloop field RunOptions.BeforeTool
 pkg/agentloop field RunOptions.BlockedTools
 pkg/agentloop field RunOptions.CacheKey
+pkg/agentloop field RunOptions.ClaudeCodeDisableAutoMemory
 pkg/agentloop field RunOptions.ClaudeCodeMCPServers
 pkg/agentloop field RunOptions.ClaudeCodePermissionAllow
 pkg/agentloop field RunOptions.ClaudeCodePermissionDeny
@@ -154,6 +155,7 @@ pkg/llm field ChatMessage.ToolCallID
 pkg/llm field ChatMessage.ToolCalls
 pkg/llm field ChatOptions.AddDirs
 pkg/llm field ChatOptions.CacheKey
+pkg/llm field ChatOptions.ClaudeCodeDisableAutoMemory
 pkg/llm field ChatOptions.ClaudeCodeHarness
 pkg/llm field ChatOptions.ClaudeCodeMCPServers
 pkg/llm field ChatOptions.ClaudeCodePermissionAllow

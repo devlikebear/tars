@@ -84,8 +84,8 @@ func (k *KBCleanupJob) Run(ctx context.Context) (JobResult, error) {
 			errs = append(errs, err.Error())
 			break
 		}
-		if strings.EqualFold(strings.TrimSpace(sess.Kind), "main") {
-			skipped++
+		if strings.EqualFold(strings.TrimSpace(sess.Kind), "main") || sess.IsPrivate() {
+			skipped++ // A private session goes with its owner.
 			continue
 		}
 		if sess.UpdatedAt.After(cutoff) {

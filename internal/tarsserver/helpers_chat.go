@@ -57,6 +57,10 @@ func maybeAutoCompactSession(workspaceDir, transcriptPath, sessionID string, sto
 		return info, nil
 	}
 
+	// A private session compacts only its own transcript, whoever asks.
+	if sess, err := store.Get(sessionID); err == nil && sess.IsPrivate() {
+		compaction.NoMemory = true
+	}
 	now := time.Now().UTC()
 	taskInjection := compactionTaskInjection(store, sessionID, logger)
 	result, summaryMode, err := compactWithMemoryFlush(
@@ -124,6 +128,9 @@ func compactWithMemoryFlush(workspaceDir, transcriptPath, sessionID string, keep
 			return built, err
 		},
 		BeforeRewrite: func(summary string, compactedCount int, originalCount int) error {
+			if compaction.NoMemory {
+				return nil // Its own transcript only; no extraction call either.
+			}
 			note := fmt.Sprintf("session %s compacted %d/%d messages", sessionID, compactedCount, originalCount)
 			if err := memory.AppendMemoryNote(workspaceDir, now, note); err != nil {
 				return err

@@ -118,6 +118,8 @@ func executeChatLoop(
 		ClaudeCodePermissionMode: permissionMode,
 		ClaudeCodeSkills:         state.claudeCodeSkills,
 		ClaudeCodePermissionDeny: permissionDeny,
+		// "TARS asks Claude Code to turn its auto-memory off for this run."
+		ClaudeCodeDisableAutoMemory: state.privateMemory,
 		OnDelta: func(text string) {
 			if text == "" {
 				return
@@ -222,6 +224,9 @@ func persistChatResult(state chatRunState, userMessage string, chatResp llm.Chat
 		logger.Error().Err(err).Msg("append assistant message failed")
 	} else if err := state.store.Touch(state.sessionID, assistantMsg.Timestamp); err != nil {
 		logger.Error().Err(err).Str("session_id", state.sessionID).Msg("touch session updated_at failed")
+	}
+	if state.privateMemory {
+		return // No daily log, "remember" or experience.
 	}
 	if err := applyPostChatMemoryHooks(chatMemoryHookInput{
 		WorkspaceDir:     state.requestWorkspaceDir,

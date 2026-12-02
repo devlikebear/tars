@@ -125,6 +125,12 @@ func prepareChatContextDetailsWithCache(
 	// Cache-first strategy: reuse the recall payload to skip the expensive
 	// semantic search, but always reassemble the prompt from the live options
 	// so a cache hit and a cache miss produce byte-identical output.
+	if cache == noRecall {
+		// A private session: no search, no cache read or write, and no
+		// "## Prior Context" at all.
+		buildOpts.PresetRelevant = &prompt.PresetRelevantMemory{}
+		return buildContextFromResult(workspaceDir, prompt.BuildResultFor(buildOpts), extSnapshot, invokedSkill), nil
+	}
 	if cached, ok := cache.Get(userMessage, sessionID); ok {
 		buildOpts.PresetRelevant = cached.Preset()
 		return buildContextFromResult(workspaceDir, prompt.BuildResultFor(buildOpts), extSnapshot, invokedSkill), nil
@@ -1267,6 +1273,10 @@ type chatCompactionOptions struct {
 	// or 0 when they came from the global settings. Carried for the
 	// pre-flight overrun check and for reporting.
 	ContextWindow int
+
+	// NoMemory compacts the transcript only: no MEMORY.md note, daily log,
+	// index or memory extraction call. Set for focus_private sessions.
+	NoMemory bool
 }
 
 func defaultChatToolingOptions() chatToolingOptions {
