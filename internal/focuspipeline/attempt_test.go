@@ -134,9 +134,11 @@ func TestAStartedAttemptCutOffWarnsOnRetry(t *testing.T) {
 // file: a plain pipeline can never carry them.
 func TestAttemptDataIsBotData(t *testing.T) {
 	for name, set := range map[string]func(*Pipeline){
-		"an attempt": func(p *Pipeline) { p.Attempt = &Attempt{ID: "a"} },
-		"a turn log": func(p *Pipeline) { p.TurnLog = []TurnLogEntry{{TurnID: "t"}} },
-		"a card bot": func(p *Pipeline) { p.Cards = append(p.Cards, Card{ID: "c", Bot: "maker"}) },
+		"an attempt":           func(p *Pipeline) { p.Attempt = &Attempt{ID: "a"} },
+		"a turn log":           func(p *Pipeline) { p.TurnLog = []TurnLogEntry{{TurnID: "t"}} },
+		"a card bot":           func(p *Pipeline) { p.Cards = append(p.Cards, Card{ID: "c", Bot: "maker"}) },
+		"used bots":            func(p *Pipeline) { p.UsedBots = []string{"maker"} },
+		"a fresh conversation": func(p *Pipeline) { p.FreshConversations = []string{"maker"} },
 	} {
 		p := New("s1", "goal", wt0)
 		set(&p)
@@ -156,5 +158,60 @@ func TestAttemptsFromOnePipelineKeepTheirOwnLogs(t *testing.T) {
 	c, _ := StartAttempt(p, planAttempt("c", "planner"), wt0)
 	if last := b.TurnLog[len(b.TurnLog)-1].TurnID; last != "turn-b" || c.TurnLog[len(c.TurnLog)-1].TurnID != "turn-c" || len(p.TurnLog) != 3 {
 		t.Fatalf("b's last %s, c's last %s, base %d", last, c.TurnLog[len(c.TurnLog)-1].TurnID, len(p.TurnLog))
+	}
+}
+
+// A bot's used conversation that is gone stops its turn at a gate naming
+// the bot; goal mode ends there; only a person's retry with a fresh
+// conversation allows a new one, and the bot's next started turn ends
+// that allowance.
+func TestABotWhoseConversationIsGone(t *testing.T) {
+	p := teamPipeline(t, map[StageID]string{StagePlan: "planner"})
+	if p.BotWorked("planner") {
+		t.Fatal("worked before any turn")
+	}
+	started, _ := StartAttempt(p, planAttempt("a1", "planner"), wt0)
+	if !started.BotWorked("planner") || started.BotWorked("maker") {
+		t.Fatalf("used bots = %v", started.UsedBots)
+	}
+	owed := started.clone()
+	owed.Attempt, owed.PendingTurn, owed.Worker = nil, "plan it", "planner"
+	gone, ok := FailBotSessionMissing(owed, "planner", "gone", wt0)
+	var fact BlockedFact
+	_ = json.Unmarshal(gone.Cards[len(gone.Cards)-1].Payload, &fact)
+	if !ok || gone.OpenGate != GateBlocked || fact.BotSessionMissing != "planner" || fact.Prompt != "plan it" {
+		t.Fatalf("gate %q %+v", gone.OpenGate, fact)
+	}
+	gone.GoalMode = &GoalMode{Enabled: true, MaxPushes: 20}
+	if step := NextGoalStep(gone, wt0); step.Kind != GoalEnd || step.Reason != GoalEndBotSessionMissing {
+		t.Fatalf("goal step = %+v", step)
+	}
+	// A plain retry allows nothing new.
+	plain, _, err := Apply(gone, Event{Kind: EventGate, Gate: GateBlocked, Action: GateRetry}, wt0)
+	if err != nil || plain.FreshAllowed("planner") {
+		t.Fatalf("plain retry: %v %v", err, plain.FreshConversations)
+	}
+	// A fresh retry does, for that bot only.
+	fresh, act, err := Apply(gone, Event{Kind: EventGate, Gate: GateBlocked, Action: GateRetry, Fresh: true}, wt0)
+	if err != nil || !fresh.FreshAllowed("planner") || fresh.FreshAllowed("maker") || act.Worker != "planner" {
+		t.Fatalf("fresh retry: %v %v %+v", err, fresh.FreshConversations, act)
+	}
+	// Fresh anywhere else, or with another action, is refused.
+	if _, _, err := Apply(gone, Event{Kind: EventGate, Gate: GateBlocked, Action: GateInstruct, Note: "x", Fresh: true}, wt0); !errors.Is(err, ErrInvalidAction) {
+		t.Fatalf("fresh instruct: %v", err)
+	}
+	other, _ := FailTurn(owed, "boom", wt0)
+	if _, _, err := Apply(other, Event{Kind: EventGate, Gate: GateBlocked, Action: GateRetry, Fresh: true}, wt0); !errors.Is(err, ErrInvalidAction) {
+		t.Fatalf("fresh on another gate: %v", err)
+	}
+	// Its next started turn uses the new conversation: the allowance ends,
+	// and another bot's stays.
+	fresh.FreshConversations = append(fresh.FreshConversations, "maker")
+	again, err := StartAttempt(fresh, planAttempt("a2", "planner"), wt0)
+	if err != nil || fmt.Sprint(again.FreshConversations) != "[maker]" {
+		t.Fatalf("after its turn: %v %q", err, again.FreshConversations)
+	}
+	if _, ok := FailBotSessionMissing(started, "planner", "x", wt0); ok {
+		t.Fatal("nothing was owed")
 	}
 }

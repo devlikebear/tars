@@ -1,7 +1,9 @@
 package focuspipeline
 
 import (
+	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 )
@@ -72,6 +74,17 @@ func StartAttempt(p Pipeline, a Attempt, now time.Time) (Pipeline, error) {
 	next := p.clone()
 	a.StartedAt = now.UTC()
 	next.Attempt = &a
+	if !next.BotWorked(a.Worker) {
+		next.UsedBots = append(next.UsedBots, a.Worker)
+	}
+	// A fresh conversation, once used, is the bot's conversation.
+	var fresh []string
+	for _, b := range next.FreshConversations {
+		if b != a.Worker {
+			fresh = append(fresh, b)
+		}
+	}
+	next.FreshConversations = fresh
 	if strings.TrimSpace(a.TurnID) != "" {
 		next.TurnLog = append(next.TurnLog, TurnLogEntry{TurnID: a.TurnID, Bot: a.Worker, Stage: a.Stage, Iteration: a.Iteration, At: now.UTC()})
 		if extra := len(next.TurnLog) - MaxTurnLog; extra > 0 {
@@ -122,4 +135,42 @@ func withAttemptNote(prompt string, fact BlockedFact) string {
 		return prompt
 	}
 	return AttemptRetryNote + "\n\n" + prompt
+}
+
+// A bot's conversation that was used and then went missing is never made
+// again by itself: the bot would start over without its own history. The
+// turn stops at a blocked gate (FailBotSessionMissing), and only a person's
+// retry with a fresh conversation (Event.Fresh) lets the server make a new,
+// empty one, which then gets the handoff.
+
+// BotWorked reports whether bot has started a turn in p.
+func (p Pipeline) BotWorked(bot string) bool {
+	return bot != "" && slices.Contains(p.UsedBots, bot)
+}
+
+// FreshAllowed reports whether a person allowed bot a new conversation.
+func (p Pipeline) FreshAllowed(bot string) bool {
+	return bot != "" && slices.Contains(p.FreshConversations, bot)
+}
+
+// FailBotSessionMissing is FailTurn for a bot's turn whose conversation was
+// used and is gone: the blocked gate names the bot, a retry may ask for a
+// fresh conversation, and goal mode ends on it (GoalEndBotSessionMissing).
+func FailBotSessionMissing(p Pipeline, bot, errText string, now time.Time) (Pipeline, bool) {
+	next, ok := failTurn(p, errText, false, now)
+	if !ok {
+		return p, false
+	}
+	i := next.openGateCard()
+	var fact BlockedFact
+	if err := json.Unmarshal(next.Cards[i].Payload, &fact); err != nil {
+		return p, false
+	}
+	fact.BotSessionMissing = bot
+	raw, err := json.Marshal(fact)
+	if err != nil {
+		return p, false
+	}
+	next.Cards[i].Payload = raw
+	return next, true
 }

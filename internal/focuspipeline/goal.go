@@ -65,6 +65,10 @@ const (
 	// chosen, and retrying the same one gets the same answer, so the gate is
 	// left to the person.
 	GoalEndBotUnavailable = "bot_unavailable"
+	// GoalEndBotSessionMissing: a bot's conversation it already used is
+	// gone (FailBotSessionMissing). A new one is made only when a person
+	// asks for it.
+	GoalEndBotSessionMissing = "bot_session_missing"
 	// GoalEndRepeatedQuestion: the agent asks again a question goal mode
 	// already answered in this stage. "Decide yourself" did not settle it
 	// the first time and will not the next: answering it again only spends
@@ -233,7 +237,7 @@ func EndGoal(p Pipeline, reason string, now time.Time) (Pipeline, bool) {
 	// restore before this).
 	next.GoalMode.PermissionSet, next.GoalMode.RestorePermission = false, ""
 	switch reason {
-	case GoalEndExhausted, GoalEndPRClosed, GoalEndE2EFailed, GoalEndUsageLimit, GoalEndBotUnavailable, GoalEndRepeatedQuestion, GoalEndNoProgress, GoalEndCancelled:
+	case GoalEndExhausted, GoalEndPRClosed, GoalEndE2EFailed, GoalEndUsageLimit, GoalEndBotUnavailable, GoalEndBotSessionMissing, GoalEndRepeatedQuestion, GoalEndNoProgress, GoalEndCancelled:
 		payload := map[string]any{
 			"reason": reason, "pushes": next.GoalMode.Pushes, "max_pushes": next.GoalMode.MaxPushes,
 		}
@@ -446,6 +450,9 @@ func goalBlockedStep(p Pipeline, g GoalMode, spent bool, now time.Time) GoalStep
 	}
 	if fact.BotUnavailable {
 		return GoalStep{Kind: GoalEnd, Reason: GoalEndBotUnavailable}
+	}
+	if fact.BotSessionMissing != "" {
+		return GoalStep{Kind: GoalEnd, Reason: GoalEndBotSessionMissing}
 	}
 	if spent {
 		return GoalStep{Kind: GoalEnd, Reason: GoalEndExhausted}

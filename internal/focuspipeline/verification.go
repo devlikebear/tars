@@ -115,6 +115,10 @@ type BlockedFact struct {
 	// could not be used (FailBotUnavailable). A retry tries the same bot on
 	// the same engine; goal mode never retries it.
 	BotUnavailable bool `json:"bot_unavailable,omitempty"`
+	// BotSessionMissing is the bot whose used conversation was gone
+	// (FailBotSessionMissing): only a retry with a fresh conversation may
+	// make it a new one.
+	BotSessionMissing string `json:"bot_session_missing,omitempty"`
 	// Attempt is the bot turn that had started when it was cut off
 	// (Interrupt): a retry says it may already have changed files.
 	Attempt string `json:"attempt,omitempty"`
@@ -361,6 +365,16 @@ func applyBlockedGate(p *Pipeline, ev Event, decide func()) (Pipeline, Action, e
 		return *p, noAction, fmt.Errorf("%w: the blocked gate takes retry, instruct or stop", ErrInvalidAction)
 	}
 	fact := p.openBlockedFact()
+	if ev.Fresh {
+		// A new, empty conversation for the bot whose own one is gone:
+		// only on the gate that says so, and only on a person's retry.
+		if ev.Action != GateRetry || fact.BotSessionMissing == "" {
+			return *p, noAction, fmt.Errorf("%w: a fresh conversation is only for a bot whose conversation is gone", ErrInvalidAction)
+		}
+		if !p.FreshAllowed(fact.BotSessionMissing) {
+			p.FreshConversations = append(p.FreshConversations, fact.BotSessionMissing)
+		}
+	}
 	s := p.stageRef(p.Current)
 	s.Status = StatusActive
 	if resumable(fact.Reason) {

@@ -46,6 +46,9 @@ type focusDriver struct {
 	// idlePoll is how often a run checks whether another turn on its
 	// session has ended before it starts the next step.
 	idlePoll time.Duration
+	// stopWait is how long stopping a bot pipeline waits for its turn to
+	// end (endTurn).
+	stopWait time.Duration
 	// phonePreview is the preview relay the easy project routes hand
 	// tickets into (easy_preview_relay.go); nil when the server has none.
 	phonePreview *easyPhonePreview
@@ -100,6 +103,8 @@ type focusDriver struct {
 
 	mu   sync.Mutex
 	runs map[string]*focusRun
+	// held are steps the driver could not take (focus_held_step.go).
+	held map[string]focusHeldStep
 	// qaBusy holds the Q&A sessions answering a question now.
 	qaBusy map[string]bool
 	// pollers holds each session's running PR poller.
@@ -262,6 +267,7 @@ func newFocusDriver(logger zerolog.Logger) *focusDriver {
 		logger:   logger,
 		now:      time.Now,
 		idlePoll: 100 * time.Millisecond,
+		stopWait: focusPreemptWait,
 		prPoll:   focusPRPollInterval,
 		goalTick: focusGoalTick,
 		goals:    map[string]bool{},
@@ -486,7 +492,14 @@ func (d *focusDriver) loop(run *focusRun, after <-chan struct{}) {
 				continue
 			}
 		}
-		if !d.stepAllowed(run.sessionID, act) {
+		allowed, err := d.stepAllowed(run.sessionID, act)
+		if err != nil {
+			// Never dropped silently, never run by itself later.
+			log.Warn().Err(err).Str("action", act.Kind).Msg("focus: step held, the pipeline could not be read")
+			d.hold(run.sessionID, act, err)
+			return
+		}
+		if !allowed {
 			log.Debug().Str("action", act.Kind).Msg("focus: step skipped, the pipeline moved on")
 			continue
 		}
@@ -539,24 +552,27 @@ func (d *focusDriver) loop(run *focusRun, after <-chan struct{}) {
 // stopped pipeline never gets a fix turn. Decision
 // answers also go out while a gate that takes questions is open (#1079):
 // held there, they were never sent.
-func (d *focusDriver) stepAllowed(sessionID string, act focuspipeline.Action) bool {
-	p, ok, err := focusStoreFor(d.sessions).Get(sessionID)
+//
+// An error says the pipeline could not be read (the step is held, not
+// dropped); a pipeline that is gone allows nothing.
+func (d *focusDriver) stepAllowed(sessionID string, act focuspipeline.Action) (bool, error) {
+	p, ok, err := readTurnPipeline(d.sessions, sessionID)
 	if err != nil || !ok {
-		return false
+		return false, err
 	}
 	if act.Kind == focuspipeline.ActionSendTurn && len(act.Answers) > 0 {
-		return focuspipeline.AnswersMayRun(p)
+		return focuspipeline.AnswersMayRun(p), nil
 	}
 	if !p.Active() || p.OpenGate != focuspipeline.GateNone {
-		return false
+		return false, nil
 	}
 	switch act.Kind {
 	case focuspipeline.ActionRunVerification:
-		return p.AwaitingVerification
+		return p.AwaitingVerification, nil
 	case focuspipeline.ActionSecondOpinion:
-		return p.Review.SecondOpinionOwed
+		return p.Review.SecondOpinionOwed, nil
 	}
-	return true
+	return true, nil
 }
 
 // currentAnswers keeps the answers of act whose decision card is still in
@@ -601,11 +617,38 @@ func (d *focusDriver) turnFailed(sessionID string, cause error, log zerolog.Logg
 			next, _ := focuspipeline.FailBotUnavailable(p, cause.Error(), d.now())
 			return next, nil
 		}
+		if errors.Is(cause, errBotSessionMissing) {
+			next, _ := focuspipeline.FailBotSessionMissing(p, p.Worker, cause.Error(), d.now())
+			return next, nil
+		}
 		next, _ := focuspipeline.FailTurn(p, cause.Error(), d.now())
 		return next, nil
 	}); err != nil {
+		// The gate could not be saved: hold the turn instead of losing it.
 		log.Warn().Err(err).Msg("focus: record failed turn")
+		hold := err
+		if _, _, readErr := readTurnPipeline(d.sessions, sessionID); readErr != nil {
+			hold = readErr
+		}
+		d.hold(sessionID, focuspipeline.Action{Kind: focuspipeline.ActionSendTurn}, hold)
 	}
+}
+
+// endTurn cancels the turn that holds sessionID, whoever started it, and
+// waits for it to release the session: true once none holds it.
+func (d *focusDriver) endTurn(sessionID string) bool {
+	if d == nil || d.cancels == nil {
+		return true
+	}
+	ended, running := d.cancels.Cancel(sessionID)
+	if !running {
+		return true
+	}
+	select {
+	case <-ended:
+	case <-time.After(d.stopWait):
+	}
+	return !d.cancels.Running(sessionID)
 }
 
 // waitIdle waits until no turn holds the run's session (a person's turn

@@ -262,6 +262,11 @@ type Pipeline struct {
 	// newest turns. Both only in a pipeline with bots.
 	Attempt *Attempt       `json:"attempt,omitempty"`
 	TurnLog []TurnLogEntry `json:"turn_log,omitempty"`
+	// UsedBots are the bots that have started a turn, whose conversation
+	// is never made again by itself, and FreshConversations those a person
+	// allowed a new one after it went missing (attempt.go).
+	UsedBots           []string `json:"used_bots,omitempty"`
+	FreshConversations []string `json:"fresh_conversations,omitempty"`
 	// TurnSeq counts the turns completed while the pipeline was active,
 	// stamped on every card as Card.Seq.
 	TurnSeq int `json:"turn_seq,omitempty"`
@@ -544,6 +549,8 @@ func (p Pipeline) clone() Pipeline {
 	out.Bots = append([]PipelineBot(nil), p.Bots...)
 	out.botSnapshot = p.botSnapshot.clone()
 	out.TurnLog = append([]TurnLogEntry(nil), p.TurnLog...)
+	out.UsedBots = append([]string(nil), p.UsedBots...)
+	out.FreshConversations = append([]string(nil), p.FreshConversations...)
 	if p.Attempt != nil {
 		a := *p.Attempt
 		out.Attempt = &a

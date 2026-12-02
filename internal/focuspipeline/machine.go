@@ -105,6 +105,9 @@ type Event struct {
 	// By is where a gate action came from (AnswerPhone, AnswerDesk,
 	// AnswerGoal); the decided gate card records it. Empty records nothing.
 	By string
+	// Fresh asks, on the blocked gate's retry, for a new conversation for
+	// the bot whose own one is gone (FailBotSessionMissing).
+	Fresh bool
 	// Verification is the verification result (EventVerification).
 	Verification *Verification
 	// PR is G3's edited draft (EventGate on GatePR); Probe the probe's
