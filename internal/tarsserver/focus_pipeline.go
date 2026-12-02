@@ -94,6 +94,9 @@ type focusTurnMark struct {
 	// from git state and never from the turn's own report, that a fix
 	// turn changed nothing.
 	FixBeforeState string
+	// Attempt is a bot's turn's attempt id (focus_bot_attempt.go): its
+	// result is recorded only while it is the pipeline's current attempt.
+	Attempt string
 }
 
 // errFocusStaleTurn aborts an update for a turn whose stage has moved on.
@@ -219,13 +222,23 @@ func focusAfterTurn(sessions *session.Store, sessionID, transcriptPath, reply st
 		if blocks.PlanEdit != nil && p.Active() {
 			locked = focuspipeline.GoalModeLockedFields(p, *blocks.PlanEdit)
 		}
-		updated, act, err := focuspipeline.Apply(p, focuspipeline.Event{
+		ev := focuspipeline.Event{
 			Kind:         focuspipeline.EventTurnCompleted,
 			Turn:         turn,
 			Blocks:       blocks,
 			QuestionGate: mark.Gate,
 			FixUnchanged: fixUnchanged,
-		}, now)
+		}
+		if p.HasBots() {
+			// Only its own attempt's result, and the cards say which bot.
+			updated, act, err := focuspipeline.ApplyBotTurn(p, mark.Attempt, ev, now)
+			if errors.Is(err, focuspipeline.ErrStaleAttempt) {
+				return p, errFocusStaleTurn
+			}
+			next = act
+			return updated, err
+		}
+		updated, act, err := focuspipeline.Apply(p, ev, now)
 		next = act
 		return updated, err
 	})

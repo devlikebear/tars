@@ -140,8 +140,9 @@ func (p Pipeline) HasBots() bool { return p.hasBots() }
 // hasBots reports whether any part of p says that it has bots. Such a
 // pipeline is never written as a plain file.
 func (p Pipeline) hasBots() bool {
-	return len(p.Bots) > 0 || p.botSnapshot != nil ||
-		slices.ContainsFunc(p.Stages, func(s Stage) bool { return s.Bot != "" || s.BotDefault })
+	return len(p.Bots) > 0 || p.botSnapshot != nil || p.Attempt != nil || len(p.TurnLog) > 0 ||
+		slices.ContainsFunc(p.Stages, func(s Stage) bool { return s.Bot != "" || s.BotDefault }) ||
+		slices.ContainsFunc(p.Cards, func(c Card) bool { return c.Bot != "" })
 }
 
 // WithBots gives a new pipeline its copy of the bots its stages name.

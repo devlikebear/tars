@@ -166,6 +166,9 @@ type Card struct {
 	// them to measure how much is answered from a phone.
 	DecidedBy string     `json:"decided_by,omitempty"`
 	DecidedAt *time.Time `json:"decided_at,omitempty"`
+	// Bot is the bot whose turn added the card (ApplyBotTurn); empty for a
+	// card no bot's turn added, and in a pipeline without bots.
+	Bot string `json:"bot,omitempty"`
 }
 
 // Where a card was decided.
@@ -254,6 +257,11 @@ type Pipeline struct {
 	// (WorkerFor), saved when the turn became owed: routing reads it and
 	// never works it out again. Empty for a pipeline without bots.
 	Worker string `json:"worker,omitempty"`
+	// Attempt is the bot turn that has started and whose result is not
+	// recorded yet (attempt.go); TurnLog says which bot ran each of the
+	// newest turns. Both only in a pipeline with bots.
+	Attempt *Attempt       `json:"attempt,omitempty"`
+	TurnLog []TurnLogEntry `json:"turn_log,omitempty"`
 	// TurnSeq counts the turns completed while the pipeline was active,
 	// stamped on every card as Card.Seq.
 	TurnSeq int `json:"turn_seq,omitempty"`
@@ -535,6 +543,11 @@ func (p Pipeline) clone() Pipeline {
 	out.CheckResults = append([]CheckResult(nil), p.CheckResults...)
 	out.Bots = append([]PipelineBot(nil), p.Bots...)
 	out.botSnapshot = p.botSnapshot.clone()
+	out.TurnLog = append([]TurnLogEntry(nil), p.TurnLog...)
+	if p.Attempt != nil {
+		a := *p.Attempt
+		out.Attempt = &a
+	}
 	if p.Plan != nil {
 		plan := clonePlan(*p.Plan)
 		out.Plan = &plan

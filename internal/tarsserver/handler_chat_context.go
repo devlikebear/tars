@@ -487,7 +487,7 @@ func prepareChatRunState(r *http.Request, req chatRequestPayload, deps chatHandl
 		if err != nil {
 			return chatRunState{}, http.StatusServiceUnavailable, err.Error(), err
 		}
-		conv.role = identity.instructions
+		conv.bot, conv.role = upstreamSess.BotID, identity.instructions
 		if identity.tier != "" {
 			req.TierRecommendation = botTierRequest(identity.tier)
 		}
