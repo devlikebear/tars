@@ -138,6 +138,8 @@ func TestAttemptDataIsBotData(t *testing.T) {
 		"a turn log":           func(p *Pipeline) { p.TurnLog = []TurnLogEntry{{TurnID: "t"}} },
 		"a card bot":           func(p *Pipeline) { p.Cards = append(p.Cards, Card{ID: "c", Bot: "maker"}) },
 		"used bots":            func(p *Pipeline) { p.UsedBots = []string{"maker"} },
+		"a gate note":          func(p *Pipeline) { p.GateNotes = []GateNote{{Note: "n"}} },
+		"last checks":          func(p *Pipeline) { p.LastChecks = &LastChecks{} },
 		"a fresh conversation": func(p *Pipeline) { p.FreshConversations = []string{"maker"} },
 	} {
 		p := New("s1", "goal", wt0)

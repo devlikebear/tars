@@ -159,6 +159,7 @@ func Apply(p Pipeline, ev Event, now time.Time) (Pipeline, Action, error) {
 		return p, act, err
 	}
 	next, act = afterPREvent(p, next, ev, act, now.UTC())
+	next = recordBotFacts(next, ev, now)
 	return owe(stampFinished(next, now), act), act, nil
 }
 

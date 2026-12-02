@@ -267,6 +267,10 @@ type Pipeline struct {
 	// allowed a new one after it went missing (attempt.go).
 	UsedBots           []string `json:"used_bots,omitempty"`
 	FreshConversations []string `json:"fresh_conversations,omitempty"`
+	// GateNotes and LastChecks keep, for the handoff (handoff.go), a
+	// person's notes at the gates and the latest checks.
+	GateNotes  []GateNote  `json:"gate_notes,omitempty"`
+	LastChecks *LastChecks `json:"last_checks,omitempty"`
 	// TurnSeq counts the turns completed while the pipeline was active,
 	// stamped on every card as Card.Seq.
 	TurnSeq int `json:"turn_seq,omitempty"`
@@ -551,6 +555,12 @@ func (p Pipeline) clone() Pipeline {
 	out.TurnLog = append([]TurnLogEntry(nil), p.TurnLog...)
 	out.UsedBots = append([]string(nil), p.UsedBots...)
 	out.FreshConversations = append([]string(nil), p.FreshConversations...)
+	out.GateNotes = append([]GateNote(nil), p.GateNotes...)
+	if p.LastChecks != nil {
+		lc := *p.LastChecks
+		lc.Results = append([]HandoffCheck(nil), p.LastChecks.Results...)
+		out.LastChecks = &lc
+	}
 	if p.Attempt != nil {
 		a := *p.Attempt
 		out.Attempt = &a
