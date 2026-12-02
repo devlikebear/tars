@@ -3,6 +3,7 @@ package apptool
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -457,6 +458,10 @@ func NewCronRunTool(store *cron.Store, runJob func(ctx context.Context, job cron
 
 			response, runErr := runJob(ctx, job)
 			_, _ = store.MarkRunResult(job.ID, time.Now().UTC(), response, runErr)
+			var refusal *cron.NotStartedError
+			if errors.As(runErr, &refusal) {
+				return automationErrorResult(fmt.Sprintf("cron job did not start, and it is kept: %v", runErr)), nil
+			}
 			if runErr != nil {
 				return automationErrorResult(fmt.Sprintf("run cron job failed: %v", runErr)), nil
 			}

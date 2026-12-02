@@ -3,6 +3,7 @@ package tarsserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -144,6 +145,10 @@ func newCronJobRunner(
 		runCtx = withAgentPromptTelemetry(runCtx, agentTelemetry)
 		response, err := runPrompt(runCtx, runLabel, prepared.promptText, prepared.allowedTools, "", nil)
 		artifactNow := time.Now().UTC()
+		var refusal *cron.NotStartedError
+		if errors.As(err, &refusal) {
+			return "", err // Its caller tells a person, once.
+		}
 		if err != nil {
 			emitCronRunFailure(ctx, emit, prepared.workspaceDir, job, "", artifactNow, telemetry, artifactHistoryLimit, prepared.targetSessionID, "Cron failed", err)
 			return "", err
@@ -206,6 +211,12 @@ func prepareCronJobRun(
 	if payload := strings.TrimSpace(string(job.Payload)); payload != "" {
 		prepared.promptText += "\n\nCRON_PAYLOAD_JSON:\n" + payload
 	}
+	promptJob := cronReminderMessage(job) == ""
+	if promptJob {
+		if err := checkCronSessions(prepared.targetStore, cronSessionsNamed(job, mainSessionID)...); err != nil {
+			return prepared, err
+		}
+	}
 	prepared.executionSessionID = strings.TrimSpace(job.SessionID)
 	prepared.allowedTools = resolveCronAllowedTools(prepared.workspaceDir, job)
 	if err := validateCronProjectPrerequisites(prepared.workspaceDir, job, prepared.promptText); err != nil {
@@ -221,6 +232,12 @@ func prepareCronJobRun(
 	prepared.targetSessionID, prepared.explicitTarget, err = resolveCronTargetSessionID(prepared.targetStore, job, mainSessionID)
 	if err != nil {
 		return prepared, err
+	}
+	if promptJob {
+		// "main" with no main session resolves to the latest one.
+		if err := checkCronSessions(prepared.targetStore, prepared.targetSessionID); err != nil {
+			return prepared, err
+		}
 	}
 	if prepared.targetSessionID != "" && prepared.executionSessionID == "" {
 		{

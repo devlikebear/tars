@@ -38,8 +38,10 @@ type Job struct {
 	LastRunError        string          `json:"last_run_error,omitempty"`
 	ConsecutiveFailures int             `json:"consecutive_failures,omitempty"`
 	BackoffUntil        *time.Time      `json:"backoff_until,omitempty"`
-	CreatedAt           time.Time       `json:"created_at"`
-	UpdatedAt           time.Time       `json:"updated_at"`
+	// NotStarted is set while runs are refused before they start.
+	NotStarted *NotStartedState `json:"not_started,omitempty"`
+	CreatedAt  time.Time        `json:"created_at"`
+	UpdatedAt  time.Time        `json:"updated_at"`
 }
 
 type RunRecord struct {
@@ -360,9 +362,17 @@ func (s *Store) Delete(id string) error {
 	return s.deleteRunFile(id)
 }
 
+// MarkRunResult records a run's result. A run that did not start (see
+// NotStarted) only marks its job and keeps it, even a one-time job.
 func (s *Store) MarkRunResult(id string, ranAt time.Time, response string, runErr error) (Job, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	var refusal *NotStartedError
+	if errors.As(runErr, &refusal) {
+		job, _, err := s.markNotStartedLocked(id, ranAt, refusal)
+		return job, err
+	}
 
 	jobs, err := s.load()
 	if err != nil {
@@ -374,6 +384,7 @@ func (s *Store) MarkRunResult(id string, ranAt time.Time, response string, runEr
 		}
 		ran := ranAt.UTC()
 		jobs[i].LastRunAt = &ran
+		jobs[i].NotStarted = nil
 		if runErr != nil {
 			jobs[i].LastRunError = strings.TrimSpace(runErr.Error())
 			jobs[i].ConsecutiveFailures++

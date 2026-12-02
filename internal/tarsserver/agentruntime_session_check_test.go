@@ -307,8 +307,10 @@ func TestWebhook_LogsARefusalAndStillAnswers200(t *testing.T) {
 	}
 }
 
-// Cron itself is unchanged: a refused tool call is an error the turn reads,
-// like any agent run that cannot start, and the job ends as it did.
+// A cron turn in another session may name this one: the refused tool call
+// is an error the turn reads, like any agent run that cannot start, and the
+// job ends as it did. A cron turn in this session does not start at all
+// (TestRealServer_CronJobsThatCannotStartAreKept).
 func TestRealServer_CronTurnCannotStartARefusedAgentRun(t *testing.T) {
 	for _, tool := range []struct {
 		name string
@@ -320,7 +322,6 @@ func TestRealServer_CronTurnCannotStartARefusedAgentRun(t *testing.T) {
 		{"subagents_orchestrate", map[string]any{"steps": []map[string]any{{"mode": "sequential", "tasks": []map[string]any{{"id": "a", "prompt": "child"}}}}}},
 	} {
 		for _, tc := range []struct{ name, jobIn, target string }{
-			{"its own session", "task", ""},
 			{"the target", "other", "task"},
 			{"ordinary", "other", ""},
 		} {

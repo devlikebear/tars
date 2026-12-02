@@ -54,6 +54,10 @@ func newCronPromptRunnerWithSessionContext(fallback agentRuntimePromptRunner, de
 			return "", fmt.Errorf("session-bound cron runner is not configured")
 		}
 
+		// Before the lease, which can move the session into a worktree.
+		if err := checkCronSessions(deps.store, cfg.SessionID); err != nil {
+			return "", err
+		}
 		// An unattended run works in a worktree of its own (#971).
 		_, endLease := deps.tooling.Worktrees.beginTurn(ctx, cfg.SessionID, true)
 		defer endLease()

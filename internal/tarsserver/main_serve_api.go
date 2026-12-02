@@ -682,6 +682,7 @@ func buildAPIMux(
 		reminderQueue,
 		initiativeSetup.RemindActive,
 	)
+	baseCronRunner = withCronNotStartedNotice(baseCronRunner, cronStore, dispatcher.Emit, time.Now)
 	if initiativeSetup.ShareResultActive {
 		baseCronRunner = withCronResultReport(baseCronRunner, resultQueue, nowFn)
 	}
