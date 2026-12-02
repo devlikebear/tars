@@ -40,8 +40,11 @@ type Job struct {
 	BackoffUntil        *time.Time      `json:"backoff_until,omitempty"`
 	// NotStarted is set while runs are refused before they start.
 	NotStarted *NotStartedState `json:"not_started,omitempty"`
-	CreatedAt  time.Time        `json:"created_at"`
-	UpdatedAt  time.Time        `json:"updated_at"`
+	// Paused is set when TARS turned the job off because its runs can never
+	// start (see Paused). Enabled is false then; turning it on clears this.
+	Paused    *NotStartedState `json:"paused,omitempty"`
+	CreatedAt time.Time        `json:"created_at"`
+	UpdatedAt time.Time        `json:"updated_at"`
 }
 
 type RunRecord struct {
@@ -85,6 +88,10 @@ type StoreOptions struct {
 }
 
 type Store struct {
+	// checkSessions refuses a job aimed at a session it may not use; nil
+	// allows every session (SetSessionCheck).
+	checkSessions func(sessionID, sessionTarget string) error
+
 	mu              sync.Mutex
 	dir             string
 	path            string
@@ -110,6 +117,19 @@ func NewStoreWithOptions(workspaceDir string, opts StoreOptions) *Store {
 		runHistoryLimit: limit,
 		running:         map[string]struct{}{},
 	}
+}
+
+// SetSessionCheck makes Create and Update refuse a job whose session or
+// target check refuses. Set it before the store is shared.
+func (s *Store) SetSessionCheck(check func(sessionID, sessionTarget string) error) {
+	s.checkSessions = check
+}
+
+func (s *Store) checkJobSessions(job Job) error {
+	if s.checkSessions == nil {
+		return nil
+	}
+	return s.checkSessions(job.SessionID, job.SessionTarget)
 }
 
 func (s *Store) WorkspaceDir() string {
@@ -204,6 +224,9 @@ func (s *Store) CreateWithOptions(input CreateInput) (Job, error) {
 		CreatedAt:      now,
 		UpdatedAt:      now,
 	}
+	if err := s.checkJobSessions(job); err != nil {
+		return Job{}, err
+	}
 	jobs = append(jobs, job)
 	if err := s.save(jobs); err != nil {
 		return Job{}, err
@@ -242,6 +265,13 @@ func (s *Store) Update(id string, input UpdateInput) (Job, error) {
 		updated := jobs[i]
 		if err := applyUpdateInput(&updated, input); err != nil {
 			return Job{}, err
+		}
+		// Only what aims the job, or turns it on, is checked: a paused job
+		// can still be renamed.
+		if input.SessionID != nil || input.SessionTarget != nil || (input.Enabled != nil && *input.Enabled) {
+			if err := s.checkJobSessions(updated); err != nil {
+				return Job{}, err
+			}
 		}
 		updated.UpdatedAt = time.Now().UTC()
 		jobs[i] = updated
@@ -283,6 +313,9 @@ func applyUpdateInput(job *Job, input UpdateInput) error {
 	}
 	if input.Enabled != nil {
 		job.Enabled = *input.Enabled
+		if job.Enabled {
+			job.Paused = nil // A person turned it back on.
+		}
 	}
 	if input.SessionID != nil {
 		job.SessionID = normalizeSessionID(*input.SessionID)
@@ -368,6 +401,11 @@ func (s *Store) MarkRunResult(id string, ranAt time.Time, response string, runEr
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	var paused *PausedError
+	if errors.As(runErr, &paused) {
+		job, _, err := s.markPausedLocked(id, ranAt, paused)
+		return job, err
+	}
 	var refusal *NotStartedError
 	if errors.As(runErr, &refusal) {
 		job, _, err := s.markNotStartedLocked(id, ranAt, refusal)

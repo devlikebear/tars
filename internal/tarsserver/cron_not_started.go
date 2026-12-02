@@ -25,10 +25,26 @@ func checkCronSessions(store *session.Store, sessionIDs ...string) error {
 		}
 		if err := checkSessionTurn(store, id); err != nil {
 			var refused *sessionTurnError
+			if errors.As(err, &refused) && refused.code == sessionPrivate {
+				// It never clears: turn the job off instead of trying again.
+				return cron.Paused(refused.code, refused)
+			}
 			if errors.As(err, &refused) {
 				return cron.NotStarted(refused.code, refused)
 			}
 			return err
+		}
+	}
+	return nil
+}
+
+// checkCronReminder refuses a reminder only for a focus_private session,
+// once its target is resolved: it runs no model, so an unreadable pipeline
+// does not stop it.
+func checkCronReminder(store *session.Store, sessionIDs ...string) error {
+	for _, id := range sessionIDs {
+		if err := refusePrivateSession(store, id, nil); err != nil {
+			return cron.Paused(sessionPrivate, err)
 		}
 	}
 	return nil
@@ -66,6 +82,15 @@ func withCronNotStartedNotice(
 	}
 	return func(ctx context.Context, job cron.Job) (string, error) {
 		response, err := runner(ctx, job)
+		var paused *cron.PausedError
+		if errors.As(err, &paused) {
+			if _, isNew, markErr := store.MarkPaused(job.ID, now(), paused); markErr == nil && isNew && emit != nil {
+				evt := buildCronNotificationEvent(job, "warn", "Cron job turned off", "", "", job.SessionID)
+				evt.Message = paused.Error() + " TARS turned the job off. Point it at another session, then turn it back on."
+				emit(ctx, evt)
+			}
+			return response, err
+		}
 		var refusal *cron.NotStartedError
 		if !errors.As(err, &refusal) {
 			return response, err
@@ -76,5 +101,19 @@ func withCronNotStartedNotice(
 			emit(ctx, evt)
 		}
 		return response, err
+	}
+}
+
+// cronSessionCheck refuses a cron job bound to, or aimed at, a
+// focus_private session when it is created or changed (cron.Store
+// SetSessionCheck). "main" and "current" never name one.
+func cronSessionCheck(store *session.Store) func(sessionID, sessionTarget string) error {
+	return func(sessionID, sessionTarget string) error {
+		for _, id := range cronSessionsNamed(cron.Job{SessionID: sessionID, SessionTarget: sessionTarget}, "") {
+			if err := refusePrivateSession(store, id, nil); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 }

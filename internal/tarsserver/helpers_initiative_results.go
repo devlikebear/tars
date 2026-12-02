@@ -308,7 +308,8 @@ func withCronResultReport(runner func(context.Context, cron.Job) (string, error)
 	return func(ctx context.Context, job cron.Job) (string, error) {
 		response, err := runner(ctx, job)
 		var refusal *cron.NotStartedError
-		if errors.As(err, &refusal) {
+		var paused *cron.PausedError
+		if errors.As(err, &refusal) || errors.As(err, &paused) {
 			return response, err // Nothing ran, so there is no result.
 		}
 		if cronResultReportable(job, err == nil) {

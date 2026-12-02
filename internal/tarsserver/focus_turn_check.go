@@ -26,7 +26,11 @@ const (
 
 // sessionTurnError is a turn refused because of its session's pipeline. Its
 // text is fixed: never a path, a parser's error or what the file holds.
-type sessionTurnError struct{ code, text string }
+type sessionTurnError struct {
+	code, text string
+	// status is the HTTP answer; 0 is 503.
+	status int
+}
 
 func (e *sessionTurnError) Error() string { return e.text }
 
@@ -36,17 +40,61 @@ func writeIfTurnRefused(w http.ResponseWriter, err error) bool {
 	if !errors.As(err, &refused) {
 		return false
 	}
-	writeError(w, http.StatusServiceUnavailable, refused.code, refused.text)
+	status := refused.status
+	if status == 0 {
+		status = http.StatusServiceUnavailable
+	}
+	writeError(w, status, refused.code, refused.text)
 	return true
+}
+
+// sessionPrivate refuses a focus_private session: it belongs to a focus
+// pipeline's own team, and only that pipeline's turns use it. It never
+// clears, so it is a 403, never a 409 (a 409 is sent again at once).
+const sessionPrivate = "session_private"
+
+var errSessionPrivate = &sessionTurnError{sessionPrivate,
+	"This session belongs to a focus task's own team, so it cannot be used here. Open the focus task instead.", http.StatusForbidden}
+
+// refusePrivateSession reports errSessionPrivate for a focus_private
+// session that access does not name. A session that cannot be read is left
+// to the caller's own checks.
+func refusePrivateSession(sessions *session.Store, sessionID string, access *session.PrivateAccess) error {
+	if sessions == nil || strings.TrimSpace(sessionID) == "" {
+		return nil
+	}
+	sess, err := sessions.Get(strings.TrimSpace(sessionID))
+	if err != nil || !sess.IsPrivate() {
+		return nil
+	}
+	if access != nil && access.Allows(sess) {
+		return nil
+	}
+	return errSessionPrivate
+}
+
+// focusPrivateAccessKey carries the PrivateAccess a pipeline's own turn in
+// a private session holds. Only server code sets it; no request can.
+type focusPrivateAccessKey struct{}
+
+func withPrivateTurnAccess(ctx context.Context, access session.PrivateAccess) context.Context {
+	return context.WithValue(ctx, focusPrivateAccessKey{}, access)
+}
+
+func privateTurnAccess(ctx context.Context) *session.PrivateAccess {
+	if access, ok := ctx.Value(focusPrivateAccessKey{}).(session.PrivateAccess); ok {
+		return &access
+	}
+	return nil
 }
 
 var (
 	errFocusPipelineUnreadable = &sessionTurnError{focusPipelineUnreadable,
-		"This session's focus task is saved, but this TARS cannot read it, so it did not continue. Keep the saved task. If a newer TARS saved it, update TARS; otherwise ask for help with it. You can keep working in another chat."}
+		"This session's focus task is saved, but this TARS cannot read it, so it did not continue. Keep the saved task. If a newer TARS saved it, update TARS; otherwise ask for help with it. You can keep working in another chat.", 0}
 	errFocusPipelineUnknown = &sessionTurnError{focusPipelineUnknown,
-		"TARS cannot tell whether this session has a focus task, so it did not continue. Check that the disk and the TARS workspace can be read, then try again."}
+		"TARS cannot tell whether this session has a focus task, so it did not continue. Check that the disk and the TARS workspace can be read, then try again.", 0}
 	errFocusPipelineMissing = &sessionTurnError{focusPipelineMissing,
-		"The focus task this turn belongs to is gone, so TARS did not continue."}
+		"The focus task this turn belongs to is gone, so TARS did not continue.", 0}
 )
 
 // readTurnPipeline reads the pipeline a turn in sessionID works for; ok is
@@ -91,7 +139,12 @@ func decideTurnPipeline(get func() (focuspipeline.Pipeline, bool, error), exists
 }
 
 // checkSessionTurn reports why no turn may run in sessionID, nil when one may.
+// It refuses every focus_private session: only checkChatTurn, with the
+// pipeline's own access, allows one.
 func checkSessionTurn(sessions *session.Store, sessionID string) error {
+	if err := refusePrivateSession(sessions, sessionID, nil); err != nil {
+		return err
+	}
 	_, _, err := readTurnPipeline(sessions, sessionID)
 	return err
 }
@@ -117,7 +170,10 @@ func withFocusTurnOwner(ctx context.Context, sessionID string) context.Context {
 
 // checkChatTurn is checkSessionTurn for a chat turn and its owner.
 func checkChatTurn(ctx context.Context, sessions *session.Store, sessionID string) error {
-	if err := checkSessionTurn(sessions, sessionID); err != nil {
+	if err := refusePrivateSession(sessions, sessionID, privateTurnAccess(ctx)); err != nil {
+		return err
+	}
+	if _, _, err := readTurnPipeline(sessions, sessionID); err != nil {
 		return err
 	}
 	if owner, _ := ctx.Value(focusTurnOwnerKey{}).(string); owner != "" {

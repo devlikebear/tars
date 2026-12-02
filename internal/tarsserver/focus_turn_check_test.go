@@ -141,8 +141,12 @@ func wantTurnRefused(t *testing.T, rec *httptest.ResponseRecorder, code string) 
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
-	if rec.Code != http.StatusServiceUnavailable || body["code"] != code || len(body) != 2 {
-		t.Fatalf("answer = %d %v, want 503 %s", rec.Code, body, code)
+	want := http.StatusServiceUnavailable
+	if code == sessionPrivate {
+		want = http.StatusForbidden
+	}
+	if rec.Code != want || body["code"] != code || len(body) != 2 {
+		t.Fatalf("answer = %d %v, want %d %s", rec.Code, body, want, code)
 	}
 	wantPlainRefusal(t, body["error"])
 }

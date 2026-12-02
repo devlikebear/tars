@@ -20,20 +20,19 @@ var transcriptWriters = map[string]bool{
 }
 
 // approvedTranscriptWriters names every product caller, by file and
-// function, with what keeps it out of a private session. "pending" marks a
-// caller whose check comes in 4b-2b; nothing in product code makes a private
-// session until then. 4b-2b must leave none pending.
+// function, with what keeps it out of a private session. A new caller needs
+// a check of its own, named here.
 var approvedTranscriptWriters = map[string]string{
-	"internal/agentruntime/runtime_run_execute.go (*Runtime).appendSessionMessage":                      "pending: an agent run's session check (CheckSession)",
-	"internal/tarsserver/handler_chat_context.go prepareChatRunState":                                   "pending: the chat turn check",
-	"internal/tarsserver/handler_chat_execution.go persistChatResult":                                   "pending: the chat turn check",
-	"internal/tarsserver/handler_chat_execution.go persistToolCallRecords":                              "pending: the chat turn check",
-	"internal/tarsserver/handler_session.go newSessionAPIHandlerFullWithLocalSkillsAndWorkLedger":       "pending: the session compact route's check",
-	"internal/tarsserver/helpers_chat.go compactWithMemoryFlush":                                        "pending: the turn or compact route check of each caller",
-	"internal/tarsserver/helpers_cron.go appendCronSessionMessage":                                      "pending: cron's target check",
-	"internal/tarsserver/helpers_initiative_speak.go (*initiativeSpeaker).writeMessage":                 "pending: initiative skips private sessions",
-	"internal/tarsserver/helpers_pulse_auto_resume.go (*sessionAutoResumeController).runAutoResumeTurn": "pending: pulse's turn check",
-	"internal/tarsserver/telegram_inbound_process.go (*telegramInboundHandler).processMessage":          "pending: Telegram's turn check",
+	"internal/agentruntime/runtime_run_execute.go (*Runtime).appendSessionMessage":                      "the run's CheckSession (checkSessionTurn), at Spawn and at start",
+	"internal/tarsserver/handler_chat_context.go prepareChatRunState":                                   "checkChatTurn, before the turn is prepared",
+	"internal/tarsserver/handler_chat_execution.go persistChatResult":                                   "checkChatTurn, before the turn",
+	"internal/tarsserver/handler_chat_execution.go persistToolCallRecords":                              "checkChatTurn, before the turn",
+	"internal/tarsserver/handler_session.go newSessionAPIHandlerFullWithLocalSkillsAndWorkLedger":       "the compact route's checkSessionTurn",
+	"internal/tarsserver/helpers_chat.go compactWithMemoryFlush":                                        "each caller's checkSessionTurn or checkChatTurn",
+	"internal/tarsserver/helpers_cron.go appendCronSessionMessage":                                      "refusePrivateSession in the function",
+	"internal/tarsserver/helpers_initiative_speak.go (*initiativeSpeaker).writeMessage":                 "refusePrivateSession in the function",
+	"internal/tarsserver/helpers_pulse_auto_resume.go (*sessionAutoResumeController).runAutoResumeTurn": "pulse's checkSessionTurn, before compaction",
+	"internal/tarsserver/telegram_inbound_process.go (*telegramInboundHandler).processMessage":          "Telegram's checkSessionTurn, before compaction",
 }
 
 func TestEveryTranscriptWriterIsApproved(t *testing.T) {
@@ -98,6 +97,11 @@ func TestEveryTranscriptWriterIsApproved(t *testing.T) {
 	for k := range approvedTranscriptWriters {
 		if !got[k] {
 			gone = append(gone, k)
+		}
+	}
+	for k, check := range approvedTranscriptWriters {
+		if check == "" || strings.HasPrefix(check, "pending") {
+			t.Errorf("%s has no check", k)
 		}
 	}
 	sort.Strings(added)

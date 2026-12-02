@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/devlikebear/tars/internal/session"
 	"github.com/devlikebear/tars/internal/workstore"
 	"github.com/rs/zerolog"
 )
@@ -205,7 +206,8 @@ func importLegacySessionSources(ctx context.Context, store *workstore.Store, wor
 	for _, indexID := range ids {
 		sessionJSON := sessions[indexID]
 		var identity struct {
-			ID string `json:"id"`
+			ID   string `json:"id"`
+			Kind string `json:"kind"`
 		}
 		if err := json.Unmarshal(sessionJSON, &identity); err != nil || !safeLegacySessionID(indexID) || strings.TrimSpace(identity.ID) != indexID {
 			reason := "session entry has invalid or mismatched id"
@@ -220,6 +222,9 @@ func importLegacySessionSources(ctx context.Context, store *workstore.Store, wor
 				return err
 			}
 			continue
+		}
+		if strings.TrimSpace(identity.Kind) == session.KindFocusPrivate {
+			continue // A focus pipeline's own team stays out of the ledger.
 		}
 
 		tasksPath := filepath.Join(sessionsDir, indexID+".tasks.json")

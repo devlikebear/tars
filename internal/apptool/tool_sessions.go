@@ -62,8 +62,13 @@ func NewSessionsHistoryTool(store *session.Store) Tool {
 			if input.SessionID == "" {
 				return JSONTextResult(map[string]any{"message": "session_id is required"}, true), nil
 			}
-			if _, err := store.Get(input.SessionID); err != nil {
+			sess, err := store.Get(input.SessionID)
+			if err != nil {
 				return JSONTextResult(map[string]any{"message": fmt.Sprintf("get session failed: %v", err)}, true), nil
+			}
+			if sess.IsPrivate() {
+				// A focus pipeline's own team: no model reads it from here.
+				return JSONTextResult(map[string]any{"message": session.ErrSessionPrivate.Error()}, true), nil
 			}
 			messages, err := session.ReadMessages(store.TranscriptPath(input.SessionID))
 			if err != nil {
