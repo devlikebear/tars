@@ -373,15 +373,8 @@ func runChatTurn(w http.ResponseWriter, r *http.Request, req chatRequestPayload,
 	persistChatResult(state, req.Message, chatResp, toolCalls, deps.logger)
 	recordTierRecommendationSignal(deps.tooling.UsageTracker, state, "completed", chatResp.Usage)
 
-	// Fire-and-forget: warm cache for next turn based on current user message
-	startMemoryPrefetchForNextTurn(
-		state.requestWorkspaceDir,
-		req.Message,
-		state.sessionID,
-		deps.tooling.MemorySemanticConfig,
-		deps.tooling.MemoryCache,
-		deps.tooling.PlanClarifyMode,
-	)
+	// Fire-and-forget: warm cache for next turn based on current user message.
+	prefetchNextTurn(state, req.Message, deps)
 
 	if p, act, ok := focusAfterTurn(state.store, state.sessionID, state.transcriptPath, chatResp.Message.Content, state.focusMark, time.Now(), deps.tooling.Focus.auditFunc(), deps.logger); ok {
 		stream.pipeline(p, focusNextPrompt(act))

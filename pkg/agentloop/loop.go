@@ -164,6 +164,9 @@ type RunOptions struct {
 	// permission deny rules as a --settings file per turn. Other providers
 	// ignore it.
 	ClaudeCodePermissionDeny []string
+	// ClaudeCodeDisableAutoMemory is forwarded to ChatOptions on every
+	// iteration (see llm.ChatOptions.ClaudeCodeDisableAutoMemory).
+	ClaudeCodeDisableAutoMemory bool
 	// ClaudeCodePermissionHandler is forwarded to ChatOptions on every
 	// iteration so the claude-code-cli provider hands its permission prompts
 	// to the caller (see llm.ChatOptions.ClaudeCodePermissionHandler). Nil
@@ -247,6 +250,7 @@ toolPhase:
 			ClaudeCodePermissionHandler: opts.ClaudeCodePermissionHandler,
 			ClaudeCodePermissionAllow:   opts.ClaudeCodePermissionAllow,
 			ClaudeCodeTurnHold:          opts.ClaudeCodeTurnHold,
+			ClaudeCodeDisableAutoMemory: opts.ClaudeCodeDisableAutoMemory,
 		})
 		if err != nil {
 			// A session an earlier iteration saved (or the caller resumed)

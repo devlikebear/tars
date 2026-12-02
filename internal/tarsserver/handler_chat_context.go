@@ -23,13 +23,18 @@ import (
 type chatRunState struct {
 	// turnToolCalls points at the running turn's tool call records, for
 	// the goal judge.
-	turnToolCalls         *[]ToolCallRecord
-	requestWorkspaceDir   string
-	memorySemantic        memory.SemanticConfig
-	workspaceID           string
-	store                 *session.Store
-	sessionID             string
-	sessionKind           string
+	turnToolCalls       *[]ToolCallRecord
+	requestWorkspaceDir string
+	memorySemantic      memory.SemanticConfig
+	workspaceID         string
+	store               *session.Store
+	sessionID           string
+	sessionKind         string
+	// privateMemory is set for a turn in a focus_private session: no
+	// recall, cache, prefetch, memory writes or memory and session tools,
+	// and Claude Code is asked to turn its auto-memory off for the run.
+	// Decided from the saved session before the turn is built.
+	privateMemory         bool
 	invokedSkill          *skill.Definition
 	invokedSkillReason    string
 	invokedCommand        *skill.Definition
@@ -161,6 +166,7 @@ func buildSessionChatRunState(
 		sessionWorkDirs = []string{artifactsDir}
 	}
 	policy := tool.NewPathPolicy(requestWorkspaceDir, sessionWorkDirs, sessionCurrentDir)
+	privateMemory := sessErr == nil && sess.IsPrivate()
 
 	registry := buildChatToolRegistry(
 		reqStore,
@@ -171,6 +177,9 @@ func buildSessionChatRunState(
 		history,
 		deps,
 	)
+	if privateMemory {
+		registry = withoutPrivateTurnTools(registry)
+	}
 	extSnapshot := extensions.Snapshot{}
 	if deps.tooling.Extensions != nil {
 		extSnapshot = deps.tooling.Extensions.Snapshot()
@@ -203,7 +212,11 @@ func buildSessionChatRunState(
 		resolvedSkill = resolveSkillSelectionFromSnapshot(userMessage, extSnapshot, requestWorkspaceDir, sessionID, sessionToolConfigs...)
 	}
 	invokedSkill := resolvedSkill.Definition
-	contextDetails, err := prepareChatContextDetailsWithCache(requestWorkspaceDir, sessionID, userMessage, extSnapshot, invokedSkill, deps.tooling.MemoryCache, deps.tooling.MemorySemanticConfig, sessionWorkDirs, sessionCurrentDir, deps.tooling.PlanClarifyMode)
+	memoryCache := deps.tooling.MemoryCache
+	if privateMemory {
+		memoryCache = noRecall
+	}
+	contextDetails, err := prepareChatContextDetailsWithCache(requestWorkspaceDir, sessionID, userMessage, extSnapshot, invokedSkill, memoryCache, deps.tooling.MemorySemanticConfig, sessionWorkDirs, sessionCurrentDir, deps.tooling.PlanClarifyMode)
 	if err != nil {
 		return chatRunState{}, err
 	}
@@ -321,6 +334,7 @@ func buildSessionChatRunState(
 		store:                 reqStore,
 		sessionID:             sessionID,
 		sessionKind:           strings.TrimSpace(sess.Kind),
+		privateMemory:         privateMemory,
 		invokedSkill:          invokedSkill,
 		invokedSkillReason:    resolvedSkill.Reason,
 		invokedCommand:        resolvedCommand.Definition,

@@ -284,6 +284,11 @@ type ChatOptions struct {
 	// self-executed tools may do — it can never widen authority or smuggle
 	// credentials through this path. Other providers ignore this field.
 	ClaudeCodePermissionDeny []string
+	// ClaudeCodeDisableAutoMemory asks Claude Code to turn its auto-memory
+	// off for this run: CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 on the process and
+	// in the run's --settings file. TARS sets it for turns in a private
+	// session. Managed settings can still win. Other providers ignore it.
+	ClaudeCodeDisableAutoMemory bool
 	// ClaudeCodeHarness enables the deterministic controls used when Claude
 	// Code is acting as an Execution Plane worker rather than a chat provider.
 	// It is nil for normal chat. The harness uses safe mode, a strict tool

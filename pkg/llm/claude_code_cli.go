@@ -156,6 +156,10 @@ func (c *ClaudeCodeCLIClient) Chat(ctx context.Context, messages []ChatMessage, 
 		baseEnv = claudeCodeHarnessBaseEnv(baseEnv)
 	}
 	env := claudeCodeCLIEnv(baseEnv)
+	if opts.ClaudeCodeDisableAutoMemory {
+		// Last wins: exec keeps the last value of a repeated key.
+		env = append(env, claudeCodeDisableAutoMemoryEnv+"=1")
+	}
 	// The CLI works in the caller's directory when given one (a chat
 	// session's cwd), so its file tools, CLAUDE.md, and .claude settings are
 	// the project's. The configured workspace stays reachable via --add-dir.
@@ -270,7 +274,7 @@ func (c *ClaudeCodeCLIClient) callArgs(messages []ChatMessage, opts ChatOptions)
 		cleanups = append(cleanups, done)
 		args = append(args, "--plugin-dir", pluginDir)
 	}
-	if settingsPath, done, err := writeClaudeCodeSettingsFile(opts.ClaudeCodePermissionDeny, opts.ClaudeCodePermissionAllow); err != nil {
+	if settingsPath, done, err := writeClaudeCodeSettingsFile(opts.ClaudeCodePermissionDeny, opts.ClaudeCodePermissionAllow, opts.ClaudeCodeDisableAutoMemory); err != nil {
 		return fail("settings", err)
 	} else if settingsPath != "" {
 		cleanups = append(cleanups, done)
@@ -373,6 +377,10 @@ func runClaudeCodeCLIWithRetry(ctx context.Context, attempt func() (ChatResponse
 	}
 	return attempt()
 }
+
+// claudeCodeDisableAutoMemoryEnv is Claude Code's documented switch for its
+// auto-memory.
+const claudeCodeDisableAutoMemoryEnv = "CLAUDE_CODE_DISABLE_AUTO_MEMORY"
 
 // claudeCodeCLIEnv returns base augmented with the claudeCodeCLIPerfEnv
 // defaults for any key not already present in base. base is typically
@@ -882,7 +890,8 @@ func writeClaudeCodeMCPConfigFile(servers []ClaudeCodeMCPServer) (string, func()
 // Entries are trimmed; blank entries are dropped and duplicates are removed
 // while preserving first-seen order so the emitted document is stable. An
 // allow rule with a control character is refused.
-func writeClaudeCodeSettingsFile(deny, allow []string) (string, func(), error) {
+func writeClaudeCodeSettingsFile(deny, allow []string, disableAutoMemory ...bool) (string, func(), error) {
+	noAutoMemory := len(disableAutoMemory) > 0 && disableAutoMemory[0]
 	allowRules, err := normalizedClaudeCodeRules(allow)
 	if err != nil {
 		return "", func() { /* nothing written yet, nothing to remove */ }, fmt.Errorf("allow rules: %w", err)
@@ -900,7 +909,7 @@ func writeClaudeCodeSettingsFile(deny, allow []string) (string, func(), error) {
 		seen[rule] = struct{}{}
 		rules = append(rules, rule)
 	}
-	if len(rules) == 0 && len(allowRules) == 0 {
+	if len(rules) == 0 && len(allowRules) == 0 && !noAutoMemory {
 		return "", func() {}, nil
 	}
 	permissions := map[string]any{}
@@ -911,6 +920,12 @@ func writeClaudeCodeSettingsFile(deny, allow []string) (string, func(), error) {
 		permissions["allow"] = allowRules
 	}
 	payload := map[string]any{"permissions": permissions}
+	if noAutoMemory {
+		// An env value in a settings file replaces the process's, so the
+		// run's own file says it too; it ranks above user and project
+		// settings. Managed settings still win.
+		payload["env"] = map[string]string{claudeCodeDisableAutoMemoryEnv: "1"}
+	}
 	encoded, err := json.Marshal(payload)
 	if err != nil {
 		return "", func() {}, fmt.Errorf("encode settings: %w", err)

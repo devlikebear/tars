@@ -2164,6 +2164,7 @@ type mockLLMClient struct {
 	seenAllow       [][]string
 	seenDeny        [][]string
 	seenCacheKeys   []string
+	seenAutoMemOff  []bool
 }
 
 func (m *mockLLMClient) Ask(ctx context.Context, prompt string) (string, error) {
@@ -2196,6 +2197,7 @@ func (m *mockLLMClient) Chat(ctx context.Context, messages []llm.ChatMessage, op
 	m.seenPersist = append(m.seenPersist, opts.PersistSession)
 	m.seenAllow = append(m.seenAllow, opts.ClaudeCodePermissionAllow)
 	m.seenDeny = append(m.seenDeny, opts.ClaudeCodePermissionDeny)
+	m.seenAutoMemOff = append(m.seenAutoMemOff, opts.ClaudeCodeDisableAutoMemory)
 
 	resp := m.response
 	if len(m.responses) > 0 {
