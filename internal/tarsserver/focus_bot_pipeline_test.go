@@ -26,11 +26,18 @@ func withTestBots(t *testing.T, p focuspipeline.Pipeline) focuspipeline.Pipeline
 	t.Helper()
 	for i := range p.Stages {
 		if p.Stages[i].ID == focuspipeline.StagePlan {
-			p.Stages[i].Bot = "leader"
+			p.Stages[i].Bot = "planner"
 		}
 	}
-	p, err := focuspipeline.WithBots(p, []bots.Record{{ID: "leader", Name: "Leader", Role: "plans", Tier: "light"}})
+	p, err := focuspipeline.WithDefaultBots(p)
 	if err != nil {
+		t.Fatal(err)
+	}
+	var records []bots.Record
+	for _, id := range p.BotIDs() {
+		records = append(records, bots.Record{ID: id, Name: id, Role: "a role", Tier: "light"})
+	}
+	if p, err = focuspipeline.WithBots(p, records); err != nil {
 		t.Fatal(err)
 	}
 	if !p.HasBots() {

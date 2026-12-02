@@ -31,8 +31,11 @@ func botTemplate() Template {
 
 func botPipeline(t *testing.T, id string) Pipeline {
 	t.Helper()
-	p := NewFromTemplate(id, "goal", botTemplate(), time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC))
-	p, err := WithBots(p, []bots.Record{botRecord("planner"), botRecord("coder")})
+	p, err := WithDefaultBots(NewFromTemplate(id, "goal", botTemplate(), time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err = WithBots(p, []bots.Record{botRecord("planner"), botRecord("coder"), botRecord("reviewer")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +49,7 @@ func TestWithBots(t *testing.T) {
 	if stage, _ := p.Stage("polish"); stage.Bot != "planner" {
 		t.Fatalf("stage = %+v", stage)
 	}
-	if len(p.Bots) != 2 || p.Bots[1] != (PipelineBot{ID: "coder", Name: "Name coder", Role: "Role coder", Tier: "light"}) {
+	if len(p.Bots) != 3 || p.Bots[1] != (PipelineBot{ID: "coder", Name: "Name coder", Role: "Role coder", Tier: "light"}) {
 		t.Fatalf("bots = %+v", p.Bots)
 	}
 	if r, ok := p.BotRecord("coder"); !ok || r.Instructions != secretInstructions {
@@ -113,7 +116,7 @@ func TestStore_BotFileRoundTripAndPrivacy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.HasPrefix(raw, []byte(`["tars-focus-bots-1",{`)) || !bytes.Contains(raw, []byte(secretInstructions)) {
+	if !bytes.HasPrefix(raw, []byte(`["tars-focus-bots-2",{`)) || !bytes.Contains(raw, []byte(secretInstructions)) {
 		t.Fatalf("file = %s", raw)
 	}
 
@@ -256,7 +259,7 @@ func TestStore_UnreadableBotFilesAreLeftAlone(t *testing.T) {
 		return bytes.Replace(raw, []byte(old), []byte(new), 1)
 	}
 	cases := map[string][]byte{
-		"another tag":                 build("tars-focus-bots-2", parts[1], parts[2]),
+		"another tag":                 build("tars-focus-bots-1", parts[1], parts[2]),
 		"another tag and shape":       []byte(`["tars-focus-bots-9",{"secret":"PRIVATE-MARKER"}]`),
 		"not a tag":                   build(7, parts[1], parts[2]),
 		"empty array":                 []byte(" \n\t[]"),

@@ -98,6 +98,9 @@ type BlockedFact struct {
 	Prompt        string `json:"prompt,omitempty"`
 	Verify        bool   `json:"verify,omitempty"`
 	SecondOpinion bool   `json:"second_opinion,omitempty"`
+	// Worker is the bot the cut-off turn was owed to. A retry sends it to
+	// the same bot, whatever changed since.
+	Worker string `json:"worker,omitempty"`
 	// Error is why a server turn failed (BlockedTurnFailed).
 	Error string `json:"error,omitempty"`
 	// UsageLimit says the turn failed because the provider's usage
@@ -241,6 +244,12 @@ func (p *Pipeline) block(reason string, failure *FailureFact, turn int, now time
 
 // raiseBlocked opens the blocked gate on the current stage with its card.
 func (p *Pipeline) raiseBlocked(title string, fact BlockedFact, turn int, now time.Time) {
+	if fact.Prompt != "" && p.hasBots() {
+		fact.Worker = p.Worker // the turn that was owed
+		if fact.Prompt != p.PendingTurn {
+			fact.Worker = WorkerFor(*p) // a round held back, never owed
+		}
+	}
 	p.setStatus(p.Current, StatusBlocked)
 	p.OpenGate = GateBlocked
 	p.AwaitingVerification = false
@@ -348,14 +357,18 @@ func applyBlockedGate(p *Pipeline, ev Event, decide func()) (Pipeline, Action, e
 				prompt = retryPrompt(p.LastFailure)
 			}
 		}
+		if prompt == fact.Prompt {
+			return *p, Action{Kind: ActionSendTurn, Prompt: prompt, Worker: fact.Worker}, nil
+		}
 		return *p, Action{Kind: ActionSendTurn, Prompt: prompt}, nil
 	}
 	prompt := note
+	worker := ""
 	if ev.Action == GateRetry {
 		prompt = retryPrompt(p.LastFailure)
 		if fact.Prompt != "" {
 			// The round the limit held back (a pr_review fix turn).
-			prompt = fact.Prompt
+			prompt, worker = fact.Prompt, fact.Worker
 		}
 	}
 	s.Limit = p.stageLimit(p.Current) + 1
@@ -369,7 +382,7 @@ func applyBlockedGate(p *Pipeline, ev Event, decide func()) (Pipeline, Action, e
 	p.LastFailure = nil
 	p.AwaitingVerification = false
 	decide()
-	return *p, Action{Kind: ActionSendTurn, Prompt: prompt}, nil
+	return *p, Action{Kind: ActionSendTurn, Prompt: prompt, Worker: worker}, nil
 }
 
 func failureFact(v Verification, iteration int) FailureFact {
