@@ -5,11 +5,13 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/devlikebear/tars/internal/bots"
 	"github.com/devlikebear/tars/internal/checkpoint"
 	"github.com/devlikebear/tars/internal/focuspipeline"
 	"github.com/devlikebear/tars/internal/session"
@@ -188,5 +190,55 @@ func TestFocusReadsWithoutSessions(t *testing.T) {
 	NewFocusReadsHandler(nil, nil, zerolog.Nop()).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/focus/pipelines/x/session", nil))
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("no sessions: %d", rec.Code)
+	}
+}
+
+// A pipeline with bots keeps its questions and answers in its private Q&A
+// session: ?session=qa reads that one, never the saved Q&A session, which
+// holds only the settings; with none yet it is empty.
+func TestFocusReadsQAHistoryOfABotPipeline(t *testing.T) {
+	f := newFocusReadsFixture(t, false)
+	pipelines := focuspipeline.NewStore(filepath.Join(f.sessions.WorkspaceDir(), "sessions"))
+	p, _, err := pipelines.Get(f.pipeline.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range p.Stages {
+		if p.Stages[i].ID == focuspipeline.StagePlan {
+			p.Stages[i].Bot = "planner"
+		}
+	}
+	if p, err = focuspipeline.WithDefaultBots(p); err != nil {
+		t.Fatal(err)
+	}
+	var records []bots.Record
+	for _, id := range p.BotIDs() {
+		records = append(records, bots.Record{ID: id, Name: id, Role: "a role", Tier: "light"})
+	}
+	if p, err = focuspipeline.WithBots(p, records); err != nil {
+		t.Fatal(err)
+	}
+	// A plain file never becomes a bot pipeline's: make it afresh.
+	if err := os.Remove(filepath.Join(f.sessions.WorkspaceDir(), "sessions", f.pipeline.ID+".pipeline.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := pipelines.Save(p); err != nil {
+		t.Fatal(err)
+	}
+	path := "/v1/focus/pipelines/" + f.pipeline.ID + "/history?session=qa"
+	if rec := f.get(t, path); rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "[]" {
+		t.Fatalf("before its private session: %d %s", rec.Code, rec.Body.String())
+	}
+	private, err := f.sessions.CreatePrivate(session.PrivateOwner{OwnerSessionID: f.pipeline.ID, Purpose: session.PrivateQA})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := session.AppendMessage(f.sessions.TranscriptPath(private.ID), session.Message{Role: "user", Content: "asked privately", Timestamp: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	rec := f.get(t, path)
+	var messages []session.Message
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &messages) != nil || len(messages) != 1 || messages[0].Content != "asked privately" {
+		t.Fatalf("its private session: %d %s", rec.Code, rec.Body.String())
 	}
 }

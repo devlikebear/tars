@@ -41,7 +41,8 @@
   const store = new FocusStore(remoteApi ?? {
     getPipeline: api.getFocusPipeline,
     getSession: api.getSession,
-    getHistory: api.getSessionHistory,
+    // The Q&A transcript is read through the pipeline, as on a phone.
+    getHistory: (id: string) => (id === sessionId ? api.getSessionHistory(id) : api.getFocusQAHistory(sessionId)),
     listCheckpoints: api.listCheckpoints,
     getCheckpointDiff: api.getCheckpointDiff,
     streamChat: api.streamChat,
