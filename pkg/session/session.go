@@ -296,10 +296,16 @@ func clampStyleScore(value int) int {
 }
 
 type Session struct {
-	ID                  string                    `json:"id"`
-	Title               string                    `json:"title"`
-	Kind                string                    `json:"kind,omitempty"`
-	Hidden              bool                      `json:"hidden,omitempty"`
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	Kind   string `json:"kind,omitempty"`
+	Hidden bool   `json:"hidden,omitempty"`
+	// OwnerSessionID, PrivatePurpose and BotID describe a focus_private
+	// session (private.go). An older TARS drops them when it saves the
+	// index; its Kind stays, so the session stays private.
+	OwnerSessionID      string                    `json:"owner_session_id,omitempty"`
+	PrivatePurpose      PrivatePurpose            `json:"private_purpose,omitempty"`
+	BotID               string                    `json:"bot_id,omitempty"`
 	ParentSessionID     string                    `json:"parent_session_id,omitempty"`
 	RootSessionID       string                    `json:"root_session_id,omitempty"`
 	ForkedFromMessageID string                    `json:"forked_from_message_id,omitempty"`
@@ -693,6 +699,9 @@ func (s *Store) CreateWithOptions(title string, kind string, hidden bool) (Sessi
 	if trimmedKind == "main" {
 		return Session{}, fmt.Errorf("cannot create main session directly; use EnsureMain()")
 	}
+	if trimmedKind == KindFocusPrivate {
+		return Session{}, fmt.Errorf("a private session needs an owner; use CreatePrivate()")
+	}
 
 	now := time.Now().UTC()
 	session := Session{
@@ -771,9 +780,10 @@ func (s *Store) ForkFromMessage(parentID string, messageID string, opts ForkOpti
 	if err != nil {
 		return Session{}, err
 	}
-	parent, ok := index[parentID]
-	if !ok {
-		return Session{}, fmt.Errorf("session not found")
+	// Before anything is copied: the copy would be an ordinary session.
+	parent, err := writableSession(index, parentID)
+	if err != nil {
+		return Session{}, err
 	}
 	parent, changed, err := s.applySessionDefaults(parent)
 	if err != nil {
@@ -844,7 +854,8 @@ func (s *Store) ForkFromMessage(parentID string, messageID string, opts ForkOpti
 		return Session{}, fmt.Errorf("read parent tasks: %w", err)
 	}
 	if hasSessionTaskState(parentTasks) {
-		if err := s.SaveTasks(child.ID, parentTasks); err != nil {
+		// Under the index lock, so not SaveTasks, which takes it.
+		if err := s.writeTasks(child.ID, parentTasks); err != nil {
 			_ = os.Remove(s.TranscriptPath(child.ID))
 			return Session{}, fmt.Errorf("write child tasks: %w", err)
 		}
@@ -1059,9 +1070,9 @@ func (s *Store) Touch(id string, updatedAt time.Time) error {
 	if err != nil {
 		return err
 	}
-	sess, ok := index[id]
-	if !ok {
-		return fmt.Errorf("session not found")
+	sess, err := writableSession(index, id)
+	if err != nil {
+		return err
 	}
 	sess.UpdatedAt = updatedAt.UTC()
 	index[id] = sess
@@ -1076,9 +1087,9 @@ func (s *Store) SetTitle(id string, title string) error {
 	if err != nil {
 		return err
 	}
-	sess, ok := index[id]
-	if !ok {
-		return fmt.Errorf("session not found")
+	sess, err := writableSession(index, id)
+	if err != nil {
+		return err
 	}
 	sess.Title = strings.TrimSpace(title)
 	sess.UpdatedAt = time.Now().UTC()
@@ -1117,9 +1128,9 @@ func (s *Store) updateOrganization(id string, apply func(*Session, time.Time)) (
 	if err != nil {
 		return Session{}, err
 	}
-	sess, ok := index[id]
-	if !ok {
-		return Session{}, ErrSessionNotFound
+	sess, err := writableSession(index, id)
+	if err != nil {
+		return Session{}, err
 	}
 	now := time.Now().UTC()
 	apply(&sess, now)
@@ -1139,9 +1150,9 @@ func (s *Store) SetToolConfig(id string, config *SessionToolConfig) error {
 	if err != nil {
 		return err
 	}
-	sess, ok := index[id]
-	if !ok {
-		return fmt.Errorf("session not found")
+	sess, err := writableSession(index, id)
+	if err != nil {
+		return err
 	}
 	sess.ToolConfig = config
 	sess.UpdatedAt = time.Now().UTC()
@@ -1157,9 +1168,9 @@ func (s *Store) SetAutomationConsent(id string, consent *SessionAutomationConsen
 	if err != nil {
 		return err
 	}
-	sess, ok := index[id]
-	if !ok {
-		return fmt.Errorf("session not found")
+	sess, err := writableSession(index, id)
+	if err != nil {
+		return err
 	}
 	now := time.Now().UTC()
 	if consent == nil {
@@ -1182,9 +1193,9 @@ func (s *Store) SetStyleControl(id string, style *SessionStyleControl) error {
 	if err != nil {
 		return err
 	}
-	sess, ok := index[id]
-	if !ok {
-		return fmt.Errorf("session not found")
+	sess, err := writableSession(index, id)
+	if err != nil {
+		return err
 	}
 	now := time.Now().UTC()
 	if style == nil {
@@ -1207,9 +1218,9 @@ func (s *Store) SetPromptOverride(id string, override string) error {
 	if err != nil {
 		return err
 	}
-	sess, ok := index[id]
-	if !ok {
-		return fmt.Errorf("session not found")
+	sess, err := writableSession(index, id)
+	if err != nil {
+		return err
 	}
 	sess.PromptOverride = override
 	sess.UpdatedAt = time.Now().UTC()
@@ -1232,9 +1243,9 @@ func (s *Store) SetGoal(id string, goal *SessionGoal) (Session, error) {
 	if err != nil {
 		return Session{}, err
 	}
-	sess, ok := index[id]
-	if !ok {
-		return Session{}, ErrSessionNotFound
+	sess, err := writableSession(index, id)
+	if err != nil {
+		return Session{}, err
 	}
 	if kind := strings.TrimSpace(sess.Kind); kind != "" && kind != "main" {
 		return Session{}, ErrSessionKindUnsupported
@@ -1262,9 +1273,9 @@ func (s *Store) ClearGoal(id string) (Session, error) {
 	if err != nil {
 		return Session{}, err
 	}
-	sess, ok := index[id]
-	if !ok {
-		return Session{}, ErrSessionNotFound
+	sess, err := writableSession(index, id)
+	if err != nil {
+		return Session{}, err
 	}
 	if sess.Goal != nil {
 		replaceGoal(&sess, nil, false)
@@ -1288,9 +1299,9 @@ func (s *Store) SetCritic(id string, critic *SessionCritic) (Session, error) {
 	if err != nil {
 		return Session{}, err
 	}
-	sess, ok := index[id]
-	if !ok {
-		return Session{}, ErrSessionNotFound
+	sess, err := writableSession(index, id)
+	if err != nil {
+		return Session{}, err
 	}
 	now := time.Now().UTC()
 	if critic == nil {
@@ -1318,9 +1329,9 @@ func (s *Store) UpdateCriticProgress(id string, mutate func(*SessionCritic) *Ses
 	if err != nil {
 		return Session{}, err
 	}
-	sess, ok := index[id]
-	if !ok {
-		return Session{}, ErrSessionNotFound
+	sess, err := writableSession(index, id)
+	if err != nil {
+		return Session{}, err
 	}
 	if sess.Critic == nil {
 		return sess, nil
@@ -1363,9 +1374,9 @@ func (s *Store) TakePendingCriticFeedback(id string) (PendingCriticFeedback, err
 	if err != nil {
 		return PendingCriticFeedback{}, err
 	}
-	sess, ok := index[id]
-	if !ok {
-		return PendingCriticFeedback{}, ErrSessionNotFound
+	sess, err := writableSession(index, id)
+	if err != nil {
+		return PendingCriticFeedback{}, err
 	}
 	if sess.Critic == nil || strings.TrimSpace(sess.Critic.PendingFeedback) == "" {
 		return PendingCriticFeedback{}, nil
@@ -1402,9 +1413,9 @@ func (s *Store) UpdateGoalProgress(id string, mutate func(*SessionGoal) *Session
 	if err != nil {
 		return Session{}, err
 	}
-	sess, ok := index[id]
-	if !ok {
-		return Session{}, ErrSessionNotFound
+	sess, err := writableSession(index, id)
+	if err != nil {
+		return Session{}, err
 	}
 	if sess.Goal == nil {
 		return sess, nil
@@ -1428,9 +1439,9 @@ func (s *Store) SetLastCompactionMode(id string, mode string) error {
 	if err != nil {
 		return err
 	}
-	sess, ok := index[id]
-	if !ok {
-		return fmt.Errorf("session not found")
+	sess, err := writableSession(index, id)
+	if err != nil {
+		return err
 	}
 	sess.LastCompactionMode = strings.TrimSpace(mode)
 	sess.UpdatedAt = time.Now().UTC()
@@ -1446,9 +1457,9 @@ func (s *Store) SetWorkDirs(id string, dirs []string, currentDir string) error {
 	if err != nil {
 		return err
 	}
-	sess, ok := index[id]
-	if !ok {
-		return fmt.Errorf("session not found")
+	sess, err := writableSession(index, id)
+	if err != nil {
+		return err
 	}
 	sess.WorkDirs = append([]string(nil), dirs...)
 	sess.CurrentDir = currentDir
@@ -1471,9 +1482,9 @@ func (s *Store) SetWorktree(id string, wt *SessionWorktree) error {
 	if err != nil {
 		return err
 	}
-	sess, ok := index[id]
-	if !ok {
-		return ErrSessionNotFound
+	sess, err := writableSession(index, id)
+	if err != nil {
+		return err
 	}
 	if wt != nil {
 		next := *wt
@@ -1522,9 +1533,9 @@ func (s *Store) SetIsolation(id, mode string) error {
 	if err != nil {
 		return err
 	}
-	sess, ok := index[id]
-	if !ok {
-		return ErrSessionNotFound
+	sess, err := writableSession(index, id)
+	if err != nil {
+		return err
 	}
 	sess.Isolation = mode
 	sess.UpdatedAt = time.Now().UTC()
@@ -1575,9 +1586,9 @@ func (s *Store) putUpstreamSession(id string, priorID *string, kind, upstreamID 
 	if err != nil {
 		return false, err
 	}
-	sess, ok := index[id]
-	if !ok {
-		return false, ErrSessionNotFound
+	sess, err := writableSession(index, id)
+	if err != nil {
+		return false, err
 	}
 	if priorID != nil && sess.UpstreamSessionID != *priorID {
 		return false, nil
@@ -1612,9 +1623,9 @@ func (s *Store) SetPermissionMode(id string, mode string) error {
 	if err != nil {
 		return err
 	}
-	sess, ok := index[id]
-	if !ok {
-		return ErrSessionNotFound
+	sess, err := writableSession(index, id)
+	if err != nil {
+		return err
 	}
 	sess, _, err = s.applySessionDefaults(sess)
 	if err != nil {
@@ -1639,9 +1650,9 @@ func (s *Store) SetTierPin(id string, tier string) error {
 	if err != nil {
 		return err
 	}
-	sess, ok := index[id]
-	if !ok {
-		return ErrSessionNotFound
+	sess, err := writableSession(index, id)
+	if err != nil {
+		return err
 	}
 	sess, _, err = s.applySessionDefaults(sess)
 	if err != nil {
@@ -1665,9 +1676,9 @@ func (s *Store) SetCurrentDir(id string, dir string) error {
 	if err != nil {
 		return err
 	}
-	sess, ok := index[id]
-	if !ok {
-		return ErrSessionNotFound
+	sess, err := writableSession(index, id)
+	if err != nil {
+		return err
 	}
 	sess, _, err = s.applySessionDefaults(sess)
 	if err != nil {
@@ -1706,9 +1717,9 @@ func (s *Store) SwitchCurrentDir(id string, dir string) (added bool, err error) 
 	if err != nil {
 		return false, err
 	}
-	sess, ok := index[id]
-	if !ok {
-		return false, ErrSessionNotFound
+	sess, err := writableSession(index, id)
+	if err != nil {
+		return false, err
 	}
 	sess, _, err = s.applySessionDefaults(sess)
 	if err != nil {
@@ -1825,8 +1836,10 @@ func (s *Store) Delete(id string) error {
 		return err
 	}
 
-	if _, ok := index[id]; !ok {
+	if sess, ok := index[id]; !ok {
 		return nil
+	} else if sess.IsPrivate() {
+		return ErrSessionPrivate // DeletePrivateOwnedBy deletes it with its owner.
 	}
 
 	delete(index, id)
