@@ -145,6 +145,18 @@ func checkSessionTurn(sessions *session.Store, sessionID string) error {
 	if err := refusePrivateSession(sessions, sessionID, nil); err != nil {
 		return err
 	}
+	// Cron, pulse, Telegram, agent runs and compaction never run in a bot
+	// pipeline's own session (refuseBotPipelineSession), in any state.
+	return refuseBotPipelineSession(sessions, sessionID)
+}
+
+// checkPipelineQuestion is checkSessionTurn for a question about a
+// pipeline's card, which runs in the pipeline's Q&A session, never in its
+// own: a bot pipeline is not refused here.
+func checkPipelineQuestion(sessions *session.Store, sessionID string) error {
+	if err := refusePrivateSession(sessions, sessionID, nil); err != nil {
+		return err
+	}
 	_, _, err := readTurnPipeline(sessions, sessionID)
 	return err
 }
@@ -173,7 +185,13 @@ func checkChatTurn(ctx context.Context, sessions *session.Store, sessionID strin
 	if err := refusePrivateSession(sessions, sessionID, privateTurnAccess(ctx)); err != nil {
 		return err
 	}
-	if _, _, err := readTurnPipeline(sessions, sessionID); err != nil {
+	// A bot pipeline's own session runs only a turn in one of its bots'
+	// conversations: the driver's, or a person's message routed there.
+	if _, routed := ctx.Value(botConversationKey{}).(botConversation); !routed {
+		if err := refuseBotPipelineSession(sessions, sessionID); err != nil {
+			return err
+		}
+	} else if _, _, err := readTurnPipeline(sessions, sessionID); err != nil {
 		return err
 	}
 	if owner, _ := ctx.Value(focusTurnOwnerKey{}).(string); owner != "" {

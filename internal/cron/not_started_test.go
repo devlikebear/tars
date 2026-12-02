@@ -351,8 +351,8 @@ func TestAPausedJobIsKeptAndTurnedOff(t *testing.T) {
 // it is made and when what aims it changes, but not a rename.
 func TestTheSessionCheckRefusesJobsAimedWhereTheyMayNotRun(t *testing.T) {
 	store := NewStore(t.TempDir())
-	store.SetSessionCheck(func(sessionID, sessionTarget string) error {
-		if sessionID == "private" || sessionTarget == "private" {
+	store.SetSessionCheck(func(job Job) error {
+		if job.SessionID == "private" || job.SessionTarget == "private" {
 			return errRefused
 		}
 		return nil
