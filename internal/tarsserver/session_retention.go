@@ -89,6 +89,9 @@ func planSessionRetention(sessions []session.Session, policy sessionRetentionPol
 		if keep != nil && keep(sess) {
 			continue
 		}
+		if sess.IsPrivate() {
+			continue // It goes with its owner (focusPipelineCleanup).
+		}
 		if sess.ArchivedAt == nil {
 			if policy.ArchiveAfter > 0 && !sess.UpdatedAt.IsZero() && now.Sub(sess.UpdatedAt) >= policy.ArchiveAfter {
 				plan.Archive = append(plan.Archive, sess)

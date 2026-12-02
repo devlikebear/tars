@@ -277,21 +277,34 @@ func countUserTurns(transcriptPath string) int {
 func focusPipelineCleanup(sessions *session.Store, logger zerolog.Logger) func(string) {
 	store := focusStoreFor(sessions)
 	return func(sessionID string) {
-		p, ok, _ := store.Get(sessionID)
-		if err := store.Delete(sessionID); err != nil {
+		p, ok, err := store.Get(sessionID)
+		if err != nil {
+			// It may hold the only list of its older hidden sessions: keep
+			// it. Its private sessions are found by their saved owner.
+			logger.Warn().Err(err).Str("session_id", sessionID).Msg("focus: kept the unreadable pipeline of a deleted session")
+		} else if err := store.Delete(sessionID); err != nil {
 			logger.Warn().Err(err).Str("session_id", sessionID).Msg("focus: delete pipeline of deleted session failed")
 		}
-		if !ok {
-			return
+		var hidden []string
+		if ok {
+			hidden = focusHiddenSessions(p)
 		}
-		// The hook runs under the session index lock: delete the pipeline's
-		// hidden Q&A and second opinion sessions after it is released.
-		for _, hidden := range focusHiddenSessions(p) {
-			go func() {
-				if err := sessions.Delete(hidden); err != nil && !isSessionNotFound(err) {
-					logger.Warn().Err(err).Str("session_id", hidden).Msg("focus: delete hidden session of deleted session failed")
-				}
-			}()
+		// The hook runs under the session index lock: delete the sessions
+		// the pipeline owns after it is released.
+		go deleteFocusOwnedSessions(sessions, sessionID, hidden, logger)
+	}
+}
+
+// deleteFocusOwnedSessions deletes what a deleted pipeline session owned:
+// its private sessions, by their saved owner, and hidden sessions its
+// pipeline listed before private sessions existed.
+func deleteFocusOwnedSessions(sessions *session.Store, owner string, hidden []string, logger zerolog.Logger) {
+	if _, err := sessions.DeletePrivateOwnedBy(owner); err != nil {
+		logger.Warn().Err(err).Str("session_id", owner).Msg("focus: delete private sessions of deleted session failed")
+	}
+	for _, id := range hidden {
+		if err := sessions.Delete(id); err != nil && !isSessionNotFound(err) {
+			logger.Warn().Err(err).Str("session_id", id).Msg("focus: delete hidden session of deleted session failed")
 		}
 	}
 }
@@ -361,9 +374,15 @@ func sweepOrphanFocusPipelines(sessions *session.Store, logger zerolog.Logger) i
 		if _, err := sessions.Get(p.SessionID); err == nil || !isSessionNotFound(err) {
 			continue
 		}
+		deleteFocusOwnedSessions(sessions, p.SessionID, focusHiddenSessions(p), logger)
 		if err := store.Delete(p.SessionID); err == nil {
 			removed++
 		}
+	}
+	// Private sessions whose owner went without its cleanup, as with an
+	// older TARS. Only an owner missing from a readable index counts.
+	if _, err := sessions.SweepOrphanPrivate(); err != nil {
+		logger.Warn().Err(err).Msg("focus: sweep private sessions without an owner failed")
 	}
 	return removed
 }

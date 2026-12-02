@@ -675,6 +675,7 @@ pkg/session const EvidenceTypePRLink
 pkg/session const EvidenceTypeReleaseTag
 pkg/session const EvidenceTypeTestResult
 pkg/session const IsolationOff
+pkg/session const KindFocusPrivate
 pkg/session const MaxCriticFeedbackLen
 pkg/session const MaxCriticMaxIterations
 pkg/session const MaxGoalDescriptionLen
@@ -691,6 +692,9 @@ pkg/session const PlanStatusDrafting
 pkg/session const PlanStatusExecuting
 pkg/session const PlanStatusPaused
 pkg/session const PlanStatusProposed
+pkg/session const PrivateBot
+pkg/session const PrivateQA
+pkg/session const PrivateSecondOpinion
 pkg/session const SessionCriticStatusExhausted
 pkg/session const SessionCriticStatusIdle
 pkg/session const SessionCriticStatusReviewing
@@ -744,12 +748,17 @@ pkg/session field Plan.CreatedAt
 pkg/session field Plan.Goal
 pkg/session field Plan.Status
 pkg/session field Plan.UpdatedAt
+pkg/session field PrivateOwner.BotID
+pkg/session field PrivateOwner.OwnerSessionID
+pkg/session field PrivateOwner.Purpose
+pkg/session field PrivateOwner.Title
 pkg/session field ReasoningBlock.Data
 pkg/session field ReasoningBlock.Signature
 pkg/session field ReasoningBlock.Text
 pkg/session field ReasoningBlock.Type
 pkg/session field Session.ArchivedAt
 pkg/session field Session.AutomationConsent
+pkg/session field Session.BotID
 pkg/session field Session.CreatedAt
 pkg/session field Session.Critic
 pkg/session field Session.CurrentDir
@@ -762,9 +771,11 @@ pkg/session field Session.ID
 pkg/session field Session.Isolation
 pkg/session field Session.Kind
 pkg/session field Session.LastCompactionMode
+pkg/session field Session.OwnerSessionID
 pkg/session field Session.ParentSessionID
 pkg/session field Session.PermissionMode
 pkg/session field Session.PinnedAt
+pkg/session field Session.PrivatePurpose
 pkg/session field Session.PromptOverride
 pkg/session field Session.RootSessionID
 pkg/session field Session.StyleControl
@@ -896,6 +907,7 @@ pkg/session func IsTasksInjectionMessage
 pkg/session func LoadHistory
 pkg/session func LoadHistorySnapshot
 pkg/session func NewMessageID
+pkg/session func NewPrivateAccess
 pkg/session func NewStore
 pkg/session func NextEvidenceID
 pkg/session func NextTaskID
@@ -911,6 +923,8 @@ pkg/session func ValidEvidenceType
 pkg/session func ValidPlanStatus
 pkg/session func ValidTaskStatus
 pkg/session method Plan.EffectiveAutoContinueMaxIterations
+pkg/session method PrivateAccess.Allows
+pkg/session method Session.IsPrivate
 pkg/session method SessionAutomationConsent.AllowsAutoResume
 pkg/session method SessionAutomationConsent.AllowsAutonomousMutation
 pkg/session method SessionAutomationConsent.EffectiveAllowedResumeModes
@@ -921,8 +935,10 @@ pkg/session method SessionGoal.IsActive
 pkg/session method SessionTasks.MarshalJSON
 pkg/session method Store.ClearGoal
 pkg/session method Store.Create
+pkg/session method Store.CreatePrivate
 pkg/session method Store.CreateWithOptions
 pkg/session method Store.Delete
+pkg/session method Store.DeletePrivateOwnedBy
 pkg/session method Store.EligibleCwds
 pkg/session method Store.EnsureMain
 pkg/session method Store.EnsureWorker
@@ -957,6 +973,7 @@ pkg/session method Store.SetUpstreamSessionID
 pkg/session method Store.SetWorkDirs
 pkg/session method Store.SetWorktree
 pkg/session method Store.SwapUpstreamSession
+pkg/session method Store.SweepOrphanPrivate
 pkg/session method Store.SwitchCurrentDir
 pkg/session method Store.TakePendingCriticFeedback
 pkg/session method Store.Touch
@@ -973,6 +990,9 @@ pkg/session type Message
 pkg/session type MessageInitiative
 pkg/session type PendingCriticFeedback
 pkg/session type Plan
+pkg/session type PrivateAccess
+pkg/session type PrivateOwner
+pkg/session type PrivatePurpose
 pkg/session type ReasoningBlock
 pkg/session type Session
 pkg/session type SessionAutomationConsent
@@ -994,6 +1014,7 @@ pkg/session var ErrCwdNotEligible
 pkg/session var ErrCwdNotFound
 pkg/session var ErrSessionKindUnsupported
 pkg/session var ErrSessionNotFound
+pkg/session var ErrSessionPrivate
 pkg/skill const ExtractionCandidateActionApprove
 pkg/skill const ExtractionCandidateActionEvaluate
 pkg/skill const ExtractionCandidateActionPromote

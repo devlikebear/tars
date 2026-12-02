@@ -20,6 +20,9 @@ type (
 	Message                  = pkgsession.Message
 	MessageInitiative        = pkgsession.MessageInitiative
 	PendingCriticFeedback    = pkgsession.PendingCriticFeedback
+	PrivateAccess            = pkgsession.PrivateAccess
+	PrivateOwner             = pkgsession.PrivateOwner
+	PrivatePurpose           = pkgsession.PrivatePurpose
 	Plan                     = pkgsession.Plan
 	ReasoningBlock           = pkgsession.ReasoningBlock
 	Session                  = pkgsession.Session
@@ -39,6 +42,10 @@ type (
 )
 
 const (
+	KindFocusPrivate                         = pkgsession.KindFocusPrivate
+	PrivateBot                               = pkgsession.PrivateBot
+	PrivateQA                                = pkgsession.PrivateQA
+	PrivateSecondOpinion                     = pkgsession.PrivateSecondOpinion
 	AutoContinueIterationWindow              = pkgsession.AutoContinueIterationWindow
 	AutoContinueIterationsHardCap            = pkgsession.AutoContinueIterationsHardCap
 	AutoResumeModeMoveToNextTask             = pkgsession.AutoResumeModeMoveToNextTask
@@ -99,6 +106,8 @@ var (
 	IsolationOff                      = pkgsession.IsolationOff
 	ErrSessionKindUnsupported         = pkgsession.ErrSessionKindUnsupported
 	ErrSessionNotFound                = pkgsession.ErrSessionNotFound
+	ErrSessionPrivate                 = pkgsession.ErrSessionPrivate
+	NewPrivateAccess                  = pkgsession.NewPrivateAccess
 	EstimateMessageTokenCost          = pkgsession.EstimateMessageTokenCost
 	EstimateTokens                    = pkgsession.EstimateTokens
 	EvidenceTypeLabel                 = pkgsession.EvidenceTypeLabel

@@ -231,8 +231,16 @@ func (s *Store) GetTasks(sessionID string) (SessionTasks, error) {
 	return normalizeSessionTasks(tasks), nil
 }
 
-// SaveTasks writes the tasks file for a session.
+// SaveTasks writes the tasks file for a session. A focus_private session's
+// is refused (ErrSessionPrivate).
 func (s *Store) SaveTasks(sessionID string, tasks SessionTasks) error {
+	if err := s.refusePrivate(sessionID); err != nil {
+		return err
+	}
+	return s.writeTasks(sessionID, tasks)
+}
+
+func (s *Store) writeTasks(sessionID string, tasks SessionTasks) error {
 	normalized := normalizeSessionTasks(tasks)
 	raw, err := json.MarshalIndent(normalized, "", "  ")
 	if err != nil {
