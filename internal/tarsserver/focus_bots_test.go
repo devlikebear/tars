@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -122,95 +123,104 @@ func noFocusFiles(t *testing.T, f *worktreeFixture, when string) {
 	}
 }
 
-// Nothing starts a pipeline from a template that names a bot, even when
-// every check passes: no role, no option and no way the server opens one.
-func TestFocusCreate_AlwaysRefusesBots(t *testing.T) {
+// Only a person at this computer, with the admin token, on the console's
+// own page starts a pipeline from a template that names bots; no other
+// role, no forged field and nothing the server opens by itself does. With
+// the switch off nothing does, and a pipeline that has bots still reads.
+func TestFocusCreate_AdmitsBotsOnlyAtTheDesk(t *testing.T) {
 	f := newWorktreeFixture(t)
-	d, turns := createFocusDriver(t, f.store, focusPlanReply)
+	d, _ := createFocusDriver(t, f.store, focusPlanReply)
 	d.bots = passingBotChecks()
 	h := newFocusPipelineHandler(f.store, f.c, d, zerolog.Nop())
 	desk := newFocusDesk(t, h)
 	registerDeviceFolders(t, f, f.repo)
+	saveTeam(t, f.store, teamTemplate("coder"))
+	base := func() map[string]any { return map[string]any{"goal": "g", "cwd": f.repo, "template": "team"} }
 
-	for _, bot := range []string{"coder", "leader"} {
-		dir := focusTemplateDir(f.store)
-		if err := os.RemoveAll(dir); err != nil {
-			t.Fatal(err)
+	// Refused: another role, another page, the server's own openers.
+	for role, want := range map[string]string{
+		serverauth.RoleFocus: focusBotsDeskOnly,
+		serverauth.RoleUser:  "", // may not create at all
+		"":                   "",
+	} {
+		desk.role = role
+		code, out, text := desk.send(t, http.MethodPost, "/v1/focus/pipelines", base(), nil)
+		if code != http.StatusForbidden || (want != "" && out["code"] != want) {
+			t.Fatalf("role %q: %d %s", role, code, text)
 		}
-		saveTeam(t, f.store, teamTemplate(bot))
-		base := func() map[string]any { return map[string]any{"goal": "g", "cwd": f.repo, "template": "team"} }
-
-		// At the desk, with everything in order and every option a request
-		// could try to turn it on with.
-		for _, extra := range []map[string]any{
-			nil,
-			{"start": true},
-			{"goal_mode": true},
-			{"atDesk": true, "at_desk": true, "bots": []string{"coder"}, "bots_enabled": true, "force": true},
-			{"isolate": true},
-		} {
-			body := base()
-			for k, v := range extra {
-				body[k] = v
-			}
-			code, out, text := desk.send(t, http.MethodPost, "/v1/focus/pipelines", body, nil)
-			if code != http.StatusConflict || out["code"] != focusBotsNotAvailable {
-				t.Fatalf("%s %v: %d %s", bot, extra, code, text)
-			}
-		}
-
-		for role, want := range map[string]string{
-			serverauth.RoleFocus: focusBotsDeskOnly,
-			serverauth.RoleUser:  "", // may not create at all
-			"":                   "",
-		} {
-			desk.role = role
-			code, out, text := desk.send(t, http.MethodPost, "/v1/focus/pipelines", base(), nil)
-			if code != http.StatusForbidden || (want != "" && out["code"] != want) {
-				t.Fatalf("role %q: %d %s", role, code, text)
-			}
-		}
-		desk.role = serverauth.RoleAdmin
-		for name, change := range map[string]func(*http.Request){"remote": notDesk, "other origin": otherOrigin, "no origin": noOrigin} {
-			body := base()
-			body["atDesk"] = true
-			code, out, text := desk.send(t, http.MethodPost, "/v1/focus/pipelines", body, change)
-			if code != http.StatusForbidden || out["code"] != focusBotsDeskOnly {
-				t.Fatalf("%s: %d %s", name, code, text)
-			}
-		}
-
-		// What the server opens by itself: proposals, a vibe project, and a
-		// request built inside the server that claims the desk.
-		if _, err := d.openPipeline(context.Background(), focusCreateRequest{Goal: "g", Cwd: f.repo, Template: "team", Start: true}); err == nil {
-			t.Fatal("the proposal opener started a pipeline with bots")
-		}
-		api := &focusAPI{sessions: f.store, worktrees: f.c, driver: d, logger: zerolog.Nop(), now: time.Now}
-		for name, req := range map[string]focusCreateRequest{
-			"inside the server": {atDesk: true, Start: true, GoalMode: true},
-			"vibe project":      {atDesk: true, stayInFolder: true, saveVersion: true, goalAfterPlan: true},
-			"harness proposal":  {atDesk: true, harnessFrom: &focuspipeline.HarnessSource{}},
-		} {
-			req.Goal, req.Cwd, req.Template = "g", f.repo, "team"
-			for _, role := range []string{serverauth.RoleAdmin, serverauth.RoleUser, serverauth.RoleFocus, ""} {
-				if status, body := api.open(context.Background(), req, role); status < 400 || body["session_id"] != nil {
-					t.Fatalf("%s as %q: %d %v", name, role, status, body)
-				}
-			}
-		}
-		noFocusFiles(t, f, bot)
 	}
-
-	// Without the checks (a server that could not set them up) as well.
+	desk.role = serverauth.RoleAdmin
+	for name, change := range map[string]func(*http.Request){"remote": notDesk, "other origin": otherOrigin, "no origin": noOrigin} {
+		body := base()
+		body["atDesk"] = true
+		code, out, text := desk.send(t, http.MethodPost, "/v1/focus/pipelines", body, change)
+		if code != http.StatusForbidden || out["code"] != focusBotsDeskOnly {
+			t.Fatalf("%s: %d %s", name, code, text)
+		}
+	}
+	if _, err := d.openPipeline(context.Background(), focusCreateRequest{Goal: "g", Cwd: f.repo, Template: "team", Start: true}); err == nil {
+		t.Fatal("the proposal opener started a pipeline with bots")
+	}
+	api := &focusAPI{sessions: f.store, worktrees: f.c, driver: d, logger: zerolog.Nop(), now: time.Now}
+	for name, req := range map[string]focusCreateRequest{
+		"inside the server": {Start: true, GoalMode: true},
+		"vibe project":      {atDesk: true, stayInFolder: true, saveVersion: true, goalAfterPlan: true},
+		"harness proposal":  {harnessFrom: &focuspipeline.HarnessSource{}},
+	} {
+		req.Goal, req.Cwd, req.Template = "g", f.repo, "team"
+		for _, role := range []string{serverauth.RoleAdmin, serverauth.RoleUser, serverauth.RoleFocus, ""} {
+			if status, body := api.open(context.Background(), req, role); status < 400 || body["session_id"] != nil {
+				t.Fatalf("%s as %q: %d %v", name, role, status, body)
+			}
+		}
+	}
+	// Switched off: refused at the desk too; without the checks as well.
+	focusBotsOn = false
+	code, out, text := desk.send(t, http.MethodPost, "/v1/focus/pipelines", base(), nil)
+	focusBotsOn = true
+	if code != http.StatusConflict || out["code"] != focusBotsNotAvailable {
+		t.Fatalf("switched off: %d %s", code, text)
+	}
 	d.bots = nil
-	if code, out, text := desk.send(t, http.MethodPost, "/v1/focus/pipelines", map[string]any{"goal": "g", "cwd": f.repo, "template": "team"}, nil); code != http.StatusConflict || out["code"] != focusBotsNotAvailable {
+	if code, out, text := desk.send(t, http.MethodPost, "/v1/focus/pipelines", base(), nil); code != http.StatusConflict || out["code"] != focusBotsNotAvailable {
 		t.Fatalf("no checks: %d %s", code, text)
 	}
-	noFocusFiles(t, f, "no checks")
-	if seen := turns.seen(); len(seen) != 0 {
-		t.Fatalf("turns ran: %v", seen)
-	}
+	d.bots = passingBotChecks()
+	noFocusFiles(t, f, "after the refusals")
 
+	// Admitted at the desk, whatever a request adds to turn more on.
+	for _, extra := range []map[string]any{
+		nil,
+		{"goal_mode": true},
+		{"atDesk": true, "at_desk": true, "bots": []string{"other"}, "force": true},
+		{"isolate": true},
+	} {
+		body := base()
+		for k, v := range extra {
+			body[k] = v
+		}
+		code, out, text := desk.send(t, http.MethodPost, "/v1/focus/pipelines", body, nil)
+		if code != http.StatusCreated {
+			t.Fatalf("%v: %d %s", extra, code, text)
+		}
+		p := pipelineOf(t, f.store, out["session_id"].(string))
+		if !p.HasBots() || fmt.Sprint(p.BotIDs()) != "[leader coder]" {
+			t.Fatalf("%v: bots %v", extra, p.BotIDs())
+		}
+		if plan, _ := p.Stage(focuspipeline.StagePlan); plan.Bot != "leader" || !plan.BotDefault {
+			t.Fatalf("%v: the plan stage's bot = %+v", extra, plan)
+		}
+		if _, ok := p.BotRecord("coder"); !ok {
+			t.Fatalf("%v: no copy of the named bot", extra)
+		}
+	}
+	// A pipeline with bots still reads with the switch off.
+	created, _ := focusStoreFor(f.store).List()
+	focusBotsOn = false
+	defer func() { focusBotsOn = true }()
+	if code, _, text := desk.send(t, http.MethodGet, "/v1/focus/pipelines/"+created[0].SessionID, nil, nil); code != http.StatusOK || !strings.Contains(text, `"bots"`) {
+		t.Fatalf("read with bots switched off: %d %s", code, text)
+	}
 	// The same request without bots still works.
 	if code, _, text := desk.send(t, http.MethodPost, "/v1/focus/pipelines", map[string]any{"goal": "g", "cwd": f.repo, "template": "writing"}, noOrigin); code != http.StatusCreated {
 		t.Fatalf("a template without bots: %d %s", code, text)
@@ -306,7 +316,7 @@ func TestFocusBotChecks(t *testing.T) {
 				role = serverauth.RoleAdmin
 			}
 			records, refused := checks.check(context.Background(), tpl, r, role)
-			final := checks.refuseBots(context.Background(), tpl, r, role)
+			admitted, final := checks.admitBots(context.Background(), tpl, r, role)
 			if tc.code == "" {
 				withDefaults, err := focuspipeline.WithDefaultBots(focuspipeline.NewFromTemplate("s1", "g", tpl, time.Now()))
 				if err != nil {
@@ -315,7 +325,7 @@ func TestFocusBotChecks(t *testing.T) {
 				if refused != nil || len(records) != len(withDefaults.BotIDs()) {
 					t.Fatalf("records %d, refused %v", len(records), refused)
 				}
-				if final == nil || final.code != focusBotsNotAvailable {
+				if final != nil || len(admitted) != len(records) {
 					t.Fatalf("create would answer %+v", final)
 				}
 				// What passes is what a pipeline's copy needs.
@@ -865,5 +875,72 @@ func TestFocusBots_CleanupsKeepASessionTheyCannotCheck(t *testing.T) {
 	}
 	if !r.pipelineInUse(sess) {
 		t.Error("retention may delete the session")
+	}
+}
+
+// Until a new bot pipeline is saved its session is claimed: no turn can use
+// it as an ordinary chat in that window. The claim ends with the create.
+func TestFocusCreate_ClaimsANewBotPipelineUntilItIsSaved(t *testing.T) {
+	f := newWorktreeFixture(t)
+	d, _ := createFocusDriver(t, f.store, focusPlanReply)
+	d.bots = passingBotChecks()
+	d.cancels = newChatCancelRegistry()
+	h := newFocusPipelineHandler(f.store, f.c, d, zerolog.Nop())
+	desk := newFocusDesk(t, h)
+	saveTeam(t, f.store, teamTemplate("coder"))
+	var during string
+	focusTeamClaimed = func(id string) {
+		if _, _, ok := d.cancels.Claim(id); ok {
+			during = "a turn could claim the session"
+		} else if _, ok, _ := focusStoreFor(f.store).Get(id); ok {
+			during = "the pipeline was already saved"
+		} else {
+			during = "claimed"
+		}
+	}
+	defer func() { focusTeamClaimed = func(string) {} }()
+	code, out, text := desk.send(t, http.MethodPost, "/v1/focus/pipelines", map[string]any{"goal": "g", "cwd": f.repo, "template": "team"}, nil)
+	if code != http.StatusCreated || during != "claimed" {
+		t.Fatalf("create = %d %s; during the create: %q", code, text, during)
+	}
+	if d.cancels.Running(out["session_id"].(string)) {
+		t.Fatal("the claim outlived the create")
+	}
+}
+
+// A team that cannot be set up leaves no session or pipeline behind; a
+// template whose defaults conflict never becomes one; a server with no
+// driver claims nothing.
+func TestFocusCreate_ATeamThatCannotBeSetUpLeavesNothing(t *testing.T) {
+	f := newWorktreeFixture(t)
+	d, _ := createFocusDriver(t, f.store, focusPlanReply)
+	checks := passingBotChecks()
+	// A copy that does not match the bot it was resolved for passes the
+	// create checks but not the pipeline's own.
+	checks.resolve = func(id string) (bots.Record, error) {
+		r := coder()
+		r.ID = id + "-other"
+		return r, nil
+	}
+	d.bots = checks
+	h := newFocusPipelineHandler(f.store, f.c, d, zerolog.Nop())
+	desk := newFocusDesk(t, h)
+	saveTeam(t, f.store, teamTemplate("coder"))
+	code, _, text := desk.send(t, http.MethodPost, "/v1/focus/pipelines", map[string]any{"goal": "g", "cwd": f.repo, "template": "team"}, nil)
+	if code != http.StatusInternalServerError || !strings.Contains(text, "team could not be set up") {
+		t.Fatalf("create = %d %s", code, text)
+	}
+	noFocusFiles(t, f, "a team that could not be set up")
+
+	conflict := focuspipeline.Template{ID: "c", Name: "C", Stages: []focuspipeline.TemplateStage{
+		{ID: focuspipeline.StagePlan}, {ID: focuspipeline.StageBuild, Bot: "x"}, {ID: focuspipeline.StageReview}, {ID: focuspipeline.StagePR},
+	}}
+	conflict.Stages[1].Bot = "reviewer"
+	if _, err := withTeam(focuspipeline.NewFromTemplate("s", "g", conflict, time.Now()), nil); !errors.Is(err, focuspipeline.ErrDefaultConflict) {
+		t.Fatalf("a conflicting team = %v", err)
+	}
+	var none *focusDriver
+	if none.claims() != nil {
+		t.Fatal("a nil driver claims")
 	}
 }

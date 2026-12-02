@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { botName, cardBot, hasBots, messageRecipient, selfReviewStages, stageBot, turnBot, workingBot } from '../src/lib/focusBots.ts'
+import { botName, botRefusal, cardBot, defaultBotFor, hasBots, messageRecipient, selfReviewStages, stageBot, templateTeam, turnBot, workingBot } from '../src/lib/focusBots.ts'
 import { changeCards, stepperItems } from '../src/lib/focus.ts'
 import { focusEn, focusKo } from '../src/i18n/sections/focus.ts'
 import type { FocusPipeline, FocusStage } from '../src/lib/types.ts'
@@ -88,4 +88,21 @@ test('a turn and a card name their bot only in a pipeline with bots', () => {
   assert.equal(change.bot, 'maker')
   const [none] = changeCards([{ turnId: 't2', turn: 1, stage: 'build', at: '', files: [{ path: 'a', status: 'M', additions: 1, deletions: 0 }] }], new Set())
   assert.equal(none.bot, undefined)
+})
+
+test('the new task shows the team a template with bots starts with, and a refusal in plain words', () => {
+  const label = (id: string) => id.toUpperCase()
+  const tpl = { id: 't', name: 'T', builtin: false, stages: [{ id: 'plan', bot: 'leader' }, { id: 'make', kind: 'build' as const }, { id: 'check', kind: 'review' as const }, { id: 'merge' }] }
+  assert.deepEqual(templateTeam(tpl, label, focusEn.bots), ['PLAN: leader', 'MAKE: Same team as usual (maker)', 'CHECK: Same team as usual (reviewer)', 'MERGE: Same team as usual (maker)'])
+  assert.deepEqual(templateTeam({ ...tpl, stages: tpl.stages.map(({ id }) => ({ id })) }, label, focusEn.bots), [])
+  assert.equal(defaultBotFor('pr_review'), 'reviewer')
+  assert.equal(defaultBotFor('pr'), 'maker')
+  assert.equal(defaultBotFor('other'), '')
+  assert.equal(botRefusal('bots_default_conflict', focusEn.bots), focusEn.bots.refusals.bots_default_conflict)
+  assert.equal(botRefusal('bots_not_available', focusKo.bots), focusKo.bots.refusals.bots_not_available)
+  assert.equal(botRefusal('goal is required', focusEn.bots), '')
+  assert.equal(botRefusal(undefined, focusEn.bots), '')
+  // Never an object's own built-in property.
+  assert.equal(botRefusal('toString', focusEn.bots), '')
+  assert.equal(botRefusal('constructor', focusEn.bots), '')
 })

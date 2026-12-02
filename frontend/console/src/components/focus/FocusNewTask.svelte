@@ -10,6 +10,7 @@
   // sends the goal as the first turn.
   import { onDestroy, onMount, tick } from 'svelte'
   import { t } from '../../i18n'
+  import { botRefusal, templateTeam } from '../../lib/focusBots'
   import { APIRequestError, checkSessionFolder, createFocusPipeline, listAgentRuntimeSubagents, listFocusTemplates, listRecentSessionFolders, type SessionFolder } from '../../lib/api'
   import { defaultExecTier, defaultSecondOpinionTier, execTierChoices, secondOpinionTierChoices, stageLabel, templateText, type ExecTierChoice, type SecondOpinionTierChoice } from '../../lib/focus'
   import { shortCwdLabel } from '../../lib/sessionLabels'
@@ -143,7 +144,6 @@
   // Every extra row with a non-empty path must resolve to 'ok' (an empty
   // row is just not sent, so it never blocks Start).
   let extraDirsValid = $derived(extraDirs.every((row) => row.path.trim() === '' || row.check.state === 'ok'))
-  let canStart = $derived(!!folder && !!goal.trim() && extraDirsValid && !busy && (!secondOpinion || !!secondOpinionChoice) && (!execTierOn || !!execChoice))
 
   // The tiers load the first time the box is ticked.
   $effect(() => {
@@ -165,6 +165,11 @@
       })
   })
   let template = $derived(templates.find((item) => item.id === templateId) ?? null)
+  // A template that names bots: its team, and images its first message
+  // cannot take yet (they stay in the form).
+  let team = $derived(template ? templateTeam(template, (id) => stageLabel({ template: template!.builtin ? template!.id : undefined, stages: template!.stages }, id, $t.focus), $t.focus.bots) : [])
+  let botImages = $derived(team.length > 0 && images.length > 0)
+  let canStart = $derived(!!folder && !!goal.trim() && extraDirsValid && !busy && !botImages && (!secondOpinion || !!secondOpinionChoice) && (!execTierOn || !!execChoice))
 
   // A built-in template is shown in the console's language; a workspace
   // one as written.
@@ -375,7 +380,8 @@
       if (attachments) stashKickoffAttachments(created.session_id, attachments)
       onCreated(created.session_id)
     } catch (err) {
-      error = $t.focus.newTask.failed(err instanceof Error ? err.message : String(err))
+      const refusal = err instanceof APIRequestError ? botRefusal(err.payload?.code, $t.focus.bots) : ''
+      error = refusal || $t.focus.newTask.failed(err instanceof Error ? err.message : String(err))
     } finally {
       busy = false
     }
@@ -481,6 +487,12 @@
         <p class="status" data-testid="focus-new-template-stages">
           {#if templateDescription(template)}<span data-content>{templateDescription(template)}</span> · {/if}{$t.focus.newTask.templateStages(templateStages(template))}
         </p>
+      {/if}
+      {#if team.length > 0}
+        <p class="status" data-testid="focus-new-team">{$t.focus.bots.team(team.join(' · '))}</p>
+      {/if}
+      {#if botImages}
+        <p class="status error" data-testid="focus-new-bot-images">{$t.focus.bots.noImages}</p>
       {/if}
       {#if templatesSkipped > 0}<p class="status error">{$t.focus.newTask.templateSkipped(templatesSkipped)}</p>{/if}
     </div>
