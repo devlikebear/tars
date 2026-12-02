@@ -202,3 +202,36 @@ func TestNewPipelineOwesNothingSoTheKickoffStaysTheConsoles(t *testing.T) {
 		t.Fatal("a restart before the kickoff raises no gate")
 	}
 }
+
+// A bot's turn that could not run on its engine raises the same blocked
+// gate, says so, and ends goal mode instead of retrying; any other failed
+// turn does neither, and a retry still resends the owed turn.
+func TestFailBotUnavailable(t *testing.T) {
+	p, _, _ := Apply(planned(t), Event{Kind: EventGate, Gate: GatePlan, Action: GateApprove}, t0)
+	owed := p.PendingTurn
+	got, ok := FailBotUnavailable(p, "engine gone", t0)
+	var fact BlockedFact
+	_ = json.Unmarshal(got.Cards[len(got.Cards)-1].Payload, &fact)
+	if !ok || got.OpenGate != GateBlocked || fact.Reason != BlockedTurnFailed || !fact.BotUnavailable || fact.Prompt != owed {
+		t.Fatalf("got %q %+v", got.OpenGate, fact)
+	}
+	got.GoalMode = &GoalMode{Enabled: true, MaxPushes: 20}
+	if step := NextGoalStep(got, t0); step.Kind != GoalEnd || step.Reason != GoalEndBotUnavailable {
+		t.Fatalf("goal step = %+v", step)
+	}
+	if ended, _ := EndGoal(got, GoalEndBotUnavailable, t0); ended.Cards[len(ended.Cards)-1].Title != NoticeGoalEnded {
+		t.Fatal("goal mode ended without its notice")
+	}
+	r, act, err := Apply(got, Event{Kind: EventGate, Gate: GateBlocked, Action: GateRetry}, t0)
+	if err != nil || act.Kind != ActionSendTurn || act.Prompt != owed || stageOf(r, r.Current).Status != StatusActive {
+		t.Fatalf("retry = %+v err %v", act, err)
+	}
+
+	plain, _ := FailTurn(p, "cli timed out", t0)
+	fact = BlockedFact{}
+	_ = json.Unmarshal(plain.Cards[len(plain.Cards)-1].Payload, &fact)
+	plain.GoalMode = &GoalMode{Enabled: true, MaxPushes: 20}
+	if fact.BotUnavailable || NextGoalStep(plain, t0).Kind == GoalEnd {
+		t.Fatalf("an ordinary failed turn: %+v, %+v", fact, NextGoalStep(plain, t0))
+	}
+}

@@ -597,6 +597,10 @@ func (d *focusDriver) currentAnswers(run *focusRun, act focuspipeline.Action, lo
 func (d *focusDriver) turnFailed(sessionID string, cause error, log zerolog.Logger) {
 	log.Info().Err(cause).Msg("focus: driver turn failed; raising the blocked gate")
 	if _, _, err := focusStoreFor(d.sessions).Update(sessionID, func(p focuspipeline.Pipeline) (focuspipeline.Pipeline, error) {
+		if errors.Is(cause, errBotUnavailable) {
+			next, _ := focuspipeline.FailBotUnavailable(p, cause.Error(), d.now())
+			return next, nil
+		}
 		next, _ := focuspipeline.FailTurn(p, cause.Error(), d.now())
 		return next, nil
 	}); err != nil {

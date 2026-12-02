@@ -77,13 +77,40 @@ type callingRouter struct {
 	client *callingClient
 	// provider, when set, is the kind every tier resolves to.
 	provider string
+	// kinds, when set, is the kind of a tier; a tier set to "" is not set up.
+	kinds map[llm.Tier]string
+
+	mu sync.Mutex
+	// tiers are the tiers asked for, in order; "role:<role>" asked for a
+	// role's own (the chat's own is role:chat_main).
+	tiers []string
 }
 
-func (r *callingRouter) ClientFor(llm.Role) (llm.Client, llm.TierResolution, error) {
+func (r *callingRouter) ClientFor(role llm.Role) (llm.Client, llm.TierResolution, error) {
+	r.mu.Lock()
+	r.tiers = append(r.tiers, "role:"+string(role))
+	r.mu.Unlock()
 	return r.client, llm.TierResolution{Provider: r.provider}, nil
 }
-func (r *callingRouter) ClientForTier(llm.Tier) (llm.Client, llm.TierResolution, error) {
+func (r *callingRouter) ClientForTier(tier llm.Tier) (llm.Client, llm.TierResolution, error) {
+	r.mu.Lock()
+	r.tiers = append(r.tiers, string(tier))
+	r.mu.Unlock()
+	if kind, ok := r.kinds[tier]; ok {
+		if kind == "" {
+			// As a real router can: the tier resolves, its client does not.
+			return nil, llm.TierResolution{Provider: "anthropic"}, errors.New("tier not set up")
+		}
+		return r.client, llm.TierResolution{Provider: kind}, nil
+	}
 	return r.client, llm.TierResolution{Provider: r.provider}, nil
+}
+
+// askedTiers is every tier asked for so far.
+func (r *callingRouter) askedTiers() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.tiers...)
 }
 
 // realServer is the mux `tars serve` builds, with a stand-in model.
@@ -167,7 +194,8 @@ func newRealServer(t *testing.T) *realServer {
 	base.cfg.Embodiment = config.EmbodimentConfig{Enabled: true, Providers: []config.EmbodimentProviderConfig{{
 		Name: "host", Enabled: true, Transport: "webhook", Capabilities: []string{"hearing"}, SessionID: task.ID,
 	}}}
-	s.router = &callingRouter{client: s.client}
+	// A kind bots can use: a bot's turn checks its engine (focus_bot_identity.go).
+	s.router = &callingRouter{client: s.client, provider: "anthropic"}
 	base.LLMReady, base.llmRouter = true, s.router
 	base.runPromptWithTools = newAgentPromptRunnerWithToolsAndMemory(base.cfg, s.root, nil, base.llmRouter, base.usageTracker, 4, logger, memory.SemanticConfig{})
 	if s.api, err = buildAPIMux(&options{APIAddr: "127.0.0.1:0"}, base, time.Now, logger, io.Discard); err != nil {

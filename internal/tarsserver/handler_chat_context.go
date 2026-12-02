@@ -316,6 +316,9 @@ func buildSessionChatRunStateIn(
 		sessionCritic = sess.Critic
 		instructions = append(instructions, instructionSection{name: instructionCritic, text: formatSessionCriticPrompt(sessionCritic)})
 	}
+	if conv != nil && conv.role != "" {
+		instructions = append(instructions, botRoleSection(conv.role))
+	}
 	systemPrompt = instructionsPrompt(instructions)
 	// Drain any pending critic feedback queued by the async reviewer on a
 	// previous turn into this turn's context.
@@ -476,6 +479,22 @@ func prepareChatRunState(r *http.Request, req chatRequestPayload, deps chatHandl
 			return chatRunState{}, http.StatusServiceUnavailable, errBotConversation.Error(), errBotConversation
 		}
 	}
+	// A bot's turn runs as that bot: its instructions and its tier, on an
+	// engine it can still use (focus_bot_identity.go).
+	botTurn := conv != nil && upstreamSess.PrivatePurpose == session.PrivateBot
+	if botTurn {
+		identity, err := focusBotIdentity(reqStore, sessionID, upstreamSess.BotID)
+		if err != nil {
+			return chatRunState{}, http.StatusServiceUnavailable, err.Error(), err
+		}
+		conv.role = identity.instructions
+		if identity.tier != "" {
+			req.TierRecommendation = botTierRequest(identity.tier)
+		}
+		if err := checkBotTurnEngine(deps, chatRequestedTier(req, pinnedTier)); err != nil {
+			return chatRunState{}, http.StatusServiceUnavailable, err.Error(), err
+		}
+	}
 	var turnProviderKind string
 	if _, sizing, resolveErr := deps.resolveChatClientForTier(chatRequestedTier(req, pinnedTier)); resolveErr == nil {
 		compactionOpts = applyTierContextWindow(compactionOpts, sizing, deps.logger)
@@ -533,7 +552,9 @@ func prepareChatRunState(r *http.Request, req chatRequestPayload, deps chatHandl
 		contentBlocks,
 		subagentMentions,
 		req.TierRecommendation,
-		true,
+		// A bot runs on its own tier or the usual one, never on a first
+		// message's guess, which the engine check above did not see.
+		!botTurn,
 		authRole,
 		deps,
 	)
