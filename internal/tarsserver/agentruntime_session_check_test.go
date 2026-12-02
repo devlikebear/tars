@@ -34,15 +34,33 @@ type callingClient struct {
 	call    llm.ToolCall
 	prompts []string // of answers, not of the turn that calls the tool
 	results []string
+	// seen is every call's text, tool names and options.
+	seen []seenCall
+	// upstream, when set, is the provider session every answer reports.
+	upstream string
+}
+
+type seenCall struct {
+	text  string
+	tools []string
+	opts  llm.ChatOptions
 }
 
 func (c *callingClient) Ask(context.Context, string) (string, error) { return "", nil }
 
-func (c *callingClient) Chat(_ context.Context, messages []llm.ChatMessage, _ llm.ChatOptions) (llm.ChatResponse, error) {
+func (c *callingClient) Chat(_ context.Context, messages []llm.ChatMessage, opts llm.ChatOptions) (llm.ChatResponse, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	call := seenCall{opts: opts}
+	for _, m := range messages {
+		call.text += m.Content
+	}
+	for _, schema := range opts.Tools {
+		call.tools = append(call.tools, schema.Function.Name)
+	}
+	c.seen = append(c.seen, call)
 	last := messages[len(messages)-1]
-	answer := llm.ChatResponse{Message: llm.ChatMessage{Role: "assistant", Content: "done"}, StopReason: "end_turn"}
+	answer := llm.ChatResponse{Message: llm.ChatMessage{Role: "assistant", Content: "done"}, StopReason: "end_turn", SessionID: c.upstream}
 	switch {
 	case last.Role == "tool":
 		c.results = append(c.results, last.Content)
@@ -57,13 +75,15 @@ func (c *callingClient) Chat(_ context.Context, messages []llm.ChatMessage, _ ll
 type callingRouter struct {
 	stubGoalRouter
 	client *callingClient
+	// provider, when set, is the kind every tier resolves to.
+	provider string
 }
 
 func (r *callingRouter) ClientFor(llm.Role) (llm.Client, llm.TierResolution, error) {
-	return r.client, llm.TierResolution{}, nil
+	return r.client, llm.TierResolution{Provider: r.provider}, nil
 }
 func (r *callingRouter) ClientForTier(llm.Tier) (llm.Client, llm.TierResolution, error) {
-	return r.client, llm.TierResolution{}, nil
+	return r.client, llm.TierResolution{Provider: r.provider}, nil
 }
 
 // realServer is the mux `tars serve` builds, with a stand-in model.
@@ -71,6 +91,7 @@ type realServer struct {
 	api    *serveAPIRuntime
 	store  *session.Store
 	client *callingClient
+	router *callingRouter
 	root   string
 	// task is the session with a pipeline. other has none.
 	task, other string
@@ -146,7 +167,8 @@ func newRealServer(t *testing.T) *realServer {
 	base.cfg.Embodiment = config.EmbodimentConfig{Enabled: true, Providers: []config.EmbodimentProviderConfig{{
 		Name: "host", Enabled: true, Transport: "webhook", Capabilities: []string{"hearing"}, SessionID: task.ID,
 	}}}
-	base.LLMReady, base.llmRouter = true, &callingRouter{client: s.client}
+	s.router = &callingRouter{client: s.client}
+	base.LLMReady, base.llmRouter = true, s.router
 	base.runPromptWithTools = newAgentPromptRunnerWithToolsAndMemory(base.cfg, s.root, nil, base.llmRouter, base.usageTracker, 4, logger, memory.SemanticConfig{})
 	if s.api, err = buildAPIMux(&options{APIAddr: "127.0.0.1:0"}, base, time.Now, logger, io.Discard); err != nil {
 		t.Fatal(err)

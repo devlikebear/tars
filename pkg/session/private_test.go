@@ -128,6 +128,10 @@ func TestEveryChangeRefusesAPrivateSession(t *testing.T) {
 		"GetCurrentDir": true, "GetTasks": true, "ListSessionsWithPlans": true, "TranscriptPath": true,
 		"WorkspaceDir": true, "SetTasksSavedHook": true, "SetDeleteHook": true,
 		"DeletePrivateOwnedBy": true, "SweepOrphanPrivate": true,
+		// These change only the private session their access names
+		// (TestPrivateWritesNeedTheirAccess).
+		"TouchPrivate": true, "SetPrivateLastCompactionMode": true,
+		"SetPrivateUpstreamSession": true, "SwapPrivateUpstreamSession": true,
 	}
 	typ := reflect.TypeOf(&Store{})
 	var missing []string
@@ -390,5 +394,64 @@ func wantSession(t *testing.T, store *Store, id string) {
 	t.Helper()
 	if _, err := store.Get(id); err != nil {
 		t.Fatalf("%s is gone: %v", id, err)
+	}
+}
+
+// A private session's own turn saves what it must through these, with the
+// access that names it; nothing else can use them.
+func TestPrivateWritesNeedTheirAccess(t *testing.T) {
+	writes := map[string]func(s *Store, a PrivateAccess, id string) error{
+		"TouchPrivate": func(s *Store, a PrivateAccess, id string) error { return s.TouchPrivate(a, id, time.Now()) },
+		"SetPrivateLastCompactionMode": func(s *Store, a PrivateAccess, id string) error {
+			return s.SetPrivateLastCompactionMode(a, id, "llm")
+		},
+		"SetPrivateUpstreamSession": func(s *Store, a PrivateAccess, id string) error {
+			return s.SetPrivateUpstreamSession(a, id, "claude-code-cli", "up-1", nil)
+		},
+		"SwapPrivateUpstreamSession": func(s *Store, a PrivateAccess, id string) error {
+			_, err := s.SwapPrivateUpstreamSession(a, id, "", "claude-code-cli", "up-1", nil)
+			return err
+		},
+	}
+	for name, write := range writes {
+		t.Run(name, func(t *testing.T) {
+			store := NewStore(t.TempDir())
+			owner, _ := store.Create("a task")
+			sess := newPrivate(t, store, owner.ID)
+			other := newPrivate(t, store, owner.ID)
+			right := NewPrivateAccess(sess.ID, owner.ID, PrivateBot, "maker")
+			before := filesIn(t, store.WorkspaceDir())
+			for what, try := range map[string]func() error{
+				"no access":            func() error { return write(store, PrivateAccess{}, sess.ID) },
+				"another session's":    func() error { return write(store, NewPrivateAccess(other.ID, owner.ID, PrivateBot, "maker"), sess.ID) },
+				"on an ordinary one":   func() error { return write(store, right, owner.ID) },
+				"another owner's name": func() error { return write(store, NewPrivateAccess(sess.ID, "x", PrivateBot, "maker"), sess.ID) },
+			} {
+				if err := try(); !errors.Is(err, ErrSessionPrivate) {
+					t.Errorf("%s: %v", what, err)
+				}
+			}
+			if after := filesIn(t, store.WorkspaceDir()); !reflect.DeepEqual(before, after) {
+				t.Fatal("a refused write changed files")
+			}
+			if err := write(store, right, sess.ID); err != nil {
+				t.Fatalf("with its access: %v", err)
+			}
+			got, _ := store.Get(sess.ID)
+			switch name {
+			case "SetPrivateLastCompactionMode":
+				if got.LastCompactionMode != "llm" {
+					t.Fatalf("mode = %q", got.LastCompactionMode)
+				}
+			case "SetPrivateUpstreamSession", "SwapPrivateUpstreamSession":
+				if got.UpstreamSessionID != "up-1" || got.UpstreamSessionKind != "claude-code-cli" {
+					t.Fatalf("upstream = %q %q", got.UpstreamSessionID, got.UpstreamSessionKind)
+				}
+			}
+			// The plain methods still refuse it.
+			if err := store.Touch(sess.ID, time.Now()); !errors.Is(err, ErrSessionPrivate) {
+				t.Fatalf("Touch = %v", err)
+			}
+		})
 	}
 }

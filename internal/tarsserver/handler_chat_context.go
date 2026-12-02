@@ -38,7 +38,10 @@ type chatRunState struct {
 	// noMemoryWrites is set for privateMemory and for a bot pipeline's own
 	// session (or one TARS cannot tell about): no daily log, "remember",
 	// experience or task note.
-	noMemoryWrites        bool
+	noMemoryWrites bool
+	// conversation is the bot conversation the turn runs in, nil for an
+	// ordinary turn (focus_bot_conversation.go).
+	conversation          *botConversation
 	invokedSkill          *skill.Definition
 	invokedSkillReason    string
 	invokedCommand        *skill.Definition
@@ -129,7 +132,31 @@ func buildSessionChatRunState(
 	authRole string,
 	deps chatHandlerDeps,
 ) (chatRunState, error) {
-	transcriptPath := reqStore.TranscriptPath(sessionID)
+	return buildSessionChatRunStateIn(nil, requestWorkspaceDir, workspaceID, reqStore, sessionID, userMessage, contentBlocks, subagentMentions, tierInput, autoRecommendTier, authRole, deps)
+}
+
+// buildSessionChatRunStateIn is buildSessionChatRunState for a turn that
+// runs in a bot's conversation (focus_bot_conversation.go): its history is
+// the conversation's, and it keeps no shared memory.
+func buildSessionChatRunStateIn(
+	conv *botConversation,
+	requestWorkspaceDir string,
+	workspaceID string,
+	reqStore *session.Store,
+	sessionID string,
+	userMessage string,
+	contentBlocks []llm.ContentBlock,
+	subagentMentions []chatSubagentMention,
+	tierInput *chatTierRecommendationPayload,
+	autoRecommendTier bool,
+	authRole string,
+	deps chatHandlerDeps,
+) (chatRunState, error) {
+	transcriptID := sessionID
+	if conv != nil {
+		transcriptID = conv.id
+	}
+	transcriptPath := reqStore.TranscriptPath(transcriptID)
 	historySnapshot, err := loadSessionHistorySnapshot(transcriptPath, chatHistoryMaxTokens)
 	if err != nil {
 		return chatRunState{}, err
@@ -170,7 +197,7 @@ func buildSessionChatRunState(
 		sessionWorkDirs = []string{artifactsDir}
 	}
 	policy := tool.NewPathPolicy(requestWorkspaceDir, sessionWorkDirs, sessionCurrentDir)
-	privateMemory := sessErr == nil && sess.IsPrivate()
+	privateMemory := conv != nil || (sessErr == nil && sess.IsPrivate())
 	// A bot pipeline's own session reads memory as before, but writes none.
 	noMemoryWrites := privateMemory || noSharedMemory(reqStore, sessionID)
 
@@ -341,6 +368,7 @@ func buildSessionChatRunState(
 		sessionID:             sessionID,
 		sessionKind:           strings.TrimSpace(sess.Kind),
 		privateMemory:         privateMemory,
+		conversation:          conv,
 		noMemoryWrites:        noMemoryWrites,
 		invokedSkill:          invokedSkill,
 		invokedSkillReason:    resolvedSkill.Reason,
@@ -418,7 +446,17 @@ func prepareChatRunState(r *http.Request, req chatRequestPayload, deps chatHandl
 		return chatRunState{}, http.StatusNotFound, "session not found", err
 	}
 
-	transcriptPath := reqStore.TranscriptPath(sessionID)
+	// A bot's turn keeps its transcript and provider session in its own
+	// conversation; everything else is the pipeline's.
+	conv, err := turnConversation(r.Context(), reqStore, sessionID)
+	if err != nil {
+		return chatRunState{}, http.StatusServiceUnavailable, err.Error(), err
+	}
+	conversationID := sessionID
+	if conv != nil {
+		conversationID = conv.id
+	}
+	transcriptPath := reqStore.TranscriptPath(conversationID)
 	deps.logger.Debug().Str("session_id", sessionID).Str("transcript_path", transcriptPath).Msg("chat session resolved")
 	// Size history against the model that will serve this turn, not against
 	// a global constant that cannot know whether the tier is on a 200k or a
@@ -431,6 +469,13 @@ func prepareChatRunState(r *http.Request, req chatRequestPayload, deps chatHandl
 	compactionOpts := deps.tooling.Compaction
 	priorSess, priorSessErr := reqStore.Get(sessionID)
 	pinnedTier := sessionTierPin(priorSess, priorSessErr)
+	// Its resumed provider session is the conversation's.
+	upstreamSess := priorSess
+	if conv != nil {
+		if upstreamSess, err = reqStore.Get(conv.id); err != nil {
+			return chatRunState{}, http.StatusServiceUnavailable, errBotConversation.Error(), errBotConversation
+		}
+	}
 	var turnProviderKind string
 	if _, sizing, resolveErr := deps.resolveChatClientForTier(chatRequestedTier(req, pinnedTier)); resolveErr == nil {
 		compactionOpts = applyTierContextWindow(compactionOpts, sizing, deps.logger)
@@ -456,7 +501,7 @@ func prepareChatRunState(r *http.Request, req chatRequestPayload, deps chatHandl
 	// replays the transcript, so an initiative-authored message it never
 	// generated itself needs to ride along on the next user turn once,
 	// the same way console context/review notes do (tars#1220).
-	resumeID := resumableUpstreamSession(priorSess, turnProviderKind, transcriptPath, deps.tooling.UsageTracker, deps.logger)
+	resumeID := resumableUpstreamSession(upstreamSess, turnProviderKind, transcriptPath, deps.tooling.UsageTracker, deps.logger)
 	initiativeNote := ""
 	if noted := maybeAppendInitiativeContext(req.Message, transcriptPath, turnProviderKind, resumeID, deps.logger); noted != req.Message {
 		initiativeNote = strings.TrimPrefix(noted, strings.TrimRight(req.Message, "\n"))
@@ -478,7 +523,8 @@ func prepareChatRunState(r *http.Request, req chatRequestPayload, deps chatHandl
 		return chatRunState{}, http.StatusBadRequest, err.Error(), err
 	}
 	authRole := strings.TrimSpace(serverauth.RoleFromRequest(r))
-	state, err := buildSessionChatRunState(
+	state, err := buildSessionChatRunStateIn(
+		conv,
 		requestWorkspaceDir,
 		workspaceID,
 		reqStore,
@@ -496,13 +542,13 @@ func prepareChatRunState(r *http.Request, req chatRequestPayload, deps chatHandl
 		return chatRunState{}, http.StatusInternalServerError, "prepare chat context failed", err
 	}
 	if state.llmResolution.Provider != turnProviderKind {
-		resumeID = resumableUpstreamSession(priorSess, state.llmResolution.Provider, transcriptPath, deps.tooling.UsageTracker, deps.logger)
+		resumeID = resumableUpstreamSession(upstreamSess, state.llmResolution.Provider, transcriptPath, deps.tooling.UsageTracker, deps.logger)
 	}
 	if providerResumesUpstream(state.llmResolution.Provider) {
 		state.instructionPrints = instructionFingerprints(instructionKey(requestWorkspaceDir, deps.logger), state.instructions)
 	}
 	if resumeID != "" {
-		state.instructionPlan = planInstructions(priorSess.UpstreamInstructions, state.instructions, state.instructionPrints)
+		state.instructionPlan = planInstructions(upstreamSess.UpstreamInstructions, state.instructions, state.instructionPrints)
 		if state.instructionPlan.fresh {
 			deps.logger.Info().Str("session_id", sessionID).
 				Msg("instructions that must not linger changed; starting a fresh upstream session")
@@ -512,7 +558,7 @@ func prepareChatRunState(r *http.Request, req chatRequestPayload, deps chatHandl
 	// On disk before the turn is: a server that dies while another kind's
 	// turn runs must not resume past it, and instructions on their way to
 	// the upstream session are neither delivered nor the ones it had.
-	state.resumeID, err = settleUpstreamSession(reqStore, sessionID, priorSess.UpstreamSessionID, state.llmResolution.Provider, resumeID, state.instructionPlan.pending)
+	state.resumeID, err = settleUpstreamSession(state.upstream(), conversationID, upstreamSess.UpstreamSessionID, state.llmResolution.Provider, resumeID, state.instructionPlan.pending)
 	if err != nil {
 		deps.logger.Error().Err(err).Str("session_id", sessionID).Msg("save upstream session failed")
 		return chatRunState{}, http.StatusInternalServerError, "save session failed", err
@@ -537,7 +583,11 @@ func prepareChatRunState(r *http.Request, req chatRequestPayload, deps chatHandl
 		state.capabilityVersionIDs = nil
 	}
 	if compactionInfo.Applied && strings.TrimSpace(compactionInfo.Mode) != "" {
-		if setErr := reqStore.SetLastCompactionMode(sessionID, compactionInfo.Mode); setErr != nil {
+		setMode := func() error { return reqStore.SetLastCompactionMode(sessionID, compactionInfo.Mode) }
+		if conv != nil {
+			setMode = func() error { return reqStore.SetPrivateLastCompactionMode(conv.access, conv.id, compactionInfo.Mode) }
+		}
+		if setErr := setMode(); setErr != nil {
 			deps.logger.Warn().Err(setErr).Str("session_id", sessionID).Msg("persist last compaction mode failed")
 		}
 	}

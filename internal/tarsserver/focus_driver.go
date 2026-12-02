@@ -292,6 +292,11 @@ func (d *focusDriver) bind(deps chatHandlerDeps) {
 		if err != nil {
 			return err
 		}
+		// A pipeline with bots: the saved worker's own conversation, or no
+		// turn at all.
+		if ctx, err = focusTurnContext(ctx, deps.store, p); err != nil {
+			return err
+		}
 		tier := d.execTierFor(p, d.logger.With().Str("session_id", sessionID).Logger())
 		_, err = runServerChatTurnOnTier(withFocusTurnOwner(ctx, sessionID), deps, sessionID, message, tier)
 		return err

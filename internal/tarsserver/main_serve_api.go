@@ -57,11 +57,13 @@ type serveAPIRuntime struct {
 	agentRuntime            *agentruntime.Runtime
 	agentRuntimeAgentsWatch *agentRuntimeAgentsWatcher
 	cronManager             *workspaceCronManager
-	watchdogManager         *workspaceWatchdogManager
-	embodimentSubsystem     *embodiment.Subsystem
-	pulseRuntime            *pulse.Runtime
-	reflectionRuntime       *reflection.Runtime
-	initiativeRuntime       *initiative.Runtime
+	// memoryCache is the chat turns' recall cache.
+	memoryCache         *memoryCache
+	watchdogManager     *workspaceWatchdogManager
+	embodimentSubsystem *embodiment.Subsystem
+	pulseRuntime        *pulse.Runtime
+	reflectionRuntime   *reflection.Runtime
+	initiativeRuntime   *initiative.Runtime
 	// initiativeReminders queues cron reminders for initiative.remind
 	// (tars#1001); when remind is not active, start-up hands any left from
 	// an earlier run back to cron's own delivery.
@@ -936,6 +938,7 @@ func buildAPIMux(
 		agentRuntime:                agentRuntime,
 		agentRuntimeAgentsWatch:     agentRuntimeAgentsWatch,
 		cronManager:                 cronManager,
+		memoryCache:                 chatTooling.MemoryCache,
 		watchdogManager:             watchdogManager,
 		embodimentSubsystem:         embodimentSubsystem,
 		pulseRuntime:                pulseSetup.Runtime,
