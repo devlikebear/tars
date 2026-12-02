@@ -34,7 +34,13 @@ func TestTurnCheckRefusesAPrivateSessionWithoutItsAccess(t *testing.T) {
 	if err := checkChatTurn(right, store, priv.ID); err != nil {
 		t.Fatalf("checkChatTurn with its access = %v", err)
 	}
-	if err := checkSessionTurn(store, owner.ID); err != nil {
+	// Its owner, with no pipeline file left, counts as a bot pipeline whose
+	// file is gone (focusBotPipeline); a session that owns nothing runs.
+	if err := checkSessionTurn(store, owner.ID); !errors.Is(err, errBotPipelineTurn) {
+		t.Fatalf("its owner = %v", err)
+	}
+	ordinary, _ := store.Create("ordinary")
+	if err := checkSessionTurn(store, ordinary.ID); err != nil {
 		t.Fatalf("an ordinary session = %v", err)
 	}
 	rec := httptest.NewRecorder()

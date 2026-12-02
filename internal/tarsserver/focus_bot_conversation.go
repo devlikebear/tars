@@ -2,7 +2,8 @@ package tarsserver
 
 import (
 	"context"
-	"errors"
+	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -39,7 +40,71 @@ func withBotConversation(ctx context.Context, conv botConversation) context.Cont
 
 // errBotConversation refuses a turn whose bot conversation cannot be used:
 // it never falls back to another bot or to the pipeline's own session.
-var errBotConversation = errors.New("this bot's conversation cannot be used, so the turn did not run")
+var errBotConversation error = &sessionTurnError{"bot_conversation_unavailable",
+	"this bot's conversation cannot be used, so the turn did not run", http.StatusServiceUnavailable}
+
+// errBotPipelineTurn refuses a model turn in a bot pipeline's own session,
+// in every state: its bots work in their own conversations, a person's
+// messages go to them, and nothing else runs there. It never clears: 403.
+var errBotPipelineTurn = &sessionTurnError{"bot_pipeline_turn",
+	"This session belongs to a focus task with its own team: messages go to its bots, and nothing else runs here.", http.StatusForbidden}
+
+// errBotFirstTurnImages refuses images on a bot pipeline's first message:
+// its bots cannot receive them yet.
+var errBotFirstTurnImages = &sessionTurnError{"bots_first_turn_images",
+	"A focus task with its own team cannot take images in its first message yet.", http.StatusBadRequest}
+
+// routeTypedMessage sends a person's message for a bot pipeline's own
+// session to a bot's conversation: the bot the latest owed turn went to
+// (Pipeline.Worker), which while the pipeline runs is the working bot and
+// after it stops or finishes the last bot that worked. A pipeline that has
+// not owed a turn yet goes to its current stage's bot. It never moves a
+// stopped or finished pipeline: the post-turn step does nothing there. Any
+// other session is left as it is; one whose pipeline cannot be read is
+// refused by the turn check that follows.
+func routeTypedMessage(r *http.Request, store *session.Store, sessionID string, req chatRequestPayload) (*http.Request, error) {
+	if _, ok := r.Context().Value(botConversationKey{}).(botConversation); ok || store == nil || strings.TrimSpace(sessionID) == "" {
+		return r, nil
+	}
+	p, ok, err := readTurnPipeline(store, sessionID)
+	if err != nil {
+		return r, nil
+	}
+	if !ok {
+		if bots, _ := focusBotPipeline(store, sessionID); bots {
+			return r, errBotConversation // its team is there, its pipeline is not
+		}
+		return r, nil
+	}
+	if !p.HasBots() {
+		return r, nil
+	}
+	if p.TurnSeq == 0 && len(req.Attachments) > 0 {
+		return r, errBotFirstTurnImages
+	}
+	worker := p.Worker
+	if worker == "" && p.Active() {
+		worker = focuspipeline.WorkerFor(p)
+	}
+	conv, err := pipelineBotConversation(store, p, worker)
+	if err != nil {
+		return r, err
+	}
+	return r.WithContext(withBotConversation(r.Context(), conv)), nil
+}
+
+// refuseBotPipelineSession is errBotPipelineTurn for a bot pipeline's own
+// session, nil otherwise; an unreadable pipeline gives its refusal.
+func refuseBotPipelineSession(sessions *session.Store, sessionID string) error {
+	bots, err := focusBotPipeline(sessions, sessionID)
+	if err != nil {
+		return err
+	}
+	if bots {
+		return errBotPipelineTurn
+	}
+	return nil
+}
 
 // turnConversation is the bot conversation ctx gives the turn in
 // sessionID, nil for an ordinary turn. The conversation must be a private
@@ -99,11 +164,24 @@ func focusTurnContext(ctx context.Context, store *session.Store, p focuspipeline
 	if !p.HasBots() {
 		return ctx, nil
 	}
-	conv, err := focusBotConversation(store, p.SessionID, p.Worker)
+	conv, err := pipelineBotConversation(store, p, p.Worker)
 	if err != nil {
-		return ctx, errBotConversation
+		return ctx, err
 	}
 	return withBotConversation(ctx, conv), nil
+}
+
+// pipelineBotConversation is the conversation of bot, which must be one of
+// p's own bots: a worker it does not have is never given one.
+func pipelineBotConversation(store *session.Store, p focuspipeline.Pipeline, bot string) (botConversation, error) {
+	if !slices.Contains(p.BotIDs(), strings.TrimSpace(bot)) {
+		return botConversation{}, errBotConversation
+	}
+	conv, err := focusBotConversation(store, p.SessionID, bot)
+	if err != nil {
+		return botConversation{}, errBotConversation
+	}
+	return conv, nil
 }
 
 // upstreamStore saves a turn's resumed provider session: the session store

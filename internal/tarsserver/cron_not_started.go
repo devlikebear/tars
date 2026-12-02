@@ -25,7 +25,7 @@ func checkCronSessions(store *session.Store, sessionIDs ...string) error {
 		}
 		if err := checkSessionTurn(store, id); err != nil {
 			var refused *sessionTurnError
-			if errors.As(err, &refused) && refused.code == sessionPrivate {
+			if errors.As(err, &refused) && (refused.code == sessionPrivate || refused.code == errBotPipelineTurn.code) {
 				// It never clears: turn the job off instead of trying again.
 				return cron.Paused(refused.code, refused)
 			}
@@ -105,13 +105,24 @@ func withCronNotStartedNotice(
 }
 
 // cronSessionCheck refuses a cron job bound to, or aimed at, a
-// focus_private session when it is created or changed (cron.Store
-// SetSessionCheck). "main" and "current" never name one.
-func cronSessionCheck(store *session.Store) func(sessionID, sessionTarget string) error {
-	return func(sessionID, sessionTarget string) error {
-		for _, id := range cronSessionsNamed(cron.Job{SessionID: sessionID, SessionTarget: sessionTarget}, "") {
+// focus_private session, and a prompt job bound to or aimed at a bot
+// pipeline's own session, when it is made, aimed or turned on
+// (cron.Store.SetSessionCheck). A reminder still goes to a bot pipeline: it
+// runs no model. "main" and "current" never name one.
+func cronSessionCheck(store *session.Store) func(job cron.Job) error {
+	return func(job cron.Job) error {
+		prompt := cronReminderMessage(job) == ""
+		for _, id := range cronSessionsNamed(cron.Job{SessionID: job.SessionID, SessionTarget: job.SessionTarget}, "") {
+			if strings.TrimSpace(id) == "" {
+				continue
+			}
 			if err := refusePrivateSession(store, id, nil); err != nil {
 				return err
+			}
+			// A pipeline that cannot be read is left to the run's own check,
+			// which keeps the job and tries again.
+			if bots, err := focusBotPipeline(store, id); err == nil && prompt && bots {
+				return errBotPipelineTurn
 			}
 		}
 		return nil

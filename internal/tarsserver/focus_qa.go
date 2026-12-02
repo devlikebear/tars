@@ -48,7 +48,7 @@ type focusQARequest struct {
 
 func (a *focusAPI) qa(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if writeIfTurnRefused(w, checkSessionTurn(a.sessions, id)) {
+	if writeIfTurnRefused(w, checkPipelineQuestion(a.sessions, id)) {
 		return
 	}
 	p, ok := a.load(w, id)

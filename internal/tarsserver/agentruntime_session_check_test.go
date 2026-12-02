@@ -176,6 +176,7 @@ func newRealServer(t *testing.T) *realServer {
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
+		s.api.focusDriver.Close(ctx)
 		if err := s.api.agentRuntime.Close(ctx); err != nil {
 			t.Errorf("close: %v", err)
 		}

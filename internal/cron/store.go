@@ -90,7 +90,7 @@ type StoreOptions struct {
 type Store struct {
 	// checkSessions refuses a job aimed at a session it may not use; nil
 	// allows every session (SetSessionCheck).
-	checkSessions func(sessionID, sessionTarget string) error
+	checkSessions func(job Job) error
 
 	mu              sync.Mutex
 	dir             string
@@ -119,9 +119,10 @@ func NewStoreWithOptions(workspaceDir string, opts StoreOptions) *Store {
 	}
 }
 
-// SetSessionCheck makes Create and Update refuse a job whose session or
-// target check refuses. Set it before the store is shared.
-func (s *Store) SetSessionCheck(check func(sessionID, sessionTarget string) error) {
+// SetSessionCheck makes Create and Update refuse a job the check refuses:
+// one aimed at a session it may not use, which can depend on what the job
+// runs. Set it before the store is shared.
+func (s *Store) SetSessionCheck(check func(job Job) error) {
 	s.checkSessions = check
 }
 
@@ -129,7 +130,7 @@ func (s *Store) checkJobSessions(job Job) error {
 	if s.checkSessions == nil {
 		return nil
 	}
-	return s.checkSessions(job.SessionID, job.SessionTarget)
+	return s.checkSessions(job)
 }
 
 func (s *Store) WorkspaceDir() string {
@@ -266,9 +267,9 @@ func (s *Store) Update(id string, input UpdateInput) (Job, error) {
 		if err := applyUpdateInput(&updated, input); err != nil {
 			return Job{}, err
 		}
-		// Only what aims the job, or turns it on, is checked: a paused job
-		// can still be renamed.
-		if input.SessionID != nil || input.SessionTarget != nil || (input.Enabled != nil && *input.Enabled) {
+		// Only what aims the job, what it runs, or turning it on is checked:
+		// a paused job can still be renamed.
+		if input.SessionID != nil || input.SessionTarget != nil || input.Payload != nil || (input.Enabled != nil && *input.Enabled) {
 			if err := s.checkJobSessions(updated); err != nil {
 				return Job{}, err
 			}

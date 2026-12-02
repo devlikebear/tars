@@ -112,6 +112,13 @@ func handleChatRequest(w http.ResponseWriter, r *http.Request, deps chatHandlerD
 	if newFocusDeviceScope(deps.store).refuseChatRequest(w, r, req) {
 		return
 	}
+	// A message for a bot pipeline's own session goes to one of its bots,
+	// or nowhere.
+	routed, err := routeTypedMessage(r, deps.store, chatClaimKey(req.SessionID, deps.mainSessionID), req)
+	if writeIfTurnRefused(w, err) {
+		return
+	}
+	r = routed
 	// Before the line below: a turn that cannot run must not stop one that
 	// does. runChatTurn checks again once it holds the session.
 	if writeIfTurnRefused(w, checkRequestedTurn(r.Context(), deps, req.SessionID)) {

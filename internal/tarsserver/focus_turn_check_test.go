@@ -142,8 +142,11 @@ func wantTurnRefused(t *testing.T, rec *httptest.ResponseRecorder, code string) 
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
 	want := http.StatusServiceUnavailable
-	if code == sessionPrivate {
+	switch code {
+	case sessionPrivate, errBotPipelineSession.code, errBotPipelineTurn.code:
 		want = http.StatusForbidden
+	case errBotFirstTurnImages.code:
+		want = http.StatusBadRequest
 	}
 	if rec.Code != want || body["code"] != code || len(body) != 2 {
 		t.Fatalf("answer = %d %v, want %d %s", rec.Code, body, want, code)
