@@ -223,6 +223,9 @@ func TestFocusTurnContextFollowsTheSavedWorker(t *testing.T) {
 func TestRealServer_ABotsConversationResumesItsOwnProviderSession(t *testing.T) {
 	s := teamServer(t)
 	s.router.provider = "claude-code-cli"
+	// A bot's turn checks that the engine's program is there; this one is
+	// never run (the stand-in client answers), so any host passes.
+	stubClaudeCodeCLI(t)
 	s.client.upstream = "up-bot"
 	conv, err := focusBotConversation(s.store, s.task, "planner")
 	if err != nil {
@@ -250,4 +253,15 @@ func TestRealServer_ABotsConversationResumesItsOwnProviderSession(t *testing.T) 
 	if p, _ := s.store.Get(s.task); p.UpstreamSessionID != "" || p.LastCompactionMode != "" {
 		t.Fatalf("the pipeline's session = upstream %q, compaction %q", p.UpstreamSessionID, p.LastCompactionMode)
 	}
+}
+
+// stubClaudeCodeCLI points CLAUDE_CODE_CLI_PATH at an executable stand-in,
+// so a test does not depend on Claude Code being installed on the host.
+func stubClaudeCodeCLI(t *testing.T) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "claude")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CLAUDE_CODE_CLI_PATH", path)
 }
