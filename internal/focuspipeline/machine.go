@@ -139,6 +139,9 @@ type Action struct {
 	// their turn is the developer's question even if it starts after that
 	// gate was decided.
 	QuestionGate string
+	// Worker, when set, is the bot a resent turn was owed to before (a
+	// blocked gate's retry). Otherwise owe works it out (WorkerFor).
+	Worker string
 }
 
 var noAction = Action{Kind: ActionNone}
@@ -167,6 +170,12 @@ func owe(p Pipeline, act Action) Pipeline {
 	}
 	if act.Kind == ActionSendTurn && p.PendingTurn != act.Prompt {
 		p.PendingTurn = act.Prompt
+	}
+	if act.Kind == ActionSendTurn && p.hasBots() {
+		p.Worker = act.Worker
+		if p.Worker == "" {
+			p.Worker = WorkerFor(p)
+		}
 	}
 	return p
 }

@@ -268,6 +268,9 @@ func GoalApplied(p Pipeline, step GoalStep, now time.Time) Pipeline {
 	case GoalNudge:
 		if next.Active() && next.OpenGate == GateNone {
 			next.PendingTurn = step.Prompt
+			if next.hasBots() {
+				next.Worker = WorkerFor(next)
+			}
 		}
 	}
 	if step.Push {

@@ -124,6 +124,10 @@ type Stage struct {
 	// Bot is the id of the bot that does the stage (bots.go); empty names
 	// none. Nothing reads it to run a turn yet.
 	Bot string `json:"bot,omitempty"`
+	// BotDefault says the server gave the stage its built-in bot because the
+	// template named none for it (WithDefaultBots); a person did not choose
+	// it. Never set in a template.
+	BotDefault bool `json:"bot_default,omitempty"`
 }
 
 // KindOf is the behaviour the stage runs with: its Kind, or its id.
@@ -246,6 +250,10 @@ type Pipeline struct {
 	// pipeline stops. A server restart that finds it set (or verification
 	// awaited) raises the interrupted gate instead of resuming silently.
 	PendingTurn string `json:"pending_turn,omitempty"`
+	// Worker is the bot whose conversation the latest owed turn goes to
+	// (WorkerFor), saved when the turn became owed: routing reads it and
+	// never works it out again. Empty for a pipeline without bots.
+	Worker string `json:"worker,omitempty"`
 	// TurnSeq counts the turns completed while the pipeline was active,
 	// stamped on every card as Card.Seq.
 	TurnSeq int `json:"turn_seq,omitempty"`

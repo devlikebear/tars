@@ -250,6 +250,9 @@ func TestFocusBotChecks(t *testing.T) {
 		{name: "an extra folder that is not there", req: func(r *focusCreateRequest) { r.ExtraDirs = []string{filepath.Join(r.Cwd, "gone")} }, code: focusBotsFolder},
 		{name: "an execution tier", req: func(r *focusCreateRequest) { r.ExecTier = "light" }, code: focusBotsWithExecTier},
 		{name: "a harness proposal", req: func(r *focusCreateRequest) { r.HarnessProposal = true }, code: focusBotsWithHarness},
+		{name: "a default that would review its own work", code: focusBotsDefaultConflict, tpl: focuspipeline.Template{ID: "t", Stages: []focuspipeline.TemplateStage{
+			{ID: focuspipeline.StagePlan}, {ID: "make", Kind: focuspipeline.StageBuild, Bot: "reviewer"}, {ID: "check", Kind: focuspipeline.StageReview},
+		}}},
 		{name: "verify promotion", req: func(r *focusCreateRequest) { r.VerifyPromotion = true }, code: focusBotsWithHarness},
 		{name: "a second opinion is fine", req: func(r *focusCreateRequest) { r.SecondOpinion = &focusSecondOpinionRequest{Tier: "heavy"} }},
 		{name: "the vibe folder flag", req: func(r *focusCreateRequest) { r.stayInFolder = true }, code: focusBotsInVibeProject},
@@ -305,15 +308,18 @@ func TestFocusBotChecks(t *testing.T) {
 			records, refused := checks.check(context.Background(), tpl, r, role)
 			final := checks.refuseBots(context.Background(), tpl, r, role)
 			if tc.code == "" {
-				if refused != nil || len(records) != len(tpl.BotIDs()) {
+				withDefaults, err := focuspipeline.WithDefaultBots(focuspipeline.NewFromTemplate("s1", "g", tpl, time.Now()))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if refused != nil || len(records) != len(withDefaults.BotIDs()) {
 					t.Fatalf("records %d, refused %v", len(records), refused)
 				}
 				if final == nil || final.code != focusBotsNotAvailable {
 					t.Fatalf("create would answer %+v", final)
 				}
 				// What passes is what a pipeline's copy needs.
-				p := focuspipeline.NewFromTemplate("s1", "g", tpl, time.Now())
-				if _, err := focuspipeline.WithBots(p, records); err != nil {
+				if _, err := focuspipeline.WithBots(withDefaults, records); err != nil {
 					t.Fatal(err)
 				}
 				return
@@ -344,7 +350,8 @@ func TestFocusBotChecks_ResolveOnceAndUseTheRealStores(t *testing.T) {
 	if _, refused := checks.check(context.Background(), teamTemplate("b2", "b1", "b2"), req, serverauth.RoleAdmin); refused != nil {
 		t.Fatal(refused)
 	}
-	if !reflect.DeepEqual(resolved, []string{"b2", "b1"}) || !reflect.DeepEqual(kinds, []string{"light", "light"}) {
+	// The plan stage names no bot: its built-in is checked like the rest.
+	if !reflect.DeepEqual(resolved, []string{"leader", "b2", "b1"}) || !reflect.DeepEqual(kinds, []string{"light", "light", "light"}) {
 		t.Fatalf("resolved %v, kinds %v", resolved, kinds)
 	}
 
@@ -355,8 +362,20 @@ func TestFocusBotChecks_ResolveOnceAndUseTheRealStores(t *testing.T) {
 	real := newFocusBotChecks(chatHandlerDeps{store: store, workspaceDir: store.WorkspaceDir(), logger: zerolog.Nop()},
 		func(tier string) (string, error) { return "claude-code-cli" + tier, nil })
 	records, refused := real.check(context.Background(), teamTemplate("maker"), req, serverauth.RoleAdmin)
-	if refused != nil || len(records) != 1 || records[0].Tier != "" {
-		t.Fatalf("a built-in: %v %+v", records, refused)
+	if refused != nil || len(records) != 2 || records[0].ID != "leader" || records[1].ID != "maker" || records[0].Tier != "" {
+		t.Fatalf("built-ins: %v %+v", records, refused)
+	}
+	// A built-in runs on the usual engine: one that cannot run a bot stops
+	// the task, and no other bot or engine is chosen instead.
+	usual := newFocusBotChecks(chatHandlerDeps{store: store, workspaceDir: store.WorkspaceDir(), logger: zerolog.Nop()},
+		func(tier string) (string, error) {
+			if tier == "" {
+				return "antigravity-cli", nil
+			}
+			return "claude-code-cli", nil
+		})
+	if _, refused := usual.check(context.Background(), teamTemplate("maker"), req, serverauth.RoleAdmin); refused == nil || refused.code != focusBotUnavailable || refused.bot != "leader" {
+		t.Fatalf("a built-in on an unsupported engine: %+v", refused)
 	}
 	if _, refused := real.check(context.Background(), teamTemplate("nobody"), req, serverauth.RoleAdmin); refused == nil || refused.code != focusBotUnusable || refused.reason == "" {
 		t.Fatalf("a bot that is not there: %+v", refused)

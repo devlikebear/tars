@@ -21,8 +21,93 @@ import (
 // The copies are in an unexported field: every JSON encoding of a Pipeline
 // (API responses, events) leaves them out. Only encodePipeline writes them.
 
-// MaxBots is how many different bots one pipeline may name.
-const MaxBots = 6
+// MaxNamedBots is how many different bots a person may name for one
+// pipeline, and MaxBots how many it may have with the built-ins the server
+// gives the stages left unnamed (WithDefaultBots): at most three more.
+const (
+	MaxNamedBots = 6
+	MaxBots      = 9
+)
+
+// ErrDefaultConflict refuses default bots that would make one built-in bot
+// both make and review the same work. A person may choose that; the server
+// never does it for them.
+var ErrDefaultConflict = errors.New("a built-in bot would review its own work")
+
+// DefaultBotFor is the built-in bot for a stage kind: the leader plans, the
+// maker builds, opens and merges the pull request, the reviewer reviews.
+func DefaultBotFor(kind StageID) string {
+	switch kind {
+	case StagePlan:
+		return "leader"
+	case StageBuild, StagePR, StageMerge:
+		return "maker"
+	case StageReview, StagePRReview:
+		return "reviewer"
+	}
+	return ""
+}
+
+func makesWork(kind StageID) bool {
+	return kind == StageBuild || kind == StagePR || kind == StageMerge
+}
+
+func reviewsWork(kind StageID) bool { return kind == StageReview || kind == StagePRReview }
+
+// WithDefaultBots gives every stage of p that names no bot its built-in
+// one, when any stage names a bot; a pipeline that names none is returned
+// as it is. It runs at create, on the pipeline only.
+func WithDefaultBots(p Pipeline) (Pipeline, error) {
+	if !slices.ContainsFunc(p.Stages, func(s Stage) bool { return s.Bot != "" }) {
+		return p, nil
+	}
+	next := p.clone()
+	for i, s := range next.Stages {
+		if s.Bot == "" {
+			next.Stages[i].Bot, next.Stages[i].BotDefault = DefaultBotFor(s.KindOf()), true
+		}
+	}
+	if defaultConflict(next) {
+		return p, ErrDefaultConflict
+	}
+	return next, nil
+}
+
+// defaultConflict reports a built-in given by default to a stage that would
+// then both make and review: on a making stage and a reviewing stage. Every
+// stage counts, also one the plan may skip later.
+func defaultConflict(p Pipeline) bool {
+	type use struct{ byDefault, makes, reviews bool }
+	uses := map[string]*use{}
+	for _, s := range p.Stages {
+		u := uses[s.Bot]
+		if u == nil {
+			u = &use{}
+			uses[s.Bot] = u
+		}
+		u.byDefault = u.byDefault || s.BotDefault
+		u.makes = u.makes || makesWork(s.KindOf())
+		u.reviews = u.reviews || reviewsWork(s.KindOf())
+	}
+	for _, u := range uses {
+		if u.byDefault && u.makes && u.reviews {
+			return true
+		}
+	}
+	return false
+}
+
+// BotIDs are the bots p's stages name, defaults included, in the order the
+// stages first name them: the order WithBots takes their records in.
+func (p Pipeline) BotIDs() []string {
+	var out []string
+	for _, s := range p.Stages {
+		if s.Bot != "" && !slices.Contains(out, s.Bot) {
+			out = append(out, s.Bot)
+		}
+	}
+	return out
+}
 
 // ErrBotData is bot data that does not fit together, or a write that would
 // change or drop it. It never says what the data holds.
@@ -56,7 +141,7 @@ func (p Pipeline) HasBots() bool { return p.hasBots() }
 // pipeline is never written as a plain file.
 func (p Pipeline) hasBots() bool {
 	return len(p.Bots) > 0 || p.botSnapshot != nil ||
-		slices.ContainsFunc(p.Stages, func(s Stage) bool { return s.Bot != "" })
+		slices.ContainsFunc(p.Stages, func(s Stage) bool { return s.Bot != "" || s.BotDefault })
 }
 
 // WithBots gives a new pipeline its copy of the bots its stages name.
@@ -97,9 +182,17 @@ func publicBots(records []bots.Record) []PipelineBot {
 // resolved and is not checked again: a copy must stay readable when the
 // rules for new records change.
 func (p Pipeline) checkBots() error {
-	var named []string
+	var named, chosen []string
 	for _, s := range p.Stages {
-		if s.Bot == "" || slices.Contains(named, s.Bot) {
+		// Every stage has a bot (ValidID below refuses none); a default one
+		// is its kind's built-in.
+		if s.BotDefault && s.Bot != DefaultBotFor(s.KindOf()) {
+			return ErrBotData
+		}
+		if !s.BotDefault && !slices.Contains(chosen, s.Bot) {
+			chosen = append(chosen, s.Bot)
+		}
+		if slices.Contains(named, s.Bot) {
 			continue
 		}
 		if !bots.ValidID(s.Bot) || s.Bot == bots.CheckerID {
@@ -107,7 +200,7 @@ func (p Pipeline) checkBots() error {
 		}
 		named = append(named, s.Bot)
 	}
-	if len(named) == 0 || len(named) > MaxBots || p.botSnapshot == nil {
+	if len(named) == 0 || len(named) > MaxBots || len(chosen) > MaxNamedBots || p.botSnapshot == nil {
 		return ErrBotData
 	}
 	copied := make([]string, 0, len(p.botSnapshot.Records))
@@ -123,10 +216,14 @@ func (p Pipeline) checkBots() error {
 // sameBots reports whether next keeps exactly the stages' bots and the
 // copies that prev has.
 func sameBots(prev, next Pipeline) bool {
-	assigned := func(p Pipeline) map[StageID]string {
-		out := map[StageID]string{}
+	type assignment struct {
+		bot        string
+		botDefault bool
+	}
+	assigned := func(p Pipeline) map[StageID]assignment {
+		out := map[StageID]assignment{}
 		for _, s := range p.Stages {
-			out[s.ID] = s.Bot
+			out[s.ID] = assignment{s.Bot, s.BotDefault}
 		}
 		return out
 	}
@@ -149,7 +246,7 @@ func sameBots(prev, next Pipeline) bool {
 
 // A pipeline with bots is saved as a JSON array:
 //
-//	["tars-focus-bots-1", <the pipeline>, <the bot copies>]
+//	["tars-focus-bots-2", <the pipeline>, <the bot copies>]
 //
 // One file, so both are always written together. It is an array so that a
 // TARS from before bots cannot decode it: that TARS would ignore the fields
@@ -162,7 +259,11 @@ func sameBots(prev, next Pipeline) bool {
 // writes over it. Change the tag whenever either part gains a field: without
 // that, a TARS that does not know the field reports bad bot data instead of
 // a newer file.
-const botFileTag = "tars-focus-bots-1"
+//
+// -2 added Stage.BotDefault, Pipeline.Worker and BlockedFact.Worker. No -1
+// file was ever written outside tests (a pipeline with bots could not be
+// created), so -1 is read as a file from another TARS, like any other tag.
+const botFileTag = "tars-focus-bots-2"
 
 var (
 	errBotFileTag  = errors.New("the pipeline was saved by a TARS this one cannot read")

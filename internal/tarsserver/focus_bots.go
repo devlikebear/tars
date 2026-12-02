@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/devlikebear/tars/internal/bots"
@@ -32,6 +33,7 @@ const (
 	focusBotsFolder            = "bots_folder_unusable"
 	focusBotsWithExecTier      = "bots_with_exec_tier"
 	focusBotsWithHarness       = "bots_with_harness"
+	focusBotsDefaultConflict   = "bots_default_conflict"
 	focusBotsTooMany           = "bots_too_many"
 	focusBotUnusable           = "bot_unusable"
 	focusBotNeedsLimits        = "bot_needs_limits"
@@ -118,8 +120,9 @@ func (d *focusDriver) botChecks() *focusBotChecks {
 }
 
 // check reports whether req may use tpl's bots and returns a copy of each,
-// in the order the stages first name them (focuspipeline.WithBots). Each
-// bot is resolved once. Nothing has been created when it refuses.
+// the built-ins its unnamed stages get included, in the order the stages
+// first name them (focuspipeline.WithDefaultBots, then WithBots). Each bot
+// is resolved once. Nothing has been created when it refuses.
 func (c *focusBotChecks) check(ctx context.Context, tpl focuspipeline.Template, req focusCreateRequest, role string) ([]bots.Record, *focusBotError) {
 	// Only create sets atDesk. What the server opens by itself (a vibe
 	// project, a harness or promotion proposal) never chooses bots.
@@ -157,10 +160,17 @@ func (c *focusBotChecks) check(ctx context.Context, tpl focuspipeline.Template, 
 	if vibe {
 		return nil, &focusBotError{status: http.StatusBadRequest, code: focusBotsInVibeProject, text: "a task with bots cannot work on a vibe project"}
 	}
-	ids := tpl.BotIDs()
-	if len(ids) > focuspipeline.MaxBots {
+	if len(tpl.BotIDs()) > focuspipeline.MaxNamedBots {
 		return nil, &focusBotError{status: http.StatusBadRequest, code: focusBotsTooMany, text: "the template names too many different bots"}
 	}
+	// Every stage the template leaves unnamed gets its built-in bot, and
+	// those are checked like the named ones: their engine is the usual one.
+	withDefaults, err := focuspipeline.WithDefaultBots(focuspipeline.NewFromTemplate("check", "", tpl, time.Now()))
+	if errors.Is(err, focuspipeline.ErrDefaultConflict) {
+		return nil, &focusBotError{status: http.StatusBadRequest, code: focusBotsDefaultConflict,
+			text: "a built-in bot would review its own work: name a bot for the stages left unnamed"}
+	}
+	ids := withDefaults.BotIDs()
 	records := make([]bots.Record, 0, len(ids))
 	for _, id := range ids {
 		record, err := c.resolve(id)
