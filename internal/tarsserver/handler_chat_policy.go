@@ -37,8 +37,16 @@ func buildChatToolRegistry(
 		deps.tooling.MemorySemanticConfig,
 	)
 
+	// The tasks tools note a replaced plan in MEMORY.md, in this folder. A
+	// private session or a bot pipeline's own keeps no shared memory: its
+	// tasks hold text the bots wrote, so no note.
+	noteDir := requestWorkspaceDir
+	if noSharedMemory(reqStore, sessionID) {
+		noteDir = ""
+	}
+
 	// Tasks aggregator (session-scoped plan + tasks)
-	registry.Register(apptool.NewTasksTool(reqStore, requestWorkspaceDir, func() string { return sessionID }))
+	registry.Register(apptool.NewTasksTool(reqStore, noteDir, func() string { return sessionID }))
 
 	// Focus mode: the approved plan's edit tool, only for a session that
 	// has one (focus_plan_edit.go).
@@ -56,7 +64,7 @@ func buildChatToolRegistry(
 	registry.Register(apptool.NewSubagentsRunTool(deps.tooling.AgentRuntime))
 	subagentsTaskMirror := apptool.SubagentsTaskMirrorConfig{
 		Store:        reqStore,
-		WorkspaceDir: requestWorkspaceDir,
+		WorkspaceDir: noteDir,
 		GetSessionID: func() string { return sessionID },
 	}
 	if deps.tooling.WorkScheduler != nil {

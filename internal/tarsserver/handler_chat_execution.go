@@ -225,7 +225,7 @@ func persistChatResult(state chatRunState, userMessage string, chatResp llm.Chat
 	} else if err := state.store.Touch(state.sessionID, assistantMsg.Timestamp); err != nil {
 		logger.Error().Err(err).Str("session_id", state.sessionID).Msg("touch session updated_at failed")
 	}
-	if state.privateMemory {
+	if state.noMemoryWrites {
 		return // No daily log, "remember" or experience.
 	}
 	if err := applyPostChatMemoryHooks(chatMemoryHookInput{

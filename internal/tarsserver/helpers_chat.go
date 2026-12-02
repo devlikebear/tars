@@ -57,8 +57,9 @@ func maybeAutoCompactSession(workspaceDir, transcriptPath, sessionID string, sto
 		return info, nil
 	}
 
-	// A private session compacts only its own transcript, whoever asks.
-	if sess, err := store.Get(sessionID); err == nil && sess.IsPrivate() {
+	// A private session, or a bot pipeline's own, compacts only its own
+	// transcript, whoever asks.
+	if noSharedMemory(store, sessionID) {
 		compaction.NoMemory = true
 	}
 	now := time.Now().UTC()

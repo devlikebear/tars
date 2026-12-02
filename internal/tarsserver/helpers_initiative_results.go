@@ -343,10 +343,12 @@ func followUpSubject(now time.Time, loc *time.Location, sessions []session.Sessi
 	}
 	var items []item
 	visible := map[string]bool{}
+	titles := map[string]string{}
 	for _, s := range sessions {
 		if !s.Hidden && strings.TrimSpace(s.Kind) != "worker" {
 			visible[s.ID] = true
 		}
+		titles[s.ID] = s.Title
 	}
 	covered := map[string]bool{}
 	for _, p := range pipelines {
@@ -354,7 +356,7 @@ func followUpSubject(now time.Time, loc *time.Location, sessions []session.Sessi
 			continue
 		}
 		covered[p.SessionID] = true
-		items = append(items, item{p.UpdatedAt, fmt.Sprintf("focus %q: %s", clipRunes(oneLine(p.Goal), maxFollowUpLabel), followUpStage(p))})
+		items = append(items, item{p.UpdatedAt, fmt.Sprintf("focus %q: %s", clipRunes(oneLine(focusLabel(p, titles[p.SessionID])), maxFollowUpLabel), followUpStage(p))})
 	}
 	for _, s := range sessions {
 		if !visible[s.ID] || covered[s.ID] || !s.Goal.IsActive() || !stopped(s.UpdatedAt) {

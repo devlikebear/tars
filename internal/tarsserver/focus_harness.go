@@ -229,6 +229,10 @@ func (d *focusDriver) runHarness(sessionID string) {
 // outcome, the proposal pipeline's session, and the outcome's details
 // (counts and reason codes only — no model text, no error text).
 func (d *focusDriver) proposeHarness(ctx context.Context, p focuspipeline.Pipeline, log zerolog.Logger) (string, string, map[string]any) {
+	if p.HasBots() {
+		// Before any evidence: its cards hold the bots' text. Also on resume.
+		return focuspipeline.HarnessUnavailable, "", map[string]any{"reason": "bot_pipeline"}
+	}
 	ev := focuspipeline.CollectHarnessEvidence(p)
 	if ev.Empty() {
 		return focuspipeline.HarnessNoEvidence, "", nil

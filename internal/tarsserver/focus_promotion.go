@@ -192,6 +192,10 @@ func (d *focusDriver) runPromotion(sessionID string) {
 // outcome, the promotion pipeline's session, and the details (counts and
 // reason codes — never model text or error text).
 func (d *focusDriver) proposePromotion(ctx context.Context, p focuspipeline.Pipeline, log zerolog.Logger) (string, string, map[string]any) {
+	if p.HasBots() {
+		// Before any evidence: its cards hold the bots' text. Also on resume.
+		return focuspipeline.PromotionUnavailable, "", map[string]any{"reason": "bot_pipeline"}
+	}
 	ev := focuspipeline.CollectHarnessEvidence(p)
 	hits := focuspipeline.RecurrenceHits(ev)
 	details := map[string]any{"hits": len(hits)}

@@ -31,6 +31,7 @@ const (
 	focusBotsInVibeProject     = "bots_in_vibe_project"
 	focusBotsFolder            = "bots_folder_unusable"
 	focusBotsWithExecTier      = "bots_with_exec_tier"
+	focusBotsWithHarness       = "bots_with_harness"
 	focusBotsTooMany           = "bots_too_many"
 	focusBotUnusable           = "bot_unusable"
 	focusBotNeedsLimits        = "bot_needs_limits"
@@ -127,6 +128,11 @@ func (c *focusBotChecks) check(ctx context.Context, tpl focuspipeline.Template, 
 	}
 	if strings.TrimSpace(req.ExecTier) != "" {
 		return nil, &focusBotError{status: http.StatusBadRequest, code: focusBotsWithExecTier, text: "a task with bots cannot also set an execution tier"}
+	}
+	// Both read the pipeline's cards, which hold the bots' text, and copy
+	// it into shared files and new pipelines.
+	if req.HarnessProposal || req.VerifyPromotion {
+		return nil, &focusBotError{status: http.StatusBadRequest, code: focusBotsWithHarness, text: "a task with bots cannot also propose harness changes or verify checks"}
 	}
 	if c == nil || c.resolve == nil || c.kind == nil || c.vibeFolder == nil {
 		return nil, focusBotsNotAvailableError()
