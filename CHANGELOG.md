@@ -10,6 +10,14 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 
 - **A button at the Mac opens Claude Code's sign-in** (#1440). On vibe mode's first-run screen, it opens a Terminal window that runs only the official `claude auth login`. You sign in with your own account, and TARS does not see what you type or handle your sign-in details. A paired phone cannot use it, and forwarded web requests (for example through Tailscale) are refused. A plain tunnel such as `ssh -L` can look the same as a request from the Mac itself. The written steps are still there.
 - **The phone app mentions keyboard dictation** (#1439), under the idea and change request fields. The app needs no new permission. The hint reaches phones with the next app update.
+- **Bots on a focus task's stages** (#1446, #1447, #1452–#1467). An admin can add bots and approve them at the desk (`/v1/admin/bots`). A focus template's stages can name them. A task made from such a template, on the console's own page at this computer, runs each stage's turns in that bot's own private conversation, with the bot's instructions and tier.
+  - **Defaults:** stages left unnamed get a built-in bot: leader to plan; maker to build, open the pull request and merge; reviewer to review. Fixes go to the bot that built the work. With no build stage, the reviewing bot makes the fixes and then reviews them.
+  - **Between bots:** each bot gets a handoff of the task's saved facts: stages, checks, findings, answers, notes, changed file names and the pull request. It never sees another bot's conversation.
+  - **On the screen:** the task screen shows each stage's bot, which bot is working, and which bot a typed message goes to. A bot's own conversation can be opened from its cards.
+  - **No shared memory:** a bot's conversation writes nothing to TARS memory and gets no recall. "remember" is not saved. TARS asks Claude Code to turn its auto-memory off for those runs, but managed settings can still win. The task's own session writes no memory either, and cannot be forked or compacted.
+  - **Still refused:** vibe projects; starting from a phone; bots that set a permission ceiling or any tool, skill or MCP list; an execution tier; harness proposals and verify promotion; antigravity-cli bots; and images in the first message.
+  - **Not a security boundary.** Bots run as the same macOS user. Files, tools and the shell can still reach every conversation.
+  - **An older TARS** cannot read or change a task with bots. It still deletes such a task's session, with the task, when its own cleanup or retention deletes that session.
 
 ### Changed
 
@@ -19,6 +27,9 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 
 - **The desktop app opens projects when expert mode is off** (#1436). The tray, approval notifications and session links used to open the home screen. They now open the project, or the project list if none matches. The tray offers recent projects, a new project and all projects instead of chats. Dropping a folder on the app no longer starts a chat you cannot see.
 - **A Telegram alert opens its vibe project when expert mode is off** (#1438), including from alerts already sent. If no project is found, My projects opens. **Open in app** is still offered on an iPhone or iPad.
+- **A focus task whose saved file cannot be read is never run as an ordinary chat** (#1449–#1451). A chat message, an agent run or a cron prompt in its session is refused with the reason, and nothing is saved. A refused cron prompt keeps its job and tries again every 15 minutes, with one notice. Reminders are still delivered.
+- **Template drafts keep the template's web UI and blueprint settings** (#1443).
+- **A resumed Claude Code session continues only after a turn of the same provider kind** (#1444), and it is told when its instructions changed (#1445).
 - **A vibe project open on the computer follows what is done on the phone.** An answer, an approval, **Continue**, **Try again** or a change request made on the phone or in another window now shows within about five seconds. Before, the page had to be reloaded.
 
 ## [0.73.0] - 2026-11-29
