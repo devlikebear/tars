@@ -351,6 +351,8 @@ func buildSessionChatRunStateIn(
 		// CASE's Bridge: the TARS snapshot its question is answered from,
 		// only on a turn of CASE's own session (case_bridge.go).
 		deps.tooling.Case.turnContext(sessionID),
+		// A bot's turn: what the team recorded so far (focus_bot_handoff.go).
+		focusBotHandoff(conv, reqStore, sessionID, sessionCurrentDir),
 	)
 	llmMessages := buildLLMMessagesWithTail(systemPrompt, turnContext, history, userMessage, contentBlocks)
 	resolvedTools := resolveInjectedToolPolicyFor(registry, authRole, deps.tooling.ToolsAllowHighRiskUser, deps.tooling.WorkScheduler != nil, sessionToolConfigs...)
