@@ -25,6 +25,7 @@
 // session; answers stream on that session's feed and thread by card from
 // its history and the pipeline's qa_turns.
 import { changeCards, deckFor, openGateCardId, progressLine, qaThreads, stageKindOf, turnIndex, turnStage, type ChangeTurn, type QAEntry } from '../focus.ts'
+import { turnBot } from '../focusBots.ts'
 import { takeKickoffAttachments } from '../focusKickoff.ts'
 import type { FocusTranslations } from '../../i18n/sections/focus.ts'
 import type {
@@ -50,11 +51,13 @@ export type FocusStoreApi = {
   getPipeline(sessionId: string): Promise<FocusPipeline>
   getSession(sessionId: string): Promise<Session>
   getHistory(sessionId: string): Promise<SessionMessage[]>
+  // A bot's own conversation in a pipeline with bots (GET …/history?bot=).
+  getBotHistory?(sessionId: string, bot: string): Promise<SessionMessage[]>
   listCheckpoints(sessionId: string): Promise<CheckpointList>
   getCheckpointDiff(sessionId: string, turnId: string, options?: { scope?: 'turn' }): Promise<CheckpointDiff>
   streamChat(request: ChatRequest, onEvent: (event: ChatEvent) => void, signal?: AbortSignal): Promise<void>
   attachChatStream(sessionId: string, onEvent: (event: ChatEvent) => void, signal?: AbortSignal): Promise<boolean>
-  gate(sessionId: string, gate: string, action: FocusGateAction, options: { note?: string; edits?: FocusPlan; pr?: FocusPRDraft; card_id?: string }): Promise<FocusActionResult>
+  gate(sessionId: string, gate: string, action: FocusGateAction, options: { note?: string; edits?: FocusPlan; pr?: FocusPRDraft; card_id?: string; fresh_conversation?: boolean }): Promise<FocusActionResult>
   card(sessionId: string, cardId: string, state: FocusCardState, decision?: string): Promise<FocusActionResult>
   advance(sessionId: string, stage: FocusStageId): Promise<FocusActionResult>
   // The developer's own finding (POST …/findings).
@@ -140,6 +143,10 @@ export class FocusStore {
   // The Q&A session's transcript, the question being answered, and the
   // last failure to ask.
   qaHistory = $state<SessionMessage[]>([])
+  // A pipeline with bots: each bot's own conversation, read when a card of
+  // its turn is opened, and the pipeline update it was read for.
+  botHistories = $state<Record<string, SessionMessage[]>>({})
+  private botRead = new Map<string, string>()
   qaPending = $state<QAPending | null>(null)
   qaError = $state('')
 
@@ -215,6 +222,8 @@ export class FocusStore {
       this.viewStage = null
       this.nextPrompt = ''
       this.qaHistory = []
+      this.botHistories = {}
+      this.botRead.clear()
       this.qaPending = null
       this.qaError = ''
       this.qaController?.abort()
@@ -569,12 +578,16 @@ export class FocusStore {
           continue
         }
       }
-      const turn = turnIndex(this.history, entry.turn_id)
+      // A bot's turn is in its own conversation; the turn log says which
+      // bot and stage it was.
+      const logged = turnBot(this.pipeline, entry.turn_id)
+      const turn = logged ? turnIndex(this.botHistories[logged.bot] ?? [], entry.turn_id) : turnIndex(this.history, entry.turn_id)
       const user = this.history.find((m) => m.id === entry.turn_id)
       out.push({
         turnId: entry.turn_id,
         turn,
-        stage: (user && turnStage(user.content)) || this.pipeline?.current || 'build',
+        stage: logged?.stage || (user && turnStage(user.content)) || this.pipeline?.current || 'build',
+        bot: logged?.bot,
         at: entry.ended_at || entry.started_at,
         files: diff.files,
       })
@@ -650,6 +663,48 @@ export class FocusStore {
     const shown = gate === 'merge' && this.pipeline ? openGateCardId(this.pipeline) : undefined
     if (shown) options.card_id = shown
     const ok = await this.act(() => this.api.gate(sessionId, gate, action, options))
+    if (ok) this.viewStage = null
+    await this.flush()
+    return ok
+  }
+
+  // historyFor is the transcript a card's turn is in: for a bot's card in a
+  // pipeline with bots, that bot's own conversation, read on first use and
+  // again after the pipeline changes; the pipeline's own otherwise.
+  historyFor(card: FocusCard): SessionMessage[] {
+    const p = this.pipeline
+    if (!p?.bots?.length || !card.bot) return this.history
+    if (this.botRead.get(card.bot) !== p.updated_at) void this.loadBotHistory(card.bot, p.updated_at)
+    return this.botHistories[card.bot] ?? []
+  }
+
+  // turnFor is the card's turn in the transcript historyFor gives: a bot's
+  // change card finds its turn by id once that bot's conversation is read.
+  turnFor(card: FocusCard): number {
+    const turnId = (card.payload as { turn_id?: string } | null)?.turn_id
+    if (card.kind === 'change' && card.bot && turnId) return turnIndex(this.historyFor(card), turnId)
+    return card.turn
+  }
+
+  private async loadBotHistory(bot: string, updatedAt: string): Promise<void> {
+    const sessionId = this.sessionId
+    if (!sessionId || !this.api.getBotHistory) return
+    this.botRead.set(bot, updatedAt)
+    try {
+      const history = (await this.api.getBotHistory(sessionId, bot)) ?? []
+      if (this.sessionId === sessionId && !this.disposed) this.botHistories = { ...this.botHistories, [bot]: history }
+    } catch {
+      this.botRead.delete(bot) // tried again on the next look
+    }
+  }
+
+  // freshConversation retries the blocked gate of a bot whose own
+  // conversation is gone, starting it over in a new, empty one. The screen
+  // asks the person to confirm first.
+  async freshConversation(): Promise<boolean> {
+    const sessionId = this.sessionId
+    if (!sessionId) return false
+    const ok = await this.act(() => this.api.gate(sessionId, 'blocked', 'retry', { fresh_conversation: true }))
     if (ok) this.viewStage = null
     await this.flush()
     return ok

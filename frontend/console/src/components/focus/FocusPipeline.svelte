@@ -7,6 +7,7 @@
   import { t } from '../../i18n'
   import * as api from '../../lib/api'
   import { findingEntry, pipelinePhase, promoteDraft, stageLabel, stepperItems, triageProgress, type QAEntry } from '../../lib/focus'
+  import { hasBots, messageRecipient, selfReviewStages, workingBot } from '../../lib/focusBots'
   import { finishedText, finishOutcome, ghUnavailable, prStageChip, type PRStageChip } from '../../lib/focusPR'
   import { shortCwdLabel } from '../../lib/sessionLabels'
   import { FocusStore, type FocusStoreApi } from '../../lib/stores/focusStore.svelte'
@@ -43,6 +44,7 @@
     getSession: api.getSession,
     // The Q&A transcript is read through the pipeline, as on a phone.
     getHistory: (id: string) => (id === sessionId ? api.getSessionHistory(id) : api.getFocusQAHistory(sessionId)),
+    getBotHistory: api.getFocusBotHistory,
     listCheckpoints: api.listCheckpoints,
     getCheckpointDiff: api.getCheckpointDiff,
     streamChat: api.streamChat,
@@ -102,7 +104,12 @@
 
   let pipeline = $derived(store.pipeline)
   let phase = $derived(pipeline ? pipelinePhase(pipeline) : 'active')
-  let steps = $derived(pipeline ? stepperItems(pipeline, $t.focus.stages, $t.focus.templates) : [])
+  let steps = $derived(pipeline ? stepperItems(pipeline, $t.focus.stages, $t.focus.templates, $t.focus.bots) : [])
+  // A pipeline with bots: who works now, who a message goes to, and the
+  // reviewing stages whose bot fixes its own work.
+  let working = $derived(pipeline ? workingBot(pipeline) : null)
+  let recipient = $derived(pipeline && hasBots(pipeline) ? messageRecipient(pipeline) : undefined)
+  let selfReview = $derived(pipeline ? selfReviewStages(pipeline).map((id) => stageLabel(pipeline!, id, $t.focus)) : [])
   // Goal mode: on, or how it ended when that left the pipeline unfinished.
   let goal = $derived(pipeline?.goal_mode ?? null)
   let goalOn = $derived(!!goal?.enabled)
@@ -352,6 +359,13 @@
     {/if}
     {#if store.actionError}<p class="banner error">{$t.focus.screen.actionFailed(store.actionError)}</p>{/if}
 
+    {#if working}
+      <p class="bot-line" data-testid="focus-working-bot">{$t.focus.bots.working(working)}</p>
+    {/if}
+    {#each selfReview as stage (stage)}
+      <p class="bot-line" data-testid="focus-self-review">{$t.focus.bots.selfReview(stage)}</p>
+    {/each}
+
     <!-- A running turn shows one line above the deck; the cards stay. -->
     {#if progress}
       <p class="progress-line mono" role="status" data-testid="focus-progress"><span class="pulse" aria-hidden="true"></span>{progress}</p>
@@ -364,6 +378,9 @@
     <FocusDeck
       cards={store.deck}
       history={store.history}
+      historyFor={(card) => store.historyFor(card)}
+      turnFor={(card) => store.turnFor(card)}
+      onFresh={() => void store.freshConversation()}
       {openGate}
       busy={store.busy}
       running={store.running}
@@ -387,6 +404,9 @@
 
     <form class="instruction" onsubmit={(e) => { e.preventDefault(); void sendInstruction() }}>
       <label class="label" for="focus-instruction">{$t.focus.screen.instruction}</label>
+      {#if recipient !== undefined}
+        <p class="bot-line" data-testid="focus-recipient">{recipient ? $t.focus.bots.recipient(recipient) : $t.focus.bots.recipientNone}</p>
+      {/if}
       <div class="instruction-row">
         <textarea
           id="focus-instruction"
@@ -640,6 +660,12 @@
     .pulse {
       animation: none;
     }
+  }
+
+  .bot-line {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
   }
 
   .instruction {

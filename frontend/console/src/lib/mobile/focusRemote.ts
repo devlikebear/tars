@@ -27,6 +27,7 @@ export function remoteFocusApi(target: APITarget, pipelineID: string): FocusStor
     getPipeline: (id) => at<FocusPipeline>(path(id)),
     getSession: (id) => at<Session>(`${path(id)}/session`),
     getHistory: (id) => at<SessionMessage[]>(`${path(pipelineID)}/history${id === pipelineID ? '' : '?session=qa'}`),
+    getBotHistory: (id, bot) => at<SessionMessage[]>(`${path(id)}/history?bot=${encodeURIComponent(bot)}`),
     listCheckpoints: (id) => at<CheckpointList>(`${path(id)}/checkpoints`),
     getCheckpointDiff: (id, turnId, options) => {
       const query = options?.scope ? `?scope=${encodeURIComponent(options.scope)}` : ''

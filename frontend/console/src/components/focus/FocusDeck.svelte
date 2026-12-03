@@ -21,6 +21,13 @@
     running: boolean
     baseDirs?: string[]
     onGate: (gate: string, action: FocusGateAction, note?: string, edits?: FocusPlan, pr?: FocusPRDraft) => void
+    // Retry a bot whose conversation is gone in a fresh one (FocusCard).
+    onFresh?: () => void
+    // The transcript a card's turn is in: its bot's own conversation in a
+    // pipeline with bots. Absent: history.
+    historyFor?: (card: Card) => SessionMessage[]
+    // The card's turn in that transcript. Absent: card.turn.
+    turnFor?: (card: Card) => number
     onDecide: (card: Card, decision: string) => void
     onSeen: (card: Card) => void
     onAcknowledgeRest: (cards: Card[]) => void
@@ -44,6 +51,9 @@
     running,
     baseDirs = [],
     onGate,
+    onFresh,
+    historyFor,
+    turnFor,
     onDecide,
     onSeen,
     onAcknowledgeRest,
@@ -173,11 +183,11 @@
     </div>
 
     {#key current.id}
-      <FocusCard card={current} {openGate} {busy} {onGate} {pipeline} onDecide={decide} onAsk={onAsk && qaThread ? openAsk : undefined} />
+      <FocusCard card={current} {openGate} {busy} {onGate} {onFresh} {pipeline} onDecide={decide} onAsk={onAsk && qaThread ? openAsk : undefined} />
     {/key}
 
     {#if showRaw}
-      <FocusRawSlice {history} turn={current.turn} {baseDirs} />
+      <FocusRawSlice history={historyFor ? historyFor(current) : history} turn={turnFor ? turnFor(current) : current.turn} {baseDirs} />
     {/if}
 
     {#if onAsk && qaThread}

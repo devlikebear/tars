@@ -869,3 +869,39 @@ test('cleanup is a no-op when the api predates it', async () => {
   assert.equal(ok, false)
   assert.deepEqual(fake.state.cleanupCalls, [])
 })
+
+test('a bot card reads its bot\'s own conversation, and a fresh conversation is asked for on the blocked gate', async () => {
+  const card: FocusCard = { id: 'c9', kind: 'report', stage: 'plan', turn: 2, title: 'r', state: 'unseen', created_at: '2026-10-01T00:00:01Z', bot: 'planner' }
+  const p = pipeline('2026-10-01T00:00:01Z', [card], { bots: [{ id: 'planner', name: 'Planner' }] })
+  const fake = fakeApi(p)
+  const asked: string[] = []
+  const conversation: SessionMessage[] = [
+    { id: 'u1', role: 'user', content: 'first', timestamp: '' },
+    { id: 'u2', role: 'user', content: 'second', timestamp: '' },
+  ]
+  const api = { ...fake.api, getBotHistory: async (_id: string, bot: string) => { asked.push(bot); return conversation } }
+  const store = new FocusStore(api as never, memoryStorage())
+  await store.load('s1')
+  await settle(store)
+  // The pipeline's own transcript first, then the bot's once it is read.
+  assert.deepEqual(store.historyFor(card), [])
+  await settle(store)
+  assert.deepEqual(asked, ['planner'])
+  assert.equal(store.historyFor(card).length, 2)
+  assert.deepEqual(asked, ['planner'], 'read once per pipeline update')
+  // A change card finds its turn by id in the bot's conversation.
+  const change: FocusCard = { id: 'change:u2', kind: 'change', stage: 'plan', turn: 0, title: 'a', state: 'unseen', created_at: '', bot: 'planner', payload: { turn_id: 'u2' } }
+  assert.equal(store.turnFor(change), 2)
+  assert.equal(store.turnFor(card), 2)
+  // A card of no bot reads the pipeline's own transcript.
+  assert.equal(store.historyFor({ ...card, bot: undefined }), store.history)
+  // So does any card of a pipeline without bots.
+  const plainStore = new FocusStore({ ...fakeApi(pipeline('2026-10-01T00:00:01Z', [card])).api, getBotHistory: api.getBotHistory } as never, memoryStorage())
+  await plainStore.load('s1')
+  await settle(plainStore)
+  assert.equal(plainStore.historyFor(card), plainStore.history)
+
+  fake.state.gateResult = { pipeline: p, next_prompt: '' }
+  assert.equal(await store.freshConversation(), true)
+  assert.deepEqual(fake.state.gateCalls.at(-1), ['s1', 'blocked', 'retry', { fresh_conversation: true }])
+})

@@ -50,6 +50,7 @@
       >
         <span class="step-mark" aria-hidden="true">{mark(item)}</span>
         <span class="step-label">{item.label}</span>
+        {#if item.bot}<span class="step-bot" data-testid={`focus-step-bot-${item.id}`}>{item.bot}</span>{/if}
         {#if item.current && item.iteration > 1}
           <span class="step-iter" title={$t.focus.iteration(item.iteration)}>↻{item.iteration}</span>
         {/if}
@@ -70,6 +71,11 @@
 </ol>
 
 <style>
+  .step-bot {
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+  }
+
   .focus-stepper {
     display: flex;
     align-items: center;

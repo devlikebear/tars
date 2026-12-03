@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/devlikebear/tars/internal/checkpoint"
@@ -78,6 +79,24 @@ func (h *focusReads) history(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := p.SessionID
+	if bot := strings.TrimSpace(r.URL.Query().Get("bot")); bot != "" {
+		// A bot's own conversation: only one of this pipeline's bots, found
+		// by its saved owner and bot, never by an id the request names.
+		if r.URL.Query().Get("session") != "" {
+			httpapi.WriteError(w, http.StatusBadRequest, "bad_request", "bot and session cannot both be given")
+			return
+		}
+		if !slices.Contains(p.BotIDs(), bot) {
+			httpapi.WriteError(w, http.StatusNotFound, "bot_not_found", "the pipeline has no such bot")
+			return
+		}
+		if id = h.privateSession(p.SessionID, session.PrivateBot, bot); id == "" {
+			httpapi.WriteJSON(w, http.StatusOK, []session.Message{})
+			return
+		}
+		h.writeHistory(w, id)
+		return
+	}
 	switch which := strings.TrimSpace(r.URL.Query().Get("session")); which {
 	case "":
 	case "qa":
@@ -85,7 +104,7 @@ func (h *focusReads) history(w http.ResponseWriter, r *http.Request) {
 		if p.HasBots() {
 			// A bot pipeline's questions and answers are in its private Q&A
 			// session; its saved Q&A session keeps only the settings.
-			id = h.privateQA(p.SessionID)
+			id = h.privateSession(p.SessionID, session.PrivateQA, "")
 		}
 		if id == "" {
 			httpapi.WriteJSON(w, http.StatusOK, []session.Message{})
@@ -99,6 +118,10 @@ func (h *focusReads) history(w http.ResponseWriter, r *http.Request) {
 		httpapi.WriteError(w, http.StatusBadRequest, "bad_request", "session must be empty or qa")
 		return
 	}
+	h.writeHistory(w, id)
+}
+
+func (h *focusReads) writeHistory(w http.ResponseWriter, id string) {
 	messages, err := session.ReadMessages(h.sessions.TranscriptPath(id))
 	if err != nil {
 		h.logger.Error().Err(err).Str("session_id", id).Msg("read focus session history failed")
@@ -111,15 +134,15 @@ func (h *focusReads) history(w http.ResponseWriter, r *http.Request) {
 	httpapi.WriteJSON(w, http.StatusOK, messages)
 }
 
-// privateQA is the focus_private Q&A session owner owns, "" when there is
-// none or the index cannot be read.
-func (h *focusReads) privateQA(owner string) string {
+// privateSession is the focus_private session of purpose (and bot) that
+// owner owns, "" when there is none or the index cannot be read.
+func (h *focusReads) privateSession(owner string, purpose session.PrivatePurpose, bot string) string {
 	all, err := h.sessions.ListAll()
 	if err != nil {
 		return ""
 	}
 	for _, s := range all {
-		if s.IsPrivate() && s.OwnerSessionID == owner && s.PrivatePurpose == session.PrivateQA {
+		if s.IsPrivate() && s.OwnerSessionID == owner && s.PrivatePurpose == purpose && s.BotID == bot {
 			return s.ID
 		}
 	}
