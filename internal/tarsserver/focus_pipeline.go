@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/devlikebear/tars/internal/bots"
 	"github.com/devlikebear/tars/internal/focuspipeline"
 	"github.com/devlikebear/tars/internal/focusprobe"
 	"github.com/devlikebear/tars/internal/ops"
@@ -567,9 +568,13 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 	if !ok {
 		return http.StatusBadRequest, map[string]any{"error": "unknown focus template"}
 	}
+	var team []bots.Record
 	if tpl.NamesBots() {
-		refused := a.driver.botChecks().refuseBots(ctx, tpl, req, role)
-		return refused.status, refused.body()
+		records, refused := a.driver.botChecks().admitBots(ctx, tpl, req, role)
+		if refused != nil {
+			return refused.status, refused.body()
+		}
+		team = records
 	}
 	if kind == focuspipeline.KindRelease && tpl.ID != focuspipeline.DevTemplateID {
 		return http.StatusBadRequest, map[string]any{"error": "a release runs the development template"}
@@ -624,12 +629,26 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 	if err != nil {
 		return folderErrorStatus(err), map[string]any{"error": err.Error()}
 	}
+	if team != nil {
+		// Until its pipeline is saved, the new session would read as an
+		// ordinary chat: no turn may use it before then.
+		_, release, _ := a.driver.claims().Claim(sess.ID)
+		defer release()
+		focusTeamClaimed(sess.ID)
+	}
 	if req.stayInFolder {
 		if err := a.sessions.SetIsolation(sess.ID, session.IsolationOff); err != nil {
 			return http.StatusInternalServerError, map[string]any{"error": err.Error()}
 		}
 	}
 	p := focuspipeline.NewFromTemplate(sess.ID, goal, tpl, a.now())
+	if team != nil {
+		if p, err = withTeam(p, team); err != nil {
+			a.worktrees.retire(context.WithoutCancel(ctx), sess)
+			_ = a.sessions.Delete(sess.ID)
+			return http.StatusInternalServerError, map[string]any{"error": "the task's team could not be set up"}
+		}
+	}
 	if worktreeNoticeResult != nil && worktreeNoticeResult.Base.Fallback != "" {
 		p = focuspipeline.SetWorktreeBase(p, worktreeNoticeResult.Base.Fallback, a.now())
 	}
@@ -691,6 +710,10 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 	}
 	return http.StatusCreated, resp
 }
+
+// focusTeamClaimed runs while a new bot pipeline's session is claimed and
+// its pipeline not yet saved; tests look into that window through it.
+var focusTeamClaimed = func(string) {}
 
 func focusTitleFromGoal(goal string) string {
 	line := strings.TrimSpace(strings.SplitN(goal, "\n", 2)[0])

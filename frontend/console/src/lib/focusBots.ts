@@ -1,7 +1,7 @@
 // A focus pipeline's bots on the screen (docs/decisions/vibe-coder-identity.md,
 // "Amendment": bots). Pure: every function reads the pipeline the server
 // sent. A pipeline without bots gets nothing from any of them.
-import type { FocusCard, FocusPipeline, FocusStageId, FocusTurnLogEntry } from './types.ts'
+import type { FocusCard, FocusPipeline, FocusStageId, FocusTemplate, FocusTurnLogEntry } from './types.ts'
 import type { FocusTranslations } from '../i18n/sections/focus.ts'
 
 type BotStrings = FocusTranslations['bots']
@@ -77,4 +77,36 @@ export function turnBot(p: FocusPipeline | null | undefined, turnId: string): Fo
 // card no bot's turn added.
 export function cardBot(p: FocusPipeline | null | undefined, card: FocusCard): string | null {
   return hasBots(p) && card.bot ? card.bot : null
+}
+
+// defaultBotFor is the built-in a stage of a kind gets when a template
+// that names bots leaves it unnamed (focuspipeline.DefaultBotFor).
+export function defaultBotFor(kind: string): string {
+  switch (kind) {
+    case 'plan':
+      return 'leader'
+    case 'build':
+    case 'pr':
+    case 'merge':
+      return 'maker'
+    case 'review':
+    case 'pr_review':
+      return 'reviewer'
+  }
+  return ''
+}
+
+// templateTeam is the team a template that names bots will start with:
+// each stage's label and its bot, defaults marked. [] for one that names
+// none, which starts as before.
+export function templateTeam(tpl: FocusTemplate, label: (stage: FocusStageId) => string, s: BotStrings): string[] {
+  if (!tpl.stages.some((st) => st.bot)) return []
+  return tpl.stages.map((st) => `${label(st.id)}: ${st.bot ? st.bot : s.sameTeam(defaultBotFor(st.kind || st.id))}`)
+}
+
+// botRefusal is a create's refusal of a template's bots in plain words,
+// '' for any other refusal.
+export function botRefusal(code: string | undefined, s: BotStrings): string {
+  const refusals = s.refusals as Record<string, string>
+  return code && Object.hasOwn(refusals, code) ? refusals[code] : ''
 }

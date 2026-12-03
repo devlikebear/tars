@@ -634,6 +634,14 @@ func (d *focusDriver) turnFailed(sessionID string, cause error, log zerolog.Logg
 	}
 }
 
+// claims is the chat turns' claim registry; nil claims nothing.
+func (d *focusDriver) claims() *chatCancelRegistry {
+	if d == nil {
+		return nil
+	}
+	return d.cancels
+}
+
 // endTurn cancels the turn that holds sessionID, whoever started it, and
 // waits for it to release the session: true once none holds it.
 func (d *focusDriver) endTurn(sessionID string) bool {

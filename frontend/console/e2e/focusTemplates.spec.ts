@@ -208,7 +208,7 @@ test('a described copy of the web app template keeps its settings', async ({ pag
   }
 })
 
-test('a change to a template\'s bots is shown and confirmed, and nothing starts with bots', async ({ page }) => {
+test('a change to a template\'s bots is shown and confirmed, and only the console\'s page starts a task with bots', async ({ page }) => {
   const id = 'bot-team'
   const template = {
     id,
@@ -241,14 +241,16 @@ test('a change to a template\'s bots is shown and confirmed, and nothing starts 
     template, bot_changes: asked.body.bot_changes, base_version: asked.body.base_version,
   })).toMatchObject({ status: 200 })
   try {
-    // Starting a task from it is refused, and leaves no task behind.
+    // Only the console's own page starts a task from it: a request from
+    // elsewhere is refused and leaves no task behind.
     const before = await (await page.request.get('/v1/focus/pipelines')).json()
     // Outside the shared workspace, which holds other specs' vibe projects.
     const cwd = newRepo('tars-e2e-bots-')
-    expect(await send('POST', '/v1/focus/pipelines', { goal: 'g', cwd, template: id, start: true }))
-      .toMatchObject({ status: 409, body: { code: 'bots_not_available' } })
     expect((await page.request.post('/v1/focus/pipelines', { data: { goal: 'g', cwd, template: id } })).status()).toBe(403)
     expect(await (await page.request.get('/v1/focus/pipelines')).json()).toHaveLength(before.length)
+    const started = await send('POST', '/v1/focus/pipelines', { goal: 'g', cwd, template: id })
+    expect(started).toMatchObject({ status: 201 })
+    expect(started.body.pipeline.bots.map((b: { id: string }) => b.id)).toEqual(['leader', 'maker', 'reviewer'])
 
     // An older console leaves the field out: nothing is removed.
     const withoutBots = { ...template, stages: template.stages.map(({ id, kind, label }) => ({ id, kind, label })) }

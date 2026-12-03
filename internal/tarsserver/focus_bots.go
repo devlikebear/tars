@@ -20,10 +20,16 @@ import (
 
 // Templates whose stages name bots (focuspipeline/bots.go).
 //
-// Creating a pipeline from one is always refused: nothing can run its bots
-// yet. focusAPI.open, which every create goes through, answers with
-// refuseBots for such a template, and refuseBots has no result that lets a
-// create go on.
+// focusAPI.open, which every create goes through, takes such a template
+// only through admitBots: a person at this computer with the admin token,
+// on the console's own page, never a phone, a vibe project or anything the
+// server opens by itself; no bot that sets a ceiling or a list (PR 5), no
+// execution tier, harness or promotion, and only engines bots can use.
+
+// focusBotsOn says tasks may use bots. Off, every create whose template
+// names bots is refused (bots_not_available), while pipelines that already
+// have bots are still read, driven and shown as before.
+var focusBotsOn = true
 
 // Why a template's bots are refused. A screen turns these into words.
 const (
@@ -201,14 +207,28 @@ func (c *focusBotChecks) check(ctx context.Context, tpl focuspipeline.Template, 
 	return records, nil
 }
 
-// refuseBots answers a create whose template names bots: what is wrong with
-// the request or its bots, or, when nothing is, that bots are not available
-// yet.
-func (c *focusBotChecks) refuseBots(ctx context.Context, tpl focuspipeline.Template, req focusCreateRequest, role string) *focusBotError {
-	if _, refused := c.check(ctx, tpl, req, role); refused != nil {
-		return refused
+// admitBots answers a create whose template names bots: the copies of its
+// bots when it may go on, else what is wrong with the request or its bots,
+// or that tasks cannot use bots now (focusBotsOn).
+func (c *focusBotChecks) admitBots(ctx context.Context, tpl focuspipeline.Template, req focusCreateRequest, role string) ([]bots.Record, *focusBotError) {
+	records, refused := c.check(ctx, tpl, req, role)
+	if refused != nil {
+		return nil, refused
 	}
-	return focusBotsNotAvailableError()
+	if !focusBotsOn {
+		return nil, focusBotsNotAvailableError()
+	}
+	return records, nil
+}
+
+// withTeam gives a new pipeline its bots: the built-ins its unnamed stages
+// get, and the copies admitBots returned.
+func withTeam(p focuspipeline.Pipeline, records []bots.Record) (focuspipeline.Pipeline, error) {
+	p, err := focuspipeline.WithDefaultBots(p)
+	if err != nil {
+		return p, err
+	}
+	return focuspipeline.WithBots(p, records)
 }
 
 func focusBotsNotAvailableError() *focusBotError {
