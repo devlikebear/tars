@@ -54,10 +54,10 @@ func TestCreateCarryApplied(t *testing.T) {
 		t.Fatalf("carried = %q, want %q", created.Base.Carried, carry)
 	}
 	wtPath := created.Worktree.Path
-	if b, _ := os.ReadFile(filepath.Join(wtPath, "tracked.txt")); string(b) != "one\ntwo\n" {
+	if b, _ := os.ReadFile(filepath.Join(wtPath, "tracked.txt")); strings.ReplaceAll(string(b), "\r\n", "\n") != "one\ntwo\n" {
 		t.Fatalf("tracked.txt = %q", b)
 	}
-	if b, _ := os.ReadFile(filepath.Join(wtPath, "added.txt")); string(b) != "new\n" {
+	if b, _ := os.ReadFile(filepath.Join(wtPath, "added.txt")); strings.ReplaceAll(string(b), "\r\n", "\n") != "new\n" {
 		t.Fatalf("added.txt = %q", b)
 	}
 	if got := gitOut(t, wtPath, "rev-parse", "HEAD"); got != created.Worktree.BaseCommit {

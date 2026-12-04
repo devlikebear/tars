@@ -70,7 +70,7 @@ func TestFocusCreateCarryHappyPath(t *testing.T) {
 	if err != nil || sess.Worktree == nil {
 		t.Fatalf("session = %+v, err %v", sess, err)
 	}
-	if b, _ := os.ReadFile(filepath.Join(sess.Worktree.Path, "a.txt")); string(b) != "a\nedited\n" {
+	if b, _ := os.ReadFile(filepath.Join(sess.Worktree.Path, "a.txt")); strings.ReplaceAll(string(b), "\r\n", "\n") != "a\nedited\n" {
 		t.Fatalf("worktree a.txt = %q", b)
 	}
 	if gitRun(t, f.repo, "status", "--porcelain") != status || gitRun(t, f.repo, "stash", "list") != stashes {
