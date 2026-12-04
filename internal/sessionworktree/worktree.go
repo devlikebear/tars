@@ -515,8 +515,11 @@ func applyCarry(ctx context.Context, wt session.SessionWorktree, carry string) e
 	if kind, err := git(ctx, wt.Path, "cat-file", "-t", carry); err != nil || strings.TrimSpace(kind) != "commit" {
 		return ErrCarryStale
 	}
-	parent, err := git(ctx, wt.Path, "rev-parse", "--verify", carry+"^1")
-	if err != nil || strings.TrimSpace(parent) != wt.BaseCommit {
+	// "<sha> <first parent> <second parent>..." — read without a "^" in the
+	// argument, which a Windows shell wrapper may swallow.
+	line, err := git(ctx, wt.Path, "rev-list", "--parents", "-n", "1", carry)
+	fields := strings.Fields(line)
+	if err != nil || len(fields) < 2 || fields[1] != wt.BaseCommit {
 		return ErrCarryStale
 	}
 	if _, err := git(ctx, wt.Path, "stash", "apply", carry); err != nil {

@@ -86,7 +86,7 @@ func TestCreateCarryRefusedAndCleanedUp(t *testing.T) {
 
 	cases := map[string]string{
 		"stale":        stale,
-		"not a commit": strings.TrimSpace(run(t, clone, "rev-parse", "HEAD^{tree}")),
+		"not a commit": strings.TrimSpace(run(t, clone, "rev-parse", "HEAD:")),
 		"unknown":      strings.Repeat("a", 40),
 	}
 	for name, carry := range cases {
