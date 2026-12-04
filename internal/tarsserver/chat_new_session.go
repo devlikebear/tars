@@ -120,6 +120,8 @@ func folderErrorStatus(err error) int {
 		errors.Is(err, errIsolateNeedsFolder), errors.Is(err, errExtraDirNeedsCwd),
 		errors.Is(err, errTooManyFolders):
 		return http.StatusBadRequest
+	case errors.Is(err, sessionworktree.ErrCarryStale), errors.Is(err, sessionworktree.ErrCarryApply):
+		return http.StatusConflict
 	default:
 		return http.StatusInternalServerError
 	}
@@ -139,6 +141,12 @@ type newSessionRequest struct {
 	// session in a folder, or a release pipeline) can never set it and
 	// keep branching from HEAD.
 	isolateBaseRemoteDefault bool
+	// isolateBaseHead branches from the folder's HEAD with no fetch, and
+	// isolateCarry (a `git stash create` commit made on that HEAD) is
+	// applied, uncommitted, in the new worktree. Unexported like the field
+	// above: only a focus pipeline's own call sets them.
+	isolateBaseHead bool
+	isolateCarry    string
 }
 
 // withSessionCreateIn handles POST /v1/admin/sessions when it names a folder
@@ -227,10 +235,12 @@ func (c *chatWorktrees) createIn(ctx context.Context, req newSessionRequest) (se
 			return undo(err)
 		}
 		base := ""
-		if req.isolateBaseRemoteDefault {
+		if req.isolateBaseHead {
+			base = sessionworktree.BaseHead
+		} else if req.isolateBaseRemoteDefault {
 			base = sessionworktree.BaseRemoteDefault
 		}
-		notice, err = c.isolate(ctx, current, worktreeReasonNewChat, "", base)
+		notice, err = c.isolateCarrying(ctx, current, worktreeReasonNewChat, "", base, req.isolateCarry)
 		if err != nil {
 			return undo(err)
 		}

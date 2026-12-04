@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -16,6 +17,7 @@ import (
 	"github.com/devlikebear/tars/internal/ops"
 	"github.com/devlikebear/tars/internal/serverauth"
 	"github.com/devlikebear/tars/internal/session"
+	"github.com/devlikebear/tars/internal/sessionworktree"
 	"github.com/devlikebear/tars/internal/skillhub"
 	"github.com/rs/zerolog"
 )
@@ -493,6 +495,15 @@ type focusCreateRequest struct {
 	// fix rounds) on heavy|standard|light (focus_exec_tier.go). Empty is
 	// off: every turn on the session's tier.
 	ExecTier string `json:"exec_tier,omitempty"`
+	// WorktreeBase is "" (a feature pipeline's isolated worktree branches
+	// from the fetched remote default branch, a release from HEAD) or
+	// "head" (from the folder's HEAD, no fetch).
+	WorktreeBase string `json:"worktree_base,omitempty"`
+	// Carry is a commit made by `git stash create` in the folder, on its
+	// current HEAD: the developer's uncommitted changes, applied
+	// uncommitted in the isolated worktree. Needs Isolate and
+	// WorktreeBase "head".
+	Carry string `json:"carry,omitempty"`
 	// harnessFrom marks a pipeline the server opens as a harness proposal;
 	// never read from a request.
 	harnessFrom *focuspipeline.HarnessSource
@@ -564,6 +575,10 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 	if req.Start && !a.driver.canRunTurns() {
 		return http.StatusServiceUnavailable, map[string]any{"error": "the server cannot start the first turn"}
 	}
+	baseHead, carry, err := checkWorktreeBase(req)
+	if err != nil {
+		return http.StatusBadRequest, map[string]any{"error": err.Error()}
+	}
 	tpl, ok := focuspipeline.FindTemplate(focusTemplateDir(a.sessions), req.Template)
 	if !ok {
 		return http.StatusBadRequest, map[string]any{"error": "unknown focus template"}
@@ -625,6 +640,8 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 		// release pipeline keeps HEAD — it ships whatever the repository
 		// currently has, same as before.
 		isolateBaseRemoteDefault: kind != focuspipeline.KindRelease,
+		isolateBaseHead:          baseHead,
+		isolateCarry:             carry,
 	})
 	if err != nil {
 		return folderErrorStatus(err), map[string]any{"error": err.Error()}
@@ -709,6 +726,30 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 		resp["worktree_base"] = worktreeNoticeResult.Base
 	}
 	return http.StatusCreated, resp
+}
+
+var focusCarryShape = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
+
+// checkWorktreeBase validates worktree_base and carry before any git runs.
+func checkWorktreeBase(req focusCreateRequest) (head bool, carry string, err error) {
+	switch req.WorktreeBase {
+	case "":
+	case sessionworktree.BaseHead:
+		head = true
+	default:
+		return false, "", errors.New(`worktree_base must be "" or "head"`)
+	}
+	carry = strings.TrimSpace(req.Carry)
+	if carry == "" {
+		return head, "", nil
+	}
+	if !focusCarryShape.MatchString(carry) {
+		return false, "", errors.New("carry must be a commit sha (40 or 64 lowercase hex characters)")
+	}
+	if !req.Isolate || !head {
+		return false, "", errors.New(`carry needs isolate: true and worktree_base "head"`)
+	}
+	return head, carry, nil
 }
 
 // focusTeamClaimed runs while a new bot pipeline's session is claimed and

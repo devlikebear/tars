@@ -178,6 +178,12 @@ func (c *chatWorktrees) beginTurn(ctx context.Context, sessionID string, unatten
 // the fetched origin remote's default branch instead, falling back to HEAD
 // when that cannot be resolved (reported in the returned notice's Base).
 func (c *chatWorktrees) isolate(ctx context.Context, sess session.Session, reason, holder, base string) (*worktreeNotice, error) {
+	return c.isolateCarrying(ctx, sess, reason, holder, base, "")
+}
+
+// isolateCarrying is isolate that also applies carry (a `git stash create`
+// commit, sessionworktree.CreateRequest.Carry) in the new worktree.
+func (c *chatWorktrees) isolateCarrying(ctx context.Context, sess session.Session, reason, holder, base, carry string) (*worktreeNotice, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	current, err := c.store.Get(sess.ID)
@@ -197,6 +203,7 @@ func (c *chatWorktrees) isolate(ctx context.Context, sess session.Session, reaso
 		Include:   c.include(current),
 		Reason:    reason,
 		Base:      base,
+		Carry:     carry,
 	})
 	if err != nil {
 		return nil, err
@@ -224,6 +231,9 @@ func (c *chatWorktrees) isolate(ctx context.Context, sess session.Session, reaso
 	}
 	if created.Base.Fallback != "" {
 		details["base_fallback"] = created.Base.Fallback
+	}
+	if created.Base.Carried != "" {
+		details["carried"] = created.Base.Carried
 	}
 	c.record(current.ID, source, "isolated", details)
 	return &worktreeNotice{Worktree: created.Worktree, Holder: holder, Copied: created.Copied, Pending: created.Pending, Base: created.Base}, nil
