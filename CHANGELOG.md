@@ -6,6 +6,10 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 
 ## [Unreleased]
 
+## [0.74.0] - 2026-12-04
+
+A focus task's stages can be run by bots, each in its own private conversation. Vibe mode follows the phone, and the desktop app opens projects when expert mode is off.
+
 ### Added
 
 - **A button at the Mac opens Claude Code's sign-in** (#1440). On vibe mode's first-run screen, it opens a Terminal window that runs only the official `claude auth login`. You sign in with your own account, and TARS does not see what you type or handle your sign-in details. A paired phone cannot use it, and forwarded web requests (for example through Tailscale) are refused. A plain tunnel such as `ssh -L` can look the same as a request from the Mac itself. The written steps are still there.
