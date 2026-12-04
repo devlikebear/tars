@@ -6,6 +6,10 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 
 ## [Unreleased]
 
+### Added
+
+- **`tars task` hands a task to TARS from a Claude Code session.** `tars task start` starts a focus task from the current folder's commit, with its uncommitted changes, the checks that must pass and a short note of what was already done. You approve the plan once, and goal mode takes it to a merged pull request. `tars task status` and `tars task result` show what TARS recorded: stage, pull request, CI, each check's exit code and what waits for you. `--json` is for scripts. The `/tars` skill in tars-skills calls it from Claude Code or Claude Desktop.
+
 ## [0.74.0] - 2026-12-04
 
 A focus task's stages can be run by bots, each in its own private conversation. Vibe mode follows the phone, and the desktop app opens projects when expert mode is off.
