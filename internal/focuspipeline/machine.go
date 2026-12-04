@@ -160,7 +160,7 @@ func Apply(p Pipeline, ev Event, now time.Time) (Pipeline, Action, error) {
 	}
 	next, act = afterPREvent(p, next, ev, act, now.UTC())
 	next = recordBotFacts(next, ev, now)
-	next = recordHandoffChecks(next, ev)
+	next = recordHandoffChecks(p, next, ev)
 	return owe(stampFinished(next, now), act), act, nil
 }
 

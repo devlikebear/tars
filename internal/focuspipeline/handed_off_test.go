@@ -54,8 +54,20 @@ func TestHandedOffPipelineKeepsItsChecks(t *testing.T) {
 	if r := got.HandoffChecks.Results; !r[0].Passed || r[0].ExitCode != 0 || r[1].Passed || r[1].ExitCode != 2 || r[1].Command != "make lint" {
 		t.Fatalf("results: %+v", r)
 	}
-	if got.HandoffChecks.Stage != got.Current {
-		t.Fatalf("stage %q, current %q", got.HandoffChecks.Stage, got.Current)
+	if got.HandoffChecks.Stage != StageBuild || got.HandoffChecks.Round != 1 {
+		t.Fatalf("labeled %q round %d", got.HandoffChecks.Stage, got.HandoffChecks.Round)
+	}
+	// A passing round moves the pipeline on; the checks keep the stage they
+	// ran in.
+	p2 := goalBuilding(t, StagePlan, StageBuild)
+	p2.HandedOff = &HandedOff{From: HandedOffFromClaudeCode}
+	p2, _, _ = Apply(p2, Event{Kind: EventTurnCompleted, Turn: 2, Blocks: Blocks{Report: &Report{Summary: "done", TasksDone: true}}}, t0)
+	passed, _, err := Apply(p2, Event{Kind: EventVerification, Turn: 2, Verification: &Verification{Passed: true, Results: []VerificationResult{{Command: "make test", Passed: true}}}}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if passed.HandoffChecks == nil || passed.HandoffChecks.Stage != StageBuild {
+		t.Fatalf("passing round: current %q, checks %+v", passed.Current, passed.HandoffChecks)
 	}
 	if got.hasBots() {
 		t.Fatal("recording handoff checks made the pipeline read as a bot pipeline")
