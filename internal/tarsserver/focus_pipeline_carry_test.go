@@ -3,6 +3,7 @@ package tarsserver
 import (
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -47,11 +48,11 @@ func TestFocusCreateCarryHappyPath(t *testing.T) {
 	f := newWorktreeFixture(t)
 	focusRemoteFixture(t, f)
 	h := newFocusPipelineHandler(f.store, f.c, nil, zerolog.Nop())
-	head := strings.TrimSpace(gitRun(t, f.repo, "rev-parse", "HEAD"))
+	head := gitStdout(t, f.repo, "rev-parse", "HEAD")
 	if err := os.WriteFile(filepath.Join(f.repo, "a.txt"), []byte("a\nedited\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	carry := strings.TrimSpace(gitRun(t, f.repo, "stash", "create"))
+	carry := gitStdout(t, f.repo, "stash", "create")
 	status := gitRun(t, f.repo, "status", "--porcelain")
 	stashes := gitRun(t, f.repo, "stash", "list")
 
@@ -83,7 +84,7 @@ func TestFocusCreateStaleCarryIs409AndLeavesNothing(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(f.repo, "a.txt"), []byte("a\nedited\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	carry := strings.TrimSpace(gitRun(t, f.repo, "stash", "create"))
+	carry := gitStdout(t, f.repo, "stash", "create")
 	gitRun(t, f.repo, "commit", "-q", "--allow-empty", "-m", "moves HEAD")
 
 	rec := focusRequest(t, h, http.MethodPost, "/v1/focus/pipelines",
@@ -111,4 +112,17 @@ func TestNewSessionInFolderIgnoresCarryFields(t *testing.T) {
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
 	}
+}
+
+// gitStdout runs git and returns its trimmed stdout only: on Windows git also
+// prints CRLF warnings on stderr, which must never end up in a sha.
+func gitStdout(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("git %v: %v", args, err)
+	}
+	return strings.TrimSpace(string(out))
 }

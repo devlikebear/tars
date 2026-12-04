@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -20,7 +21,7 @@ func carryRepo(t *testing.T) string {
 
 func TestCreateBaseHeadBranchesFromHEAD(t *testing.T) {
 	clone := carryRepo(t)
-	head := strings.TrimSpace(run(t, clone, "rev-parse", "HEAD"))
+	head := gitOut(t, clone, "rev-parse", "HEAD")
 	m := New(filepath.Join(t.TempDir(), "worktrees"))
 	created, err := m.Create(context.Background(), CreateRequest{SessionID: "s1", SourceDir: clone, Base: BaseHead})
 	if err != nil {
@@ -37,7 +38,7 @@ func TestCreateCarryApplied(t *testing.T) {
 	write(t, filepath.Join(clone, "tracked.txt"), "one\ntwo\n")
 	write(t, filepath.Join(clone, "added.txt"), "new\n")
 	run(t, clone, "add", "added.txt")
-	carry := strings.TrimSpace(run(t, clone, "stash", "create"))
+	carry := gitOut(t, clone, "stash", "create")
 	if carry == "" {
 		t.Fatal("stash create made nothing")
 	}
@@ -59,7 +60,7 @@ func TestCreateCarryApplied(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(wtPath, "added.txt")); string(b) != "new\n" {
 		t.Fatalf("added.txt = %q", b)
 	}
-	if got := strings.TrimSpace(run(t, wtPath, "rev-parse", "HEAD")); got != created.Worktree.BaseCommit {
+	if got := gitOut(t, wtPath, "rev-parse", "HEAD"); got != created.Worktree.BaseCommit {
 		t.Fatalf("worktree HEAD moved to %s: carried changes must stay uncommitted", got)
 	}
 	if strings.TrimSpace(run(t, wtPath, "status", "--porcelain")) == "" {
@@ -77,16 +78,16 @@ func TestCreateCarryRefusedAndCleanedUp(t *testing.T) {
 	ctx := context.Background()
 	clone := carryRepo(t)
 	write(t, filepath.Join(clone, "tracked.txt"), "changed\n")
-	stale := strings.TrimSpace(run(t, clone, "stash", "create"))
+	stale := gitOut(t, clone, "stash", "create")
 	run(t, clone, "checkout", "-q", "--", "tracked.txt")
 	write(t, filepath.Join(clone, "later.txt"), "x\n")
 	run(t, clone, "add", "-A")
 	run(t, clone, "commit", "-q", "-m", "moves HEAD")
-	head := strings.TrimSpace(run(t, clone, "rev-parse", "HEAD"))
+	head := gitOut(t, clone, "rev-parse", "HEAD")
 
 	cases := map[string]string{
 		"stale":        stale,
-		"not a commit": strings.TrimSpace(run(t, clone, "rev-parse", "HEAD:")),
+		"not a commit": gitOut(t, clone, "rev-parse", "HEAD:"),
 		"unknown":      strings.Repeat("a", 40),
 	}
 	for name, carry := range cases {
@@ -108,7 +109,7 @@ func TestCreateCarryRefusedAndCleanedUp(t *testing.T) {
 		if entries, _ := filepath.Glob(filepath.Join(root, "*", "s1")); len(entries) != 0 {
 			t.Fatalf("%s: worktree folder left behind: %v", name, entries)
 		}
-		if got := strings.TrimSpace(run(t, clone, "rev-parse", "HEAD")); got != head {
+		if got := gitOut(t, clone, "rev-parse", "HEAD"); got != head {
 			t.Fatalf("%s: HEAD changed", name)
 		}
 	}
@@ -123,4 +124,17 @@ func TestCreateCarryRefusesNonShaWithoutGit(t *testing.T) {
 			t.Fatalf("carry %q: err = %v, want ErrCarryStale", carry, err)
 		}
 	}
+}
+
+// gitOut runs git and returns its trimmed stdout only: on Windows git also
+// prints CRLF warnings on stderr, which must never end up in a sha.
+func gitOut(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("git %v: %v", args, err)
+	}
+	return strings.TrimSpace(string(out))
 }
