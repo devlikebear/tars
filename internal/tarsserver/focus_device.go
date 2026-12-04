@@ -33,8 +33,10 @@ func checkDeviceCreate(store *consoleauth.Store, req focusCreateRequest) (int, s
 	switch {
 	case strings.TrimSpace(req.Kind) != "":
 		return http.StatusForbidden, "a phone cannot start a release"
-	case req.GoalMode:
+	case req.GoalMode, req.GoalModeAfterPlan:
 		return http.StatusForbidden, "goal mode needs the admin token"
+	case req.HandedOff != nil:
+		return http.StatusForbidden, errDeviceCreateOption.Error()
 	case req.E2E, req.HarnessProposal, req.VerifyPromotion, req.Checks != nil:
 		return http.StatusForbidden, errDeviceCreateOption.Error()
 	}
