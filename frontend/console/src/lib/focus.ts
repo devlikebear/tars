@@ -792,14 +792,14 @@ export function reportCardText(title: string, summary: string | undefined | null
 // The tiers a pipeline's second opinion can run on (the pinnable ones), each
 // with its provider and model, and whether that is the chat default's own
 // provider and model — a second look from the same model adds little. A tier
-// that does not resolve, or runs on antigravity-cli (which cannot keep the
+// that does not resolve, or runs on antigravity-cli or codex-cli (which cannot keep the
 // review read-only), is left out: the server would refuse it.
 export type SecondOpinionTierChoice = { name: string; provider: string; model: string; sameAsChat: boolean }
 
 const secondOpinionTiers = ['heavy', 'standard', 'light']
 
 export function secondOpinionTierChoices(options: readonly AgentRuntimeTierOption[], defaultTier: string): SecondOpinionTierChoice[] {
-  const usable = (o: AgentRuntimeTierOption | undefined): o is AgentRuntimeTierOption => !!o && !o.error && o.kind !== 'antigravity-cli'
+  const usable = (o: AgentRuntimeTierOption | undefined): o is AgentRuntimeTierOption => !!o && !o.error && o.kind !== 'antigravity-cli' && o.kind !== 'codex-cli'
   const chat = options.find((o) => o.name === defaultTier.trim())
   const out: SecondOpinionTierChoice[] = []
   for (const name of secondOpinionTiers) {
@@ -889,7 +889,7 @@ export function secondOpinionNotice(card: Pick<FocusCard, 'kind' | 'title' | 'pa
 // nothing as configured.
 export type ExecTierChoice = { name: string; provider: string; model: string; resumeRisk: boolean }
 
-const resumeProviderKinds = new Set(['claude-code-cli', 'antigravity-cli'])
+const resumeProviderKinds = new Set(['claude-code-cli', 'antigravity-cli', 'codex-cli'])
 
 export function execTierChoices(options: readonly AgentRuntimeTierOption[], defaultTier: string): ExecTierChoice[] {
   const chat = options.find((o) => o.name === defaultTier.trim())

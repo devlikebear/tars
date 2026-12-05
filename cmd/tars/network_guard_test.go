@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/devlikebear/tars/internal/computeruse"
+	"github.com/devlikebear/tars/internal/llm"
 )
 
 // TestMain keeps cmd/tars tests off the network. Commands here talk to
@@ -39,6 +40,8 @@ func TestMain(m *testing.M) {
 
 	// os.Exit below means this never needs to be restored.
 	doctorComputerUseProbeFor = hermeticDoctorComputerUseProbe
+	// Nor a host codex: its probe execs the binary.
+	doctorCodexProbe = func(context.Context) llm.CodexCLIState { return llm.CodexCLIState{} }
 
 	code := m.Run()
 	if blocked := guard.blockedHosts(); len(blocked) > 0 {

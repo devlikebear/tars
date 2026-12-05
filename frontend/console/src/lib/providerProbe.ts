@@ -26,7 +26,7 @@ const toneByStatus: Record<ProviderProbeStatus, ProviderProbeTone> = {
   error: 'error',
 }
 
-const cliKinds = new Set(['claude-code-cli', 'antigravity-cli'])
+const cliKinds = new Set(['claude-code-cli', 'antigravity-cli', 'codex-cli'])
 
 function problemSummary(result: ProviderProbeResult, s: ProviderTestTranslations): string {
   switch (result.problem) {

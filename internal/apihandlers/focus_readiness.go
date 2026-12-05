@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/devlikebear/tars/internal/httpapi"
+	"github.com/devlikebear/tars/internal/llm"
 	"github.com/devlikebear/tars/internal/remoteaccess"
 )
 
@@ -20,6 +21,10 @@ import (
 //   - gh: installed and signed in, for the PR stages.
 //   - tailscale: installed, signed in, and serve pointing at TARS — the
 //     address the phone and the Telegram alert's link use.
+//
+// Engines sit apart from the checks: a missing second engine never stops a
+// task (focus-first-autonomy.md D4 — without Codex the switch starts a new
+// conversation on the same engine), so it is not a problem to show as one.
 const (
 	ReadinessOK         = "ok"
 	ReadinessMissing    = "missing"
@@ -39,9 +44,32 @@ type ReadinessCheck struct {
 	Kind string `json:"kind,omitempty"`
 }
 
+// ReadinessEngine is one engine a focus task can switch to: "codex" is
+// ok (installed and signed in), missing, signed_out or unknown.
+type ReadinessEngine struct {
+	ID      string `json:"id"`
+	State   string `json:"state"`
+	Version string `json:"version,omitempty"`
+}
+
+// EngineOf turns the Codex CLI's state into its engine entry.
+func EngineOf(codex llm.CodexCLIState) ReadinessEngine {
+	engine := ReadinessEngine{ID: "codex", State: ReadinessOK, Version: codex.Version}
+	switch {
+	case !codex.Installed:
+		engine.State = ReadinessMissing
+	case codex.SignedIn == nil:
+		engine.State = ReadinessUnknown
+	case !*codex.SignedIn:
+		engine.State = ReadinessSignedOut
+	}
+	return engine
+}
+
 type readinessAnswer struct {
-	Checks    []ReadinessCheck `json:"checks"`
-	CheckedAt time.Time        `json:"checked_at"`
+	Checks    []ReadinessCheck  `json:"checks"`
+	Engines   []ReadinessEngine `json:"engines,omitempty"`
+	CheckedAt time.Time         `json:"checked_at"`
 }
 
 // ReadinessProbes reads the facts. Each is injected so the decision is
@@ -55,11 +83,13 @@ type ReadinessProbes struct {
 	GH func(ctx context.Context) string
 	// Tailscale is remoteaccess.Detect with the server's options.
 	Tailscale func(ctx context.Context) (remoteaccess.Status, error)
-	Now       func() time.Time
+	// Codex is llm.ProbeCodexCLI; nil leaves engines out.
+	Codex func(ctx context.Context) llm.CodexCLIState
+	Now   func() time.Time
 }
 
 // cliProviderKinds run a binary on this desktop.
-var cliProviderKinds = map[string]bool{"claude-code-cli": true, "antigravity-cli": true}
+var cliProviderKinds = map[string]bool{"claude-code-cli": true, "antigravity-cli": true, "codex-cli": true}
 
 // ReadinessOf turns the facts into the three checks.
 func ReadinessOf(kind string, cliErr error, gh string, ts remoteaccess.Status, tsErr error) []ReadinessCheck {
@@ -141,7 +171,11 @@ func (h *focusReadiness) read(ctx context.Context, now time.Time) readinessAnswe
 	if h.probes.Tailscale != nil {
 		ts, tsErr = h.probes.Tailscale(ctx)
 	}
-	return readinessAnswer{Checks: ReadinessOf(kind, cliErr, gh, ts, tsErr), CheckedAt: now}
+	answer := readinessAnswer{Checks: ReadinessOf(kind, cliErr, gh, ts, tsErr), CheckedAt: now}
+	if h.probes.Codex != nil {
+		answer.Engines = []ReadinessEngine{EngineOf(h.probes.Codex(ctx))}
+	}
+	return answer
 }
 
 type readinessError string

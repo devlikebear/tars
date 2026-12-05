@@ -93,6 +93,7 @@ export type SessionHealthInput = {
 const cliProviderNames: Record<string, string> = {
   'claude-code-cli': 'Claude Code',
   'antigravity-cli': 'Antigravity',
+  'codex-cli': 'Codex',
 }
 
 const severityRank: Record<SessionHealthSeverity, number> = {

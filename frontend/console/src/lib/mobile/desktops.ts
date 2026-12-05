@@ -123,6 +123,7 @@ export type ReadinessText = {
 const cliNames: Record<string, string> = {
   'claude-code-cli': 'Claude Code (claude)',
   'antigravity-cli': 'Antigravity (agy)',
+  'codex-cli': 'Codex (codex)',
 }
 
 // readinessLine words one check that is not ok.
