@@ -443,7 +443,12 @@ func (d *focusDriver) start(sessionID string, act focuspipeline.Action, role str
 func (d *focusDriver) afterTurn(ctx context.Context, sessionID string, act focuspipeline.Action, role string) {
 	d.watchPR(sessionID)
 	d.probeEarlyPR(sessionID)
-	if d == nil || act.Kind == focuspipeline.ActionNone {
+	if d == nil {
+		return
+	}
+	if act.Kind == focuspipeline.ActionNone {
+		// Nothing owed: the developer's waiting notes go as their own turn.
+		d.flushNotes(sessionID, role)
 		return
 	}
 	if run := focusRunFrom(ctx); run != nil && run.sessionID == sessionID {
@@ -498,7 +503,15 @@ func (d *focusDriver) loop(run *focusRun, after <-chan struct{}) {
 	for {
 		act, ok := run.pop()
 		if !ok {
-			return
+			// Notes the developer sent while the run worked go out as a
+			// turn of their own once nothing else is owed.
+			if !d.notesWaiting(run.sessionID) {
+				return
+			}
+			if allowed, err := d.stepAllowed(run.sessionID, focuspipeline.Action{Kind: focuspipeline.ActionSendTurn}); err != nil || !allowed {
+				return
+			}
+			act = focuspipeline.Action{Kind: focuspipeline.ActionSendTurn}
 		}
 		if !d.waitIdle(run) {
 			return
@@ -522,6 +535,12 @@ func (d *focusDriver) loop(run *focusRun, after <-chan struct{}) {
 		}
 		switch act.Kind {
 		case focuspipeline.ActionSendTurn:
+			if len(act.Answers) == 0 {
+				act.Prompt = d.withQueuedNotes(run.sessionID, act.Prompt)
+			}
+			if strings.TrimSpace(act.Prompt) == "" {
+				continue
+			}
 			err := d.runTurn(withFocusQuestionGate(run.ctx, act.QuestionGate), run.sessionID, act.Prompt)
 			if errors.Is(err, errChatTurnBusy) && busy < focusBusyRetries {
 				busy++

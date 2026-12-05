@@ -89,10 +89,13 @@ type gitleaksFinding struct {
 }
 
 func scanGitleaks(ctx context.Context, dir, base, head, bin string) ([]focuspipeline.SecretHit, error) {
-	cmd := exec.CommandContext(ctx, bin, "git", dir, // NOSONAR: the person's own gitleaks, found like their other tools.
+	// The repository is the working directory, never an argument: a folder
+	// name is not an option gitleaks could misread.
+	cmd := exec.CommandContext(ctx, bin, "git", ".", // NOSONAR: the person's own gitleaks, found like their other tools.
 		"--log-opts", base+".."+head,
 		"--report-format", "json", "--report-path", "-",
 		"--redact", "--no-banner", "--exit-code", "0", "--log-level", "error")
+	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 	out, err := cmd.Output()
 	if err != nil {

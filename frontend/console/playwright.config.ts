@@ -7,7 +7,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, devices } from '@playwright/test'
-import { mockLLMWebServer, tarsServeWebServer } from './e2e/webServers.ts'
+import { isolateGitConfig, mockLLMWebServer, tarsServeWebServer } from './e2e/webServers.ts'
+
+isolateGitConfig()
 
 const tarsPort = Number(process.env.TARS_E2E_PORT || 43290)
 const mockPort = Number(process.env.TARS_E2E_MOCK_LLM_PORT || 43291)
