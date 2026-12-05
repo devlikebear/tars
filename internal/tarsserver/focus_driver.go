@@ -101,6 +101,9 @@ type focusDriver struct {
 	// hooks call back into (focus_irreversible.go); nil turns no hooks on.
 	irreversibleExtra []string
 	hookBin           func() (string, error)
+	// findGitleaks finds the gitleaks binary secret scans use
+	// (focus_secret.go); nil searches the usual places.
+	findGitleaks func() string
 	// goalTick is how often the goal watcher looks; audit records its
 	// decisions in the ops automation audit (nil records none).
 	goalTick       time.Duration

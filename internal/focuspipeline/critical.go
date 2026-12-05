@@ -97,8 +97,11 @@ type Critical struct {
 	PR       int    `json:"pr,omitempty"`
 	// Detail is the question asked again, the bot that cannot run, or the
 	// first line of the error, as the server recorded it.
-	Detail string    `json:"detail,omitempty"`
-	At     time.Time `json:"at"`
+	Detail string `json:"detail,omitempty"`
+	// Hits are the places a secret check found (C2): file and line, never
+	// the value.
+	Hits []SecretHit `json:"hits,omitempty"`
+	At   time.Time   `json:"at"`
 	// Text is the stop's three lines (critical_text.go), written when it
 	// was raised. NotifiedAt is when its alert was sent: once per stop.
 	Text       *CriticalText `json:"text,omitempty"`

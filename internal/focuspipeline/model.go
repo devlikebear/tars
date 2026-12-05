@@ -344,6 +344,9 @@ type Pipeline struct {
 	// critical stop (irreversible.go): the next turn runs without the rule
 	// or the hook check that refused it, and the server clears it then.
 	AllowOnce *AllowOnce `json:"allow_once,omitempty"`
+	// SecretsAllowed are the fingerprints of secret-check hits a person
+	// said are not secrets (secret.go): they stop the task no more.
+	SecretsAllowed []string `json:"secrets_allowed,omitempty"`
 	// SecondOpinion opts the pipeline in to the second opinion review
 	// (second_opinion.go): another tier reviews the first round of each
 	// review-kind stage. Nil — every pipeline that did not ask for it —
@@ -585,6 +588,7 @@ func (p Pipeline) clone() Pipeline {
 		a := *p.AllowOnce
 		out.AllowOnce = &a
 	}
+	out.SecretsAllowed = append([]string(nil), p.SecretsAllowed...)
 	if p.HandedOff != nil {
 		h := *p.HandedOff
 		out.HandedOff = &h
@@ -653,6 +657,7 @@ func (p Pipeline) clone() Pipeline {
 	if p.Critical != nil {
 		c := *p.Critical
 		c.Actions = append([]string(nil), p.Critical.Actions...)
+		c.Hits = append([]SecretHit(nil), p.Critical.Hits...)
 		if p.Critical.NotifiedAt != nil {
 			at := *p.Critical.NotifiedAt
 			c.NotifiedAt = &at
