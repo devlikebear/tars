@@ -928,10 +928,19 @@ func (p Pipeline) prFindingDecided(now time.Time) (Pipeline, Action) {
 	p.PRFixCursor = len(p.Cards)
 	s := p.stageRef(StagePRReview)
 	limit := p.stageLimit(StagePRReview)
+	own := developerFindings(fix)
+	if own == len(fix) {
+		// A round of nothing but the developer's own findings is not the
+		// agent failing to converge: it neither counts toward the stage's
+		// limit nor is stopped by it (focus-first-autonomy.md §4).
+		p.PRWait = PRWaitFix
+		return p, Action{Kind: ActionSendTurn, Prompt: fixPrompt(fix, s.Iteration, max(limit, s.Iteration))}
+	}
 	if s.Iteration >= limit {
 		p.raiseBlocked(PRBlockedTitle, BlockedFact{
 			Reason: BlockedPRFixLimit, Iteration: s.Iteration, Limit: limit,
-			Prompt: fixPrompt(fix, s.Iteration+1, limit+1),
+			Prompt:            fixPrompt(fix, s.Iteration+1, limit+1),
+			DeveloperFindings: own,
 		}, 0, now)
 		return p, noAction
 	}
@@ -939,6 +948,19 @@ func (p Pipeline) prFindingDecided(now time.Time) (Pipeline, Action) {
 	s.Limit = limit
 	p.PRWait = PRWaitFix
 	return p, Action{Kind: ActionSendTurn, Prompt: fixPrompt(fix, s.Iteration, limit)}
+}
+
+// developerFindings counts the cards that are the developer's own
+// findings.
+func developerFindings(cards []Card) int {
+	n := 0
+	for _, c := range cards {
+		var f PRFinding
+		if decodePayload(c.Payload, &f) && f.Source == FindingSourceDeveloper {
+			n++
+		}
+	}
+	return n
 }
 
 // fixPrompt lists the accepted findings. Comment text is untrusted input:

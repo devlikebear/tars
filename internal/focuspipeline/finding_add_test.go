@@ -240,7 +240,8 @@ func TestAddFindingInPRReview(t *testing.T) {
 func TestAddFindingAsFixInPRReviewSendsTheFixRound(t *testing.T) {
 	p := inPRReview(t, PRCheck{Name: "test", State: CheckPending})
 	p, act, _ := addFinding(t, p, devFinding(), DecisionFix)
-	if act.Kind != ActionSendTurn || p.PRWait != PRWaitFix || p.PendingTurn != act.Prompt || stageOf(p, StagePRReview).Iteration != 2 {
+	if act.Kind != ActionSendTurn || p.PRWait != PRWaitFix || p.PendingTurn != act.Prompt || stageOf(p, StagePRReview).Iteration != 1 {
+		// The developer's own round is not counted (focus-first 1a).
 		t.Fatalf("act %+v wait %q", act, p.PRWait)
 	}
 	// With another finding still undecided it waits for that decision.
@@ -348,4 +349,59 @@ func TestNextGoalStepDecidesDeveloperFindings(t *testing.T) {
 	if step := NextGoalStep(pr, t0.Add(time.Second)); step.Kind != GoalCard || step.CardID != id || step.Decision != FindingFix {
 		t.Fatalf("pr_review step = %+v", step)
 	}
+}
+
+// A round of only the developer's findings is outside the pr_review fix
+// limit: it does not count as a round, and it goes out at the limit.
+func TestDeveloperOnlyRoundIsOutsideThePRFixLimit(t *testing.T) {
+	p := inPRReview(t)
+	own := Finding{Title: "rename the flag"}
+	for i := range 5 {
+		next, act, _, err := AddFinding(p, own, DecisionFix, t0)
+		if err != nil || act.Kind != ActionSendTurn || next.OpenGate != GateNone {
+			t.Fatalf("round %d: %v act %+v gate %q", i, err, act, next.OpenGate)
+		}
+		if s, _ := next.Stage(StagePRReview); s.Iteration != 1 {
+			t.Fatalf("round %d counted: iteration %d", i, s.Iteration)
+		}
+		if !strings.Contains(act.Prompt, "(iteration 1 of 3)") || !strings.Contains(act.Prompt, "rename the flag (added by the developer)") {
+			t.Fatalf("prompt = %q", act.Prompt)
+		}
+		p, _ = mustApply(t, next, Event{Kind: EventTurnCompleted, Turn: 6 + i, Blocks: Blocks{Report: &Report{Summary: "fixed"}}})
+	}
+}
+
+func TestPRFixLimitCountsAgentRoundsAndNamesTheDevelopersShare(t *testing.T) {
+	p := inPRReview(t, failing("a"))
+	for i, name := range []string{"b", "c"} {
+		p, _ = decideAll(t, p, FindingFix)
+		p, _ = mustApply(t, p, Event{Kind: EventTurnCompleted, Turn: 6 + i, Blocks: Blocks{Report: &Report{Summary: "fixed"}}})
+		p, _ = mustApply(t, p, Event{Kind: EventPRProbe, Probe: probeFound(failing(name))})
+	}
+	// At the limit (3 of 3) the developer's own round still goes out…
+	alone, act, _, err := AddFinding(decided(t, p, FindingDismiss), Finding{Title: "mine"}, DecisionFix, t0)
+	if err != nil || act.Kind != ActionSendTurn || alone.OpenGate != GateNone {
+		t.Fatalf("developer round at the limit: %v act %+v gate %q", err, act, alone.OpenGate)
+	}
+	if !strings.Contains(act.Prompt, "(iteration 3 of 3)") {
+		t.Fatalf("prompt = %q", act.Prompt)
+	}
+	// …and a round that also holds a CI finding blocks, saying how many
+	// of its findings are the developer's.
+	p, _, _, err = AddFinding(p, Finding{Title: "mine"}, DecisionFix, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, act = decideAll(t, p, FindingFix)
+	fact := p.openBlockedFact()
+	if p.OpenGate != GateBlocked || act.Kind != ActionNone || fact.Reason != BlockedPRFixLimit || fact.DeveloperFindings != 1 {
+		t.Fatalf("gate %q act %+v fact %+v", p.OpenGate, act, fact)
+	}
+}
+
+// decided is p with its open findings decided.
+func decided(t *testing.T, p Pipeline, decision string) Pipeline {
+	t.Helper()
+	p, _ = decideAll(t, p, decision)
+	return p
 }
