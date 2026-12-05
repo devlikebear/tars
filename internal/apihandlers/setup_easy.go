@@ -65,10 +65,10 @@ func handleEasySetup(w http.ResponseWriter, configPath string, restart RestartFu
 		return
 	}
 	updates := EasySetupUpdates()
-	// Set up from easy mode, it opens in easy mode — unless a mode was
-	// already chosen.
+	// A new install opens on the focus board (focus-first-autonomy.md §2)
+	// — unless a mode was already chosen.
 	if current.Console.DefaultMode == "" {
-		updates["console_default_mode"] = config.ConsoleModeEasy
+		updates["console_default_mode"] = config.ConsoleModeFocus
 	}
 	if err := config.PatchYAML(configPath, updates); err != nil {
 		logger.Error().Err(err).Str("path", configPath).Msg("easy setup: write config")

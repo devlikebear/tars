@@ -307,27 +307,34 @@ test('defaultModeRedirect lands /console on the focus home only when focus is th
   assert.equal(defaultModeRedirect('easy', { view: 'chat' }), null)
 })
 
-test('setupRedirect opens a new install in easy mode and anything else in the wizard', async () => {
+test('setupRedirect sets up on the focus board for a new install, easy mode for easy, the wizard otherwise', async () => {
   const { setupRedirect } = await import('../src/lib/focus.ts')
+  assert.equal(setupRedirect('focus', { view: 'board' }), '/console/focus')
+  assert.equal(setupRedirect('focus', { view: 'chat' }), '/console/focus')
+  assert.equal(setupRedirect('focus', { view: 'focus', sessionId: 's1' }), '/console/focus')
+  assert.equal(setupRedirect('focus', { view: 'focus', templates: true }), '/console/focus')
   assert.equal(setupRedirect('easy', { view: 'board' }), '/console/easy')
   assert.equal(setupRedirect('easy', { view: 'chat' }), '/console/easy')
   assert.equal(setupRedirect(undefined, { view: 'board' }), '/console/onboarding')
   assert.equal(setupRedirect('advanced', { view: 'board' }), '/console/onboarding')
   // Each stays where it is.
+  assert.equal(setupRedirect('focus', { view: 'focus' }), null)
   assert.equal(setupRedirect('easy', { view: 'onboarding' }), null)
   assert.equal(setupRedirect(undefined, { view: 'easy' }), null)
 })
 
-test('setupRedirect without expert mode sets up in easy mode whatever the default mode', async () => {
+test('setupRedirect with focus mode only sets up on the focus board whatever the default mode', async () => {
   const { setupRedirect } = await import('../src/lib/focus.ts')
-  assert.equal(setupRedirect(undefined, { view: 'board' }, false), '/console/easy')
-  assert.equal(setupRedirect('advanced', { view: 'chat' }, false), '/console/easy')
-  assert.equal(setupRedirect('focus', { view: 'focus' }, false), '/console/easy')
+  assert.equal(setupRedirect(undefined, { view: 'board' }, false), '/console/focus')
+  assert.equal(setupRedirect('advanced', { view: 'chat' }, false), '/console/focus')
+  assert.equal(setupRedirect('easy', { view: 'board' }, false), '/console/focus')
+  assert.equal(setupRedirect('easy', { view: 'focus', release: true }, false), '/console/focus')
+  assert.equal(setupRedirect('easy', { view: 'focus' }, false), null)
   assert.equal(setupRedirect(undefined, { view: 'easy' }, false), null)
   assert.equal(setupRedirect(undefined, { view: 'onboarding' }, false), null)
 })
 
-test('expertModeFromHealth opens the workbench only on an explicit true', async () => {
+test('expertModeFromHealth shows every screen only on an explicit true', async () => {
   const { expertModeFromHealth } = await import('../src/lib/focus.ts')
   assert.equal(expertModeFromHealth({ console_expert_mode: true }), true)
   assert.equal(expertModeFromHealth({ console_expert_mode: false }), false)
@@ -337,25 +344,45 @@ test('expertModeFromHealth opens the workbench only on an explicit true', async 
   assert.equal(expertModeFromHealth(undefined), false)
 })
 
-test('vibeOnlyRedirect sends every workbench and focus address to easy mode without expert mode', async () => {
-  const { vibeOnlyRedirect } = await import('../src/lib/focus.ts')
+test('focusOnlyRedirect sends every workbench and system address to the focus board', async () => {
+  const { focusOnlyRedirect } = await import('../src/lib/focus.ts')
   const { resolveRoute } = await import('../src/lib/router.ts')
   const outside = [
-    '/console', '/console/system', '/console/chat', '/console/chat/abc', '/console/focus', '/console/focus/abc',
-    '/console/focus/release', '/console/focus/templates', '/console/memory', '/console/config', '/console/ops',
+    '/console', '/console/system', '/console/chat', '/console/memory', '/console/config', '/console/ops',
     '/console/cron', '/console/logs', '/console/analytics', '/console/extensions', '/console/pulse',
     '/console/reflection', '/console/channels', '/console/tasks', '/console/agentruntime', '/console/sysprompt',
     '/console/no-such-page',
   ]
   for (const path of outside) {
-    assert.equal(vibeOnlyRedirect(false, resolveRoute(path)), '/console/easy', path)
-    // Expert mode on: the console is as it was.
-    assert.equal(vibeOnlyRedirect(true, resolveRoute(path)), null, path)
+    assert.equal(focusOnlyRedirect(false, resolveRoute(path)), '/console/focus', path)
+    // "Show all screens" on: the console is as it was.
+    assert.equal(focusOnlyRedirect(true, resolveRoute(path)), null, path)
   }
-  // Easy mode itself, and the setup wizard its Start screen can open, stay.
-  for (const path of ['/console/easy', '/console/easy/p1', '/console/onboarding', '/console/onboarding?reentry=1']) {
-    assert.equal(vibeOnlyRedirect(false, resolveRoute(path)), null, path)
+  // Focus mode's own screens, the wizard the setup panel opens, and vibe
+  // mode by its address (frozen, nothing links to it) stay. A chat address
+  // naming a session is looked up by App.svelte (chatLinkAddress).
+  for (const path of [
+    '/console/focus', '/console/focus/abc', '/console/focus/release', '/console/focus/templates',
+    '/console/onboarding', '/console/onboarding?reentry=1', '/console/easy', '/console/easy/p1', '/console/chat/abc',
+  ]) {
+    assert.equal(focusOnlyRedirect(false, resolveRoute(path)), null, path)
   }
+})
+
+test('chatLinkSession names a chat address\'s session only with focus mode only, once set up', async () => {
+  const { chatLinkSession } = await import('../src/lib/focus.ts')
+  assert.equal(chatLinkSession(false, false, { view: 'chat', sessionId: 's1' }), 's1')
+  assert.equal(chatLinkSession(true, false, { view: 'chat', sessionId: 's1' }), '')
+  assert.equal(chatLinkSession(false, true, { view: 'chat', sessionId: 's1' }), '')
+  assert.equal(chatLinkSession(false, false, { view: 'chat' }), '')
+  assert.equal(chatLinkSession(false, false, { view: 'focus', sessionId: 's1' }), '')
+})
+
+test('chatLinkAddress opens the session\'s pipeline, or the board when it has none', async () => {
+  const { chatLinkAddress } = await import('../src/lib/focusChatLink.ts')
+  assert.equal(await chatLinkAddress('a b', async () => ({ session_id: 'a b' })), '/console/focus/a%20b')
+  assert.equal(await chatLinkAddress('s1', async () => { throw new Error('404') }), '/console/focus')
+  assert.equal(await chatLinkAddress('s1', () => new Promise(() => {}), 5), '/console/focus')
 })
 
 test('deckCursor keeps the card being read; only a new card that outranks it takes the screen', async () => {

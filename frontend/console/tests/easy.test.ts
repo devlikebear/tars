@@ -63,7 +63,7 @@ test('the Start screen marks its three steps from the server\'s answer', () => {
   })
 })
 import { resolveRoute } from '../src/lib/router.ts'
-import { vibeOnlyRedirect } from '../src/lib/focus.ts'
+import { focusOnlyRedirect } from '../src/lib/focus.ts'
 import type { FocusCard, FocusPipeline } from '../src/lib/types.ts'
 
 const project = (extra: Partial<EasyProject> = {}): EasyProject => ({
@@ -377,7 +377,7 @@ test('the easy routes', () => {
   assert.deepEqual(resolveRoute('/console/easy/projects'), { view: 'easy', page: 'projects' })
   assert.deepEqual(resolveRoute('/console/easy/archive'), { view: 'easy', page: 'archive' })
   assert.deepEqual(resolveRoute('/console/easy/settings'), { view: 'easy', page: 'settings' })
-  assert.equal(vibeOnlyRedirect(false, resolveRoute('/console/easy/settings')), null, 'settings stay reachable in vibe mode')
+  assert.equal(focusOnlyRedirect(false, resolveRoute('/console/easy/settings')), null, 'vibe mode stays reachable by its address')
 })
 
 // The workspace (vibe redesign unit 4): questions, blueprint, steps, checks

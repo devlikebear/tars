@@ -25,6 +25,7 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 ### Changed
 
 - **A new focus task runs to the end by default.** The console's New task form replaces the goal mode checkbox with three levels: **Run to the end** (the default: goal mode from the start, the plan included), **I approve the plan** and **Ask at every step**. `tars task start` now defaults to `--goal-mode on` (it was `after-plan`) with `--critical-stops`. Both goal-mode levels create the task with critical stops. Tasks created through the API without these fields behave as before.
+- **The console opens on the focus board, and "Show all screens" brings the rest back.** `console.expert_mode`, now shown as **Show all screens**, used to mean "vibe mode only" when off. Off (the default) now means focus mode only: every workbench and system address opens the focus board, a chat address opens its session's pipeline (or the board), an alert's link opens its pipeline, and the sidebar, command palette, shortcuts and CASE are not drawn. Vibe mode still opens at its own address but nothing links to it. **A workspace that used vibe mode opens in focus mode after this upgrade; turn on Show all screens to reach its projects.** A new install starts with `console.default_mode: focus` and sets itself up on the focus board (one button for Claude Code, or the wizard for another AI). `/v1/healthz` now sends `console_default_mode` to every caller, not only while setup is needed.
 
 ## [0.74.0] - 2026-12-04
 

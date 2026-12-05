@@ -46,10 +46,10 @@ api:
 agentruntime:
   enabled: true
 
-# A new install opens in easy mode: say what to make, and TARS builds it.
-# Set "advanced" (the workbench) or "focus" (the development pipeline) to
-# open there instead.
+# A new install opens on the focus board: hand TARS a task and it finishes it
+# on checks. console.expert_mode: true ("Show all screens") brings back the
+# workbench, vibe mode and the system screens.
 console:
-  default_mode: easy
+  default_mode: focus
 `+"\n", workspaceDir, apiAddr))
 }

@@ -6,9 +6,9 @@ export type CompanionVisibilityInput = {
   needsSetup?: boolean
   loginRequired?: boolean
   zenActive?: boolean
-  // Expert mode off (vibe mode only): CASE's lines and its Bridge lead into
+  // "Show all screens" off (focus mode only): CASE's lines and its Bridge lead into
   // the workbench's sessions, so CASE does not show.
-  vibeOnly?: boolean
+  focusOnly?: boolean
 }
 
 export type CompanionLocale = 'en' | 'ko'
@@ -114,7 +114,7 @@ function viewedSessionIdSet(viewed: CompanionViewedSessionIds): ReadonlySet<stri
 }
 
 export function shouldShowCompanion(input: CompanionVisibilityInput): boolean {
-  return !!input.enabled && !input.needsSetup && !input.loginRequired && !input.zenActive && !input.vibeOnly
+  return !!input.enabled && !input.needsSetup && !input.loginRequired && !input.zenActive && !input.focusOnly
 }
 
 export function companionEnabledFromConfigValues(values?: Record<string, unknown>): boolean {

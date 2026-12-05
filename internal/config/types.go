@@ -381,14 +381,15 @@ type ChannelConfig struct {
 // ConsoleConfig holds console-wide settings the browser console and the
 // desktop shell both read.
 type ConsoleConfig struct {
-	// DefaultMode is the console mode /console opens in: "focus" or
-	// "advanced". Empty means advanced, so existing installs keep the
-	// workbench until they opt in.
+	// DefaultMode is the console mode /console opens in with every screen
+	// shown: "focus", "easy" or "advanced". Empty means advanced. A new
+	// install writes focus.
 	DefaultMode string
-	// ExpertMode makes the workbench and focus mode reachable. Off (the
-	// default, also when the field is absent) the console is vibe mode only:
-	// every other route opens /console/easy and nothing links out of it
-	// (vibe-coder-identity.md, owner decision 2026-11-24).
+	// ExpertMode is "Show all screens": it makes the workbench, vibe mode and
+	// the system screens reachable. Off (the default, also when the field is
+	// absent) the console is focus mode only: every other route opens
+	// /console/focus and nothing links out of it (focus-first-autonomy.md §2;
+	// until 2026-12 off meant vibe mode only).
 	ExpertMode bool
 }
 

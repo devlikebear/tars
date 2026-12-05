@@ -7,6 +7,7 @@
   // (PUT/DELETE /v1/focus/templates/{id}).
   import { onMount } from 'svelte'
   import { t } from '../../i18n'
+  import { consoleMode } from '../../lib/stores/consoleMode.svelte'
   import { deleteFocusTemplate, draftFocusTemplate, listFocusTemplates, saveFocusTemplate } from '../../lib/api'
   import { APIRequestError } from '../../lib/api/client'
   import { diffFocusTemplateStages, focusBotChangeText, focusTemplateBotError, focusTemplateDraftHasChanges, focusTemplateDraftSummary, focusTemplateShareCommands } from '../../lib/focusTemplateEdit'
@@ -215,7 +216,9 @@
     </div>
     <div class="header-actions">
       <button type="button" class="btn btn-ghost btn-sm" onclick={() => onNavigate('/console/focus')} data-testid="focus-templates-back">{$t.focus.templateEditor.back}</button>
-      <button type="button" class="btn btn-ghost btn-sm" onclick={() => onNavigate('/console/extensions?tab=hub')} data-testid="focus-templates-find-on-hub">{$t.focus.templateEditor.findOnHub}</button>
+      {#if consoleMode.expert}
+        <button type="button" class="btn btn-ghost btn-sm" onclick={() => onNavigate('/console/extensions?tab=hub')} data-testid="focus-templates-find-on-hub">{$t.focus.templateEditor.findOnHub}</button>
+      {/if}
       {#if mode === 'closed'}
         <button type="button" class="btn btn-primary btn-sm" onclick={openCreate} data-testid="focus-templates-new">{$t.focus.templateEditor.newTemplate}</button>
       {/if}

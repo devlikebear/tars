@@ -14,10 +14,10 @@
     onToggleNav?: () => void
     authRole?: string
     onLogout?: () => void
-    // Vibe mode only (expert mode off): the header keeps the language,
+    // Focus mode only ("Show all screens" off): the header keeps the language,
     // signing out and nothing that leads into the workbench — no menu
     // button, budget chip, status pill or notification list.
-    vibeOnly?: boolean
+    focusOnly?: boolean
   }
 
   let {
@@ -29,7 +29,7 @@
     onToggleNav,
     authRole = '',
     onLogout,
-    vibeOnly = false,
+    focusOnly = false,
   }: Props = $props()
 
   let panelOpen = $state(false)
@@ -93,7 +93,7 @@
   }
 
   async function loadUsageToday() {
-    if (vibeOnly) return
+    if (focusOnly) return
     try {
       usageToday = await getTodayUsage()
     } catch {
@@ -167,7 +167,7 @@
 
 <header class="header">
   <div class="header-left">
-    {#if !vibeOnly}
+    {#if !focusOnly}
     <button
       type="button"
       class="hamburger-btn"
@@ -199,7 +199,7 @@
       {/each}
     </div>
 
-    {#if !vibeOnly && budgetVisible && usageToday}
+    {#if !focusOnly && budgetVisible && usageToday}
       {@const usedTokens = formatTokenCount(usageToday.total_tokens)}
       {@const budgetTokens = formatTokenCount(usageToday.budget_tokens)}
       <button
@@ -216,15 +216,15 @@
       </button>
     {/if}
 
-    {#if !vibeOnly}
+    {#if !focusOnly}
       <StatusPill {serverHealth} {onNavigate} />
     {/if}
 
-    <!-- Vibe mode hides the role, so with no sign-out (auth off) the chip
+    <!-- Focus mode only hides the role, so with no sign-out (auth off) the chip
          would be an empty box. -->
-    {#if authRole && (!vibeOnly || onLogout)}
+    {#if authRole && (!focusOnly || onLogout)}
       <div class="auth-chip">
-        {#if !vibeOnly}<span>{authRole}</span>{/if}
+        {#if !focusOnly}<span>{authRole}</span>{/if}
         {#if onLogout}
           <button type="button" onclick={onLogout}>{$t.header.auth.signOut}</button>
         {/if}
@@ -232,7 +232,7 @@
     {/if}
 
     <!-- Notification badge + panel -->
-    {#if !vibeOnly}
+    {#if !focusOnly}
     <div class="header-notif-wrapper">
       <button class="header-badge-btn" class:has-unread={unreadCount > 0} onclick={togglePanel} title={$t.header.notifications}>
         <span class="badge-icon">{'\u266a'}</span>
