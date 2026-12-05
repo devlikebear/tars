@@ -132,6 +132,11 @@ func (a *focusAPI) critical(w http.ResponseWriter, r *http.Request) {
 	act := focuspipeline.Action{Kind: focuspipeline.ActionNone}
 	var err error
 	switch {
+	case action == focuspipeline.CriticalApprove:
+		// The one approval goal mode leaves to a person: the gate the
+		// stop stands on, as its own button would approve it.
+		gate := focusGateRequest{Action: focuspipeline.GateApprove, CardID: c.CardID, By: by}
+		p, act, _, err = focusApplyGate(r.Context(), a.sessions, a.driver, a.logger, a.now, id, p.OpenGate, gate, role)
 	case p.OpenGate == focuspipeline.GateBlocked:
 		gate := focusGateRequest{Action: focuspipeline.GateRetry, CardID: c.CardID, By: by}
 		if action == focuspipeline.CriticalInstruct {
@@ -151,7 +156,9 @@ func (a *focusAPI) critical(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
-	case errors.Is(err, focuspipeline.ErrGateNotOpen), errors.Is(err, focuspipeline.ErrCardDecided), errors.Is(err, focuspipeline.ErrCardNotFound):
+	case errors.Is(err, errFocusGateUnchecked):
+		return // the request ended while the head was checked: nothing applied
+	case errors.Is(err, focuspipeline.ErrGateNotOpen), errors.Is(err, focuspipeline.ErrHeadMoved), errors.Is(err, focuspipeline.ErrCardDecided), errors.Is(err, focuspipeline.ErrCardNotFound):
 		// Answered by hand meanwhile: the watcher releases the stop.
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "pipeline": p})
 		return

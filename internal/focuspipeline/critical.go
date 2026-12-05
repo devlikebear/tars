@@ -40,6 +40,10 @@ const (
 	CriticalPRClosed     = "pr_closed"    // C5
 	CriticalChecker      = "checker"      // C6, phase 5a
 	CriticalNoMeans      = "no_means"     // C7
+	// CriticalUncheckedMerge is not one of the seven: it is the one
+	// approval goal mode leaves to a person (D1). A pull request no check
+	// ever ran on is merged only on their word.
+	CriticalUncheckedMerge = "unchecked_merge"
 )
 
 // Answers a critical stop takes. Each kind lists its own, most common
@@ -48,6 +52,7 @@ const (
 	CriticalInstruct = "instruct" // go on with the person's own words
 	CriticalRetry    = "retry"    // go on as it was
 	CriticalStop     = "stop"     // stop the task
+	CriticalApprove  = "approve"  // approve the gate it stands on
 )
 
 // Reasons goal mode holds on that it never ended on before: they exist
@@ -60,6 +65,9 @@ const (
 	// GoalEndGHUnavailable: CriticalGHProbes pull request probes in a row
 	// could not run gh while the pipeline waits on pull request facts.
 	GoalEndGHUnavailable = "gh_unavailable"
+	// GoalEndUncheckedMerge: the merge gate is open on a pull request with
+	// no checks at all (PRInfo.NoCI).
+	GoalEndUncheckedMerge = "unchecked_merge"
 )
 
 // CriticalGHProbes is how many probes in a row must fail to run gh before
@@ -166,6 +174,13 @@ func CriticalOf(p Pipeline, reason string) *Critical {
 		c.Actions = []string{CriticalRetry, CriticalStop}
 		c.CardID = "" // no card: it clears when a probe runs again
 		c.Detail = clip(firstLine(p.PRUnavailable), maxCriticalDetail)
+	case GoalEndUncheckedMerge:
+		c.Kind = CriticalUncheckedMerge
+		c.Actions = []string{CriticalApprove, CriticalStop}
+		c.CardID = ""
+		if i := p.openGateCard(); i >= 0 && p.OpenGate == GateMerge {
+			c.CardID = p.Cards[i].ID
+		}
 	default:
 		// finished, stopped, cancelled, disabled, and a subscription's
 		// usage limit: nothing a person must decide.

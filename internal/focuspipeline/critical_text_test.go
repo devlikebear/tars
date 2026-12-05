@@ -10,7 +10,7 @@ import (
 // criticalReasons are the reasons that raise a stop in this phase.
 var criticalReasons = []string{
 	GoalEndExhausted, GoalEndNoProgress, GoalEndE2EFailed, GoalEndRepeatedQuestion, GoalEndPRClosed,
-	GoalEndSpendLimit, GoalEndBotUnavailable, GoalEndBotSessionMissing, GoalEndGHUnavailable,
+	GoalEndSpendLimit, GoalEndBotUnavailable, GoalEndBotSessionMissing, GoalEndGHUnavailable, GoalEndUncheckedMerge,
 }
 
 // The three lines stay inside their bounds whatever the task says: the
@@ -108,6 +108,10 @@ func TestCriticalLinesPerReason(t *testing.T) {
 			"The bot maker cannot run: its engine is unavailable", "Fixed, continue · Stop"},
 		{Critical{Kind: CriticalNoMeans, Reason: GoalEndBotSessionMissing, Detail: "reviewer", Actions: []string{CriticalRetry, CriticalStop}},
 			"The bot reviewer lost its conversation; going on starts a new one", "Fixed, continue · Stop"},
+		{Critical{Kind: CriticalUncheckedMerge, Reason: GoalEndUncheckedMerge, PR: 7, Actions: []string{CriticalApprove, CriticalStop}},
+			"PR #7 has no checks at all: merging it needs your go-ahead", "Merge · Stop"},
+		{Critical{Kind: CriticalUncheckedMerge, Reason: GoalEndUncheckedMerge, Actions: []string{CriticalApprove, CriticalStop}},
+			"The pull request has no checks at all: merging it needs your go-ahead", "Merge · Stop"},
 		{Critical{Kind: CriticalIrreversible, Reason: "later", Actions: []string{CriticalStop}},
 			"The task cannot go on by itself", "Stop"},
 	}

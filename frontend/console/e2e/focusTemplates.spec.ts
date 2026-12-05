@@ -53,8 +53,8 @@ test('a writing task in goal mode runs outline, draft and revise to the end with
   await expect(picker.locator('option')).toHaveText(['Development', 'Writing', 'Research', 'Web app'])
   await picker.selectOption('writing')
   await expect(page.getByTestId('focus-new-template-stages')).toContainText('Stages: Outline → Draft → Revise')
-  await page.getByTestId('focus-new-goal-mode').check()
-  await expect(page.getByTestId('focus-new-goal-hint')).toBeVisible()
+  await expect(page.getByTestId('focus-new-autonomy-auto')).toBeChecked()
+  await expect(page.getByTestId('focus-new-autonomy-hint')).toBeVisible()
   await page.getByTestId('focus-new-start').click()
 
   await expect(page).toHaveURL(/\/console\/focus\/[^/]+$/)

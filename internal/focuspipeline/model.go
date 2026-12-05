@@ -636,6 +636,10 @@ func (p Pipeline) clone() Pipeline {
 			at := *g.EndedAt
 			g.EndedAt = &at
 		}
+		if g.ResumeAt != nil {
+			at := *g.ResumeAt
+			g.ResumeAt = &at
+		}
 		out.GoalMode = &g
 	}
 	if p.Critical != nil {

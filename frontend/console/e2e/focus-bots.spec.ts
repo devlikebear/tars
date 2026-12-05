@@ -82,6 +82,7 @@ test('a task with bots: started at the desk with its team, every stage in its bo
     await expect(team).toContainText('leader')
     await expect(team).toContainText('Same team as usual (maker)')
     await expect(team).toContainText('Same team as usual (reviewer)')
+    await page.getByTestId('focus-new-autonomy-ask').check()
     await page.getByTestId('focus-new-start').click()
     await expect(page).toHaveURL(/\/console\/focus\/[^/]+$/)
     const task = sessionId(page)

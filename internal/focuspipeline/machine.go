@@ -265,7 +265,7 @@ func applyTurn(p Pipeline, ev Event, now time.Time) (Pipeline, Action) {
 	// more. Asked before this turn's cards land on top of the last one.
 	p.PendingTurn = ""
 	if p.GoalMode != nil {
-		p.GoalMode.Failures = 0
+		p.GoalMode.Failures, p.GoalMode.LimitRetries = 0, 0
 	}
 	priorNotice := lastCardIsFormatNotice(p)
 	asking := p.asksBeforePlan(b)

@@ -134,6 +134,11 @@ func criticalWhy(c Critical, ko bool) string {
 		return fmt.Sprintf(pick(ko, "The bot %s cannot run: its engine is unavailable", "봇 %s을(를) 실행할 수 없다: 엔진을 쓸 수 없음"), orDash(quote))
 	case GoalEndBotSessionMissing:
 		return fmt.Sprintf(pick(ko, "The bot %s lost its conversation; going on starts a new one", "봇 %s의 대화가 사라졌다. 계속하면 새 대화로 시작한다"), orDash(quote))
+	case GoalEndUncheckedMerge:
+		if c.PR > 0 {
+			return fmt.Sprintf(pick(ko, "PR #%d has no checks at all: merging it needs your go-ahead", "PR #%d에 검사가 하나도 없다: 머지하려면 확인이 필요하다"), c.PR)
+		}
+		return pick(ko, "The pull request has no checks at all: merging it needs your go-ahead", "PR에 검사가 하나도 없다: 머지하려면 확인이 필요하다")
 	case GoalEndGHUnavailable:
 		// The error text is not quoted: it may name local paths.
 		return pick(ko, "gh cannot read the pull request: not installed, signed out or offline", "gh로 PR 상태를 읽을 수 없다: 없거나 로그아웃됐거나 연결이 끊김")
@@ -182,6 +187,8 @@ func criticalLabel(c Critical, action string, ko bool) string {
 	switch action {
 	case CriticalInstruct:
 		return pick(ko, "Send instructions", "지시 보내기")
+	case CriticalApprove:
+		return pick(ko, "Merge", "머지")
 	case CriticalStop:
 		if c.Kind == CriticalPRClosed {
 			return pick(ko, "End the task", "여기서 끝냄")

@@ -912,3 +912,24 @@ export function e2ePassedNotice(card: Pick<FocusCard, 'kind' | 'title' | 'payloa
   })
   return { title: text.e2ePassed, checks }
 }
+
+// How much a new task decides by itself (the new-task screen's choice).
+// 'auto' is the default: goal mode from the start, the plan gate included.
+// 'plan' keeps the plan gate for the developer and turns goal mode on when
+// they approve it. 'ask' leaves every gate to them.
+export const FOCUS_AUTONOMY_LEVELS = ['auto', 'plan', 'ask'] as const
+export type FocusAutonomy = (typeof FOCUS_AUTONOMY_LEVELS)[number]
+
+// autonomyRequest is what a level adds to the create request. Goal mode
+// always comes with critical stops: it holds and calls the developer where
+// it used to end and leave every later gate waiting.
+export function autonomyRequest(level: FocusAutonomy): { goal_mode?: true; goal_mode_after_plan?: true; critical_stops?: true } {
+  switch (level) {
+    case 'auto':
+      return { goal_mode: true, critical_stops: true }
+    case 'plan':
+      return { goal_mode_after_plan: true, critical_stops: true }
+    default:
+      return {}
+  }
+}
