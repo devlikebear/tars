@@ -18,6 +18,7 @@
   import FocusAddFinding from './FocusAddFinding.svelte'
   import FocusCritical from './FocusCritical.svelte'
   import FocusDeck from './FocusDeck.svelte'
+  import FocusDecided from './FocusDecided.svelte'
   import FocusGraph from './FocusGraph.svelte'
   import FocusStepper from './FocusStepper.svelte'
 
@@ -427,6 +428,16 @@
       triage={triageProgress(pipeline)}
       {pipeline}
     />
+
+    {#if pipeline}
+      <FocusDecided
+        {pipeline}
+        busy={store.busy}
+        compact={remote}
+        onReopen={store.canReopen ? (card, note) => void store.reopen(card.id, note) : undefined}
+        onNote={store.canInstruct ? (card, note) => void store.noteOnCard(card.id, note) : undefined}
+      />
+    {/if}
 
     {#if addFindingTo}
       <FocusAddFinding kind={addFindingTo} busy={store.busy} onAdd={(finding) => store.addFinding(finding)} />
