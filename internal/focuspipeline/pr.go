@@ -411,14 +411,17 @@ func applyProbe(p Pipeline, ev Event, now time.Time) (Pipeline, Action, error) {
 		if next.PRUnavailable == "" {
 			next.PRUnavailable = NoticeGHUnavailable
 		}
+		if next.CriticalStops {
+			next.PRUnavailableRun++
+		}
 		if !next.hasNotice(NoticeGHUnavailable) {
 			next.addCard(CardNotice, 0, NoticeGHUnavailable, map[string]string{"error": probe.Error}, now)
 		}
 	case ProbeNone:
-		next.PRUnavailable = ""
+		next.PRUnavailable, next.PRUnavailableRun = "", 0
 		next.nothingFound(now)
 	case ProbeFound:
-		next.PRUnavailable = ""
+		next.PRUnavailable, next.PRUnavailableRun = "", 0
 		if !next.acceptPR(probe) {
 			// Another PR than this pipeline's: an old closed or merged one
 			// of a reused branch name, or a different number.

@@ -437,6 +437,7 @@ func newFocusPipelineHandler(sessions *session.Store, worktrees *chatWorktrees, 
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/cleanup", api.cleanup)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/qa", api.qa)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/goal", api.goal)
+	mux.HandleFunc("POST /v1/focus/pipelines/{id}/critical", api.critical)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/plan", api.planEdit)
 	mux.HandleFunc("GET /v1/focus/templates", api.templates)
 	mux.HandleFunc("GET /v1/focus/folders", api.folders)
@@ -479,6 +480,10 @@ type focusCreateRequest struct {
 	// task start`, docs/decisions/beside-claude-code.md). Admin only, like
 	// GoalMode.
 	GoalModeAfterPlan bool `json:"goal_mode_after_plan,omitempty"`
+	// CriticalStops has goal mode hold at a critical stop and go on once
+	// it is answered, instead of ending (focus_critical.go). Needs GoalMode
+	// or GoalModeAfterPlan. Off unless asked for.
+	CriticalStops bool `json:"critical_stops,omitempty"`
 	// HandedOff marks a task another agent handed off (`tars task start`):
 	// the pipeline then keeps each check's exit code for it to read back.
 	HandedOff *focuspipeline.HandedOff `json:"handed_off,omitempty"`
@@ -576,6 +581,9 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 	kind := strings.TrimSpace(req.Kind)
 	if kind != "" && kind != focuspipeline.KindRelease {
 		return http.StatusBadRequest, map[string]any{"error": "unknown pipeline kind"}
+	}
+	if req.CriticalStops && !req.GoalMode && !req.GoalModeAfterPlan {
+		return http.StatusBadRequest, map[string]any{"error": "critical_stops needs goal_mode or goal_mode_after_plan"}
 	}
 	if a.worktrees == nil {
 		return http.StatusServiceUnavailable, map[string]any{"error": "sessions in folders are unavailable"}
@@ -696,6 +704,7 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 	p.SaveVersion = req.saveVersion
 	p.GoalAfterPlan = req.goalAfterPlan || (req.GoalModeAfterPlan && !req.GoalMode)
 	p.HandedOff = handedOff
+	p.CriticalStops = req.CriticalStops
 	if req.GoalMode {
 		p = focuspipeline.StartGoal(p, req.GoalMaxPushes, a.now())
 	}
@@ -804,6 +813,8 @@ type focusListItem struct {
 	// rule (lib/focus.ts pipelinePhase), so a list reader does not fetch
 	// every pipeline to tell running ones from finished ones.
 	Phase string `json:"phase"`
+	// Critical is the critical stop goal mode holds at (focus_critical.go).
+	Critical *focuspipeline.Critical `json:"critical,omitempty"`
 }
 
 // focusListPhase reads a pipeline's phase from its current stage: active,
@@ -858,6 +869,7 @@ func (a *focusAPI) list(w http.ResponseWriter, _ *http.Request) {
 			Waiting:      focusListWaitingOf(p),
 			QASessionID:  p.QASessionID,
 			Phase:        focusListPhase(p),
+			Critical:     focusHeldCritical(p),
 		})
 	}
 	writeJSON(w, http.StatusOK, out)

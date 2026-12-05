@@ -159,7 +159,14 @@ func (d *focusDriver) goalStep(sessionID string) {
 	case focuspipeline.GoalWait:
 		return
 	case focuspipeline.GoalEnd:
+		if c, ok := focuspipeline.HoldFor(p, step); ok {
+			d.holdGoal(sessionID, c)
+			return
+		}
 		d.endGoal(sessionID, step.Reason)
+		return
+	case focuspipeline.GoalRelease:
+		d.releaseCritical(sessionID, "gone")
 		return
 	case focuspipeline.GoalInterrupt:
 		if _, _, err := store.Update(sessionID, func(p focuspipeline.Pipeline) (focuspipeline.Pipeline, error) {

@@ -44,6 +44,8 @@ const (
 	GoalNudge     = "nudge"     // send a turn: the pipeline sits idle
 	GoalInterrupt = "interrupt" // an owed step was dropped: raise the gate
 	GoalEnd       = "end"       // goal mode is over
+	// GoalRelease: a held pipeline's critical stop is gone (CriticalStale).
+	GoalRelease = "release"
 )
 
 // Reasons goal mode ends.
@@ -159,6 +161,9 @@ type GoalMode struct {
 	// mode for goal mode, and RestorePermission what it had before.
 	PermissionSet     bool   `json:"permission_set,omitempty"`
 	RestorePermission string `json:"restore_permission,omitempty"`
+	// Held says goal mode waits at a critical stop (Pipeline.Critical): it
+	// is on and decides nothing until the stop is released.
+	Held bool `json:"held,omitempty"`
 }
 
 // GoalRetryMark is what goal mode saw when it retried a blocked gate: the
@@ -236,6 +241,7 @@ func EndGoal(p Pipeline, reason string, now time.Time) (Pipeline, bool) {
 	// The server puts the session's permission mode back (it read what to
 	// restore before this).
 	next.GoalMode.PermissionSet, next.GoalMode.RestorePermission = false, ""
+	next.GoalMode.Held, next.Critical = false, nil
 	switch reason {
 	case GoalEndExhausted, GoalEndPRClosed, GoalEndE2EFailed, GoalEndUsageLimit, GoalEndBotUnavailable, GoalEndBotSessionMissing, GoalEndRepeatedQuestion, GoalEndNoProgress, GoalEndCancelled:
 		payload := map[string]any{
@@ -348,6 +354,14 @@ func NextGoalStep(p Pipeline, now time.Time) GoalStep {
 	if Finished(p) {
 		return GoalStep{Kind: GoalEnd, Reason: GoalEndFinished}
 	}
+	if p.GoalMode.Held {
+		// At a critical stop: nothing is decided until a person answers
+		// it, or what it stood on is gone.
+		if CriticalStale(p) {
+			return GoalStep{Kind: GoalRelease}
+		}
+		return wait
+	}
 	g := *p.GoalMode
 	spent := g.Pushes >= g.MaxPushes
 	stalled := now.Sub(p.UpdatedAt) >= GoalStallGrace
@@ -399,6 +413,10 @@ func NextGoalStep(p Pipeline, now time.Time) GoalStep {
 		return GoalStep{Kind: GoalInterrupt}
 	}
 	if p.goalWaitsOnPR() {
+		if p.CriticalStops && p.PRUnavailableRun >= CriticalGHProbes {
+			// Waiting on facts gh cannot bring: no wait ends this.
+			return GoalStep{Kind: GoalEnd, Reason: GoalEndGHUnavailable}
+		}
 		return wait
 	}
 	if len(p.Cards) == 0 && p.Current == StagePlan {
@@ -446,6 +464,9 @@ func goalBlockedStep(p Pipeline, g GoalMode, spent bool, now time.Time) GoalStep
 		return GoalStep{Kind: GoalEnd, Reason: GoalEndE2EFailed}
 	}
 	if p.UsageLimitStop() != nil {
+		if p.CriticalStops && SpendLimitError(fact.Error) {
+			return GoalStep{Kind: GoalEnd, Reason: GoalEndSpendLimit}
+		}
 		return GoalStep{Kind: GoalEnd, Reason: GoalEndUsageLimit}
 	}
 	if fact.BotUnavailable {
