@@ -71,12 +71,22 @@ What vibe mode taught stays: **every automatic decision can be taken back or add
 - **Same failure twice, switch engine once.** When `GoalCheckRetry` would end goal mode, and the pipeline has a second engine available, the next retry goes to it (a bot with the other engine, through the existing bot assignment). Only if that also fails is it critical (§3.4).
 - Fix limits count agent findings only; a finding the developer added never trips `pr_fix_limit` (dogfooding note #13).
 
-### 5. Trust through checks the agent writes and the server runs
+### 5. End-to-end checks are delegated, and a pass leaves a script behind
 
-The rule that no model decides whether work is done stays. What changes is who writes the checks:
+TARS does not rebuild computer use. Its own `computer_use` reads accessibility trees with a light model; what makes Claude's and Aside's agents good is their models and their browsers, which TARS reaches by calling them. So end-to-end checking is **delegated to a checker**, chosen by what is checked:
 
-- A **checker bot** (Claude Code or Codex with its browser tools) runs the app, explores the change, and writes a **Playwright test or agent-browser script** into the repository.
-- That test is added to the pipeline's pinned verify list (tightening-only, like `RepoVerify`), so its exit code decides, and it stays in the repository for later runs.
+| Target | Checker | How it is called |
+| --- | --- | --- |
+| A web app on a local address | **Aside** (first choice) | `aside exec --incognito --json --permission guard`, the start URL limited to loopback, `*.localhost`, `*.test` (`aside.LocalStartURL`, as `@Browser` goals already do). `--incognito` keeps the run out of the developer's signed-in sessions |
+| A web app, no Aside | Claude Code | `claude -p --chrome` with the same origin limit in the prompt |
+| A native app | Claude Code or Codex with computer use | A checker bot turn; never the TARS `computer_use` loop, which stays for chat |
+
+A checker answers with a fixed last line, `VERDICT: PASS` or `VERDICT: FAIL: <screen>: expected …, saw …`, as `@Browser` goals do today. What changes from `focus-mode.md`'s "no model decides":
+
+- **FAIL blocks.** It becomes a finding card with the checker's reproduction steps, and the fix turn gets them. A FAIL is never ignored by goal mode.
+- **PASS must leave a script.** In the same run the checker writes a Playwright test or agent-browser script for what it just checked, into the repository. The pipeline adds it to its pinned verify list (tightening-only, like `RepoVerify`), runs it, and only its exit code passes the stage. A PASS with no script that passes is a FAIL. So every delegated check turns into a cheap, repeatable one, and the next run does not need the checker for it.
+- **No answer is not a pass.** A rate limit, an Aside model error or a timeout is `Incomplete`: retried twice, then a critical stop if the pipeline has no other checker (today it is skipped; that changes under goal mode, which would otherwise merge unchecked work).
+- **It runs on by default** for pipelines whose template touches a web UI (`touchesWebUI`) when a checker is installed. The old reasons for keeping e2e off (driving the developer's real desktop, accessibility trees blind to images, goal mode retrying an impossible goal) do not hold for an incognito Aside window on a local address with a retry cap.
 - Verify promotion (ADR §5.4) keeps deciding which recurring checks become permanent.
 
 ### 6. Several tasks at once, not several agents in one task
@@ -104,7 +114,7 @@ Collecting development memory from Claude Code, Codex and Gemini sessions, and t
 | Area | Class |
 | --- | --- |
 | Focus pipeline, goal mode, checks, templates, bots on stages, second opinion, execution tier, harness and verify promotion | Core |
-| Task queue, critical list, CI log fetch, engine switch, checker bot, template versions | Core (new) |
+| Task queue, critical list, CI log fetch, engine switch, delegated end-to-end checks, template versions | Core (new) |
 | `tars task`, `/tars` | Core: the side door |
 | Unattended approvals, desktop tray, phone app, Telegram | Core |
 | Settings, readiness, onboarding, `tars doctor` | Maintained |
@@ -116,7 +126,7 @@ Collecting development memory from Claude Code, Codex and Gemini sessions, and t
 2. **Focus only.** Console default, hidden screens, the setting, the phone's Projects tab.
 3. **Templates that learn.** Evidence, proposals, versions, rollback.
 4. **Codex CLI engine and engine switch.**
-5. **Checker bot.**
+5. **Delegated end-to-end checks.** Aside, Claude Code `--chrome`, computer use; PASS leaves a script.
 6. **Task queue.**
 
 Done for phase 1: the maintainer starts a TARS task in the morning and finds it merged or stopped with a three-line reason, without having been asked anything else.
