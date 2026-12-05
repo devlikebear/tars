@@ -3,6 +3,7 @@ import type {
   FocusActionResult,
   FocusAnswerReport,
   FocusCardState,
+  FocusCriticalAction,
   FocusFindingInput,
   FocusGateAction,
   FocusListItem,
@@ -185,6 +186,13 @@ export function focusStop(sessionId: string): Promise<FocusActionResult> {
 // or a turn is running.
 export function focusResume(sessionId: string): Promise<FocusActionResult> {
   return postAction(`${pipelinePath(sessionId)}/resume`, {})
+}
+
+// focusCritical answers the critical stop a pipeline is held at with one of
+// the answers it lists; instruct carries the developer's words. 409 when
+// it is not held (answered meanwhile).
+export function focusCritical(sessionId: string, action: FocusCriticalAction, note?: string): Promise<FocusActionResult> {
+  return postAction(`${pipelinePath(sessionId)}/critical`, note ? { action, note } : { action })
 }
 
 // focusCleanup finishes a stopped or finished pipeline's session worktree
