@@ -21,6 +21,7 @@
   import FocusDecided from './FocusDecided.svelte'
   import FocusGraph from './FocusGraph.svelte'
   import FocusStepper from './FocusStepper.svelte'
+  import { consoleMode } from '../../lib/stores/consoleMode.svelte'
 
   interface Props {
     sessionId: string
@@ -270,7 +271,7 @@
       {/if}
     </div>
     <div class="focus-header-actions">
-      {#if !remote}
+      {#if !remote && consoleMode.expert}
         <button
           type="button"
           class="btn btn-secondary btn-sm"

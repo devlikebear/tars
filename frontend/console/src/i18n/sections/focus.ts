@@ -14,6 +14,16 @@ export const focusEn = {
     stage: 'Stage',
     advanced: 'Open the board',
   },
+  setup: {
+    title: 'Set up TARS',
+    body: 'TARS needs an AI to work with. Claude Code on this computer is the usual one: TARS sets it up on every tier and starts again.',
+    useClaudeCode: 'Use Claude Code',
+    working: 'Setting TARS up to work with Claude Code. This takes a few seconds.',
+    failed: 'TARS could not finish setting itself up.',
+    timeout: 'TARS is taking longer than usual to start again.',
+    retry: 'Try again',
+    byHand: 'Choose another AI',
+  },
   newTask: {
     title: 'New task',
     folder: 'Folder',
@@ -595,6 +605,16 @@ export const focusKo: FocusTranslations = {
     finished: '완료',
     stage: '단계',
     advanced: '세션 보드 열기',
+  },
+  setup: {
+    title: 'TARS 설정',
+    body: 'TARS가 함께 일할 AI가 필요합니다. 보통은 이 컴퓨터의 Claude Code를 씁니다. TARS가 모든 tier에 설정하고 다시 시작합니다.',
+    useClaudeCode: 'Claude Code 쓰기',
+    working: 'TARS가 Claude Code로 일하도록 설정하고 있습니다. 몇 초면 끝납니다.',
+    failed: 'TARS가 설정을 마치지 못했습니다.',
+    timeout: 'TARS가 다시 시작하는 데 평소보다 오래 걸리고 있습니다.',
+    retry: '다시 시도',
+    byHand: '다른 AI 고르기',
   },
   newTask: {
     title: '새 작업',

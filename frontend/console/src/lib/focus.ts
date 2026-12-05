@@ -582,33 +582,58 @@ export function defaultModeRedirect(mode: unknown, route: { view: string }): str
   return null
 }
 
-// setupRedirect is where a server that still needs setup sends the console:
-// a new install (console_default_mode easy, from the skeleton config) to
-// easy mode, which sets itself up; anything else to the wizard. Easy mode
-// and the wizard themselves stay where they are. Without expert mode the
-// console has only easy mode, so that is where setup happens.
-export function setupRedirect(mode: unknown, route: { view: string }, expert = true): string | null {
-  if (route.view === 'onboarding' || route.view === 'easy') return null
-  return mode === 'easy' || !expert ? '/console/easy' : '/console/onboarding'
+// focusHomeRoute: the focus board itself — not a pipeline, the release train,
+// the templates or the settings screen.
+function focusHomeRoute(route: { view: string; sessionId?: string; release?: boolean; templates?: boolean; settings?: boolean }): boolean {
+  return route.view === 'focus' && !route.sessionId && !route.release && !route.templates && !route.settings
 }
 
-// --- Vibe mode only ---
+// setupRedirect is where a server that still needs setup sends the console.
+// The focus board sets TARS up (FocusSetup.svelte, the easy setup route): a
+// new install (console_default_mode focus, from the skeleton config) and a
+// console showing focus mode only open there. With every screen shown, easy
+// mode still sets itself up, and any other mode goes to the wizard. The
+// wizard and easy mode stay where they are.
+export function setupRedirect(
+  mode: unknown,
+  route: { view: string; sessionId?: string; release?: boolean; templates?: boolean; settings?: boolean },
+  expert = true,
+): string | null {
+  if (route.view === 'onboarding' || route.view === 'easy') return null
+  if (!expert || mode === 'focus') return focusHomeRoute(route) ? null : '/console/focus'
+  return mode === 'easy' ? '/console/easy' : '/console/onboarding'
+}
 
-// expertModeFromHealth reads console_expert_mode from /v1/healthz. Only an
-// explicit true opens the workbench: a missing field (or an unreadable
-// health check) is vibe mode only, the default since 2026-11-24.
+// --- Focus mode only ---
+
+// expertModeFromHealth reads console_expert_mode ("Show all screens") from
+// /v1/healthz. Only an explicit true shows every screen: a missing field (or
+// an unreadable health check) is focus mode only, the default since
+// 2026-12 (docs/decisions/focus-first-autonomy.md §2; before, off meant vibe
+// mode only).
 export function expertModeFromHealth(health: { console_expert_mode?: unknown } | null | undefined): boolean {
   return health?.console_expert_mode === true
 }
 
-// vibeOnlyRedirect is where the console goes when expert mode is off and the
-// route is not vibe mode's: every workbench and focus address opens
-// /console/easy. The setup wizard stays reachable — easy mode's Start screen
-// sends someone there to choose an AI when none is set.
-export function vibeOnlyRedirect(expert: boolean, route: { view: string }): string | null {
+// focusOnlyRedirect is where the console goes when "Show all screens" is off
+// and the route is not one focus mode keeps: every workbench and system
+// address opens /console/focus. The setup wizard stays reachable (the focus
+// board's setup offers it), and so does vibe mode by its own address: it is
+// frozen, not removed, and nothing links to it. A chat address naming a
+// session is left alone here: App.svelte opens that session's pipeline, or
+// the board when it has none (chatLinkAddress).
+export function focusOnlyRedirect(expert: boolean, route: { view: string; sessionId?: string }): string | null {
   if (expert) return null
-  if (route.view === 'easy' || route.view === 'onboarding') return null
-  return '/console/easy'
+  if (route.view === 'focus' || route.view === 'onboarding' || route.view === 'easy') return null
+  if (route.view === 'chat' && route.sessionId) return null
+  return '/console/focus'
+}
+
+// chatLinkSession is the session a chat address names when the console has
+// to find its pipeline: only with focus mode only, on a server that is set
+// up. '' for every other address.
+export function chatLinkSession(expert: boolean, needsSetup: boolean, route: { view: string; sessionId?: string }): string {
+  return !expert && !needsSetup && route.view === 'chat' ? route.sessionId ?? '' : ''
 }
 
 // --- Deck cursor ---
@@ -670,7 +695,7 @@ export function focusOwnsShortcut(action: string, route: { view: string; session
 
 export function focusChromeHidden(route: { view: string }, expert = true): boolean {
   // Easy mode hides the workbench's navigation too: its one way out is its
-  // own "expert mode" link, shown only in expert mode. Without expert mode
+  // own "expert mode" link, shown only in expert mode. With focus mode only
   // there is no workbench navigation to show on any route.
   return !expert || route.view === 'focus' || route.view === 'easy'
 }
