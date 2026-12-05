@@ -2,6 +2,8 @@ package tarsserver
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -48,13 +50,16 @@ func focusIrreversibleGuarded(p focuspipeline.Pipeline) bool {
 	return p.CriticalStops && p.GoalActive()
 }
 
-// pushMarksDir is where a session's pre-push hook leaves its marks.
+// pushMarksDir is where a session's pre-push hook leaves its marks. The
+// folder is named by a hash of the session id, so no text a request
+// carries ever becomes part of a path.
 func (d *focusDriver) pushMarksDir(sessionID string) string {
 	shared := d.sharedDir()
-	if shared == "" || strings.ContainsAny(sessionID, `/\`) || sessionID == "" || sessionID == "." || sessionID == ".." {
+	if shared == "" || strings.TrimSpace(sessionID) == "" {
 		return ""
 	}
-	return filepath.Join(shared, "focus-push", sessionID)
+	sum := sha256.Sum256([]byte(sessionID))
+	return filepath.Join(shared, "focus-push", hex.EncodeToString(sum[:12]))
 }
 
 // irreversibleGuard is the guard for a turn about to run on sessionID in

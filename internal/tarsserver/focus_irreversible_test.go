@@ -170,7 +170,10 @@ func TestFocusIrreversibleHooks(t *testing.T) {
 	g := d.irreversibleGuard(context.Background(), id, repo)
 	env := strings.Join(g.env, "\n")
 	hooks := filepath.Join(store.WorkspaceDir(), "_shared", "focus-hooks")
-	marks := filepath.Join(store.WorkspaceDir(), "_shared", "focus-push", id)
+	marks := d.pushMarksDir(id)
+	if filepath.Dir(marks) != filepath.Join(store.WorkspaceDir(), "_shared", "focus-push") || strings.Contains(marks, id) {
+		t.Fatalf("marks = %s", marks)
+	}
 	for _, want := range []string{"=core.hooksPath", "=" + hooks, focusprobe.HookEnvBin + "=/opt/tars/bin/tars", focusprobe.HookEnvMarks + "=" + marks, filepath.Join(".git", "hooks")} {
 		if !strings.Contains(env, want) {
 			t.Fatalf("env lacks %q:\n%s", want, env)
@@ -273,7 +276,7 @@ func TestFocusShellCommand(t *testing.T) {
 		t.Fatal("shortOID")
 	}
 	var d focusDriver
-	if d.pushMarksDir("../x") != "" || d.pushMarksDir("x") != "" {
-		t.Fatal("marks dir without a workspace or with an escaping id")
+	if d.pushMarksDir("x") != "" {
+		t.Fatal("marks dir without a workspace")
 	}
 }
