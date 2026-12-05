@@ -57,8 +57,8 @@ type Status struct {
 	Pending  int
 	Queued   int
 	Snapshot activity.Snapshot
-	// Vibe: the console has vibe mode only (consolemode.Vibe).
-	Vibe bool
+	// Focus: the console has focus mode only (consolemode.Focus).
+	Focus bool
 }
 
 // Waiting counts every question waiting for an answer.
@@ -72,8 +72,8 @@ type Observation struct {
 	Reachable bool
 	// NeedsSetup: healthz reported setup-only mode.
 	NeedsSetup bool
-	// Vibe: healthz reported that the console has vibe mode only.
-	Vibe bool
+	// Focus: healthz reported that the console has focus mode only.
+	Focus bool
 	// Unauthorized: the activity call was refused for the token.
 	Unauthorized bool
 	// Snapshot is the activity, when it could be read.
@@ -98,7 +98,7 @@ func StatusOf(o Observation) Status {
 	default:
 		st.State = Idle
 	}
-	st.Vibe = o.Reachable && o.Vibe
+	st.Focus = o.Reachable && o.Focus
 	return st
 }
 
@@ -128,7 +128,7 @@ func (s Status) Tooltip() string {
 	case NeedsInput:
 		return fmt.Sprintf("TARS — %s waiting for approval", plural(s.Waiting(), "request", "requests"))
 	case Running:
-		if s.Vibe {
+		if s.Focus {
 			return fmt.Sprintf("TARS — %d running", s.Running)
 		}
 		return fmt.Sprintf("TARS — %s running", plural(s.Running, "chat", "chats"))
@@ -196,13 +196,13 @@ type Item struct {
 	Children  []Item
 }
 
-// RecentProjects is how many projects the vibe mode menu lists.
-const RecentProjects = 8
+// RecentTasks is how many tasks the focus mode menu lists.
+const RecentTasks = 8
 
 // Menu is the tray menu for status. sessions are the recent chats, offered
-// in expert mode. projects are all the projects, newest change first; vibe
-// mode offers the first of them and calls a session by its project's name.
-func Menu(status Status, sessions []activity.Session, projects []activity.Project) []Item {
+// in expert mode. tasks are all the focus tasks, newest change first; focus
+// mode only offers the first of them and calls a session by its task's name.
+func Menu(status Status, sessions []activity.Session, tasks []activity.Task) []Item {
 	items := []Item{{Label: status.Tooltip(), Disabled: true}, {Separator: true}}
 	items = append(items, Item{Label: "Open TARS", Action: Action{Kind: ShowConsole, Path: "/console"}})
 
@@ -218,21 +218,21 @@ func Menu(status Status, sessions []activity.Session, projects []activity.Projec
 	if len(status.Snapshot.Pending) > 0 || len(status.Snapshot.Queued) > 0 {
 		items = append(items, Item{Separator: true}, Item{Label: "Waiting for approval", Disabled: true})
 		for _, a := range status.Snapshot.Pending {
-			items = append(items, approvalItem(a, aboutSession(status.Vibe, projects, a.SessionID, a.Session)))
+			items = append(items, approvalItem(a, aboutSession(status.Focus, tasks, a.SessionID, a.Session)))
 		}
 		for _, q := range status.Snapshot.Queued {
-			items = append(items, queuedItem(q, aboutSession(status.Vibe, projects, q.SessionID, q.Session)))
+			items = append(items, queuedItem(q, aboutSession(status.Focus, tasks, q.SessionID, q.Session)))
 		}
 	}
 	if len(status.Snapshot.Running) > 0 {
 		items = append(items, Item{Separator: true}, Item{Label: "Running", Disabled: true})
 		for _, r := range status.Snapshot.Running {
-			about := aboutSession(status.Vibe, projects, r.SessionID, r.Session)
+			about := aboutSession(status.Focus, tasks, r.SessionID, r.Session)
 			items = append(items, Item{Label: "  " + about.name, Action: about.open.Action})
 		}
 	}
-	if status.Vibe {
-		return append(items, vibeItems(status, projects)...)
+	if status.Focus {
+		return append(items, focusItems(status, tasks)...)
 	}
 	if len(sessions) > 0 {
 		recent := Item{Label: "Recent chats"}
@@ -252,22 +252,21 @@ func Menu(status Status, sessions []activity.Session, projects []activity.Projec
 	)
 }
 
-// vibeItems ends the vibe mode menu: projects in place of chats, and no
-// entry that leads to the workbench.
-func vibeItems(status Status, projects []activity.Project) []Item {
+// focusItems ends the focus mode only menu: tasks in place of chats, and
+// no entry that leads to the workbench.
+func focusItems(status Status, tasks []activity.Task) []Item {
 	items := []Item{{Separator: true}}
-	if len(projects) > 0 {
-		recent := Item{Label: "Recent projects"}
-		for _, p := range projects[:min(len(projects), RecentProjects)] {
-			recent.Children = append(recent.Children, Item{Label: titleOr(p.Name, p.ID), Action: Action{Kind: ShowConsole, Path: consolemode.ProjectPath(p.ID)}})
+	if len(tasks) > 0 {
+		recent := Item{Label: "Recent tasks"}
+		for _, t := range tasks[:min(len(tasks), RecentTasks)] {
+			recent.Children = append(recent.Children, Item{Label: titleOr(t.Name(), t.SessionID), Action: Action{Kind: ShowConsole, Path: consolemode.TaskPath(t.SessionID)}})
 		}
 		items = append(items, recent)
 	}
-	// Open TARS leads to setup; there are no projects before it is done.
+	// Open TARS leads to setup; there are no tasks before it is done.
 	setup := status.State == Setup
 	return append(items,
-		Item{Label: "New project", Disabled: setup, Action: Action{Kind: ShowConsole, Path: consolemode.NewProjectPath}},
-		Item{Label: "All projects", Disabled: setup, Action: Action{Kind: ShowConsole, Path: consolemode.ProjectsPath}},
+		Item{Label: "Focus board", Disabled: setup, Action: Action{Kind: ShowConsole, Path: consolemode.BoardPath}},
 		Item{Separator: true},
 		Item{Label: "Check for updates…", Action: Action{Kind: CheckUpdates}},
 		Item{Label: "Quit", Action: Action{Kind: Quit}},
@@ -280,14 +279,14 @@ type sessionEntry struct {
 	open Item
 }
 
-func aboutSession(vibe bool, projects []activity.Project, id, title string) sessionEntry {
-	if !vibe {
+func aboutSession(focus bool, tasks []activity.Task, id, title string) sessionEntry {
+	if !focus {
 		return sessionEntry{name: titleOr(title, id), open: Item{Label: "Open chat", Action: chatAction(id)}}
 	}
-	open := Item{Label: "Open projects", Action: Action{Kind: ShowSession, SessionID: id}}
-	if p, ok := activity.ProjectOf(projects, id); ok {
-		open.Label = "Open project"
-		return sessionEntry{name: titleOr(p.Name, p.ID), open: open}
+	open := Item{Label: "Open the board", Action: Action{Kind: ShowSession, SessionID: id}}
+	if t, ok := activity.TaskOf(tasks, id); ok {
+		open.Label = "Open task"
+		return sessionEntry{name: titleOr(t.Name(), t.SessionID), open: open}
 	}
 	return sessionEntry{name: titleOr(title, id), open: open}
 }

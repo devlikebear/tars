@@ -36,14 +36,14 @@ const (
 	// pollEvery is how often the tray re-reads the server when nothing
 	// prompts it sooner; the event stream prompts it on each new question.
 	pollEvery = 3 * time.Second
-	// sessionsEvery is how often the recent chats, or in vibe mode the
-	// projects, are read again.
+	// sessionsEvery is how often the recent chats, or in focus mode only
+	// the tasks, are read again.
 	sessionsEvery = 20 * time.Second
 	// recentChats is how many chats the submenu lists.
 	recentChats = 8
-	// projectsTimeout bounds the fresh look at the projects when something
+	// tasksTimeout bounds the fresh look at the tasks when something
 	// about a session is clicked; after it the last list decides.
-	projectsTimeout = 2 * time.Second
+	tasksTimeout = 2 * time.Second
 	// notificationPrefix keeps approval notification IDs apart from others.
 	notificationPrefix = "tars-approval-"
 	// chatWidth and chatHeight are a chat window's size the first time it
@@ -78,8 +78,8 @@ type shell struct {
 	approvals tray.Approvals
 	queued    tray.QueuedApprovals
 
-	// projects are the vibe mode projects, read only in vibe mode.
-	projects *activity.ProjectList
+	// tasks are the focus tasks, read only in focus mode only.
+	tasks *activity.TaskList
 
 	// windows is where the console window and the chat windows were.
 	windows *winstate.Store
@@ -127,7 +127,7 @@ func newShell(cfg server.Config) *shell {
 		updateNow: make(chan struct{}, 1),
 		chats:     map[string]*application.WebviewWindow{},
 	}
-	s.projects = activity.NewProjectList(s.client.Projects)
+	s.tasks = activity.NewTaskList(s.client.Tasks)
 	// Without a config dir the places are kept for this run only.
 	path, _ := winstate.DefaultPath()
 	s.windows = winstate.Open(path, deeplink.ValidSessionID)
@@ -272,7 +272,7 @@ func (s *shell) restoreChatWindows() {
 }
 
 // putAwayChatWindows closes the chat windows without dropping them from the
-// saved list: a vibe mode console has no chats to show in them.
+// saved list: a focus-only console has no chats to show in them.
 func (s *shell) putAwayChatWindows() {
 	s.chatsMu.Lock()
 	defer s.chatsMu.Unlock()
@@ -423,27 +423,27 @@ func (s *shell) showConsole(path string) {
 }
 
 // showSession brings the window up on the screen that shows session id. In
-// vibe mode it reads the projects again first, since the session may be
+// focus mode only it reads the tasks again first, since the session may be
 // newer than the last list; if it cannot, that list decides.
 func (s *shell) showSession(id string) {
 	s.mu.Lock()
 	mode := s.mode
 	s.mu.Unlock()
-	var projects []activity.Project
-	if mode == consolemode.Vibe {
-		ctx, cancel := context.WithTimeout(context.Background(), projectsTimeout)
+	var tasks []activity.Task
+	if mode == consolemode.Focus {
+		ctx, cancel := context.WithTimeout(context.Background(), tasksTimeout)
 		defer cancel()
-		projects = s.readProjects(ctx, 0)
+		tasks = s.readTasks(ctx, 0)
 	}
-	s.showConsole(consolemode.SessionPath(mode, projects, id))
+	s.showConsole(consolemode.SessionPath(mode, tasks, id))
 }
 
-func (s *shell) readProjects(ctx context.Context, maxAge time.Duration) []activity.Project {
-	projects, err := s.projects.Get(ctx, maxAge)
+func (s *shell) readTasks(ctx context.Context, maxAge time.Duration) []activity.Task {
+	tasks, err := s.tasks.Get(ctx, maxAge)
 	if err != nil {
-		s.logOnce("projects", err)
+		s.logOnce("tasks", err)
 	}
-	return projects
+	return tasks
 }
 
 func (s *shell) createTray() {
@@ -469,8 +469,8 @@ func (s *shell) applyTrayIcon(st tray.Status) {
 	s.tray.SetTooltip(st.Tooltip())
 }
 
-func (s *shell) rebuildMenu(st tray.Status, sessions []activity.Session, projects []activity.Project) {
-	items := tray.Menu(st, sessions, projects)
+func (s *shell) rebuildMenu(st tray.Status, sessions []activity.Session, tasks []activity.Task) {
+	items := tray.Menu(st, sessions, tasks)
 	key := tray.Key(items)
 	s.mu.Lock()
 	if key == s.menuKey {
@@ -607,7 +607,7 @@ func (s *shell) registerNotificationCategories() {
 
 // onNotificationResponse handles a click on an approval notification: a
 // chat question's answer, an unattended run's review, or opening the chat
-// or its project.
+// or its task.
 func (s *shell) onNotificationResponse(result notifications.NotificationResult) {
 	if result.Error != nil {
 		log.Printf("notification response: %v", result.Error)
@@ -641,7 +641,7 @@ func (s *shell) onNotificationResponse(result notifications.NotificationResult) 
 
 // onQueuedResponse handles a click on an unattended run's notification:
 // approve or reject through the ops approvals, or open the chat or its
-// project.
+// task.
 func (s *shell) onQueuedResponse(approvalID, actionID string) {
 	q, known := s.queued.Lookup(approvalID)
 	decision, isReview := tray.ReviewFor(actionID)
@@ -683,11 +683,11 @@ func (s *shell) poll() {
 	if err == nil {
 		obs.Reachable = true
 		obs.NeedsSetup = health.NeedsSetup
-		obs.Vibe = consolemode.Of(health) == consolemode.Vibe
+		obs.Focus = consolemode.Of(health) == consolemode.Focus
 		s.checkServerVersion(health.Version)
 	}
 	var sessions []activity.Session
-	var projects []activity.Project
+	var tasks []activity.Task
 	if obs.Reachable && !obs.NeedsSetup {
 		snap, err := s.client.Activity(ctx)
 		switch {
@@ -699,15 +699,15 @@ func (s *shell) poll() {
 			obs.Snapshot = snap
 		}
 		switch {
-		case !obs.Vibe:
+		case !obs.Focus:
 			sessions = s.recentSessions(ctx, obs.Unauthorized)
 		case obs.Unauthorized:
-			projects = s.projects.Last()
+			tasks = s.tasks.Last()
 		default:
-			projects = s.readProjects(ctx, sessionsEvery)
+			tasks = s.readTasks(ctx, sessionsEvery)
 		}
 	}
-	s.apply(tray.StatusOf(obs), sessions, projects)
+	s.apply(tray.StatusOf(obs), sessions, tasks)
 	if obs.Reachable {
 		s.followMode(consolemode.Of(health))
 	}
@@ -779,9 +779,9 @@ func (s *shell) recentSessions(ctx context.Context, locked bool) []activity.Sess
 	return list
 }
 
-func (s *shell) apply(st tray.Status, sessions []activity.Session, projects []activity.Project) {
+func (s *shell) apply(st tray.Status, sessions []activity.Session, tasks []activity.Task) {
 	s.mu.Lock()
-	changed := !s.statusSet || s.status.State != st.State || s.status.Running != st.Running || s.status.Pending != st.Pending || s.status.Queued != st.Queued || s.status.Vibe != st.Vibe
+	changed := !s.statusSet || s.status.State != st.State || s.status.Running != st.Running || s.status.Pending != st.Pending || s.status.Queued != st.Queued || s.status.Focus != st.Focus
 	s.status, s.statusSet = st, true
 	goConsole := st.State != tray.Offline && !s.onConsole
 	path := ""
@@ -794,7 +794,7 @@ func (s *shell) apply(st tray.Status, sessions []activity.Session, projects []ac
 	if changed {
 		s.applyTrayIcon(st)
 	}
-	s.rebuildMenu(st, sessions, projects)
+	s.rebuildMenu(st, sessions, tasks)
 	if goConsole {
 		s.window.SetURL(s.cfg.ConsoleURL(path))
 		for id, w := range s.chatWindows() {
@@ -974,11 +974,11 @@ func (s *shell) followLink(link deeplink.Link) {
 	case consolemode.ProposeChat:
 		s.proposeChatIn(link.Dir, link.Isolate)
 	case consolemode.RefuseFolder:
-		// The page stays as it is: an idea may be half typed in it.
+		// The page stays as it is: a goal may be half typed in it.
 		s.showConsole("")
 		s.app.Dialog.Info().
-			SetTitle("TARS makes the folder for you").
-			SetMessage("Each project gets a new folder of its own, so a project cannot start in a folder you choose. To start one, choose New project in the tray menu.").
+			SetTitle("Start a task on the focus board").
+			SetMessage("A new task starts on the focus board, where you choose its folder and goal. Open it from the tray menu: Focus board, then New task.").
 			AttachToWindow(s.window).
 			Show()
 	}
