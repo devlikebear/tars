@@ -193,6 +193,9 @@ func closeTriage(p *Pipeline) Action {
 			continue
 		}
 		c := p.Cards[i]
+		if c.Reversed() {
+			continue
+		}
 		if c.State != CardDecided {
 			return noAction
 		}

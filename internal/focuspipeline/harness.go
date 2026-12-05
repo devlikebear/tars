@@ -223,7 +223,7 @@ func CollectHarnessEvidence(p Pipeline) HarnessEvidence {
 				add(EvidenceItem{Kind: EvidenceCIFailure, Stage: c.Stage, Check: name, Title: c.Title, CardID: c.ID})
 				continue
 			}
-			if c.State != CardDecided || c.Decision != DecisionFix {
+			if c.State != CardDecided || c.Decision != DecisionFix || c.Reversed() {
 				continue
 			}
 			it := findingEvidence(c, f)

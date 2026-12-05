@@ -61,6 +61,7 @@
     goal: api.setFocusGoal,
     critical: api.focusCritical,
     instruct: api.focusInstruct,
+    reopen: api.focusReopen,
     ask: api.askFocusQuestion,
     activity: api.getChatActivity,
   }, typeof localStorage === 'undefined' ? null : localStorage)
@@ -421,6 +422,8 @@
       qaError={store.qaError}
       onAsk={(id, question) => store.ask(id, question)}
       onPromote={promote}
+      onReopen={store.canReopen ? (card, note) => void store.reopen(card.id, note) : undefined}
+      onNote={store.canInstruct ? (card, note) => void store.noteOnCard(card.id, note) : undefined}
       triage={triageProgress(pipeline)}
       {pipeline}
     />

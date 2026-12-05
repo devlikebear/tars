@@ -204,6 +204,12 @@ export function focusInstruct(sessionId: string, note: string, when: FocusInstru
   return postAction(`${pipelinePath(sessionId)}/instruct`, cardId ? { note, when, card_id: cardId } : { note, when })
 }
 
+// focusReopen takes a decided card's decision back. A refusal is an
+// APIRequestError whose payload carries the reason code.
+export function focusReopen(sessionId: string, cardId: string, note?: string): Promise<FocusActionResult> {
+  return postAction(`${pipelinePath(sessionId)}/cards/${encodeURIComponent(cardId)}/reopen`, note ? { note } : {})
+}
+
 // focusCleanup finishes a stopped or finished pipeline's session worktree
 // by hand: "keep" (the default) commits what it gathered to its branch and
 // removes the folder, "discard" removes the folder and its branch. 409

@@ -41,9 +41,41 @@
     onAsk?: () => void
     // The card's pipeline: a template's stages and their names.
     pipeline?: FocusPipeline | null
+    // Takes the card's decision back (note: a question's own answer);
+    // absent (a phone) hides it. Whether it can be is the server's word
+    // (pipeline.reopen).
+    onReopen?: (card: FocusCard, note?: string) => void
+    // Sends a note about the card with the next turn; absent hides it.
+    onNote?: (card: FocusCard, note: string) => void
   }
 
-  let { card, openGate, busy, onGate, onDecide, onAsk, onFresh, pipeline = null }: Props = $props()
+  let { card, openGate, busy, onGate, onDecide, onAsk, onFresh, pipeline = null, onReopen, onNote }: Props = $props()
+
+  // Taking back and noting (focus-first 1b): the server says per card
+  // whether it can be taken back now ("") or why not.
+  let reopenReason = $derived(pipeline?.reopen?.[card.id])
+  let reversedWho = $derived(card.reversed_by ? decider({ ...card, decided_by: card.reversed_by }, $t.focus.card.decider) : '')
+  let writing = $state<'' | 'note' | 'answer'>('')
+  let cardNote = $state('')
+
+  function takeBack() {
+    if (!onReopen) return
+    if (card.kind === 'decision') {
+      writing = 'answer'
+      return
+    }
+    if (card.kind === 'gate' && !confirm($t.focus.card.reopenPlanConfirm)) return
+    onReopen(card)
+  }
+
+  function sendWritten() {
+    const text = cardNote.trim()
+    if (!text) return
+    if (writing === 'answer') onReopen?.(card, text)
+    else onNote?.(card, text)
+    cardNote = ''
+    writing = ''
+  }
 
   function freshConversation(bot: string) {
     const name = pipeline ? botName(pipeline, bot) : bot
@@ -420,6 +452,36 @@
     {:else if decided && who}
       <p class="decided-line" data-testid="focus-decided-line" data-decided-by={card.decided_by ?? ''}>{who}</p>
     {/if}
+
+    {#if card.reversed_at}
+      <p class="decided-line" data-testid="focus-reversed-line">{$t.focus.card.reversed(reversedWho)}</p>
+    {/if}
+    {#if card.notes?.length}
+      <ul class="card-notes" data-testid="focus-card-notes">
+        {#each card.notes as n, i (i)}<li data-content>{n.note}</li>{/each}
+      </ul>
+    {/if}
+    {#if decided && !card.reversed_at && (onReopen || onNote)}
+      <div class="actions take-back">
+        {#if onReopen && reopenReason === ''}
+          <button type="button" class="btn btn-ghost btn-sm" disabled={busy} onclick={takeBack} data-testid="focus-reopen">{card.kind === 'decision' ? $t.focus.card.answerYourself : $t.focus.card.takeBack}</button>
+        {:else if onReopen && reopenReason}
+          <span class="reopen-reason" data-testid="focus-reopen-reason" data-reason={reopenReason}>{$t.focus.card.reopenReason[reopenReason] ?? ''}</span>
+        {/if}
+        {#if onNote}
+          <button type="button" class="btn btn-ghost btn-sm" disabled={busy} onclick={() => { writing = 'note' }} data-testid="focus-card-note">{$t.focus.card.addNote}</button>
+        {/if}
+      </div>
+      {#if writing}
+        <form class="card-note-form" onsubmit={(e) => { e.preventDefault(); sendWritten() }}>
+          <textarea rows="2" bind:value={cardNote} placeholder={writing === 'answer' ? $t.focus.card.answerPlaceholder : $t.focus.card.notePlaceholder} data-testid="focus-card-note-input"></textarea>
+          <div class="actions">
+            <button type="submit" class="btn btn-secondary btn-sm" disabled={busy || !cardNote.trim()} data-testid="focus-card-note-send">{$t.focus.screen.send}</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick={() => { writing = ''; cardNote = '' }}>{$t.focus.card.cancelNote}</button>
+          </div>
+        </form>
+      {/if}
+    {/if}
   </div>
 </article>
 
@@ -515,6 +577,40 @@
   }
 
   .muted,
+  .card-notes {
+    margin: 0;
+    padding-left: var(--space-4);
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+  }
+
+  .take-back {
+    align-items: center;
+  }
+
+  .reopen-reason {
+    color: var(--text-tertiary);
+    font-size: 0.8125rem;
+  }
+
+  .card-note-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .card-note-form textarea {
+    width: 100%;
+    box-sizing: border-box;
+    resize: vertical;
+    font: inherit;
+    padding: var(--space-2);
+    background: var(--surface-elevated);
+    color: var(--text-primary);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+  }
+
   .decided-line {
     margin: 0;
     font-size: var(--text-xs);

@@ -216,6 +216,8 @@ func applyEvent(p Pipeline, ev Event, now time.Time) (Pipeline, Action, error) {
 		return applySecondOpinionEvent(p, ev, now.UTC())
 	case EventResume:
 		return applyResume(p, now.UTC())
+	case EventReopen:
+		return applyReopen(p, ev, now.UTC())
 	case EventStop:
 		if !p.Active() && p.OpenGate != GateBlocked {
 			return p, noAction, ErrNotActive

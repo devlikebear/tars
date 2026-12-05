@@ -205,6 +205,36 @@ test('instruct does nothing when the API has no instruct (the phone)', async () 
   assert.equal(await store.instruct('go on', 'now'), false)
 })
 
+test('reopen posts the card and note; noteOnCard goes through instruct with the card', async () => {
+  const fake = fakeApi(pipeline('2026-10-01T00:00:02Z'))
+  const after = pipeline('2026-10-01T00:00:03Z')
+  const reopens: unknown[][] = []
+  const instructs: unknown[][] = []
+  const api = {
+    ...fake.api,
+    reopen: async (...args: unknown[]) => { reopens.push(args); return { pipeline: after, next_prompt: '' } },
+    instruct: async (...args: unknown[]) => { instructs.push(args); return { pipeline: after, next_prompt: '' } },
+  }
+  const store = new FocusStore(api as never, memoryStorage())
+  await store.load('s1')
+  await settle(store)
+  assert.equal(store.canReopen, true)
+  assert.equal(await store.reopen('c1'), true)
+  assert.equal(await store.reopen('c2', '  use b  '), true)
+  assert.deepEqual(reopens, [['s1', 'c1', undefined], ['s1', 'c2', 'use b']])
+  assert.equal(await store.noteOnCard('c1', ' keep the label '), true)
+  assert.deepEqual(instructs, [['s1', 'keep the label', 'after_turn', 'c1']])
+  assert.equal(await store.noteOnCard('c1', '  '), false)
+})
+
+test('reopen does nothing without the API (the phone)', async () => {
+  const store = newStore(fakeApi(pipeline('2026-10-01T00:00:02Z')))
+  await store.load('s1')
+  assert.equal(store.canReopen, false)
+  assert.equal(await store.reopen('c1'), false)
+  assert.equal(await store.noteOnCard('c1', 'x'), false)
+})
+
 test('a 404 pipeline reads as not found', async () => {
   const fake = fakeApi(pipeline('t'))
   fake.api.getPipeline = async () => { throw Object.assign(new Error('pipeline not found'), { status: 404 }) }

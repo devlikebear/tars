@@ -63,7 +63,7 @@ func (a *focusAPI) addFinding(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	case errors.Is(err, focuspipeline.ErrCannotAddFinding):
-		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "pipeline": p})
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "pipeline": focusView(p)})
 		return
 	case err != nil:
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})

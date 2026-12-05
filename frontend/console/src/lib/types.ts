@@ -2852,7 +2852,22 @@ export type FocusCard = {
   decided_at?: string
   // The bot whose turn added the card; turn is then that bot's own turn.
   bot?: string
+  // The developer took the decision back (POST …/reopen): the decision
+  // stays, these say who and when. reopens, on a finding, is the reversed
+  // card whose new decision this one carries.
+  reversed_by?: 'phone' | 'desk' | 'goal'
+  reversed_at?: string
+  reopens?: string
+  // What the developer said about the card; each went with the next turn.
+  notes?: FocusCardNote[]
 }
+
+export type FocusCardNote = { note: string; by?: string; at: string }
+
+// Why the server refuses to take a decided card back (CanReopen).
+export type FocusReopenReason =
+  | 'not_found' | 'not_decided' | 'already_reversed' | 'not_active' | 'not_a_decision'
+  | 'stage_passed' | 'fix_sent' | 'gate_open' | 'pr_opened' | 'merged' | 'note_required'
 
 // The PR stages (P4): the latest gh probe's checks, normalized by the server.
 export type FocusPRCheckState = 'pass' | 'fail' | 'pending' | 'skipped'
@@ -2939,6 +2954,9 @@ export type FocusPipeline = {
   critical?: FocusCritical
   // What the developer said while a turn ran, waiting for the next turn.
   queued_notes?: FocusQueuedNote[]
+  // For each decided card the server read: "" when it can be taken back
+  // now, else why not. Computed on every read, never stored.
+  reopen?: Record<string, FocusReopenReason | ''>
   second_opinion?: FocusSecondOpinion
   // The harness proposal (tars#1291): the opt-in and how it ended, and on a
   // pipeline that is itself a proposal, where it came from.
