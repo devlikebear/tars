@@ -5,7 +5,26 @@
 // two configs don't carry a second, drifting copy of the same server
 // definitions (flagged by SonarCloud as duplicated code).
 
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+
+// isolateGitConfig keeps every git the harness runs — the specs' own and
+// the server's (worktrees, commits) — away from the machine's global and
+// system git config: a global core.hooksPath would otherwise run the
+// developer's own hooks, and a global signing setting would ask for a key.
+// It sets the variables once in this process; workers and the web servers
+// inherit them. HOME is left alone so `go run` keeps its build cache.
+export function isolateGitConfig() {
+  if (process.env.TARS_E2E_GIT_ISOLATED) return
+  const dir = mkdtempSync(join(tmpdir(), 'tars-e2e-git-'))
+  const global = join(dir, 'gitconfig')
+  writeFileSync(global, '[user]\n\tname = E2E\n\temail = e2e@example.com\n[commit]\n\tgpgSign = false\n[tag]\n\tgpgSign = false\n[init]\n\tdefaultBranch = main\n')
+  process.env.GIT_CONFIG_GLOBAL = global
+  process.env.GIT_CONFIG_NOSYSTEM = '1'
+  process.env.XDG_CONFIG_HOME = join(dir, 'xdg')
+  process.env.TARS_E2E_GIT_ISOLATED = dir
+}
 
 export function mockLLMWebServer(mockPort: number) {
   return {

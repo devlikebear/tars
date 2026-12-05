@@ -2882,6 +2882,18 @@ export type FocusMergeSummary = {
   merge_state?: string
 }
 
+// A note the developer sent while a turn ran (POST …/instruct): it rides on
+// the next turn the pipeline sends. cut says the turn was stopped for it.
+export type FocusQueuedNote = {
+  note: string
+  card_id?: string
+  by?: string
+  cut?: boolean
+  at: string
+}
+
+export type FocusInstructWhen = 'after_turn' | 'now'
+
 export type FocusPipeline = {
   version: number
   session_id: string
@@ -2925,6 +2937,8 @@ export type FocusPipeline = {
   // Critical stops: the opt-in, and the stop goal mode is held at.
   critical_stops?: boolean
   critical?: FocusCritical
+  // What the developer said while a turn ran, waiting for the next turn.
+  queued_notes?: FocusQueuedNote[]
   second_opinion?: FocusSecondOpinion
   // The harness proposal (tars#1291): the opt-in and how it ended, and on a
   // pipeline that is itself a proposal, where it came from.

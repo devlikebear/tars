@@ -269,8 +269,11 @@ type Pipeline struct {
 	FreshConversations []string `json:"fresh_conversations,omitempty"`
 	// GateNotes and LastChecks keep, for the handoff (handoff.go), a
 	// person's notes at the gates and the latest checks.
-	GateNotes  []GateNote  `json:"gate_notes,omitempty"`
-	LastChecks *LastChecks `json:"last_checks,omitempty"`
+	GateNotes []GateNote `json:"gate_notes,omitempty"`
+	// QueuedNotes are instructions the developer sent while a turn ran,
+	// waiting for the next turn (notes.go).
+	QueuedNotes []QueuedNote `json:"queued_notes,omitempty"`
+	LastChecks  *LastChecks  `json:"last_checks,omitempty"`
 	// TurnSeq counts the turns completed while the pipeline was active,
 	// stamped on every card as Card.Seq.
 	TurnSeq int `json:"turn_seq,omitempty"`
@@ -576,6 +579,7 @@ func (p Pipeline) clone() Pipeline {
 	out.UsedBots = append([]string(nil), p.UsedBots...)
 	out.FreshConversations = append([]string(nil), p.FreshConversations...)
 	out.GateNotes = append([]GateNote(nil), p.GateNotes...)
+	out.QueuedNotes = append([]QueuedNote(nil), p.QueuedNotes...)
 	if p.LastChecks != nil {
 		lc := *p.LastChecks
 		lc.Results = append([]HandoffCheck(nil), p.LastChecks.Results...)

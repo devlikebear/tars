@@ -14,7 +14,7 @@
   import { FocusStore, type FocusStoreApi } from '../../lib/stores/focusStore.svelte'
   import { focusViewedSession } from '../../lib/stores/focusViewedSession.svelte'
   import type { PipelineChanges } from '../../lib/mobile/desktopEvents'
-  import type { FocusCard, FocusGateAction, FocusPlan, FocusPRDraft, FocusStageId } from '../../lib/types'
+  import type { FocusCard, FocusGateAction, FocusInstructWhen, FocusPlan, FocusPRDraft, FocusStageId } from '../../lib/types'
   import FocusAddFinding from './FocusAddFinding.svelte'
   import FocusCritical from './FocusCritical.svelte'
   import FocusDeck from './FocusDeck.svelte'
@@ -60,6 +60,7 @@
     cleanup: api.focusCleanup,
     goal: api.setFocusGoal,
     critical: api.focusCritical,
+    instruct: api.focusInstruct,
     ask: api.askFocusQuestion,
     activity: api.getChatActivity,
   }, typeof localStorage === 'undefined' ? null : localStorage)
@@ -174,9 +175,20 @@
     })
   }
 
-  async function sendInstruction() {
+  // While a turn runs, a note goes to the pipeline (POST …/instruct) instead
+  // of the chat queue: after this turn, or now by stopping the turn. Goal
+  // mode stays on either way.
+  const midTurn = $derived(store.running && store.canInstruct)
+  const queuedNotes = $derived(store.pipeline?.queued_notes ?? [])
+
+  async function sendInstruction(when: FocusInstructWhen = 'after_turn') {
     const text = instruction.trim()
-    if (!text || store.running) return
+    if (!text) return
+    if (store.running) {
+      if (!store.canInstruct) return
+      if (await store.instruct(text, when)) instruction = ''
+      return
+    }
     instruction = ''
     await store.send(text)
   }
@@ -430,11 +442,28 @@
           bind:value={instruction}
           placeholder={$t.focus.screen.instructionPlaceholder}
           onkeydown={onInstructionKeydown}
-          disabled={store.running}
+          disabled={store.running && !midTurn}
           data-testid="focus-instruction"
         ></textarea>
-        <button type="submit" class="btn btn-secondary" disabled={store.running || !instruction.trim()}>{$t.focus.screen.send}</button>
+        {#if midTurn}
+          <div class="instruction-actions">
+            <button type="submit" class="btn btn-secondary" disabled={store.busy || !instruction.trim()} title={$t.focus.screen.sendAfterTurnTitle} data-testid="focus-instruct-after">{$t.focus.screen.sendAfterTurn}</button>
+            <button type="button" class="btn btn-ghost" disabled={store.busy || !instruction.trim()} title={$t.focus.screen.stopAndSendTitle} onclick={() => void sendInstruction('now')} data-testid="focus-instruct-now">{$t.focus.screen.stopAndSend}</button>
+          </div>
+        {:else}
+          <button type="submit" class="btn btn-secondary" disabled={store.running || !instruction.trim()}>{$t.focus.screen.send}</button>
+        {/if}
       </div>
+      {#if queuedNotes.length > 0}
+        <div class="queued-notes" data-testid="focus-queued-notes">
+          <p class="label">{$t.focus.screen.queuedNotes(queuedNotes.length)}</p>
+          <ul>
+            {#each queuedNotes as note (note.at + note.note)}
+              <li>{note.note}{#if note.cut}<span class="cut">{$t.focus.screen.queuedCut}</span>{/if}</li>
+            {/each}
+          </ul>
+        </div>
+      {/if}
     </form>
   {/if}
 </div>
@@ -687,6 +716,25 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
+  }
+
+  .instruction-actions {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .queued-notes ul {
+    margin: var(--space-1) 0 0;
+    padding-left: var(--space-4);
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+  }
+
+  .queued-notes .cut {
+    margin-left: var(--space-2);
+    color: var(--text-tertiary);
+    font-size: 0.75rem;
   }
 
   .instruction-row {

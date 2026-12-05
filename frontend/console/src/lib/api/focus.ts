@@ -4,6 +4,7 @@ import type {
   FocusAnswerReport,
   FocusCardState,
   FocusCriticalAction,
+  FocusInstructWhen,
   FocusFindingInput,
   FocusGateAction,
   FocusListItem,
@@ -193,6 +194,14 @@ export function focusResume(sessionId: string): Promise<FocusActionResult> {
 // it is not held (answered meanwhile).
 export function focusCritical(sessionId: string, action: FocusCriticalAction, note?: string): Promise<FocusActionResult> {
   return postAction(`${pipelinePath(sessionId)}/critical`, note ? { action, note } : { action })
+}
+
+// focusInstruct gives the pipeline a note while a turn may be running:
+// after_turn keeps it for the next turn, now stops the running turn first.
+// Goal mode stays on either way. 409 once the pipeline is finished or the
+// queue is full.
+export function focusInstruct(sessionId: string, note: string, when: FocusInstructWhen, cardId?: string): Promise<FocusActionResult> {
+  return postAction(`${pipelinePath(sessionId)}/instruct`, cardId ? { note, when, card_id: cardId } : { note, when })
 }
 
 // focusCleanup finishes a stopped or finished pipeline's session worktree
