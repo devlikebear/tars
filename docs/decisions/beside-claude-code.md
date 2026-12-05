@@ -1,6 +1,6 @@
 # Decision: TARS is where a Claude Code session hands off work to be finished
 
-- Status: proposed (draft, 2026-12-04). Written for the 2026-12-31 review in `product-focus.md` rule 5
+- Status: superseded on 2026-12-05 by `focus-first-autonomy.md`, before it was accepted. The `tars task` CLI and `/tars` skill it led to stay, as a side door
 - Amends, if accepted: `product-focus.md` (audience, classification, success criteria), `vibe-coder-identity.md` (audience, the default console mode), `claude-code-handoff.md` (which direction comes first and how results come back)
 
 ## Context
