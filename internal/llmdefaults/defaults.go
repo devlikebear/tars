@@ -10,6 +10,7 @@ const (
 	ProviderOpenAICodex    = "openai-codex"
 	ProviderClaudeCodeCLI  = "claude-code-cli"
 	ProviderAntigravityCLI = "antigravity-cli"
+	ProviderCodexCLI       = "codex-cli"
 	ProviderGemini         = "gemini"
 	ProviderGeminiNative   = "gemini-native"
 	ProviderAnthropic      = "anthropic"
@@ -74,6 +75,11 @@ var kindDefaults = map[string]KindDefaults{
 	// its own Google login and talks to its own backend, so TARS never sees a
 	// credential or an endpoint, and the CLI picks its own default model.
 	ProviderAntigravityCLI: {
+		AuthMode:                 "cli",
+		AuthModeWhenAPIKeyAbsent: "cli",
+	},
+	// codex-cli, like antigravity-cli, signs in through the CLI itself.
+	ProviderCodexCLI: {
 		AuthMode:                 "cli",
 		AuthModeWhenAPIKeyAbsent: "cli",
 	},

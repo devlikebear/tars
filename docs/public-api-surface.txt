@@ -117,6 +117,7 @@ pkg/llm const CapSessionResume
 pkg/llm const CapStreaming
 pkg/llm const CapThinkingRoundTrip
 pkg/llm const CapToolCalling
+pkg/llm const CodexCLIMinVersion
 pkg/llm const ImageAspectLandscape
 pkg/llm const ImageAspectPortrait
 pkg/llm const ImageAspectSquare
@@ -341,10 +342,12 @@ pkg/llm func DeclaredProviderKinds
 pkg/llm func DefaultClientConfig
 pkg/llm func FindAntigravityCLIPath
 pkg/llm func FindClaudeCodeCLIPath
+pkg/llm func FindCodexCLIPath
 pkg/llm func MergeClaudeCodeCLIModels
 pkg/llm func NewAnthropicClient
 pkg/llm func NewAntigravityCLIClient
 pkg/llm func NewClaudeCodeCLIClient
+pkg/llm func NewCodexCLIClient
 pkg/llm func NewFakeRouter
 pkg/llm func NewGeminiClient
 pkg/llm func NewGeminiNativeClient
@@ -379,6 +382,8 @@ pkg/llm method ClaudeCodeCLIClient.Chat
 pkg/llm method ClaudeCodeCLIClient.WithInheritedMCP
 pkg/llm method Client.Ask
 pkg/llm method Client.Chat
+pkg/llm method CodexCLIClient.Ask
+pkg/llm method CodexCLIClient.Chat
 pkg/llm method CodexRateLimitSource.LastCodexRateLimit
 pkg/llm method FakeClient.Ask
 pkg/llm method FakeClient.Chat
@@ -425,6 +430,7 @@ pkg/llm type ClaudeCodePermissionRequest
 pkg/llm type ClaudeCodeSkill
 pkg/llm type Client
 pkg/llm type ClientConfig
+pkg/llm type CodexCLIClient
 pkg/llm type CodexRateLimitSnapshot
 pkg/llm type CodexRateLimitSource
 pkg/llm type CodexRateLimitWindow
