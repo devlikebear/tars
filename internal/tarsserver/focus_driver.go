@@ -139,6 +139,10 @@ type focusDriver struct {
 	// this host cannot (no checkpoints or no OS sandbox).
 	promotion *focusPromotion
 	wg        sync.WaitGroup
+	// queue is the task queue (focus_queue.go) and maxRunning its cap
+	// (focus.max_running, 0 = the default).
+	queue      *focusQueue
+	maxRunning int
 	// closers run when the driver closes, after its runs: what the focus
 	// API started beside the pipelines (easy-mode previews).
 	closers []func()
@@ -511,6 +515,11 @@ func (d *focusDriver) loop(run *focusRun, after <-chan struct{}) {
 			return
 		}
 	}
+	// A task the queue started waits here for a running slot.
+	if !d.queue.take(run.ctx, run.sessionID) {
+		return
+	}
+	defer d.queue.give(run.sessionID)
 	log := d.logger.With().Str("session_id", run.sessionID).Logger()
 	busy := 0
 	for {

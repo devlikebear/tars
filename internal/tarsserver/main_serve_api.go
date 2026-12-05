@@ -563,6 +563,7 @@ func buildAPIMux(
 	focusDriver.harnessCost = focusHarnessCost(deps.usageTracker)
 	focusDriver.irreversibleExtra = cfg.FocusCriticalExtraCommands
 	focusDriver.engines = newFocusEngineSetup(cfg)
+	focusDriver.maxRunning = cfg.FocusMaxRunning
 	focusDriver.hookBin = focusHookBin
 	chatTooling.Focus = focusDriver
 	chatTooling.Case = caseBridge
@@ -1025,6 +1026,8 @@ func registerAPIRoutes(mux *http.ServeMux, handlers apiRouteHandlers) {
 		mux.Handle("/v1/focus/pipelines/", handlers.focus)
 		mux.Handle("/v1/focus/templates", handlers.focus)
 		mux.Handle("/v1/focus/folders", handlers.focus)
+		mux.Handle("/v1/focus/queue", handlers.focus)
+		mux.Handle("/v1/focus/queue/", handlers.focus)
 		mux.Handle("/v1/focus/exec-report", handlers.focus)
 		mux.Handle("/v1/focus/answer-report", handlers.focus)
 		mux.Handle("/v1/easy/projects", handlers.focus)

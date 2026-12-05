@@ -580,3 +580,40 @@ func TestTaskFactsShowACriticalStopAndTheLimitWait(t *testing.T) {
 		t.Fatalf("critical shown while not held: %+v", f.Critical)
 	}
 }
+
+func TestTaskStartQueue(t *testing.T) {
+	withFakeGit(t, dirtyRepoGit())
+	api := &fakeTaskAPI{answers: map[string]string{
+		"POST /v1/focus/queue": `{"queued":true,"queue_id":"q_1","entry":{"position":2}}`,
+	}}
+	var out bytes.Buffer
+	opts := defaultTaskStart()
+	opts.goal, opts.cwd, opts.queue = "g", t.TempDir(), true
+	if err := runTaskStart(context.Background(), &out, nil, api, opts, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := api.sent["POST /v1/focus/queue"].(taskStartRequest); !ok {
+		t.Fatalf("sent = %v", api.sent)
+	}
+	for _, want := range []string{"task queued (q_1), position 2", "HEAD moves"} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("output lacks %q:\n%s", want, out.String())
+		}
+	}
+	out.Reset()
+	if err := runTaskStart(context.Background(), &out, nil, api, opts, true); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), `"queue_id": "q_1"`) {
+		t.Fatalf("json = %s", out.String())
+	}
+	// A free slot starts it at once: the started report as before.
+	api.answers["POST /v1/focus/queue"] = `{"queued":false,"session_id":"abc","worktree_base":{"commit":"1111111111111111111111111111111111111111"}}`
+	out.Reset()
+	if err := runTaskStart(context.Background(), &out, nil, api, opts, false); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "task abc started") {
+		t.Fatalf("output:\n%s", out.String())
+	}
+}

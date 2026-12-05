@@ -422,6 +422,9 @@ func newFocusPipelineHandler(sessions *session.Store, worktrees *chatWorktrees, 
 		// A harness proposal opens its pipeline through this API's create
 		// path (focus_harness.go).
 		driver.openPipeline = focusOpenPipeline(api)
+		if sessions != nil {
+			driver.queue = newFocusQueue(api, driver, sessions.WorkspaceDir(), driver.maxRunning, logger)
+		}
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/focus/pipelines", api.list)
@@ -442,6 +445,11 @@ func newFocusPipelineHandler(sessions *session.Store, worktrees *chatWorktrees, 
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/instruct", api.instruct)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/cards/{card}/reopen", api.reopen)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/plan", api.planEdit)
+	mux.HandleFunc("GET /v1/focus/queue", api.queueList)
+	mux.HandleFunc("POST /v1/focus/queue", api.queueAdd)
+	mux.HandleFunc("PATCH /v1/focus/queue/{id}", api.queueMove)
+	mux.HandleFunc("DELETE /v1/focus/queue/{id}", api.queueCancel)
+	mux.HandleFunc("POST /v1/focus/queue/{id}/start", api.queueStart)
 	mux.HandleFunc("GET /v1/focus/templates", api.templates)
 	mux.HandleFunc("GET /v1/focus/folders", api.folders)
 	mux.HandleFunc("GET /v1/focus/exec-report", api.execReport)
@@ -834,6 +842,10 @@ type focusListItem struct {
 	// check counts, so the board can show what a task waiting on CI waits
 	// for without reading each pipeline.
 	PR *focusListPR `json:"pr,omitempty"`
+	// Slot is what a task the queue started does with a running slot
+	// (focus_queue.go): running, waiting_slot, waiting_facts, held or done.
+	// Absent for a task that never went through the queue.
+	Slot string `json:"slot,omitempty"`
 }
 
 type focusListPR struct {
@@ -904,6 +916,7 @@ func (a *focusAPI) list(w http.ResponseWriter, _ *http.Request) {
 			Phase:        focusListPhase(p),
 			Critical:     focusHeldCritical(p),
 			PR:           focusListPROf(p),
+			Slot:         a.slotOf(p.SessionID),
 		})
 	}
 	writeJSON(w, http.StatusOK, out)

@@ -234,7 +234,10 @@ type AutomationConfig struct {
 	// phase 4): "" picks a codex-cli tier when Codex is installed and
 	// signed in, else a fresh conversation on the session's own engine;
 	// "off" never switches.
-	FocusSecondEngine             string
+	FocusSecondEngine string
+	// FocusMaxRunning is how many focus tasks the queue runs at once
+	// (focus-first phase 6): 0 is the default 2, and 1 to 4 is used.
+	FocusMaxRunning               int
 	PulseNotifyTelegram           bool
 	PulseNotifySessionEvents      bool
 	PulseCronFailureThreshold     int
