@@ -82,3 +82,40 @@ echo '{"number":5,"state":"OPEN"}'`)
 		t.Fatalf("probe = %+v", got)
 	}
 }
+
+func TestFailedCheckLogStub(t *testing.T) {
+	old := focusGHTimeout
+	t.Cleanup(func() { focusGHTimeout = old })
+	tests := []struct {
+		name, url, script string
+		check             func(focuspipeline.CheckLog) bool
+	}{
+		{"a job's log", "https://x.test/o/r/actions/runs/11/job/22", `[ "$*" = "run view --job 22 --log-failed" ] || exit 9
+[ "$GH_PROMPT_DISABLED" = "1" ] || exit 8
+printf 'test\tstep\t2026-12-05T01:02:03Z --- FAIL: TestA (0s)\n'`,
+			func(l focuspipeline.CheckLog) bool { return len(l.FailedTests) == 1 && l.FailedTests[0] == "TestA" }},
+		{"a run's log", "https://x.test/o/r/actions/runs/11", `[ "$*" = "run view 11 --log-failed" ] || exit 9
+echo 'FAIL pkg'`,
+			func(l focuspipeline.CheckLog) bool { return l.Excerpt == "FAIL pkg" }},
+		{"still running", "https://x.test/o/r/actions/runs/11", `echo 'run 11 is still in progress; logs will be available when it is complete' >&2; exit 1`,
+			func(l focuspipeline.CheckLog) bool { return l.Pending && l.Unavailable == "" }},
+		{"gh fails", "https://x.test/o/r/actions/runs/11", `echo 'HTTP 404' >&2; exit 1`,
+			func(l focuspipeline.CheckLog) bool { return l.Unavailable == focuspipeline.CheckLogFailed }},
+		{"no output", "https://x.test/o/r/actions/runs/11", `exit 0`,
+			func(l focuspipeline.CheckLog) bool { return l.Unavailable == focuspipeline.CheckLogEmpty }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := runCheckLog(t.Context(), t.TempDir(), stubGH(t, tt.script), tt.url); !tt.check(got) {
+				t.Fatalf("log = %+v", got)
+			}
+		})
+	}
+	t.Run("timeout", func(t *testing.T) {
+		focusGHTimeout = 200 * time.Millisecond
+		got := runCheckLog(t.Context(), t.TempDir(), stubGH(t, `sleep 5`), "https://x.test/o/r/actions/runs/11")
+		if got.Unavailable != focuspipeline.CheckLogTimeout {
+			t.Fatalf("log = %+v", got)
+		}
+	})
+}

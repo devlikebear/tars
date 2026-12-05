@@ -90,6 +90,9 @@ type focusDriver struct {
 	// changes are announced.
 	probe  focusprobe.PRProber
 	prPoll time.Duration
+	// checkLog reads a failing check's job log (focus_check_log.go); nil
+	// reads none.
+	checkLog focusprobe.CheckLogReader
 	// goalTick is how often the goal watcher looks; audit records its
 	// decisions in the ops automation audit (nil records none).
 	goalTick       time.Duration
