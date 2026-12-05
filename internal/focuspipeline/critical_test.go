@@ -239,7 +239,7 @@ func TestSpendLimitHoldsOnlyWithTheOptIn(t *testing.T) {
 	}
 	// A subscription's limit is not a spend limit.
 	sub, _ := json.Marshal(BlockedFact{Reason: BlockedTurnFailed, Error: "You've hit your session limit · resets 2:40pm", UsageLimit: true})
-	if step := NextGoalStep(withBlockedFact(p, string(sub)), later); step.Reason != GoalEndUsageLimit {
+	if step := NextGoalStep(withBlockedFact(p, string(sub)), t0); step.Kind != GoalWait || !step.LimitWait {
 		t.Fatalf("subscription limit: %+v", step)
 	}
 }

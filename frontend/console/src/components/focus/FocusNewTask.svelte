@@ -3,7 +3,7 @@
   // server checks as it will on create — the same picker as New chat in a
   // folder), a one-line goal, and, in a git repository, isolation in a
   // worktree. A template picks the pipeline's stages (development unless
-  // another is chosen), and goal mode lets the server decide every gate.
+  // another is chosen), and how much the task decides by itself (goal mode).
   // End-to-end goals and the second opinion review (another tier reviews
   // the first round of each review stage) are opt-in, off by default.
   // Creating it starts a session with a pipeline; the pipeline screen then
@@ -12,7 +12,7 @@
   import { t } from '../../i18n'
   import { botRefusal, templateTeam } from '../../lib/focusBots'
   import { APIRequestError, checkSessionFolder, createFocusPipeline, listAgentRuntimeSubagents, listFocusTemplates, listRecentSessionFolders, type SessionFolder } from '../../lib/api'
-  import { defaultExecTier, defaultSecondOpinionTier, execTierChoices, secondOpinionTierChoices, stageLabel, templateText, type ExecTierChoice, type SecondOpinionTierChoice } from '../../lib/focus'
+  import { autonomyRequest, FOCUS_AUTONOMY_LEVELS, defaultExecTier, defaultSecondOpinionTier, execTierChoices, secondOpinionTierChoices, stageLabel, templateText, type ExecTierChoice, type FocusAutonomy, type SecondOpinionTierChoice } from '../../lib/focus'
   import { shortCwdLabel } from '../../lib/sessionLabels'
   import { clipboardImageFiles, filesToAttachments } from '../../lib/chatAttachments'
   import { stashKickoffAttachments } from '../../lib/focusKickoff'
@@ -39,7 +39,10 @@
   let templates = $state<FocusTemplate[]>([])
   let templatesSkipped = $state(0)
   let templateId = $state('dev')
-  let goalMode = $state(false)
+  // How much the task decides by itself. The default runs it to the end
+  // (focus-first-autonomy.md, A8): goal mode from the plan gate on, calling
+  // the developer only for a critical stop.
+  let autonomy = $state<FocusAutonomy>('auto')
   // End-to-end goals (computer_use or @Browser) are opt-in per task.
   let e2e = $state(false)
   // The second opinion review is opt-in per task, on a tier picked here.
@@ -370,7 +373,7 @@
         isolate: isolate && !!folder.repo_root,
         ...(extraPaths.length > 0 ? { extra_dirs: extraPaths } : {}),
         ...(template && template.id !== 'dev' ? { template: template.id } : {}),
-        ...(goalMode ? { goal_mode: true } : {}),
+        ...autonomyRequest(autonomy),
         ...(e2e ? { e2e: true } : {}),
         ...(secondOpinion && secondOpinionChoice ? { second_opinion: { tier: secondOpinionChoice.name } } : {}),
         ...(harnessProposal ? { harness_proposal: true } : {}),
@@ -505,12 +508,15 @@
     </label>
   {/if}
 
-  <div class="field">
-    <label class="check">
-      <input type="checkbox" bind:checked={goalMode} data-testid="focus-new-goal-mode" />
-      {$t.focus.newTask.goalMode}
-    </label>
-    {#if goalMode}<p class="status" data-testid="focus-new-goal-hint">{$t.focus.newTask.goalModeHint}</p>{/if}
+  <div class="field" role="radiogroup" aria-label={$t.focus.newTask.autonomy.label}>
+    <span class="label">{$t.focus.newTask.autonomy.label}</span>
+    {#each FOCUS_AUTONOMY_LEVELS as level (level)}
+      <label class="check">
+        <input type="radio" name="focus-new-autonomy" value={level} bind:group={autonomy} data-testid={`focus-new-autonomy-${level}`} />
+        {$t.focus.newTask.autonomy[level]}
+      </label>
+    {/each}
+    <p class="status" data-testid="focus-new-autonomy-hint">{$t.focus.newTask.autonomy.hint[autonomy]}</p>
   </div>
 
   <div class="field">

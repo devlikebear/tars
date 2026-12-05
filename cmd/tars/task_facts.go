@@ -34,6 +34,7 @@ type taskFacts struct {
 	Checks      *focuspipeline.LastChecks `json:"checks,omitempty"`
 	LastFailure *taskFailure              `json:"last_failure,omitempty"`
 	GoalMode    *taskGoalMode             `json:"goal_mode,omitempty"`
+	Critical    *taskCritical             `json:"critical,omitempty"`
 	// Now says what the task is doing right now, from the pipeline and the
 	// server's chat activity. Phase keeps the console's rule and is not
 	// changed by it. Nil only where no activity was looked at (task list).
@@ -97,6 +98,17 @@ type taskGoalMode struct {
 	// AfterPlan says goal mode turns on when the developer approves the
 	// plan (and has not yet).
 	AfterPlan bool `json:"after_plan,omitempty"`
+	// ResumeAt is when goal mode retries by itself after a usage limit.
+	ResumeAt *time.Time `json:"resume_at,omitempty"`
+}
+
+// taskCritical is the critical stop goal mode is held at: the server's own
+// kind, reason, answers and one-line why.
+type taskCritical struct {
+	Kind    string   `json:"kind"`
+	Reason  string   `json:"reason"`
+	Actions []string `json:"actions"`
+	Why     string   `json:"why,omitempty"`
 }
 
 // taskFactsOf reads p (and its session's worktree, when the server
@@ -136,9 +148,15 @@ func taskFactsOf(p focuspipeline.Pipeline, title string, wt *taskWorktree, withE
 		}
 	}
 	if g := p.GoalMode; g != nil {
-		f.GoalMode = &taskGoalMode{Enabled: g.Enabled, Pushes: g.Pushes, MaxPushes: g.MaxPushes, EndReason: g.EndReason}
+		f.GoalMode = &taskGoalMode{Enabled: g.Enabled, Pushes: g.Pushes, MaxPushes: g.MaxPushes, EndReason: g.EndReason, ResumeAt: g.ResumeAt}
 	} else if p.GoalAfterPlan {
 		f.GoalMode = &taskGoalMode{AfterPlan: true}
+	}
+	if c := p.Critical; c != nil && p.GoalHeld() {
+		f.Critical = &taskCritical{Kind: c.Kind, Reason: c.Reason, Actions: c.Actions}
+		if c.Text != nil {
+			f.Critical.Why = c.Text.EN.Why
+		}
 	}
 	if f.Phase == "finished" {
 		f.Outcome = "finished"

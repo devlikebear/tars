@@ -2,13 +2,16 @@ package tarsserver
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/devlikebear/tars/internal/focuspipeline"
+	"github.com/devlikebear/tars/internal/ops"
 	"github.com/devlikebear/tars/internal/session"
 	"github.com/rs/zerolog"
 )
@@ -295,5 +298,99 @@ func TestFocusAlertsSendACriticalStopWithoutAPhone(t *testing.T) {
 	var none *focusMobileAlerts
 	if err := none.critical(context.Background(), "s1", "x"); err != errFocusAlertNoTelegram {
 		t.Fatalf("nil alerts = %v", err)
+	}
+}
+
+// A turn refused by a subscription's usage limit: with critical stops goal
+// mode waits for the limit to lift and goes on by itself, the budget
+// untouched; it does not end and nobody is called.
+func TestFocusGoalWaitsOutTheUsageLimitAndFinishes(t *testing.T) {
+	d, turns, store, id := goalDriver(t, stageReply, &fakeVerifier{result: passAll})
+	alerts := &criticalAlerts{}
+	alerts.attach(d)
+	turns.fail = func(n int) error {
+		if n == 2 {
+			return errors.New("claude-code-cli request: You've hit your session limit · resets 2:40pm (UTC)")
+		}
+		return nil
+	}
+	// A clock that starts hours before the limit lifts and moves a minute a
+	// reading: the wait is always seen, whatever the time of day.
+	var minutes atomic.Int64
+	base := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+	d.now = func() time.Time { return base.Add(time.Duration(minutes.Add(1)) * time.Minute) }
+	var waited atomic.Bool
+	d.audit = func(e ops.AutomationAuditEntry) {
+		if e.Result == "waiting" {
+			waited.Store(true)
+		}
+	}
+	startCriticalGoal(t, d, store, id, 0)
+
+	waitFor(t, "the pipeline to finish", func() bool { return focuspipeline.Finished(pipelineOf(t, store, id)) })
+	waitFor(t, "goal mode to end", func() bool { return !pipelineOf(t, store, id).GoalActive() })
+	p := pipelineOf(t, store, id)
+	if p.GoalMode.EndReason != focuspipeline.GoalEndFinished || p.GoalMode.Pushes != 0 || p.GoalMode.ResumeAt != nil || p.Critical != nil {
+		t.Fatalf("goal = %+v critical = %+v", p.GoalMode, p.Critical)
+	}
+	if !waited.Load() {
+		t.Fatal("the wait was not recorded")
+	}
+	if n := len(turns.seen()); n != 3 {
+		t.Fatalf("turns sent = %d (%q)", n, turns.seen())
+	}
+	alerts.mu.Lock()
+	defer alerts.mu.Unlock()
+	for _, e := range alerts.desk {
+		if e.Title != "Goal reached" {
+			t.Fatalf("announced %q for a usage limit", e.Title)
+		}
+	}
+	if len(alerts.telegram) != 0 {
+		t.Fatalf("telegram = %q", alerts.telegram)
+	}
+}
+
+// A pull request with no checks at all: goal mode holds at the merge gate,
+// and the stop's "approve" merges it.
+func TestFocusGoalAsksOnceBeforeMergingAnUncheckedPR(t *testing.T) {
+	var merged atomic.Bool
+	d, store, id, _, _ := testPRDriver(t, func(int) focuspipeline.PRProbe {
+		if merged.Load() {
+			pr := foundPR(focuspipeline.PRStateMerged)
+			pr.MergeOID = "m1"
+			return pr
+		}
+		return foundPR(focuspipeline.PRStateOpen)
+	})
+	d.goalTick = 5 * time.Millisecond
+	var hours atomic.Int64
+	d.now = func() time.Time { return time.Now().Add(time.Duration(hours.Add(1)) * time.Hour) }
+	alerts := &criticalAlerts{}
+	alerts.attach(d)
+	h := newFocusPipelineHandler(store, nil, d, zerolog.Nop())
+	startCriticalGoal(t, d, store, id, 0)
+	d.watchPR(id)
+
+	p := heldPipeline(t, store, id)
+	c := p.Critical
+	if c.Kind != focuspipeline.CriticalUncheckedMerge || p.OpenGate != focuspipeline.GateMerge || c.PR != 7 || c.Text == nil || c.Text.EN.Buttons() != "Merge · Stop" {
+		t.Fatalf("critical = %+v gate = %q", c, p.OpenGate)
+	}
+	rec := focusRequest(t, h, http.MethodPost, "/v1/focus/pipelines/"+id+"/critical", `{"action":"approve"}`, false)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("approve = %d %s", rec.Code, rec.Body.String())
+	}
+	merged.Store(true) // the merge turn ran
+	waitFor(t, "the pipeline to finish", func() bool { return focuspipeline.Finished(pipelineOf(t, store, id)) })
+	p = pipelineOf(t, store, id)
+	gate := focuspipeline.Card{}
+	for _, card := range p.Cards {
+		if card.ID == c.CardID {
+			gate = card
+		}
+	}
+	if gate.DecidedBy != focuspipeline.AnswerDesk || p.Critical != nil {
+		t.Fatalf("merge gate decided by %q, critical = %+v", gate.DecidedBy, p.Critical)
 	}
 }

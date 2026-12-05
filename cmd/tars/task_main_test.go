@@ -88,7 +88,7 @@ func TestTaskStartSendsAHandoffFromHead(t *testing.T) {
 	if !ok {
 		t.Fatalf("sent %T", api.sent["POST /v1/focus/pipelines"])
 	}
-	if !req.Isolate || req.WorktreeBase != "head" || req.Carry != fakeCarry || !req.Start || !req.GoalModeAfterPlan || req.GoalMode {
+	if !req.Isolate || req.WorktreeBase != "head" || req.Carry != fakeCarry || !req.Start || !req.GoalModeAfterPlan || req.GoalMode || req.CriticalStops {
 		t.Fatalf("request: %+v", req)
 	}
 	if req.HandedOff == nil || req.HandedOff.From != focuspipeline.HandedOffFromClaudeCode {
@@ -515,4 +515,68 @@ func TestTaskShowNow(t *testing.T) {
 
 	_, txt = show(activePipeline(), `{}`)
 	has(txt, "now: idle")
+}
+
+// With no flags a task runs unattended from the start, the plan gate
+// included, and holds at a critical stop instead of ending goal mode.
+func TestTaskStartDefaultsToGoalModeWithCriticalStops(t *testing.T) {
+	withFakeGit(t, dirtyRepoGit())
+	answer := `{"session_id":"abc","pipeline":{"session_id":"abc"},"worktree_base":{"commit":"` + fakeHead + `","carried":"` + fakeCarry + `"}}`
+	start := func(change func(*taskStartOptions)) (taskStartRequest, string) {
+		t.Helper()
+		api := &fakeTaskAPI{answers: map[string]string{"POST /v1/focus/pipelines": answer}}
+		opts := defaultTaskStart()
+		opts.goal, opts.cwd = "g", t.TempDir()
+		if change != nil {
+			change(&opts)
+		}
+		var out bytes.Buffer
+		if err := runTaskStart(context.Background(), &out, nil, api, opts, false); err != nil {
+			t.Fatal(err)
+		}
+		return api.sent["POST /v1/focus/pipelines"].(taskStartRequest), out.String()
+	}
+	req, out := start(nil)
+	if !req.GoalMode || req.GoalModeAfterPlan || !req.CriticalStops {
+		t.Fatalf("default request: %+v", req)
+	}
+	if !strings.Contains(out, "goal mode: on") || !strings.Contains(out, "critical stops: on") {
+		t.Fatalf("output: %s", out)
+	}
+	if req, _ := start(func(o *taskStartOptions) { o.goalMode = taskGoalAfterPlan }); !req.GoalModeAfterPlan || req.GoalMode || !req.CriticalStops {
+		t.Fatalf("after-plan request: %+v", req)
+	}
+	// Critical stops belong to goal mode: off sends neither.
+	if req, out := start(func(o *taskStartOptions) { o.goalMode = taskGoalOff }); req.GoalMode || req.GoalModeAfterPlan || req.CriticalStops || strings.Contains(out, "critical stops") {
+		t.Fatalf("off request: %+v\n%s", req, out)
+	}
+	if req, _ := start(func(o *taskStartOptions) { o.criticalStops = false }); !req.GoalMode || req.CriticalStops {
+		t.Fatalf("without critical stops: %+v", req)
+	}
+}
+
+func TestTaskFactsShowACriticalStopAndTheLimitWait(t *testing.T) {
+	at := time.Date(2026, 12, 5, 5, 40, 0, 0, time.UTC)
+	text := focuspipeline.CriticalTextOf(focuspipeline.Critical{Reason: focuspipeline.GoalEndPRClosed, Kind: focuspipeline.CriticalPRClosed, PR: 7, Actions: []string{"retry", "stop"}}, "x")
+	p := focuspipeline.Pipeline{
+		SessionID: "s1", Goal: "g", CriticalStops: true,
+		GoalMode: &focuspipeline.GoalMode{Enabled: true, Held: true, MaxPushes: 20, ResumeAt: &at},
+		Critical: &focuspipeline.Critical{Kind: focuspipeline.CriticalPRClosed, Reason: focuspipeline.GoalEndPRClosed, Actions: []string{"retry", "stop"}, Text: &text},
+	}
+	f := taskFactsOf(p, "t", nil, false)
+	if f.Critical == nil || f.Critical.Kind != focuspipeline.CriticalPRClosed || f.Critical.Why != "PR #7 was closed without merging" || f.GoalMode.ResumeAt == nil {
+		t.Fatalf("facts: %+v %+v", f.Critical, f.GoalMode)
+	}
+	var out bytes.Buffer
+	writeTaskFacts(&out, f, false)
+	for _, want := range []string{"critical stop (pr_closed): PR #7 was closed without merging", "answers: retry, stop", "waiting for the usage limit until"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output lacks %q:\n%s", want, out.String())
+		}
+	}
+	// Not held: nothing is shown as a stop.
+	p.GoalMode.Held = false
+	if f := taskFactsOf(p, "t", nil, false); f.Critical != nil {
+		t.Fatalf("critical shown while not held: %+v", f.Critical)
+	}
 }

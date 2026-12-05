@@ -160,6 +160,9 @@ func (d *focusDriver) goalStep(sessionID string) {
 	log := d.logger.With().Str("session_id", sessionID).Str("step", step.Kind).Logger()
 	switch step.Kind {
 	case focuspipeline.GoalWait:
+		if step.LimitWait {
+			d.noteGoalResume(sessionID, p, step.Until)
+		}
 		return
 	case focuspipeline.GoalEnd:
 		if c, ok := focuspipeline.HoldFor(p, step); ok {
@@ -212,10 +215,30 @@ func (d *focusDriver) goalStep(sessionID string) {
 	details := map[string]any{
 		"step": step.Kind, "gate": step.Gate, "action": step.Action, "card": step.CardID, "decision": step.Decision, "push": step.Push,
 	}
+	if step.LimitRetry {
+		details["after_usage_limit"] = true
+	}
 	if step.Retry != nil {
 		details["empty_retries"] = step.EmptyRetries
 	}
 	d.auditGoal(sessionID, "decided", details)
+}
+
+// noteGoalResume records when goal mode goes on by itself after a usage
+// limit (focuspipeline/goal_limit.go), once per wait, so the screens can
+// say when.
+func (d *focusDriver) noteGoalResume(sessionID string, p focuspipeline.Pipeline, until time.Time) {
+	if cur := p.GoalMode.ResumeAt; cur != nil && cur.Equal(until) {
+		return
+	}
+	if _, _, err := focusStoreFor(d.sessions).Update(sessionID, func(p focuspipeline.Pipeline) (focuspipeline.Pipeline, error) {
+		return focuspipeline.SetGoalResume(p, until), nil
+	}); err != nil {
+		d.logger.Warn().Err(err).Str("session_id", sessionID).Msg("focus goal: record the usage limit wait")
+		return
+	}
+	d.logger.Info().Str("session_id", sessionID).Time("until", until).Msg("focus goal: waiting for the usage limit to lift")
+	d.auditGoal(sessionID, "waiting", map[string]any{"reason": focuspipeline.GoalEndUsageLimit, "until": until.UTC().Format(time.RFC3339)})
 }
 
 // goalWorkTree is the fingerprint of the session's working tree when the

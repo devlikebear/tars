@@ -41,6 +41,16 @@ type taskStartOptions struct {
 	checks         []string
 	goalMode       string
 	maxPushes      int
+	// criticalStops has goal mode hold at a critical stop and go on once
+	// it is answered, instead of ending.
+	criticalStops bool
+}
+
+// defaultTaskStart is `tars task start` with no flags: the task runs to
+// its end by itself, the plan gate included, and calls its developer only
+// for a critical stop (docs/decisions/focus-first-autonomy.md, A8).
+func defaultTaskStart() taskStartOptions {
+	return taskStartOptions{goalMode: taskGoalOn, criticalStops: true}
 }
 
 // taskAPI is the server the commands talk to; tests swap it.
@@ -86,7 +96,7 @@ func newTaskCommand(stdout, stderr io.Writer) *cobra.Command {
 	secretStringVar(cmd.PersistentFlags(), &clientOpts.adminToken, "admin-api-token", "TARS_ADMIN_API_TOKEN", "admin api token")
 	cmd.PersistentFlags().BoolVar(&asJSON, "json", false, "print JSON")
 
-	start := taskStartOptions{goalMode: taskGoalAfterPlan}
+	start := defaultTaskStart()
 	startCmd := &cobra.Command{
 		Use:   "start",
 		Short: "Hand a task off, starting from this folder's HEAD and uncommitted changes",
@@ -104,7 +114,8 @@ func newTaskCommand(stdout, stderr io.Writer) *cobra.Command {
 	sf.StringVar(&start.title, "title", "", "task title (default: the goal's first line)")
 	sf.StringVar(&start.cwd, "cwd", "", "the folder to work from (default: the current folder)")
 	sf.StringVar(&start.template, "template", "", "focus template id (default: development)")
-	sf.StringVar(&start.goalMode, "goal-mode", start.goalMode, "after-plan (you approve the plan, then it runs unattended), on, or off")
+	sf.StringVar(&start.goalMode, "goal-mode", start.goalMode, "on (runs unattended, the plan included), after-plan (you approve the plan first), or off")
+	sf.BoolVar(&start.criticalStops, "critical-stops", start.criticalStops, "in goal mode, hold at a critical stop and go on once answered instead of ending goal mode")
 	sf.IntVar(&start.maxPushes, "max-pushes", 0, "goal mode's push budget (0 = the server's default)")
 
 	statusCmd := &cobra.Command{
@@ -153,6 +164,7 @@ type taskStartRequest struct {
 	GoalMode          bool                        `json:"goal_mode,omitempty"`
 	GoalModeAfterPlan bool                        `json:"goal_mode_after_plan,omitempty"`
 	GoalMaxPushes     int                         `json:"goal_max_pushes,omitempty"`
+	CriticalStops     bool                        `json:"critical_stops,omitempty"`
 	HandedOff         *focuspipeline.HandedOff    `json:"handed_off"`
 }
 
@@ -248,6 +260,7 @@ func runTaskStart(ctx context.Context, stdout, _ io.Writer, api taskAPI, opts ta
 	case taskGoalAfterPlan:
 		req.GoalModeAfterPlan = true
 	}
+	req.CriticalStops = opts.criticalStops && mode != taskGoalOff
 	var resp struct {
 		SessionID    string                 `json:"session_id"`
 		Pipeline     focuspipeline.Pipeline `json:"pipeline"`
@@ -287,6 +300,9 @@ func runTaskStart(ctx context.Context, stdout, _ io.Writer, api taskAPI, opts ta
 		fprintln(stdout, "goal mode: on (no plan gate)")
 	default:
 		fprintln(stdout, "goal mode: off (every gate waits for you)")
+	}
+	if req.CriticalStops {
+		fprintln(stdout, "critical stops: on (it holds and tells you when only you can settle something)")
 	}
 	for _, w := range out.Warnings {
 		fprintf(stdout, "warning: %s\n", w)
@@ -500,11 +516,17 @@ func writeTaskFacts(w io.Writer, f taskFacts, full bool) {
 		switch {
 		case g.AfterPlan:
 			fprintln(w, "goal mode: turns on when the plan is approved")
+		case g.Enabled && g.ResumeAt != nil:
+			fprintf(w, "goal mode: on, waiting for the usage limit until %s, pushes %d/%d\n", g.ResumeAt.Local().Format("2006-01-02 15:04"), g.Pushes, g.MaxPushes)
 		case g.Enabled:
 			fprintf(w, "goal mode: on, pushes %d/%d\n", g.Pushes, g.MaxPushes)
 		default:
 			fprintf(w, "goal mode: ended (%s), pushes %d/%d\n", g.EndReason, g.Pushes, g.MaxPushes)
 		}
+	}
+	if c := f.Critical; c != nil {
+		fprintf(w, "critical stop (%s): %s\n", c.Kind, c.Why)
+		fprintf(w, "  answers: %s\n", strings.Join(c.Actions, ", "))
 	}
 	approvals := []taskApproval(nil)
 	if f.Now != nil {

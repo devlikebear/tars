@@ -69,6 +69,7 @@ test('end-to-end goals are off unless the new task turns them on', async ({ page
   await expect(page.getByTestId('focus-new-e2e-hint')).toHaveCount(0)
   await page.getByTestId('focus-new-e2e').check()
   await expect(page.getByTestId('focus-new-e2e-hint')).toBeVisible()
+  await page.getByTestId('focus-new-autonomy-ask').check()
   await page.getByTestId('focus-new-start').click()
   await expect(page).toHaveURL(/\/console\/focus\/[^/]+$/)
   expect((await pipelineOf(page, sessionId(page))).e2e_enabled).toBe(true)
@@ -92,6 +93,7 @@ test('the execution tier is off unless the new task picks one, and the report gr
   // cheapest one is picked and no provider switch is in the way.
   await expect(page.getByTestId('focus-new-exec-tier-select')).toHaveValue('light')
   await expect(page.getByTestId('focus-new-exec-tier-risk')).toHaveCount(0)
+  await page.getByTestId('focus-new-autonomy-ask').check()
   await page.getByTestId('focus-new-start').click()
   await expect(page).toHaveURL(/\/console\/focus\/[^/]+$/)
   const id = sessionId(page)
@@ -140,6 +142,7 @@ test('a focus task: plan gate, approve, report and decision cards, decide, then 
   await expect(page.getByTestId('focus-new-folder-status')).toHaveText('Git repository')
   await page.getByTestId('focus-new-goal').fill(goal)
   await page.getByTestId('focus-new-isolate').check()
+  await page.getByTestId('focus-new-autonomy-ask').check()
   await page.getByTestId('focus-new-start').click()
 
   await expect(page).toHaveURL(/\/console\/focus\/[^/]+$/)
@@ -297,6 +300,7 @@ test('a new task with an extra folder registers both as the session\'s work dirs
   await expect(page.getByTestId('focus-new-extra-status')).toHaveText('Git repository')
 
   await page.getByTestId('focus-new-goal').fill(goal)
+  await page.getByTestId('focus-new-autonomy-ask').check()
   await page.getByTestId('focus-new-start').click()
 
   await expect(page).toHaveURL(/\/console\/focus\/[^/]+$/)
@@ -610,6 +614,7 @@ test('the second opinion review: off by default, its findings join the triage wi
   // a second look from the chat's own model adds less (it still starts).
   await expect(page.getByTestId('focus-new-second-opinion-tier')).toHaveValue('heavy')
   await expect(page.getByTestId('focus-new-second-opinion-same')).toBeVisible()
+  await page.getByTestId('focus-new-autonomy-ask').check()
   await page.getByTestId('focus-new-start').click()
   await expect(page).toHaveURL(/\/console\/focus\/[^/]+$/)
   const id = sessionId(page)
@@ -842,6 +847,7 @@ test('an image pasted into the new task goal field rides the first turn as an at
   await expect(goalField).toHaveValue(goal)
 
   const firstTurn = page.waitForRequest((req) => req.method() === 'POST' && new URL(req.url()).pathname === '/v1/chat')
+  await page.getByTestId('focus-new-autonomy-ask').check()
   await page.getByTestId('focus-new-start').click()
   const body = (await firstTurn).postDataJSON() as { attachments?: { name: string; mime_type: string; data: string }[] }
   expect(body.attachments).toHaveLength(1)
@@ -862,6 +868,7 @@ test('an image pasted into the new task goal field rides the first turn as an at
   await page.getByTestId('focus-new-image-remove').click()
   await expect(page.getByTestId('focus-new-image')).toHaveCount(0)
   const secondTurn = page.waitForRequest((req) => req.method() === 'POST' && new URL(req.url()).pathname === '/v1/chat')
+  await page.getByTestId('focus-new-autonomy-ask').check()
   await page.getByTestId('focus-new-start').click()
   const secondBody = (await secondTurn).postDataJSON() as { attachments?: unknown[] }
   expect(secondBody.attachments ?? []).toHaveLength(0)
@@ -889,6 +896,7 @@ test('Browse… opens the shared folder dialog; choosing a folder in it fills th
   await expect(page.getByTestId('focus-new-folder-status')).toHaveText('Git repository')
 
   await page.getByTestId('focus-new-goal').fill(goal)
+  await page.getByTestId('focus-new-autonomy-ask').check()
   await page.getByTestId('focus-new-start').click()
   await expect(page).toHaveURL(/\/console\/focus\/[^/]+$/)
 })
@@ -1032,6 +1040,7 @@ test.describe('Korean', () => {
     expect(home.filter(untranslated)).toEqual([])
 
     await page.getByTestId('focus-new-goal').fill(goal)
+    await page.getByTestId('focus-new-autonomy-ask').check()
     await page.getByTestId('focus-new-start').click()
     await expect(page.locator('[data-testid="focus-card"][data-kind="gate"]')).toBeVisible()
     const screen = await chromeTexts(page.getByTestId('focus-pipeline'))

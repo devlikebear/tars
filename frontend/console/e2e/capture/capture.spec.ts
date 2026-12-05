@@ -102,6 +102,7 @@ test('capture: board, chat, approval, focus, overview, settings', async ({ page 
   // put the readable description first so the screenshot's title isn't led
   // by test markers.
   await page.getByTestId('focus-new-goal').fill('Add a friendly startup banner [e2e:focus-plan] [e2e:focus-loop]')
+  await page.getByTestId('focus-new-autonomy-ask').check()
   await page.getByTestId('focus-new-start').click()
   await expect(page).toHaveURL(/\/console\/focus\/[^/]+$/)
   const focusId = decodeURIComponent(page.url().split('/').pop() ?? '')

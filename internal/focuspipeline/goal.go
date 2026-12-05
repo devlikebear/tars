@@ -164,6 +164,11 @@ type GoalMode struct {
 	// Held says goal mode waits at a critical stop (Pipeline.Critical): it
 	// is on and decides nothing until the stop is released.
 	Held bool `json:"held,omitempty"`
+	// ResumeAt is when goal mode retries a turn a subscription's usage
+	// limit refused (goal_limit.go), and LimitRetries how many retries in
+	// a row hit the limit again.
+	ResumeAt     *time.Time `json:"resume_at,omitempty"`
+	LimitRetries int        `json:"limit_retries,omitempty"`
 }
 
 // GoalRetryMark is what goal mode saw when it retried a blocked gate: the
@@ -206,6 +211,9 @@ type GoalStep struct {
 	EmptyRetries int
 	// Until is when to look again (GoalWait with a backoff).
 	Until time.Time
+	// LimitWait says the wait is for a usage limit to lift, LimitRetry
+	// that the retry is the one sent once it has (goal_limit.go).
+	LimitWait, LimitRetry bool
 }
 
 // StartGoal puts a pipeline in goal mode with a fresh budget. maxPushes <= 0
@@ -242,6 +250,7 @@ func EndGoal(p Pipeline, reason string, now time.Time) (Pipeline, bool) {
 	// restore before this).
 	next.GoalMode.PermissionSet, next.GoalMode.RestorePermission = false, ""
 	next.GoalMode.Held, next.Critical = false, nil
+	next.GoalMode.ResumeAt = nil
 	switch reason {
 	case GoalEndExhausted, GoalEndPRClosed, GoalEndE2EFailed, GoalEndUsageLimit, GoalEndBotUnavailable, GoalEndBotSessionMissing, GoalEndRepeatedQuestion, GoalEndNoProgress, GoalEndCancelled:
 		payload := map[string]any{
@@ -295,6 +304,10 @@ func GoalApplied(p Pipeline, step GoalStep, now time.Time) Pipeline {
 		// Every retry replaces the mark: one without a failure or a tree
 		// (a failed turn, an unreadable tree) breaks the run of empty ones.
 		g.LastRetry, g.EmptyRetries = step.Retry, step.EmptyRetries
+		g.ResumeAt = nil
+	}
+	if step.LimitRetry {
+		g.LimitRetries++
 	}
 	if step.FailedTurn {
 		g.Failures++
@@ -367,6 +380,11 @@ func NextGoalStep(p Pipeline, now time.Time) GoalStep {
 	stalled := now.Sub(p.UpdatedAt) >= GoalStallGrace
 	switch p.OpenGate {
 	case GatePlan, GatePR, GateMerge:
+		if p.OpenGate == GateMerge && p.CriticalStops && p.PR != nil && p.PR.NoCI {
+			// Nothing checked this pull request: merging it is the one
+			// approval goal mode does not give by itself.
+			return GoalStep{Kind: GoalEnd, Reason: GoalEndUncheckedMerge}
+		}
 		step := GoalStep{Kind: GoalGate, Gate: p.OpenGate, Action: GateApprove}
 		if i := p.openGateCard(); i >= 0 {
 			step.CardID = p.Cards[i].ID
@@ -464,10 +482,14 @@ func goalBlockedStep(p Pipeline, g GoalMode, spent bool, now time.Time) GoalStep
 		return GoalStep{Kind: GoalEnd, Reason: GoalEndE2EFailed}
 	}
 	if p.UsageLimitStop() != nil {
-		if p.CriticalStops && SpendLimitError(fact.Error) {
+		switch {
+		case !p.CriticalStops:
+			return GoalStep{Kind: GoalEnd, Reason: GoalEndUsageLimit}
+		case SpendLimitError(fact.Error):
 			return GoalStep{Kind: GoalEnd, Reason: GoalEndSpendLimit}
 		}
-		return GoalStep{Kind: GoalEnd, Reason: GoalEndUsageLimit}
+		// A subscription's limit lifts by itself: wait, then go on.
+		return goalLimitStep(p, now)
 	}
 	if fact.BotUnavailable {
 		return GoalStep{Kind: GoalEnd, Reason: GoalEndBotUnavailable}

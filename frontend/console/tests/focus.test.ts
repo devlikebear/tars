@@ -758,3 +758,11 @@ test('e2ePassedNotice: passing end-to-end goals with the checker\'s last lines',
   assert.equal(e2ePassedNotice({ kind: 'notice', title: 'plan edited', payload: {} }), null)
   assert.equal(e2ePassedNotice({ kind: 'report', title: 'end-to-end checks passed', payload: {} }), null)
 })
+
+test('a new task runs to the end by default, and goal mode always comes with critical stops', async () => {
+  const { FOCUS_AUTONOMY_LEVELS, autonomyRequest } = await import('../src/lib/focus.ts')
+  assert.deepEqual([...FOCUS_AUTONOMY_LEVELS], ['auto', 'plan', 'ask'])
+  assert.deepEqual(autonomyRequest('auto'), { goal_mode: true, critical_stops: true })
+  assert.deepEqual(autonomyRequest('plan'), { goal_mode_after_plan: true, critical_stops: true })
+  assert.deepEqual(autonomyRequest('ask'), {})
+})

@@ -78,6 +78,11 @@ export type FocusCreateRequest = {
   template?: string
   goal_mode?: boolean
   goal_max_pushes?: number
+  // Goal mode from the moment the developer approves the plan.
+  goal_mode_after_plan?: boolean
+  // With goal mode: hold at a critical stop and go on once it is answered,
+  // instead of ending goal mode.
+  critical_stops?: boolean
   // Opt in to end-to-end goals run through computer use; off when absent.
   e2e?: boolean
   // Opt in to the second opinion review on a pinnable tier; off when absent.
