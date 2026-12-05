@@ -228,7 +228,7 @@ type ChatOptions struct {
 	// sends nothing. Providers without the capability ignore it.
 	CacheKey string
 	// ResumeSessionID, when non-empty, asks providers that expose a resumable
-	// upstream session (currently claude-code-cli and antigravity-cli) to continue that
+	// upstream session (currently claude-code-cli, antigravity-cli and codex-cli) to continue that
 	// session instead of replaying the full transcript. The caller is
 	// expected to read ChatResponse.SessionID on the first turn and feed it
 	// back here on subsequent turns. Providers that don't support resume
@@ -317,7 +317,8 @@ type ChatOptions struct {
 	// ClaudeCodeEnv are KEY=VALUE pairs added to the claude-code-cli
 	// process's environment after its own, so a repeated key takes this
 	// value. A focus pipeline uses it to point git at TARS's hooks for one
-	// turn. Other providers ignore this field.
+	// turn. codex-cli adds them to its process too (Codex passes them on to
+	// the commands it runs); other providers ignore this field.
 	ClaudeCodeEnv []string
 }
 
@@ -527,6 +528,11 @@ func NewProvider(opts ProviderOptions) (Client, error) {
 	if provider == "antigravity-cli" {
 		zlog.Debug().Str("provider", provider).Msg("llm provider ready")
 		return NewAntigravityCLIClient(opts.WorkDir, opts.Model)
+	}
+	// codex-cli, likewise, signs in through Codex's own login.
+	if provider == "codex-cli" {
+		zlog.Debug().Str("provider", provider).Msg("llm provider ready")
+		return NewCodexCLIClient(opts.WorkDir, opts.Model)
 	}
 
 	cred, err := auth.ResolveProviderCredential(authConfig)

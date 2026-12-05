@@ -169,6 +169,14 @@ var providerCapabilities = map[string]map[Capability]bool{
 		CapCacheUsageReporting: true,
 		CapSessionResume:       true,
 	},
+	// codex-cli: --output-schema takes a file, which this provider does not
+	// write, so a JSON schema response is not declared.
+	"codex-cli": {
+		CapStreaming:           true,
+		CapReasoningEffort:     true,
+		CapCacheUsageReporting: true,
+		CapSessionResume:       true,
+	},
 	"antigravity-cli": {
 		CapStreaming:           true,
 		CapReasoningEffort:     true,

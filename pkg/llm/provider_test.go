@@ -32,16 +32,6 @@ func TestNewProvider_Unsupported(t *testing.T) {
 	}
 }
 
-func TestNewProvider_CodexCLIIsRemoved(t *testing.T) {
-	_, err := NewProvider(ProviderOptions{
-		Provider: "codex-cli",
-		Model:    "gpt-4o-mini",
-	})
-	if err == nil {
-		t.Fatal("expected error for removed codex-cli provider")
-	}
-}
-
 func TestNewProvider_OpenAICodex_UsesCodexClient(t *testing.T) {
 	client, err := NewProvider(ProviderOptions{
 		Provider: "openai-codex",

@@ -26,9 +26,10 @@ func DecisionOnlyChatOptions() ChatOptions {
 // decision-only call that never executes a tool. antigravity-cli has no flag
 // that disables its own native tool use for a single call, so it is
 // excluded from every role that requires this isolation (computer_use,
-// initiative).
+// initiative). codex-cli is excluded for the same reason: even its read-only
+// sandbox still runs commands.
 func SupportsDecisionOnly(kind string) bool {
-	return kind != "antigravity-cli"
+	return kind != "antigravity-cli" && kind != "codex-cli"
 }
 
 // AttemptedTools reports whether a decision-only response tried to use a
