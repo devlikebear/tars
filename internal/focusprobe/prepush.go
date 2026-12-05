@@ -61,6 +61,8 @@ func zeroID(id string) bool { return id != "" && strings.Trim(id, "0") == "" }
 type PushRefusal struct {
 	Kind string `json:"kind"`
 	Ref  string `json:"ref"`
+	// Hits are where a refused secret push found secrets: file and line.
+	Hits []focuspipeline.SecretHit `json:"hits,omitempty"`
 }
 
 // PushRewrite is a rewrite of the task's own branch the hook let through.

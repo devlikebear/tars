@@ -156,6 +156,8 @@ func criticalWhy(c Critical, ko bool) string {
 			return fmt.Sprintf(pick(ko, "PR #%d's history was rewritten (a force push)", "PR #%d의 기록이 덮어써짐(강제 push)"), c.PR)
 		}
 		return pick(ko, "The pull request's history was rewritten (a force push)", "PR의 기록이 덮어써짐(강제 push)")
+	case SecretPushRefused, SecretAtGate:
+		return fmt.Sprintf(pick(ko, "What looks like a secret is about to go out: %s", "비밀로 보이는 글이 나가려 함: %s"), orDash(clip(c.Detail, criticalQuoteMax)))
 	case GoalEndGHUnavailable:
 		// The error text is not quoted: it may name local paths.
 		return pick(ko, "gh cannot read the pull request: not installed, signed out or offline", "gh로 PR 상태를 읽을 수 없다: 없거나 로그아웃됐거나 연결이 끊김")
@@ -208,6 +210,8 @@ func criticalLabel(c Critical, action string, ko bool) string {
 		return pick(ko, "Merge", "머지")
 	case CriticalAllowOnce:
 		return pick(ko, "Allow once", "이번만 허용")
+	case CriticalNotSecret:
+		return pick(ko, "Not a secret", "비밀 아님")
 	case CriticalStop:
 		if c.Kind == CriticalPRClosed {
 			return pick(ko, "End the task", "여기서 끝냄")
@@ -221,6 +225,8 @@ func criticalLabel(c Critical, action string, ko bool) string {
 			return pick(ko, "Fixed, continue", "고쳤어, 계속")
 		case CriticalSpendLimit:
 			return pick(ko, "Continue", "계속")
+		case CriticalSecret:
+			return pick(ko, "Remove it, go on", "지우고 계속")
 		case CriticalIrreversible:
 			if c.CriticalTakes(CriticalAllowOnce) {
 				return pick(ko, "Don't, keep going", "하지 말고 계속")

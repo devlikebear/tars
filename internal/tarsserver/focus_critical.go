@@ -131,6 +131,18 @@ func (a *focusAPI) critical(w http.ResponseWriter, r *http.Request) {
 	by, role := focusAnswerSource(r), serverauth.RoleFromRequest(r)
 	act := focuspipeline.Action{Kind: focuspipeline.ActionNone}
 	var err error
+	if secretStopTakes(c, action) {
+		// A secret on its way out: remove it, or the person says it is
+		// none (focus_secret.go).
+		p, act, err = a.driver.secretAnswer(r.Context(), id, *c, p, action, role, by)
+		if err != nil {
+			writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "pipeline": focusView(p)})
+			return
+		}
+		a.driver.watchGoal(id)
+		writeJSON(w, http.StatusOK, focusActionResponse(p, act))
+		return
+	}
 	if c.Kind == focuspipeline.CriticalIrreversible && c.CardID == "" && p.OpenGate == focuspipeline.GateNone &&
 		(action == focuspipeline.CriticalAllowOnce || action == focuspipeline.CriticalRetry) {
 		// An irreversible action: the person allows it once or says go on
