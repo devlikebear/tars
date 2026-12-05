@@ -91,6 +91,10 @@ type Critical struct {
 	// first line of the error, as the server recorded it.
 	Detail string    `json:"detail,omitempty"`
 	At     time.Time `json:"at"`
+	// Text is the stop's three lines (critical_text.go), written when it
+	// was raised. NotifiedAt is when its alert was sent: once per stop.
+	Text       *CriticalText `json:"text,omitempty"`
+	NotifiedAt *time.Time    `json:"notified_at,omitempty"`
 }
 
 // SpendLimitError reports whether a failed turn's error is TARS's own
@@ -207,6 +211,24 @@ func HoldGoal(p Pipeline, c Critical, now time.Time) Pipeline {
 	next.Critical = &c
 	next.GoalMode.Held = true
 	next.UpdatedAt = now.UTC()
+	return next
+}
+
+// CriticalAlertDue reports whether p is held at a stop nobody was told
+// about yet.
+func CriticalAlertDue(p Pipeline) bool {
+	return p.GoalHeld() && p.Critical.NotifiedAt == nil
+}
+
+// MarkCriticalNotified records that the stop's alert went out. It does not
+// count as a change to the pipeline's work (UpdatedAt stays).
+func MarkCriticalNotified(p Pipeline, now time.Time) Pipeline {
+	if p.Critical == nil || p.Critical.NotifiedAt != nil {
+		return p
+	}
+	next := p.clone()
+	at := now.UTC()
+	next.Critical.NotifiedAt = &at
 	return next
 }
 

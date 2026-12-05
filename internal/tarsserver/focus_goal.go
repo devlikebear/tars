@@ -147,6 +147,9 @@ func (d *focusDriver) goalStep(sessionID string) {
 		d.unwatchGoal(sessionID)
 		return
 	}
+	if focuspipeline.CriticalAlertDue(p) {
+		d.alertCritical(sessionID)
+	}
 	if d.goalBusy(sessionID) {
 		return
 	}
