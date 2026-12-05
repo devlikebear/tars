@@ -1,0 +1,265 @@
+package tarsserver
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/devlikebear/tars/internal/focuspipeline"
+	"github.com/devlikebear/tars/internal/focusprobe"
+)
+
+// Irreversible actions, server side (focuspipeline/irreversible.go,
+// docs/decisions/focus-first-autonomy.md phase 1b, C1).
+//
+// On a pipeline in goal mode with critical stops, each turn is guarded in
+// three layers, none of which asks a model:
+//
+//  1. Claude Code deny rules (focuspipeline.IrreversibleDenyRules plus the
+//     person's focus.critical.extra_commands) ride on the turn like the
+//     easy-mode publish guard. A refused command is found in the turn's
+//     tool records afterwards and holds goal mode at C1.
+//  2. git runs TARS's own hooks for the turn (focusprobe.HookEnv, through
+//     the process environment, so no repository's config is changed): a
+//     pre-push hook refuses deleting a remote branch, pushing the default
+//     branch and rewriting a branch other than the one checked out, and
+//     leaves a mark the after-turn check turns into C1. It works for any
+//     command that pushes, however it is spelled, and chains to the
+//     repository's own hooks.
+//  3. The PR poller checks a moved head after the fact: when the old head
+//     is not an ancestor of the new one and the hook did not see that
+//     rewrite (a push from elsewhere), goal mode holds at C1.
+//
+// A guardrail, not a security boundary: the agent is the same macOS user,
+// can unset the environment, call git with its own config or reach the
+// remote by other means. The deny rules bind claude-code-cli only; native
+// providers' exec tool runs without them and without the hooks.
+
+// focusTurnGuard is what one turn of a guarded pipeline carries.
+type focusTurnGuard struct {
+	deny []string
+	env  []string
+}
+
+// focusIrreversibleGuarded reports whether p's turns are guarded.
+func focusIrreversibleGuarded(p focuspipeline.Pipeline) bool {
+	return p.CriticalStops && p.GoalActive()
+}
+
+// pushMarksDir is where a session's pre-push hook leaves its marks. The
+// folder is named by a hash of the session id, so no text a request
+// carries ever becomes part of a path.
+func (d *focusDriver) pushMarksDir(sessionID string) string {
+	shared := d.sharedDir()
+	if shared == "" || strings.TrimSpace(sessionID) == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(sessionID))
+	return filepath.Join(shared, "focus-push", hex.EncodeToString(sum[:12]))
+}
+
+// irreversibleGuard is the guard for a turn about to run on sessionID in
+// cwd: none unless the session's pipeline is in goal mode with critical
+// stops. A one-time allowance the person gave is used up here.
+func (d *focusDriver) irreversibleGuard(ctx context.Context, sessionID, cwd string) focusTurnGuard {
+	if d == nil {
+		return focusTurnGuard{}
+	}
+	store := focusStoreFor(d.sessions)
+	if store == nil {
+		return focusTurnGuard{}
+	}
+	p, ok, err := store.Get(sessionID)
+	if err != nil || !ok || !focusIrreversibleGuarded(p) {
+		return focusTurnGuard{}
+	}
+	allow := p.AllowOnce
+	if allow != nil {
+		if _, _, err := store.Update(sessionID, func(p focuspipeline.Pipeline) (focuspipeline.Pipeline, error) {
+			return focuspipeline.SetAllowOnce(p, nil), nil
+		}); err != nil {
+			d.logger.Warn().Err(err).Str("session_id", sessionID).Msg("focus: use up the one-time allowance")
+		}
+	}
+	d.mu.Lock()
+	if d.turnAllowed == nil {
+		d.turnAllowed = map[string]focuspipeline.AllowOnce{}
+	}
+	if allow != nil {
+		d.turnAllowed[sessionID] = *allow
+	} else {
+		delete(d.turnAllowed, sessionID)
+	}
+	d.mu.Unlock()
+
+	g := focusTurnGuard{deny: focuspipeline.IrreversibleDenyRules(d.irreversibleExtra)}
+	push := ""
+	if allow != nil {
+		g.deny = focuspipeline.WithoutRule(g.deny, allow.Rule)
+		push = allow.Push
+	}
+	g.env = d.hookEnv(ctx, sessionID, cwd, push)
+	return g
+}
+
+// hookEnv turns TARS's git hooks on for one turn, or answers nothing when
+// they cannot be (no server binary, no workspace).
+func (d *focusDriver) hookEnv(ctx context.Context, sessionID, cwd, allow string) []string {
+	if d.hookBin == nil || strings.TrimSpace(cwd) == "" {
+		return nil
+	}
+	bin, err := d.hookBin()
+	marks := d.pushMarksDir(sessionID)
+	if err != nil || bin == "" || marks == "" {
+		return nil
+	}
+	hooks, err := focusprobe.InstallHooks(filepath.Join(d.sharedDir(), "focus-hooks"))
+	if err != nil {
+		d.logger.Warn().Err(err).Msg("focus: install git hooks")
+		return nil
+	}
+	if err := os.MkdirAll(marks, 0o700); err != nil {
+		return nil
+	}
+	// The repository's own hooks, as git would find them without TARS's:
+	// they still run, after TARS's check.
+	chain := focusprobe.RepoHooksDir(ctx, cwd)
+	return focusprobe.HookEnv(os.Environ(), hooks, bin, chain, marks, allow)
+}
+
+// irreversibleAfterTurn looks at what a guarded turn did and holds goal
+// mode at C1 when it tried something irreversible: a command the deny
+// rules refused (or one that ran), or a push the hook refused.
+func (d *focusDriver) irreversibleAfterTurn(sessionID string, calls []ToolCallRecord) {
+	if d == nil {
+		return
+	}
+	d.mu.Lock()
+	allowed := d.turnAllowed[sessionID]
+	delete(d.turnAllowed, sessionID)
+	d.mu.Unlock()
+	store := focusStoreFor(d.sessions)
+	if store == nil {
+		return
+	}
+	p, ok, err := store.Get(sessionID)
+	if err != nil || !ok {
+		return
+	}
+	refused := focusprobe.TakePushRefusals(d.pushMarksDir(sessionID))
+	if !focusIrreversibleGuarded(p) || p.GoalHeld() {
+		return
+	}
+	if len(refused) > 0 {
+		r := refused[0]
+		d.holdGoal(sessionID, focuspipeline.IrreversibleCritical(p, focuspipeline.IrreversiblePushRefused, r.Ref, r.Kind))
+		return
+	}
+	for _, call := range calls {
+		command, ok := focusShellCommand(call)
+		if !ok {
+			continue
+		}
+		rule, hit := focuspipeline.IrreversibleMatch(command, d.irreversibleExtra)
+		if !hit || (allowed.Rule != "" && rule == allowed.Rule) {
+			continue
+		}
+		reason := focuspipeline.IrreversibleRan
+		if call.upstream && call.ToolIsError && focusDeniedResult(call.ToolResult) {
+			reason = focuspipeline.IrreversibleRefused
+		}
+		d.holdGoal(sessionID, focuspipeline.IrreversibleCritical(p, reason, command, rule))
+		return
+	}
+}
+
+// focusShellCommand is the command line of a shell tool call: Claude
+// Code's Bash, or TARS's own exec.
+func focusShellCommand(call ToolCallRecord) (string, bool) {
+	switch call.ToolName {
+	case "Bash", "exec":
+	default:
+		return "", false
+	}
+	var args struct {
+		Command string `json:"command"`
+	}
+	if err := json.Unmarshal([]byte(call.ToolArgs), &args); err != nil {
+		return "", false
+	}
+	command := strings.TrimSpace(args.Command)
+	return command, command != ""
+}
+
+// focusDeniedResult reports whether a tool result is Claude Code refusing
+// the call by a permission rule.
+func focusDeniedResult(result string) bool {
+	lower := strings.ToLower(result)
+	return strings.Contains(lower, "denied") || strings.Contains(lower, "permission")
+}
+
+// irreversibleProbe checks a PR head the poller saw move: a head whose old
+// commit is not an ancestor of the new one was rewritten, and unless the
+// task's own hook saw it (a --force-with-lease of the task's branch) goal
+// mode holds at C1. An unknown answer (the old commit is not here) is no
+// stop.
+func (d *focusDriver) irreversibleProbe(ctx context.Context, sessionID string, prev focuspipeline.Pipeline, probe focuspipeline.PRProbe) {
+	if d == nil || prev.PR == nil || !focusIrreversibleGuarded(prev) || prev.GoalHeld() {
+		return
+	}
+	old, head := prev.PR.HeadOID, probe.HeadOID
+	if old == "" || head == "" || old == head || probe.State != focuspipeline.PRStateOpen {
+		return
+	}
+	if focusprobe.PushRewriteSeen(d.pushMarksDir(sessionID), head) {
+		return
+	}
+	dir := d.sessionDir(sessionID)
+	if dir == "" {
+		return
+	}
+	ancestor, known := focusprobe.IsAncestor(ctx, dir, old, head)
+	if !known || ancestor {
+		return
+	}
+	command := shortOID(old) + ".." + shortOID(head)
+	d.holdGoal(sessionID, focuspipeline.IrreversibleCritical(prev, focuspipeline.IrreversibleForcePushed, command, ""))
+}
+
+func shortOID(id string) string {
+	if len(id) > 12 {
+		return id[:12]
+	}
+	return id
+}
+
+// irreversibleAnswer applies "allow once" or "don't, keep going" to a C1
+// stop: the allowance (if any) is stored for the next turn, the stop is
+// released and a turn tells the agent what the person decided.
+func (d *focusDriver) irreversibleAnswer(sessionID string, c focuspipeline.Critical, action, role string) (focuspipeline.Pipeline, focuspipeline.Action, error) {
+	store := focusStoreFor(d.sessions)
+	allowOnce := action == focuspipeline.CriticalAllowOnce
+	p, _, err := store.Update(sessionID, func(p focuspipeline.Pipeline) (focuspipeline.Pipeline, error) {
+		if allowOnce {
+			p = focuspipeline.SetAllowOnce(p, focuspipeline.AllowOnceFor(c, d.now()))
+		}
+		return p, nil
+	})
+	if err != nil {
+		return p, focuspipeline.Action{}, err
+	}
+	if released, ok := d.releaseCritical(sessionID, action); ok {
+		p = released
+	}
+	act := focuspipeline.Action{Kind: focuspipeline.ActionSendTurn, Prompt: focuspipeline.IrreversibleGoOnPrompt(c, allowOnce)}
+	d.start(sessionID, act, role)
+	return p, act, nil
+}
+
+// focusHookBin is the running server's own binary, which git's hooks call
+// back into as `tars focus pre-push`.
+func focusHookBin() (string, error) { return os.Executable() }

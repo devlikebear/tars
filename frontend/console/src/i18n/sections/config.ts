@@ -248,6 +248,7 @@ const fieldsKo: Record<string, ConfigFieldOverride> = {
   pulse_timezone: { label: 'Pulse 시간대', description: 'Pulse 동작 시간에 쓰는 시간대' },
   pulse_min_severity: { label: 'Pulse 최소 심각도', description: '알림을 보낼 최소 심각도' },
   pulse_decider: { label: 'Pulse 판단 방식', description: '신호가 있는 틱을 분류하는 방식: rules(모델 없음) 또는 llm' },
+  focus_critical_extra_commands_json: { label: '포커스 되돌릴 수 없는 명령', description: '목표 모드의 포커스 파이프라인이 실행 전에 멈춰 묻는 명령 패턴을 더합니다' },
   pulse_allowed_autofixes_json: { label: 'Pulse 자동수정 허용 목록', description: '판단 로직이 실행할 수 있는 자동수정 목록' },
   pulse_notify_telegram: { label: 'Pulse 알림을 Telegram으로', description: 'Pulse 알림을 Telegram으로 전달합니다' },
   pulse_notify_session_events: { label: 'Pulse 알림을 세션 이벤트로', description: 'Pulse 알림을 세션 이벤트 스트림으로 전달합니다' },

@@ -177,6 +177,9 @@ type RunOptions struct {
 	// from the person's own "always allow" choices (see
 	// llm.ChatOptions.ClaudeCodePermissionAllow). Other providers ignore it.
 	ClaudeCodePermissionAllow []string
+	// ClaudeCodeEnv is forwarded to ChatOptions on every iteration (see
+	// llm.ChatOptions.ClaudeCodeEnv). Other providers ignore it.
+	ClaudeCodeEnv []string
 	// ClaudeCodeTurnHold is forwarded to ChatOptions on every iteration (see
 	// llm.ChatOptions.ClaudeCodeTurnHold). Other providers ignore it.
 	ClaudeCodeTurnHold *llm.TurnHold
@@ -251,6 +254,7 @@ toolPhase:
 			ClaudeCodePermissionAllow:   opts.ClaudeCodePermissionAllow,
 			ClaudeCodeTurnHold:          opts.ClaudeCodeTurnHold,
 			ClaudeCodeDisableAutoMemory: opts.ClaudeCodeDisableAutoMemory,
+			ClaudeCodeEnv:               opts.ClaudeCodeEnv,
 		})
 		if err != nil {
 			// A session an earlier iteration saved (or the caller resumed)

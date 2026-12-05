@@ -141,6 +141,7 @@ var configFieldTiers = map[string]fieldTier{
 	"pulse_timezone":                     advanced(pulseOn),
 	"pulse_min_severity":                 advanced(pulseOn),
 	"pulse_decider":                      advanced(pulseOn),
+	"focus_critical_extra_commands_json": advanced(),
 	"pulse_allowed_autofixes_json":       advanced(pulseOn),
 	"pulse_notify_telegram":              advanced(pulseOn),
 	"pulse_notify_session_events":        advanced(pulseOn),

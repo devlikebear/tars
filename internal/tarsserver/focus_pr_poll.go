@@ -244,6 +244,7 @@ func (d *focusDriver) applyPRProbe(sessionID string, probe focuspipeline.PRProbe
 		log.Warn().Err(err).Msg("focus: apply PR probe")
 		return prev, updated, false
 	}
+	d.irreversibleProbe(d.ctx, sessionID, prev, probe)
 	// Outside the store's lock: announcing and finishing the worktree reach
 	// the session store.
 	d.announce(sessionID, prev, updated)

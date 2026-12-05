@@ -100,6 +100,10 @@ func executeChatLoop(
 		}
 	}
 	permissionDeny = easyPublishDeny(permissionDeny, state.store, deps.logger, state.cwd, state.sessionID)
+	// A focus pipeline in goal mode with critical stops: irreversible
+	// commands are refused and git pushes go through TARS's hook.
+	guard := deps.tooling.Focus.irreversibleGuard(ctx, state.sessionID, state.cwd)
+	permissionDeny = append(permissionDeny, guard.deny...)
 
 	runOptions := agent.RunOptions{
 		MaxIterations:   deps.maxIters,
@@ -120,6 +124,7 @@ func executeChatLoop(
 		ClaudeCodePermissionDeny: permissionDeny,
 		// "TARS asks Claude Code to turn its auto-memory off for this run."
 		ClaudeCodeDisableAutoMemory: state.privateMemory,
+		ClaudeCodeEnv:               guard.env,
 		OnDelta: func(text string) {
 			if text == "" {
 				return

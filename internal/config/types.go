@@ -223,8 +223,12 @@ type AutomationConfig struct {
 	PulseMinSeverity string
 	// PulseDecider is "rules" (default: classify from the signals' own
 	// facts, no model) or "llm" (ask the pulse_decider role's tier).
-	PulseDecider                  string
-	PulseAllowedAutofixes         []string
+	PulseDecider          string
+	PulseAllowedAutofixes []string
+	// FocusCriticalExtraCommands are the person's own command patterns
+	// (Claude Code Bash rule globs) a focus pipeline in goal mode may not
+	// run without asking, added to TARS's irreversible list (focus-first 1b).
+	FocusCriticalExtraCommands    []string
 	PulseNotifyTelegram           bool
 	PulseNotifySessionEvents      bool
 	PulseCronFailureThreshold     int
