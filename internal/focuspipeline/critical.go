@@ -228,6 +228,10 @@ func HoldGoal(p Pipeline, c Critical, now time.Time) Pipeline {
 	c.Actions = append([]string(nil), c.Actions...)
 	next.Critical = &c
 	next.GoalMode.Held = true
+	next.Criticals = append(next.Criticals, CriticalMark{Kind: c.Kind, Reason: c.Reason, Stage: next.Current, Count: c.Count, At: c.At})
+	if extra := len(next.Criticals) - CriticalMarksMax; extra > 0 {
+		next.Criticals = append([]CriticalMark(nil), next.Criticals[extra:]...)
+	}
 	next.UpdatedAt = now.UTC()
 	return next
 }

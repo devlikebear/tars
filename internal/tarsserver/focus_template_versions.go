@@ -13,7 +13,7 @@ import (
 // Template versions (focuspipeline/template_versions.go,
 // docs/decisions/focus-first-autonomy.md §7a):
 //
-//	GET  /v1/focus/templates/{id}/versions               → {id, builtin, current, hash, versions: newest first}
+//	GET  /v1/focus/templates/{id}/versions               → {id, builtin, current, hash, versions: newest first, each with stats?}
 //	POST /v1/focus/templates/{id}/versions/{n}/restore   {base_version?, bot_changes?} → {template, version}
 //
 // Reading needs a user token, like the template list. Restoring is a save
@@ -24,6 +24,9 @@ import (
 type focusTemplateVersionView struct {
 	focuspipeline.TemplateVersion
 	Current bool `json:"current,omitempty"`
+	// Stats are the numbers of the ended tasks that ran this version
+	// (focus_template_evidence.go); nil when none has.
+	Stats *focuspipeline.TemplateVersionStats `json:"stats,omitempty"`
 }
 
 func (a *focusTemplateEditAPI) versions(w http.ResponseWriter, r *http.Request) {
@@ -34,13 +37,29 @@ func (a *focusTemplateEditAPI) versions(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	hash := focuspipeline.TemplateHash(tpl)
+	stats := focuspipeline.TemplateStats(readTemplateEvidence(a.sessions.WorkspaceDir(), tpl.ID))
 	if tpl.Builtin {
+		// One row per build the template ran in, this build's first.
+		out := []focusTemplateVersionView{{
+			TemplateVersion: focuspipeline.TemplateVersion{Hash: hash, Reason: focuspipeline.VersionBuiltin},
+			Current:         true,
+		}}
+		for i := range stats {
+			row := stats[i]
+			if row.Version != 0 {
+				continue
+			}
+			if row.Hash == hash {
+				out[0].Stats = &row
+				continue
+			}
+			out = append(out, focusTemplateVersionView{
+				TemplateVersion: focuspipeline.TemplateVersion{Hash: row.Hash, Reason: focuspipeline.VersionBuiltin},
+				Stats:           &row,
+			})
+		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"id": tpl.ID, "builtin": true, "current": 0, "hash": hash,
-			"versions": []focusTemplateVersionView{{
-				TemplateVersion: focuspipeline.TemplateVersion{Hash: hash, Reason: focuspipeline.VersionBuiltin},
-				Current:         true,
-			}},
+			"id": tpl.ID, "builtin": true, "current": 0, "hash": hash, "versions": out,
 		})
 		return
 	}
@@ -51,8 +70,33 @@ func (a *focusTemplateEditAPI) versions(w http.ResponseWriter, r *http.Request) 
 	}
 	current := focuspipeline.CurrentTemplateVersion(a.dir(), tpl)
 	out := make([]focusTemplateVersionView, 0, len(recorded))
+	byVersion := map[int]*focuspipeline.TemplateVersionStats{}
+	var unrecorded []focuspipeline.TemplateVersionStats
+	for i := range stats {
+		if stats[i].Version == 0 {
+			unrecorded = append(unrecorded, stats[i])
+			continue
+		}
+		byVersion[stats[i].Version] = &stats[i]
+	}
 	for _, v := range slices.Backward(recorded) {
-		out = append(out, focusTemplateVersionView{TemplateVersion: v, Current: v.N == current})
+		out = append(out, focusTemplateVersionView{TemplateVersion: v, Current: v.N == current, Stats: byVersion[v.N]})
+	}
+	// Tasks from before versions were recorded: one row, no version.
+	if len(unrecorded) > 0 {
+		all := unrecorded[0]
+		retries := all.MeanRetries * float64(all.Tasks)
+		for _, row := range unrecorded[1:] {
+			all.Tasks += row.Tasks
+			all.Merged += row.Merged
+			all.Finished += row.Finished
+			all.Stopped += row.Stopped
+			all.GoalEnded += row.GoalEnded
+			all.Criticals += row.Criticals
+			retries += row.MeanRetries * float64(row.Tasks)
+		}
+		all.Hash, all.MeanRetries = "", retries/float64(all.Tasks)
+		out = append(out, focusTemplateVersionView{Stats: &all})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"id": tpl.ID, "builtin": false, "current": current, "hash": hash, "versions": out,

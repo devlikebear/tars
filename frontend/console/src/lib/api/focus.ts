@@ -17,6 +17,8 @@ import type {
   FocusTemplateDraftRequest,
   FocusTemplateDraftResponse,
   FocusTemplateList,
+  FocusTemplateVersion,
+  FocusTemplateVersions,
   ReleaseTrain,
   SessionMessage,
 } from '../types'
@@ -259,6 +261,27 @@ export function saveFocusTemplate(
 
 export function deleteFocusTemplate(id: string): Promise<{ deleted: boolean }> {
   return requestJSON<{ deleted: boolean }>(templatePath(id), { method: 'DELETE' })
+}
+
+// A template's versions, newest first, each with the numbers of the ended
+// tasks that ran it.
+export function getFocusTemplateVersions(id: string): Promise<FocusTemplateVersions> {
+  return requestJSON<FocusTemplateVersions>(`${templatePath(id)}/versions`)
+}
+
+// restoreFocusTemplateVersion saves version n's content again as a new
+// version (admin). confirmed carries the bot changes a 409 showed.
+export function restoreFocusTemplateVersion(
+  id: string,
+  n: number,
+  confirmed?: Pick<FocusTemplateDraftResponse, 'bot_changes' | 'base_version'>,
+): Promise<{ template: FocusTemplate; version: FocusTemplateVersion }> {
+  const bots = confirmed?.bot_changes?.length ? { bot_changes: confirmed.bot_changes, base_version: confirmed.base_version ?? '' } : {}
+  return requestJSON(`${templatePath(id)}/versions/${encodeURIComponent(String(n))}/restore`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(bots),
+  })
 }
 
 // setFocusGoal turns a pipeline's goal mode on or off. Turning it on needs

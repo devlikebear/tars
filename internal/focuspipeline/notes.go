@@ -54,6 +54,9 @@ func TakeNotes(p Pipeline, now time.Time) (Pipeline, []QueuedNote) {
 	next := p.clone()
 	notes := next.QueuedNotes
 	next.QueuedNotes = nil
+	for _, n := range notes {
+		next = recordSaid(next, SaidNote{Kind: SaidInstruct, Stage: next.Current, CardID: n.CardID, Note: n.Note, By: n.By, At: n.At})
+	}
 	next.UpdatedAt = now.UTC()
 	return next, notes
 }

@@ -282,7 +282,14 @@ type Pipeline struct {
 	// QueuedNotes are instructions the developer sent while a turn ran,
 	// waiting for the next turn (notes.go).
 	QueuedNotes []QueuedNote `json:"queued_notes,omitempty"`
-	LastChecks  *LastChecks  `json:"last_checks,omitempty"`
+	// Said are the words a person added to the task — instructions sent
+	// while it ran, notes on cards, a note with a gate's answer — and
+	// Criticals every critical stop it held at, kept for its template's
+	// evidence (template_evidence.go). Nil on a pipeline nobody said
+	// anything to and that never held.
+	Said       []SaidNote     `json:"said,omitempty"`
+	Criticals  []CriticalMark `json:"criticals,omitempty"`
+	LastChecks *LastChecks    `json:"last_checks,omitempty"`
 	// TurnSeq counts the turns completed while the pipeline was active,
 	// stamped on every card as Card.Seq.
 	TurnSeq int `json:"turn_seq,omitempty"`
@@ -597,6 +604,8 @@ func (p Pipeline) clone() Pipeline {
 	out.FreshConversations = append([]string(nil), p.FreshConversations...)
 	out.GateNotes = append([]GateNote(nil), p.GateNotes...)
 	out.QueuedNotes = append([]QueuedNote(nil), p.QueuedNotes...)
+	out.Said = append([]SaidNote(nil), p.Said...)
+	out.Criticals = append([]CriticalMark(nil), p.Criticals...)
 	if p.LastChecks != nil {
 		lc := *p.LastChecks
 		lc.Results = append([]HandoffCheck(nil), p.LastChecks.Results...)
