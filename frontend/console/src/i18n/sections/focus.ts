@@ -40,6 +40,17 @@ export const focusEn = {
     back: 'Back to the board',
     needsPassword: 'Phone access needs TARS on this computer to ask for a password first. Turn on Show all screens below, then open Settings → Channels & Remote.',
     more: 'Another AI company or an API key is set up with Show all screens on, in Settings → Models.',
+    engine: {
+      title: 'When a step keeps failing',
+      body: 'A task that stops for you at critical points switches to a second engine once, before it stops, when the same step keeps failing. The switch starts a new conversation.',
+      auto: 'Automatic: Codex when it is installed and signed in, else the same engine in a new conversation',
+      off: 'Never switch',
+      tier: (tier: string, engine: string) => `${tier}${engine ? ` (${engine})` : ''}`,
+      save: 'Save',
+      saving: 'Saving…',
+      saved: 'Saved. It takes effect after TARS restarts.',
+      codex: { ok: 'Codex: installed and signed in', missing: 'Codex: not installed', signed_out: 'Codex: installed, not signed in', unknown: 'Codex: could not be checked' } as Record<string, string>,
+    },
     expert: {
       title: 'Show all screens',
       body: 'Off, the console shows focus mode only. On, it adds the workbench: chats, every setting, and the tools developers use.',
@@ -423,6 +434,18 @@ export const focusEn = {
     e2ePassed: 'End-to-end checks passed',
     e2eSkipped: 'skipped: nothing could run it',
     execTierFallback: 'Execution tier not used',
+    engineSwitched: 'Engine switched',
+    engineSwitchedBody: (from: string, to: string, reason: string, fresh: boolean) =>
+      fresh
+        ? `The same step kept failing (${reason}), so its next turns run on ${to || 'the same engine'} in a new conversation. That conversation starts with the goal, the plan and the failure, not the earlier history. Once this step passes, the original engine takes over again.`
+        : `The same step kept failing (${reason}), so its next turns run on ${to || 'another engine'} instead of ${from || 'the first engine'}, in a new conversation. That conversation starts with the goal, the plan and the failure, not the earlier history. Once this step passes, the original engine takes over again.`,
+    engineSwitchReasons: {
+      repeated: 'the same failure came back',
+      limit: 'the fix rounds hit their limit',
+      pr_fix_limit: 'the pull request fix rounds hit their limit',
+      no_progress: 'retries changed nothing',
+      exhausted: 'the retry budget ran out',
+    } as Record<string, string>,
     execTierFallbackReason: {
       resume_provider: (tier: string, session: string, exec: string) => `Build and fix turns stay on the session's tier: it runs ${session || 'one provider'} and ${tier || 'the execution tier'} runs ${exec || 'another'}, and switching would break a resumed CLI session.`,
       unresolved: (tier: string) => `Build and fix turns stay on the session's tier: ${tier || 'the execution tier'} no longer resolves to a provider.`,
@@ -696,6 +719,17 @@ export const focusKo: FocusTranslations = {
     back: '보드로 돌아가기',
     needsPassword: '휴대폰 연결을 켜려면 먼저 이 컴퓨터의 TARS가 비밀번호를 묻도록 해야 합니다. 아래에서 모든 화면 보기를 켠 뒤 설정 → 채널과 원격을 여세요.',
     more: '다른 AI 회사나 API 키는 모든 화면 보기를 켠 뒤 설정 → 모델에서 설정합니다.',
+    engine: {
+      title: '한 단계가 계속 실패할 때',
+      body: '중요한 순간에 멈추는 작업은 같은 단계가 계속 실패하면 멈추기 전에 한 번 두 번째 엔진으로 바꿉니다. 바꾸면 새 대화로 시작합니다.',
+      auto: '자동: Codex가 설치되고 로그인돼 있으면 Codex, 아니면 같은 엔진의 새 대화',
+      off: '바꾸지 않음',
+      tier: (tier: string, engine: string) => `${tier}${engine ? ` (${engine})` : ''}`,
+      save: '저장',
+      saving: '저장 중…',
+      saved: '저장했습니다. TARS를 다시 시작하면 적용됩니다.',
+      codex: { ok: 'Codex: 설치되고 로그인됨', missing: 'Codex: 설치 안 됨', signed_out: 'Codex: 설치됨, 로그인 안 됨', unknown: 'Codex: 확인하지 못함' } as Record<string, string>,
+    },
     expert: {
       title: '모든 화면 보기',
       body: '끄면 콘솔은 포커스 모드만 보여 줍니다. 켜면 채팅, 모든 설정, 개발자용 도구가 있는 작업대가 더해집니다.',
@@ -1075,6 +1109,18 @@ export const focusKo: FocusTranslations = {
     e2ePassed: '종단 검증 통과',
     e2eSkipped: '건너뜀: 실행할 수단이 없음',
     execTierFallback: '실행 tier를 쓰지 않음',
+    engineSwitched: '엔진을 바꿈',
+    engineSwitchedBody: (from: string, to: string, reason: string, fresh: boolean) =>
+      fresh
+        ? `같은 단계가 계속 실패해서(${reason}) 다음 턴은 ${to || '같은 엔진'}의 새 대화에서 돕니다. 새 대화는 이전 기록 대신 목표, 계획, 실패 내용으로 시작합니다. 이 단계를 통과하면 원래 엔진이 다시 맡습니다.`
+        : `같은 단계가 계속 실패해서(${reason}) 다음 턴은 ${from || '처음 엔진'} 대신 ${to || '다른 엔진'}의 새 대화에서 돕니다. 새 대화는 이전 기록 대신 목표, 계획, 실패 내용으로 시작합니다. 이 단계를 통과하면 원래 엔진이 다시 맡습니다.`,
+    engineSwitchReasons: {
+      repeated: '같은 실패가 반복됨',
+      limit: '수정 라운드 한도에 닿음',
+      pr_fix_limit: 'PR 수정 라운드 한도에 닿음',
+      no_progress: '재시도해도 바뀌는 것이 없음',
+      exhausted: '재시도 예산을 다 씀',
+    } as Record<string, string>,
     execTierFallbackReason: {
       resume_provider: (tier: string, session: string, exec: string) => `빌드·수정 턴을 세션 tier로 돌립니다. 세션은 ${session || '한 provider'}, ${tier || '실행 tier'}는 ${exec || '다른 provider'}라서, 바꾸면 이어 쓰던 CLI 세션이 끊깁니다.`,
       unresolved: (tier: string) => `빌드·수정 턴을 세션 tier로 돌립니다. ${tier || '실행 tier'}를 더는 provider로 풀 수 없습니다.`,

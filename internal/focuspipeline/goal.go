@@ -252,7 +252,7 @@ func EndGoal(p Pipeline, reason string, now time.Time) (Pipeline, bool) {
 	next.GoalMode.Held, next.Critical = false, nil
 	next.GoalMode.ResumeAt = nil
 	switch reason {
-	case GoalEndExhausted, GoalEndPRClosed, GoalEndE2EFailed, GoalEndUsageLimit, GoalEndBotUnavailable, GoalEndBotSessionMissing, GoalEndRepeatedQuestion, GoalEndNoProgress, GoalEndCancelled:
+	case GoalEndExhausted, GoalEndPRClosed, GoalEndE2EFailed, GoalEndSecondEngineFailed, GoalEndUsageLimit, GoalEndBotUnavailable, GoalEndBotSessionMissing, GoalEndRepeatedQuestion, GoalEndNoProgress, GoalEndCancelled:
 		payload := map[string]any{
 			"reason": reason, "pushes": next.GoalMode.Pushes, "max_pushes": next.GoalMode.MaxPushes,
 		}

@@ -923,6 +923,17 @@ export function execTierNotice(card: Pick<FocusCard, 'kind' | 'title' | 'payload
   return { title: text.execTierFallback, body: text.execTierFallbackReason[reason](str(p.tier), str(p.session_provider), str(p.exec_provider)) }
 }
 
+// The notice the engine switch leaves (focuspipeline's NoticeEngineSwitched),
+// localized; null for any other card.
+export function engineSwitchNotice(card: Pick<FocusCard, 'kind' | 'title' | 'payload'>, text: FocusTranslations['notice'] = focusEn.notice): { title: string; body: string } | null {
+  if (card.kind !== 'notice' || card.title !== 'engine switched') return null
+  const p = (card.payload ?? {}) as { reason?: unknown; from?: unknown; to?: unknown; to_tier?: unknown; fresh?: unknown }
+  const str = (v: unknown) => (typeof v === 'string' ? v : '')
+  const reason = text.engineSwitchReasons[str(p.reason)] ?? str(p.reason)
+  const to = [str(p.to), str(p.to_tier) ? `(${str(p.to_tier)})` : ''].filter(Boolean).join(' ')
+  return { title: text.engineSwitched, body: text.engineSwitchedBody(str(p.from), to, reason, p.fresh === true) }
+}
+
 // The notice a passing verification that ran end-to-end goals leaves
 // (focuspipeline's NoticeE2EPassed): each goal with the checker's last lines,
 // or that it was skipped; null for any other card.

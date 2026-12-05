@@ -20,7 +20,7 @@
   } from '../../lib/types'
   import { botName } from '../../lib/focusBots'
   import { decider } from '../../lib/focusCritical'
-  import { e2ePassedNotice, excerptLines, execTierNotice, findingReviewBadges, harnessNotice, promotionNotice, reportCardText, secondOpinionNotice, stageKindOf, stageLabel } from '../../lib/focus'
+  import { e2ePassedNotice, engineSwitchNotice, excerptLines, execTierNotice, findingReviewBadges, harnessNotice, promotionNotice, reportCardText, secondOpinionNotice, stageKindOf, stageLabel } from '../../lib/focus'
   import { mergeSummary, prDraftOf } from '../../lib/focusPR'
   import FocusChangeCard from './FocusChangeCard.svelte'
   import FocusMergeSummary from './FocusMergeSummary.svelte'
@@ -104,6 +104,8 @@
   // A verify promotion's notices (tars#1292), titled the same way.
   let pNotice = $derived(promotionNotice(card, $t.focus.notice))
   let etNotice = $derived(execTierNotice(card, $t.focus.notice))
+  // The engine switch (focus-first phase 4).
+  let esNotice = $derived(engineSwitchNotice(card, $t.focus.notice))
   // Passing end-to-end goals (each goal and the checker's last lines).
   let e2eNotice = $derived(e2ePassedNotice(card, $t.focus.notice))
   let reportText = $derived(
@@ -132,6 +134,8 @@
                   ? pNotice.title
                   : etNotice
                     ? etNotice.title
+                    : esNotice
+                      ? esNotice.title
                     : e2eNotice
                       ? e2eNotice.title
                       : card.title,
@@ -418,6 +422,7 @@
       {@const errors = errorsOf(card.payload)}
       {#if soNotice}<p class="prose" data-testid="focus-second-opinion-notice">{soNotice.body}</p>{/if}
       {#if etNotice}<p class="prose" data-testid="focus-exec-tier-notice">{etNotice.body}</p>{/if}
+      {#if esNotice}<p class="prose" data-testid="focus-engine-switch-notice">{esNotice.body}</p>{/if}
       {#if e2eNotice}
         <ul class="risks" data-testid="focus-e2e-passed">
           {#each e2eNotice.checks as check, i (i)}

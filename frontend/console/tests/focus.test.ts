@@ -33,6 +33,7 @@ import {
   promotionNotice,
   defaultExecTier,
   execTierChoices,
+  engineSwitchNotice,
   execTierNotice,
 } from '../src/lib/focus.ts'
 import { userVisibleText } from '../src/lib/consoleContext.ts'
@@ -793,4 +794,16 @@ test('a new task runs to the end by default, and goal mode always comes with cri
   assert.deepEqual(autonomyRequest('auto'), { goal_mode: true, critical_stops: true })
   assert.deepEqual(autonomyRequest('plan'), { goal_mode_after_plan: true, critical_stops: true })
   assert.deepEqual(autonomyRequest('ask'), {})
+})
+
+test('engineSwitchNotice: the engine switch in the console language', () => {
+  const card = { kind: 'notice' as const, title: 'engine switched', payload: { reason: 'repeated', from: 'claude-code-cli', to: 'codex-cli', to_tier: 'codex', fresh: false } }
+  assert.equal(engineSwitchNotice(card)?.title, 'Engine switched')
+  assert.match(engineSwitchNotice(card)?.body ?? '', /same failure came back.*codex-cli \(codex\) instead of claude-code-cli, in a new conversation/)
+  assert.equal(engineSwitchNotice(card, focusKo.notice)?.title, '엔진을 바꿈')
+  const fresh = { kind: 'notice' as const, title: 'engine switched', payload: { reason: 'odd', to: 'anthropic', fresh: true } }
+  assert.match(engineSwitchNotice(fresh)?.body ?? '', /\(odd\).*anthropic in a new conversation/)
+  assert.match(engineSwitchNotice({ kind: 'notice', title: 'engine switched', payload: null })?.body ?? '', /another engine instead of the first engine/)
+  assert.equal(engineSwitchNotice({ kind: 'notice', title: 'execution tier not used', payload: {} }), null)
+  assert.equal(engineSwitchNotice({ kind: 'report', title: 'engine switched', payload: {} }), null)
 })

@@ -142,6 +142,7 @@ var configFieldTiers = map[string]fieldTier{
 	"pulse_min_severity":                 advanced(pulseOn),
 	"pulse_decider":                      advanced(pulseOn),
 	"focus_critical_extra_commands_json": advanced(),
+	"focus_second_engine":                advanced(),
 	"pulse_allowed_autofixes_json":       advanced(pulseOn),
 	"pulse_notify_telegram":              advanced(pulseOn),
 	"pulse_notify_session_events":        advanced(pulseOn),

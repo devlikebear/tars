@@ -712,6 +712,7 @@ pkg/session const PlanStatusExecuting
 pkg/session const PlanStatusPaused
 pkg/session const PlanStatusProposed
 pkg/session const PrivateBot
+pkg/session const PrivateEngine
 pkg/session const PrivateQA
 pkg/session const PrivateSecondOpinion
 pkg/session const SessionCriticStatusExhausted

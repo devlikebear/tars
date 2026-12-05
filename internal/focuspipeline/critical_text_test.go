@@ -10,7 +10,7 @@ import (
 // criticalReasons are the reasons that raise a stop in this phase.
 var criticalReasons = []string{
 	GoalEndExhausted, GoalEndNoProgress, GoalEndE2EFailed, GoalEndRepeatedQuestion, GoalEndPRClosed,
-	GoalEndSpendLimit, GoalEndBotUnavailable, GoalEndBotSessionMissing, GoalEndGHUnavailable, GoalEndUncheckedMerge,
+	GoalEndSpendLimit, GoalEndBotUnavailable, GoalEndBotSessionMissing, GoalEndGHUnavailable, GoalEndUncheckedMerge, GoalEndSecondEngineFailed,
 }
 
 // The three lines stay inside their bounds whatever the task says: the
@@ -102,6 +102,8 @@ func TestCriticalLinesPerReason(t *testing.T) {
 			"The retry budget is spent: 20 retries and the task is not done", "Keep going · Stop"},
 		{Critical{Kind: CriticalRepetition, Reason: GoalEndNoProgress, Command: "make test", ExitCode: 1, Actions: []string{CriticalInstruct, CriticalRetry, CriticalStop}},
 			"Retries change nothing: make test (exit 1), no file changed", "Send instructions · Try again · Stop"},
+		{Critical{Kind: CriticalRepetition, Reason: GoalEndSecondEngineFailed, Command: "make test", ExitCode: 2, Actions: []string{CriticalInstruct, CriticalRetry, CriticalStop}},
+			"Fails on the second engine too: make test (exit 2)", "Send instructions · Try again · Stop"},
 		{Critical{Kind: CriticalRepetition, Reason: GoalEndE2EFailed, Command: "@Notes the note is saved", Actions: []string{CriticalInstruct, CriticalRetry, CriticalStop}},
 			"An end-to-end check fails: @Notes the note is saved", "Send instructions · Try again · Stop"},
 		{Critical{Kind: CriticalNoMeans, Reason: GoalEndBotUnavailable, Detail: "maker", Actions: []string{CriticalRetry, CriticalStop}},

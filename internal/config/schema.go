@@ -103,6 +103,7 @@ func Schema() []FieldMeta {
 		f("pulse_timezone", "Automation", "string", "Pulse Timezone", "Timezone for pulse active hours"),
 		fsel("pulse_min_severity", "Automation", "Pulse Min Severity", "Minimum severity for notifications", []string{"info", "warn", "error", "critical"}),
 		fsel("pulse_decider", "Automation", "Pulse Decider", "How a tick with signals is classified: rules (no model) or llm", []string{"rules", "llm"}),
+		f("focus_second_engine", "Automation", "string", "Focus Second Engine", "Tier a focus task switches to once after repeated failures on one step (empty: Codex when installed, else a fresh conversation; off: never)"),
 		f("focus_critical_extra_commands_json", "Automation", "string_list", "Focus Irreversible Commands", "Extra command patterns a focus pipeline in goal mode stops to ask about"),
 		f("pulse_allowed_autofixes_json", "Automation", "string_list", "Pulse Autofix Allowlist", "Autofixes the decider may invoke"),
 		f("pulse_notify_telegram", "Automation", "bool", "Pulse Notify Telegram", "Forward pulse notifications to telegram"),
@@ -398,6 +399,8 @@ func extractValue(yamlKey string, cfg Config) any {
 		return cfg.PulseMinSeverity
 	case "pulse_decider":
 		return cfg.PulseDecider
+	case "focus_second_engine":
+		return cfg.FocusSecondEngine
 	case "focus_critical_extra_commands_json":
 		return cfg.FocusCriticalExtraCommands
 	case "pulse_allowed_autofixes_json":

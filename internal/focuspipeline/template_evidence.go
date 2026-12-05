@@ -105,6 +105,7 @@ const (
 	TemplateEvidenceDevFinding    = "developer_finding"   // a person added a finding
 	TemplateEvidenceCritical      = "critical"            // goal mode held at a critical stop
 	TemplateEvidenceNoProgress    = "no_progress_retries" // goal mode's retries that changed nothing
+	TemplateEvidenceEngineSwitch  = "engine_switched"     // goal mode switched engines for a stage that kept failing
 )
 
 // TemplateEvidenceItem is one fact about a pipeline, with the id a
@@ -328,6 +329,14 @@ func CollectTemplateEvidence(p Pipeline) (TemplateEvidence, bool) {
 		if g.EmptyRetries > 0 {
 			add(TemplateEvidenceItem{Kind: TemplateEvidenceNoProgress, Stage: p.Current, Count: g.EmptyRetries})
 		}
+	}
+	// Last, so the ids of every item above stay what they were before the
+	// switch existed.
+	if sw := p.EngineSwitched; sw != nil {
+		add(TemplateEvidenceItem{
+			Kind: TemplateEvidenceEngineSwitch, Stage: sw.Stage, Reason: sw.Reason, Count: sw.Retries,
+			Command: clipRunes(sw.Command, 200), ExitCode: sw.ExitCode, Title: engineSwitchLabel(*sw),
+		})
 	}
 	return ev, true
 }

@@ -715,6 +715,11 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 	p.GoalAfterPlan = req.goalAfterPlan || (req.GoalModeAfterPlan && !req.GoalMode)
 	p.HandedOff = handedOff
 	p.CriticalStops = req.CriticalStops
+	if req.CriticalStops && kind != focuspipeline.KindRelease && a.driver != nil {
+		// The engine switch rides on critical stops: where goal mode would
+		// hold at a repeated failure, it first tries a second engine.
+		p.SecondEngine = a.driver.engines.pipelineOptIn()
+	}
 	if req.GoalMode {
 		p = focuspipeline.StartGoal(p, req.GoalMaxPushes, a.now())
 	}

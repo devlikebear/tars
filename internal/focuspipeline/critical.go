@@ -148,7 +148,7 @@ func CriticalOf(p Pipeline, reason string) *Critical {
 		} else if i := p.openQuestion(); i >= 0 {
 			c.CardID, c.Detail = p.Cards[i].ID, clip(p.Cards[i].Title, maxCriticalDetail)
 		}
-	case GoalEndNoProgress, GoalEndE2EFailed:
+	case GoalEndNoProgress, GoalEndE2EFailed, GoalEndSecondEngineFailed:
 		c.Kind = CriticalRepetition
 		c.Actions = []string{CriticalInstruct, CriticalRetry, CriticalStop}
 	case GoalEndRepeatedQuestion:
@@ -295,7 +295,7 @@ func ReleaseCritical(p Pipeline, now time.Time) Pipeline {
 		switch reason {
 		case GoalEndExhausted:
 			g.Pushes = 0
-		case GoalEndNoProgress:
+		case GoalEndNoProgress, GoalEndSecondEngineFailed:
 			g.LastRetry, g.EmptyRetries = nil, 0
 		}
 	}

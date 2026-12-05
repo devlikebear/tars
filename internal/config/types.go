@@ -228,7 +228,13 @@ type AutomationConfig struct {
 	// FocusCriticalExtraCommands are the person's own command patterns
 	// (Claude Code Bash rule globs) a focus pipeline in goal mode may not
 	// run without asking, added to TARS's irreversible list (focus-first 1b).
-	FocusCriticalExtraCommands    []string
+	FocusCriticalExtraCommands []string
+	// FocusSecondEngine is the tier a focus pipeline with critical stops
+	// switches to, once, after repeated failures on one step (focus-first
+	// phase 4): "" picks a codex-cli tier when Codex is installed and
+	// signed in, else a fresh conversation on the session's own engine;
+	// "off" never switches.
+	FocusSecondEngine             string
 	PulseNotifyTelegram           bool
 	PulseNotifySessionEvents      bool
 	PulseCronFailureThreshold     int
