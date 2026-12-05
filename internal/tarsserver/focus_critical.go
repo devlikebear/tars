@@ -131,6 +131,19 @@ func (a *focusAPI) critical(w http.ResponseWriter, r *http.Request) {
 	by, role := focusAnswerSource(r), serverauth.RoleFromRequest(r)
 	act := focuspipeline.Action{Kind: focuspipeline.ActionNone}
 	var err error
+	if c.Kind == focuspipeline.CriticalIrreversible && c.CardID == "" && p.OpenGate == focuspipeline.GateNone &&
+		(action == focuspipeline.CriticalAllowOnce || action == focuspipeline.CriticalRetry) {
+		// An irreversible action: the person allows it once or says go on
+		// without it; either way a turn tells the agent.
+		p, act, err = a.driver.irreversibleAnswer(id, *c, action, role)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		a.driver.watchGoal(id)
+		writeJSON(w, http.StatusOK, focusActionResponse(p, act))
+		return
+	}
 	switch {
 	case action == focuspipeline.CriticalApprove:
 		// The one approval goal mode leaves to a person: the gate the

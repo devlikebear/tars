@@ -359,6 +359,7 @@ func runChatTurn(w http.ResponseWriter, r *http.Request, req chatRequestPayload,
 	chatResp, deltaSent, toolCalls, err := executeChatLoop(chatCtx, deps, state, stream)
 	// Before the outcome branches: an error or a cancel leaves edits on disk too.
 	endChatCheckpoint(chatCtx, checkpointTurn, stream, deps.logger, state.sessionID)
+	deps.tooling.Focus.irreversibleAfterTurn(state.sessionID, toolCalls)
 	if err != nil {
 		if chatCtx.Err() == context.Canceled {
 			persistInterruptedTurn(state, req.Message, chatResp, toolCalls, deps.logger)

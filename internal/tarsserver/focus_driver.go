@@ -96,6 +96,11 @@ type focusDriver struct {
 	// criticalTelegram sends a critical stop's lines to Telegram
 	// (focus_critical.go); nil sends none.
 	criticalTelegram func(ctx context.Context, sessionID, text string) error
+	// irreversibleExtra are the person's own command patterns
+	// (focus.critical.extra_commands) and hookBin finds the binary git's
+	// hooks call back into (focus_irreversible.go); nil turns no hooks on.
+	irreversibleExtra []string
+	hookBin           func() (string, error)
 	// goalTick is how often the goal watcher looks; audit records its
 	// decisions in the ops automation audit (nil records none).
 	goalTick       time.Duration
@@ -119,6 +124,9 @@ type focusDriver struct {
 	// (focus_goal.go); goalWatching says their watcher runs.
 	goals        map[string]bool
 	goalWatching bool
+	// turnAllowed is the one-time allowance a guarded turn runs with, so
+	// its after-turn check does not stop on what the person allowed.
+	turnAllowed map[string]focuspipeline.AllowOnce
 	// harnessBusy holds the sessions whose harness proposal runs now.
 	harnessBusy map[string]bool
 	// promotion runs verify promotions (focus_promotion.go); nil when
@@ -570,6 +578,11 @@ func (d *focusDriver) stepAllowed(sessionID string, act focuspipeline.Action) (b
 		return focuspipeline.AnswersMayRun(p), nil
 	}
 	if !p.Active() || p.OpenGate != focuspipeline.GateNone {
+		return false, nil
+	}
+	// Held at an irreversible action, nothing goes on until a person
+	// answers; whatever was owed comes back through the interrupted gate.
+	if c := focusHeldCritical(p); c != nil && c.Kind == focuspipeline.CriticalIrreversible {
 		return false, nil
 	}
 	switch act.Kind {

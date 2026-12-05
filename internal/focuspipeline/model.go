@@ -340,6 +340,10 @@ type Pipeline struct {
 	// every pipeline that did not ask for it — ends goal mode as before.
 	CriticalStops bool      `json:"critical_stops,omitempty"`
 	Critical      *Critical `json:"critical,omitempty"`
+	// AllowOnce is the irreversible action a person let through once at a
+	// critical stop (irreversible.go): the next turn runs without the rule
+	// or the hook check that refused it, and the server clears it then.
+	AllowOnce *AllowOnce `json:"allow_once,omitempty"`
 	// SecondOpinion opts the pipeline in to the second opinion review
 	// (second_opinion.go): another tier reviews the first round of each
 	// review-kind stage. Nil — every pipeline that did not ask for it —
@@ -576,6 +580,10 @@ func (p Pipeline) clone() Pipeline {
 		lc := *p.LastChecks
 		lc.Results = append([]HandoffCheck(nil), p.LastChecks.Results...)
 		out.LastChecks = &lc
+	}
+	if p.AllowOnce != nil {
+		a := *p.AllowOnce
+		out.AllowOnce = &a
 	}
 	if p.HandedOff != nil {
 		h := *p.HandedOff

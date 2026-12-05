@@ -9,11 +9,11 @@ Where the console shows each field of `/console/config` (#1240). The schema
 | Tier | Meaning | Fields |
 |---|---|---|
 | basic | Most people touch it at least once; shown up front | 33 |
-| advanced | Inside a collapsed Advanced group | 95 |
+| advanced | Inside a collapsed Advanced group | 96 |
 | file | Not in the console; YAML and `config/tars.config.example.yaml` only | 66 |
 | remove | Nothing reads it or it was replaced; to be removed, hidden until then | 0 |
 
-Total: 194 fields in 19 sections.
+Total: 195 fields in 19 sections.
 
 `show_when` lists conditions on other fields; the field shows when any one holds
 and the field it names is itself shown.
@@ -102,6 +102,7 @@ and the field it names is itself shown.
 | `pulse_timezone` | `automation.pulse.timezone` | advanced | `automation.pulse.enabled` = true |  |
 | `pulse_min_severity` | `automation.pulse.min_severity` | advanced | `automation.pulse.enabled` = true |  |
 | `pulse_decider` | `automation.pulse.decider` | advanced | `automation.pulse.enabled` = true |  |
+| `focus_critical_extra_commands_json` | `focus.critical.extra_commands` | advanced |  |  |
 | `pulse_allowed_autofixes_json` | `automation.pulse.allowed_autofixes` | advanced | `automation.pulse.enabled` = true |  |
 | `pulse_notify_telegram` | `automation.pulse.notify_telegram` | advanced | `automation.pulse.enabled` = true |  |
 | `pulse_notify_session_events` | `automation.pulse.notify_session_events` | advanced | `automation.pulse.enabled` = true |  |

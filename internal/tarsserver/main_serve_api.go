@@ -558,6 +558,8 @@ func buildAPIMux(
 	focusDriver.execCosts = focusExecCosts(deps.usageTracker)
 	focusDriver.harnessLLM = newFocusHarnessLLM(deps.llmRouter)
 	focusDriver.harnessCost = focusHarnessCost(deps.usageTracker)
+	focusDriver.irreversibleExtra = cfg.FocusCriticalExtraCommands
+	focusDriver.hookBin = focusHookBin
 	chatTooling.Focus = focusDriver
 	chatTooling.Case = caseBridge
 	chatTooling.OverrideService = overrideService

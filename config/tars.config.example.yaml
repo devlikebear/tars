@@ -309,6 +309,16 @@ console:
   # (docs/decisions/vibe-coder-identity.md, 2026-11-24)
   # expert_mode: true
 
+focus:
+  critical:
+    # Command patterns (Claude Code Bash rule globs, "*" matches anything)
+    # that a focus pipeline in goal mode with critical stops may not run
+    # without asking, on top of TARS's own list (force push, deleting a
+    # remote branch, pushing the default branch, publishing, deploying,
+    # closing a PR). A guardrail, not a security boundary.
+    extra_commands: []
+    # extra_commands: ["*psql*prod*", "*aws s3 rm*"]
+
 companion:
   # Shows CASE, the always-floating Console companion: it badges and opens
   # its bubble for approvals waiting across sessions, recent failures, and

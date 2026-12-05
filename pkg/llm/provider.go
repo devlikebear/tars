@@ -314,6 +314,11 @@ type ChatOptions struct {
 	// from settings a repository can carry. Other providers ignore this
 	// field.
 	ClaudeCodePermissionAllow []string
+	// ClaudeCodeEnv are KEY=VALUE pairs added to the claude-code-cli
+	// process's environment after its own, so a repeated key takes this
+	// value. A focus pipeline uses it to point git at TARS's hooks for one
+	// turn. Other providers ignore this field.
+	ClaudeCodeEnv []string
 }
 
 // ClaudeCodeHarnessOptions is intentionally limited to authority-reducing

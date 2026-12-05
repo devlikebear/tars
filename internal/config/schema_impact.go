@@ -153,6 +153,9 @@ var configFieldImpactHints = map[string][]string{
 	"pulse_decider": {
 		"rules classifies each tick in Go at no cost; llm asks the pulse_decider role's tier once per change in the signals.",
 	},
+	"focus_critical_extra_commands_json": {
+		"Changing this list changes which commands a focus pipeline in goal mode stops and asks about before running.",
+	},
 	"pulse_allowed_autofixes_json": {
 		"Changing the Pulse autofix allowlist controls which deterministic autofix actions may run.",
 	},

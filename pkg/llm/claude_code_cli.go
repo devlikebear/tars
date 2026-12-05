@@ -160,6 +160,7 @@ func (c *ClaudeCodeCLIClient) Chat(ctx context.Context, messages []ChatMessage, 
 		// Last wins: exec keeps the last value of a repeated key.
 		env = append(env, claudeCodeDisableAutoMemoryEnv+"=1")
 	}
+	env = append(env, opts.ClaudeCodeEnv...)
 	// The CLI works in the caller's directory when given one (a chat
 	// session's cwd), so its file tools, CLAUDE.md, and .claude settings are
 	// the project's. The configured workspace stays reachable via --add-dir.

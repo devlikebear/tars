@@ -163,11 +163,10 @@ func TestSandboxRunner(t *testing.T) {
 	if err != nil || res.ExitCode != 0 {
 		t.Fatalf("inside: %+v %v", res, err)
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
+	if realHome == "" {
 		t.Skip("no home")
 	}
-	outside := filepath.Join(home, ".tars-replay-sandbox-test")
+	outside := filepath.Join(realHome, ".tars-replay-sandbox-test")
 	t.Cleanup(func() { _ = os.Remove(outside) })
 	if res, err := run(context.Background(), dir, "echo x > "+outside); err != nil || res.ExitCode == 0 {
 		t.Fatalf("wrote outside the sandbox: %+v %v", res, err)
