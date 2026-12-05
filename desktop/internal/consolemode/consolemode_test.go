@@ -9,14 +9,14 @@ import (
 	"github.com/devlikebear/tars/desktop/internal/server"
 )
 
-// Only an explicit false is vibe mode: a server too old to send the field
+// Only an explicit false is focus mode only: a server too old to send the field
 // had only the workbench.
 func TestOf(t *testing.T) {
 	for raw, want := range map[string]Mode{
 		`{"component":"tars"}`:                             Expert,
 		`{"component":"tars","console_expert_mode":null}`:  Expert,
 		`{"component":"tars","console_expert_mode":true}`:  Expert,
-		`{"component":"tars","console_expert_mode":false}`: Vibe,
+		`{"component":"tars","console_expert_mode":false}`: Focus,
 	} {
 		var h server.Health
 		if err := json.Unmarshal([]byte(raw), &h); err != nil {
@@ -29,28 +29,28 @@ func TestOf(t *testing.T) {
 }
 
 func TestSessionPath(t *testing.T) {
-	projects := []activity.Project{
-		{ID: "starting"}, // no session yet
-		{ID: "lamp", SessionID: "s1"},
-		{ID: "todo app", SessionID: "s4", Changes: []activity.ProjectChange{{SessionID: "s3"}, {SessionID: "s4"}}},
+	tasks := []activity.Task{
+		{SessionID: "s1", QASessionID: "q1"},
+		{SessionID: "task 4"},
 	}
 	cases := []struct {
-		name     string
-		mode     Mode
-		projects []activity.Project
-		session  string
-		want     string
+		name    string
+		mode    Mode
+		tasks   []activity.Task
+		session string
+		want    string
 	}{
-		{"expert opens the chat", Expert, projects, "s1", "/console/chat/s1"},
+		{"expert opens the chat", Expert, tasks, "s1", "/console/chat/s1"},
 		{"expert escapes the id", Expert, nil, "s 2", "/console/chat/s%202"},
-		{"vibe opens the session's project", Vibe, projects, "s1", "/console/easy/lamp"},
-		{"vibe finds an earlier run only in changes", Vibe, projects, "s3", "/console/easy/todo%20app"},
-		{"vibe without a matching project", Vibe, projects, "cron", "/console/easy/projects"},
-		{"vibe with an unreadable list", Vibe, nil, "s1", "/console/easy/projects"},
-		{"an empty id is no project's", Vibe, projects, "", "/console/easy/projects"},
+		{"focus opens the session's task", Focus, tasks, "s1", "/console/focus/s1"},
+		{"focus opens a Q&A session's task", Focus, tasks, "q1", "/console/focus/s1"},
+		{"focus escapes the task id", Focus, tasks, "task 4", "/console/focus/task%204"},
+		{"focus without a matching task", Focus, tasks, "cron", "/console/focus"},
+		{"focus with an unreadable list", Focus, nil, "s1", "/console/focus"},
+		{"an empty id is no task's", Focus, tasks, "", "/console/focus"},
 	}
 	for _, c := range cases {
-		if got := SessionPath(c.mode, c.projects, c.session); got != c.want {
+		if got := SessionPath(c.mode, c.tasks, c.session); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}
@@ -62,9 +62,9 @@ func TestRoute(t *testing.T) {
 	window := deeplink.Link{Kind: deeplink.OpenWindow, Path: "/console/chat/s1", SessionID: "s1"}
 	folder := deeplink.Link{Kind: deeplink.NewChat, Dir: "/work"}
 	cases := []struct {
-		name                  string
-		link                  deeplink.Link
-		unknown, expert, vibe Step
+		name                   string
+		link                   deeplink.Link
+		unknown, expert, focus Step
 	}{
 		{"console", open, ShowPath, ShowPath, ShowPath},
 		{"session", session, Wait, ShowSession, ShowSession},
@@ -72,7 +72,7 @@ func TestRoute(t *testing.T) {
 		{"folder", folder, Wait, ProposeChat, RefuseFolder},
 	}
 	for _, c := range cases {
-		for mode, want := range map[Mode]Step{Unknown: c.unknown, Expert: c.expert, Vibe: c.vibe} {
+		for mode, want := range map[Mode]Step{Unknown: c.unknown, Expert: c.expert, Focus: c.focus} {
 			if got := Route(mode, c.link); got != want {
 				t.Errorf("%s in mode %v = %v, want %v", c.name, mode, got, want)
 			}
@@ -87,11 +87,11 @@ func TestWindowsOnChange(t *testing.T) {
 		wantSteps WindowStep
 	}{
 		{"first answer, expert", Unknown, Expert, RestoreWindows},
-		{"first answer, vibe", Unknown, Vibe, KeepWindows},
+		{"first answer, focus only", Unknown, Focus, KeepWindows},
 		{"still expert", Expert, Expert, KeepWindows},
-		{"still vibe", Vibe, Vibe, KeepWindows},
-		{"expert turned off", Expert, Vibe, PutAwayWindows},
-		{"expert turned on", Vibe, Expert, RestoreWindows},
+		{"still focus only", Focus, Focus, KeepWindows},
+		{"every screen turned off", Expert, Focus, PutAwayWindows},
+		{"every screen turned on", Focus, Expert, RestoreWindows},
 	}
 	for _, c := range cases {
 		if got := WindowsOnChange(c.from, c.to); got != c.wantSteps {
