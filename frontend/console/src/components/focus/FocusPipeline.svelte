@@ -341,7 +341,7 @@
       <FocusCritical
         {critical}
         busy={store.busy}
-        onAnswer={remote ? undefined : (action, note) => void store.answerCritical(action, note)}
+        onAnswer={remote && !remoteApi?.critical ? undefined : (action, note) => void store.answerCritical(action, note)}
       />
     {:else if resumeAt}
       <p class="banner" data-testid="focus-limit-wait">{$t.focus.critical.limitWait(resumeAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</p>

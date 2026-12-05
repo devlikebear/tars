@@ -20,6 +20,7 @@ import type { EasyBoard, EasyBoardState, EasyListed } from '../easyBoard.ts'
 import type { QueuedApproval } from '../sessionBoard.ts'
 import type {
   FocusCard,
+  FocusCriticalAction,
   FocusFinding,
   FocusGate,
   FocusListItem,
@@ -587,7 +588,22 @@ export function createDemoDesk(options: { now?: () => number; turnMs?: number } 
       waiting: live ? { gate: p.open_gate ?? '', cards } : { cards: 0 },
       qa_session_id: p.qa_session_id,
       phase: phase(p),
+      goal_mode: !!p.goal_mode?.enabled,
+      critical: p.critical,
+      pr: p.pr ? { number: p.pr.number, url: p.pr.url, state: p.pr.state, checks: prChecks(p) } : undefined,
     }
+  }
+
+  // prChecks counts a pull request's checks the way the desk's list does
+  // (focuspipeline.CheckCounts).
+  function prChecks(p: FocusPipeline): { passed: number; failed: number; pending: number } {
+    const out = { passed: 0, failed: 0, pending: 0 }
+    for (const c of p.pr?.checks ?? []) {
+      if (c.state === 'pass' || c.state === 'skipped') out.passed++
+      else if (c.state === 'fail') out.failed++
+      else out.pending++
+    }
+    return out
   }
 
   function session(d: Demo): Session {
@@ -1011,6 +1027,11 @@ export function createDemoDesk(options: { now?: () => number; turnMs?: number } 
           return act(() => {})
         }
         if (rest[0] === 'advance') return act(() => {})
+        // Focus-first phase 2: a phone answers a critical stop, sends an
+        // instruction, and takes a decision back.
+        if (rest[0] === 'critical') return act(() => answerCritical(d, String(body.action ?? ''), String(body.note ?? '')))
+        if (rest[0] === 'instruct') return act(() => instruct(d, String(body.note ?? '')))
+        if (rest[0] === 'cards' && rest.length === 3 && rest[2] === 'reopen') throw new Refused(409, 'the demo desk keeps its decisions', d.pipeline)
         if (rest[0] === 'qa') return json(ask(d, body))
       }
     }
@@ -1143,6 +1164,77 @@ export function createDemoDesk(options: { now?: () => number; turnMs?: number } 
     gate(merge, 'pr', { action: 'approve' })
     finish(merge)
     merge.pipeline.cards.filter((c) => c.kind === 'gate' && c.state === 'decided').forEach((c) => (c.decided_by = 'desk'))
+
+    // Held at a critical stop in goal mode (focus-first phase 2, W10): the
+    // build's check failed every retry, so goal mode stopped to ask.
+    const held = add('demo-flaky-ci', 'Make the export test pass on CI', 'notes-app', {
+      plan: {
+        goal: 'The export test fails on CI but passes locally: make it pass in both',
+        tasks: [{ title: 'Find why the export test depends on the local time zone', done: 'npm test passes with TZ=UTC and TZ=Asia/Seoul' }],
+        stages: devStages,
+        verify: ['TZ=UTC npm test -- export'],
+        limits: { build: 3, review: 2 },
+      },
+      built: 'The export test now fixes its clock and time zone. npm test passes in both zones.',
+      findings: [],
+      fixed: '',
+      draft: { title: 'test(export): fix the clock and time zone', body: 'The export test read the local time zone; it now fixes both.' },
+      prNumber: 133,
+    })
+    start(held, 'planning', held.content.plan.goal, [])
+    finish(held)
+    gate(held, 'plan', { action: 'approve' })
+    holdAtCritical(held)
+  }
+
+  // holdAtCritical stops a build in goal mode the way the desk does when
+  // its retries change nothing: the build is blocked and goal mode holds.
+  function holdAtCritical(d: Demo) {
+    d.running = null
+    delete d.pipeline.pending_turn
+    stage(d, d.pipeline.current).status = 'blocked'
+    d.pipeline.open_gate = 'blocked'
+    d.pipeline.cards.filter((c) => c.kind === 'gate').forEach((c) => (c.decided_by = 'goal'))
+    d.pipeline.goal_mode = { enabled: true, pushes: 20, max_pushes: 20, held: true, started_at: iso() }
+    d.pipeline.critical = {
+      kind: 'repetition',
+      reason: 'exhausted',
+      actions: ['instruct', 'retry', 'stop'],
+      at: iso(),
+      text: {
+        en: { what: `Stopped: ${d.title}`, why: 'TZ=UTC npm test -- export failed with exit 1 after 20 retries.', labels: ['Send instructions', 'Retry', 'Stop'] },
+        ko: { what: `멈춤: ${d.title}`, why: 'TZ=UTC npm test -- export가 20번 다시 해도 종료 코드 1로 실패했습니다.', labels: ['지시 보내기', '다시 해 보기', '멈추기'] },
+      },
+    }
+    touch(d)
+  }
+
+  // answerCritical follows the desk's answers (focus_critical.go): retry
+  // and instruct release the hold and run the step again, stop stops.
+  function answerCritical(d: Demo, action: string, note: string) {
+    const c = d.pipeline.critical
+    if (!c) throw new Refused(409, 'the pipeline is not held at a critical stop', d.pipeline)
+    if (!c.actions.includes(action as FocusCriticalAction)) throw new Refused(400, 'this stop does not take that answer')
+    if (action === 'instruct' && !note.trim()) throw new Refused(400, 'instruct needs a note')
+    delete d.pipeline.critical
+    if (d.pipeline.goal_mode) d.pipeline.goal_mode = { ...d.pipeline.goal_mode, held: false, pushes: 0 }
+    if (action === 'stop') {
+      if (d.pipeline.goal_mode) d.pipeline.goal_mode = { ...d.pipeline.goal_mode, enabled: false, end_reason: 'stopped', ended_at: iso() }
+      stop(d)
+      return
+    }
+    delete d.pipeline.open_gate
+    stage(d, d.pipeline.current).status = 'active'
+    if (action === 'instruct') start(d, 'typed', note, ['Reading the instruction'])
+    else start(d, 'building', 'Try the build again.', ['Running the checks again'])
+  }
+
+  // instruct sends the note as its own turn, or keeps it for after the
+  // running one (the demo runs it at once either way).
+  function instruct(d: Demo, note: string) {
+    if (!note.trim()) throw new Refused(400, 'note is required')
+    if (d.running) return
+    start(d, 'typed', note, ['Reading the instruction'])
   }
 
   // seedProject makes a vibe project with its run, at the start of it.
