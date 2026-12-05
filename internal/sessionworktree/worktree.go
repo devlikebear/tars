@@ -123,11 +123,27 @@ type CreateRequest struct {
 	// resolves. Only a feature-kind focus pipeline's isolation sets this;
 	// a plain chat session's isolation keeps branching from HEAD.
 	Base string
+	// Carry is a commit made by `git stash create` in the checkout (its
+	// first parent must be the commit the worktree branches from). Create
+	// applies it in the new worktree with `git stash apply`, leaving the
+	// changes uncommitted; the checkout itself is never touched.
+	Carry string
 }
 
 // BaseRemoteDefault is CreateRequest.Base's value for branching a worktree
 // from the fetched "origin" remote's default branch instead of HEAD.
 const BaseRemoteDefault = "remote-default"
+
+// BaseHead is CreateRequest.Base's value for branching from the checkout's
+// HEAD without any fetch — the same as "", named so a caller can say it.
+const BaseHead = "head"
+
+// ErrCarryStale means the carried stash commit is not a commit, or its
+// first parent is not the commit the worktree branched from.
+var ErrCarryStale = errors.New("the carried changes were made on a different commit than the checkout's HEAD now")
+
+// ErrCarryApply means the carried changes could not be applied.
+var ErrCarryApply = errors.New("the carried changes could not be applied to the new worktree")
 
 // BaseFallback reasons: CreateResult.Base.Fallback is one of these when
 // BaseRemoteDefault could not be resolved and Create fell back to HEAD.
@@ -148,6 +164,8 @@ type BaseResult struct {
 	// Fallback is "" when Base resolved as asked for, else one of the
 	// BaseFallback* reasons HEAD was used instead.
 	Fallback string `json:"fallback,omitempty"`
+	// Carried is the stash commit applied (uncommitted) in the worktree.
+	Carried string `json:"carried,omitempty"`
 }
 
 // CreateResult is the new worktree and what was copied into it.
@@ -220,6 +238,13 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (CreateResult, 
 	}
 	if err := os.MkdirAll(wt.Dir, 0o755); err != nil {
 		return CreateResult{}, err
+	}
+	if carry := strings.TrimSpace(req.Carry); carry != "" {
+		if err := applyCarry(ctx, wt, carry); err != nil {
+			_ = m.remove(ctx, wt, true)
+			return CreateResult{}, err
+		}
+		baseResult.Carried = carry
 	}
 	result := CreateResult{Worktree: wt, Base: baseResult}
 	if err := m.writeRecord(sessionID, wt); err != nil {
@@ -473,6 +498,34 @@ func resolveBase(ctx context.Context, repo, base string) (BaseResult, error) {
 		return BaseResult{}, err
 	}
 	return BaseResult{Commit: head, Fallback: fallback}, nil
+}
+
+// carryShape is a full commit sha (SHA-1 or SHA-256), so a carry can never
+// be read by git as an option or a revision expression.
+var carryShape = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
+
+// applyCarry checks carry is a commit whose first parent is the worktree's
+// base commit, then applies it in the worktree. `git stash apply <sha>`
+// reads only the object, so the source checkout and the stash list stay as
+// they were.
+func applyCarry(ctx context.Context, wt session.SessionWorktree, carry string) error {
+	if !carryShape.MatchString(carry) {
+		return ErrCarryStale
+	}
+	if kind, err := git(ctx, wt.Path, "cat-file", "-t", carry); err != nil || strings.TrimSpace(kind) != "commit" {
+		return ErrCarryStale
+	}
+	// "<sha> <first parent> <second parent>..." — read without a "^" in the
+	// argument, which a Windows shell wrapper may swallow.
+	line, err := git(ctx, wt.Path, "rev-list", "--parents", "-n", "1", carry)
+	fields := strings.Fields(line)
+	if err != nil || len(fields) < 2 || fields[1] != wt.BaseCommit {
+		return ErrCarryStale
+	}
+	if _, err := git(ctx, wt.Path, "stash", "apply", carry); err != nil {
+		return ErrCarryApply
+	}
+	return nil
 }
 
 func headCommit(ctx context.Context, repo string) (string, error) {
