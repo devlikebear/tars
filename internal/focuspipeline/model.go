@@ -393,6 +393,13 @@ type Pipeline struct {
 	// WithBots, and never changed after the pipeline's first save.
 	Bots        []PipelineBot `json:"bots,omitempty"`
 	botSnapshot *botSnapshot
+	// HandedOff marks a task another agent handed off through the tars
+	// task CLI (handed_off.go), and HandoffChecks is its latest
+	// verification round, each command with its exit code, so the handing
+	// session can read back passes as well as failures. Nil for every other
+	// pipeline, which changes nothing.
+	HandedOff     *HandedOff  `json:"handed_off,omitempty"`
+	HandoffChecks *LastChecks `json:"handoff_checks,omitempty"`
 }
 
 // KindRelease marks a release pipeline, which the release train never lists.
@@ -560,6 +567,15 @@ func (p Pipeline) clone() Pipeline {
 		lc := *p.LastChecks
 		lc.Results = append([]HandoffCheck(nil), p.LastChecks.Results...)
 		out.LastChecks = &lc
+	}
+	if p.HandedOff != nil {
+		h := *p.HandedOff
+		out.HandedOff = &h
+	}
+	if p.HandoffChecks != nil {
+		hc := *p.HandoffChecks
+		hc.Results = append([]HandoffCheck(nil), p.HandoffChecks.Results...)
+		out.HandoffChecks = &hc
 	}
 	if p.Attempt != nil {
 		a := *p.Attempt

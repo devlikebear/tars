@@ -69,6 +69,8 @@ func TestFocusDeviceCreateRefusesAdminOptions(t *testing.T) {
 
 	for _, extra := range []string{
 		`"goal_mode":true`,
+		`"goal_mode_after_plan":true`,
+		`"handed_off":{"from":"claude-code"}`,
 		`"kind":"release"`,
 		`"e2e":true`,
 		`"harness_proposal":true`,

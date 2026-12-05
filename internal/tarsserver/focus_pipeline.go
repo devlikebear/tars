@@ -474,6 +474,14 @@ type focusCreateRequest struct {
 	// GoalMaxPushes as its push budget (0 = the default).
 	GoalMode      bool `json:"goal_mode,omitempty"`
 	GoalMaxPushes int  `json:"goal_max_pushes,omitempty"`
+	// GoalModeAfterPlan keeps the plan gate for the developer and turns
+	// goal mode on the moment they approve the plan (the default of `tars
+	// task start`, docs/decisions/beside-claude-code.md). Admin only, like
+	// GoalMode.
+	GoalModeAfterPlan bool `json:"goal_mode_after_plan,omitempty"`
+	// HandedOff marks a task another agent handed off (`tars task start`):
+	// the pipeline then keeps each check's exit code for it to read back.
+	HandedOff *focuspipeline.HandedOff `json:"handed_off,omitempty"`
 	// E2E opts the pipeline in to end-to-end goals run through computer_use
 	// (focus_e2e.go). Off unless asked for: the plan's verify commands are
 	// the checks.
@@ -598,6 +606,10 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 	if err != nil {
 		return http.StatusBadRequest, map[string]any{"error": err.Error()}
 	}
+	handedOff, ok := focuspipeline.CleanHandedOff(req.HandedOff)
+	if !ok {
+		return http.StatusBadRequest, map[string]any{"error": "unknown handed_off.from"}
+	}
 	secondOpinion, secondOpinionWarning, status, err := a.driver.checkSecondOpinion(req.SecondOpinion)
 	if err != nil {
 		return status, map[string]any{"error": err.Error()}
@@ -682,7 +694,8 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 	p.BrowserCheck = focusprobe.BrowserCheckCLI(sess.CurrentDir)
 	p.Checks = checks
 	p.SaveVersion = req.saveVersion
-	p.GoalAfterPlan = req.goalAfterPlan
+	p.GoalAfterPlan = req.goalAfterPlan || (req.GoalModeAfterPlan && !req.GoalMode)
+	p.HandedOff = handedOff
 	if req.GoalMode {
 		p = focuspipeline.StartGoal(p, req.GoalMaxPushes, a.now())
 	}
