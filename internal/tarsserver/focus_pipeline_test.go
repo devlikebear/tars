@@ -1149,3 +1149,22 @@ func TestFocusCreateStartWithGoalModeSendsOneFirstTurn(t *testing.T) {
 		t.Fatalf("goal mode never approved the plan: %+v", p.Stages)
 	}
 }
+
+// The list carries the pull request's number and check counts, nothing
+// before one is found.
+func TestFocusListPR(t *testing.T) {
+	if got := focusListPROf(focuspipeline.Pipeline{}); got != nil {
+		t.Fatalf("no PR: %+v", got)
+	}
+	if got := focusListPROf(focuspipeline.Pipeline{PR: &focuspipeline.PRInfo{}}); got != nil {
+		t.Fatalf("no number: %+v", got)
+	}
+	p := focuspipeline.Pipeline{PR: &focuspipeline.PRInfo{
+		Number: 12, URL: "https://example.test/pr/12", State: "OPEN",
+		Checks: []focuspipeline.PRCheck{{Name: "a", State: "SUCCESS"}, {Name: "b", State: "PENDING"}},
+	}}
+	got := focusListPROf(p)
+	if got == nil || got.Number != 12 || got.State != "OPEN" || got.Checks.Passed+got.Checks.Pending+got.Checks.Failed != 2 {
+		t.Fatalf("PR: %+v", got)
+	}
+}

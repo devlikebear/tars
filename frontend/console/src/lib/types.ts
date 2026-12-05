@@ -3010,6 +3010,9 @@ export type FocusListItem = {
   phase?: 'active' | 'blocked' | 'stopped' | 'finished'
   // The critical stop goal mode is held at.
   critical?: FocusCritical
+  // The pull request the task found, with its latest check counts. Absent
+  // before one is found, and from servers before focus-first phase 2.
+  pr?: { number: number; url?: string; state?: string; checks: { passed: number; failed: number; pending: number } }
 }
 
 // GET /v1/focus/answer-report: gate and card answers by where they were

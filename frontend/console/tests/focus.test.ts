@@ -458,6 +458,7 @@ test('routes: /console/focus/release is the release train, not a session', async
   const { resolveRoute } = await import('../src/lib/router.ts')
   assert.deepEqual(resolveRoute('/console/focus/release'), { view: 'focus', release: true })
   assert.deepEqual(resolveRoute('/console/focus/release/'), { view: 'focus', release: true })
+  assert.deepEqual(resolveRoute('/console/focus/settings'), { view: 'focus', settings: true })
   assert.deepEqual(resolveRoute('/console/focus/releases'), { view: 'focus', sessionId: 'releases' })
 })
 
