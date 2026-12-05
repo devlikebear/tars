@@ -1,6 +1,6 @@
 # Decision: TARS is a focus-mode orchestrator that runs on its own and remembers
 
-- Status: proposed (draft, 2026-12-05). Written for the 2026-12-31 review in `product-focus.md` rule 5
+- Status: accepted 2026-12-05 by the maintainer, with the corrections and decisions at the end of this record. Where the body and those two sections disagree, the sections win
 - Supersedes: `beside-claude-code.md` (proposed 2026-12-04, never accepted)
 - Amends, if accepted: `product-focus.md` (audience, classification), `vibe-coder-identity.md` (audience, console mode), `bot-mode.md` (bots as engines in a pipeline), `focus-mode.md` (goal mode as the default)
 
@@ -122,14 +122,21 @@ Collecting development memory from Claude Code, Codex and Gemini sessions, and t
 
 ## Phases
 
-1. **Stop spinning and waiting.** CI log fetch, developer findings outside the fix limit, goal mode by default, the critical list and three-line alerts.
-2. **Focus only.** Console default, hidden screens, the setting, the phone's Projects tab.
-3. **Templates that learn.** Evidence, proposals, versions, rollback.
-4. **Codex CLI engine and engine switch.**
-5. **Delegated end-to-end checks.** Aside, Claude Code `--chrome`, computer use; PASS leaves a script.
-6. **Task queue.**
+Order: 1a → 1b → 2 → 3a → 4 → 6 → 3b → 5a → 5b. What is felt at once (engine switch, the queue) comes before what needs samples (template proposals) and what is least certain (scripts from passed checks).
 
-Done for phase 1: the maintainer starts a TARS task in the morning and finds it merged or stopped with a three-line reason, without having been asked anything else.
+| Phase | Scope | Done when |
+| --- | --- | --- |
+| 1a | CI logs in fix prompts; developer findings outside the fix limit; the critical classification and three-line alerts; goal mode by default from the console and CLI; the merge rule; waiting out a subscription limit; who decided, shown | Three TARS tasks reach merge untouched; a task whose CI failed once gets the log and fixes it in one round; a staged critical stop arrives in three lines |
+| 1b | Deny rules and a pre-push hook for irreversible commands (C1); the outgoing secret scan (C2); stepping in during a turn; reopening a decided card and adding a word; the list of what TARS decided | An auto-approved plan is taken back mid-build; a dismissed finding is revived; a turn is interrupted with goal mode still on; a force push is refused and reported |
+| 2 | The setting's new meaning and healthz; console redirects and the board; focus settings; the phone's task tab and demo desk; the desktop shell | A new install opens the focus board with no sidebar; "Show all screens" gives today's console; the phone lists tasks and answers a critical stop |
+| 3a | Template versions and rollback; the version on each pipeline; evidence saved when a task ends (Go only); numbers per version | Every finished task leaves an evidence file; the template screen shows tasks and mean retries per version |
+| 4 | A Codex CLI provider; readiness, doctor and setup; the switch rule in its own conversation; the engine field and the alert card | A failure Claude Code cannot fix is taken over by Codex; without Codex, a new conversation on the same engine |
+| 6 | A stored queue with slots; the driver holding slots across restarts; the board's queue and the phone | Five tasks run two at a time, a task waiting on CI gives up its slot, all merge, and a restart keeps the order |
+| 3b | Editing instructions by hand with a text diff; proposals, their validation and apply screen; per-template auto; the copy path for built-in `dev` | A proposal comes from stored evidence, and after applying it the new version's mean retries sit beside the old one's |
+| 5a | Aside called incognito with JSON; choosing a checker; the Claude Code Chrome checker; FAIL as a finding, no answer as C6; native checks as a bot turn | On a console change Aside finds a failure, it becomes a finding, and the fix passes |
+| 5b | A script turn after PASS and the server adding the check; goals with a script run only the script | A Playwright script lands in the repository and the next task runs only it |
+
+The specification with wireframes is the planning document of 2026-12-05 (`docs/plans/focus-first/`, not checked in). It recommended two weeks of use after 1b before fixing the later phases; the maintainer chose to build through. The thresholds it set still apply whenever the numbers exist: if 3 of 10 auto-approved plans are taken back, the default drops to "I read the plan" (D5).
 
 ## Success criteria and review
 
@@ -152,3 +159,49 @@ Review on 2027-02-28.
 2. **How many tasks at once.** Proposed: 2. The subscription's usage limit is the real ceiling.
 3. **Template edits applied automatically.** Proposed: one tap by default, `auto` per template.
 4. **Which engine is the second one** when only Claude Code is installed. Proposed: the same engine on a higher tier.
+
+## Corrections (2026-12-05, from reading the code)
+
+The body above was written before the code was checked. These replace what it says.
+
+| # | The body says | The code says | So |
+| --- | --- | --- | --- |
+| A1 | Taking back a decision and stepping in "stay available" | Neither exists: a decided card cannot be reopened (`ErrCardDecided`), the input is locked during a turn, and stopping a turn ends goal mode | New work, phase 1b |
+| A2 | The server judges irreversible actions and stops | In goal mode the permission mode is `auto`, so no command reaches the server | Deny rules on Claude Code turns, a pre-push hook in the worktree, and a check after the fact (is the old head an ancestor of the new one). **A guardrail, not a security boundary** |
+| A3 | Secrets are stopped by redaction | `secrets.RedactText` is for tool results and screens, not commits, pushes or PR bodies | A new scan of outgoing changes: in the pre-push hook and before the PR and merge gates are auto-approved |
+| A4 | Stop at a spend limit | There is no per-task limit, and a subscription limit (which has a reset time) ends goal mode like a money limit | A subscription limit is waited out and resumed; only a money limit is critical |
+| A5 | A PR closed by a person | The probe knows closed, not by whom | "A closed PR"; `gh pr close` by the agent goes in the deny rules |
+| A6 | Five critical kinds | A signed-out `gh`, an engine that cannot run and a lost bot conversation never clear by waiting and send no alert today | A further kind: **nothing to proceed with**. With "the checker cannot answer" (§5) the list is seven: C1 irreversible, C2 secret, C3 money limit, C4 repetition it cannot solve, C5 closed PR, C6 checker unavailable, C7 nothing to proceed with |
+| A7 | Alerts use today's Telegram path | That path needs a paired phone and treats goal mode as waiting on nobody | A critical stop is sent on its own conditions |
+| A8 | Goal mode on by default | Turning it on is admin only, the phone gets 403, and a server default would change pipelines that did not opt in | The console and the CLI send it by default; the server default stays. The phone: D10 |
+| A9 | Merge when CI is green | A PR with no checks counts as green after 60 seconds | D1's exception |
+| A10 | Fetch CI failure logs | The run id has to be read from the check's `detailsUrl`; checks that are not Actions have no log | Stated limits; logs pass redaction |
+| A11 | Switch engine on top of `GoalCheckRetry` | That covers local check retries only; CI spinning is caught by the fix limit and `BlockedRepeated`; one conversation cannot change CLI kind | Three facts trigger a switch, and the switch runs in its own conversation |
+| A12 | A bot names its engine | A bot record has a tier and no engine field; `openai-codex` is an HTTP API | "A tier that resolves to another provider"; the Codex CLI provider is new work |
+| A13 | The checker leaves a script on PASS | Aside cannot write into the repository, and no API lets the server add a check | D12; a server-only way to add a check is new work |
+| A14 | Claude Code's Chrome as a checker | The provider only has the flag that turns it off, and on it uses the signed-in Chrome | Second choice, with that limit stated |
+| A15 | No answer from the checker stops | Today it retries twice, then skips and passes | A changed behavior |
+| A16 | Order concurrent tasks by the plan's file lists | A plan has no file list, and pipelines already run together without a cap | The queue adds a cap. Conflicts: D11 |
+| A17 | Templates have versions | Pipelines copy stages (true) but record only the template id; built-in templates cannot be edited; evidence is collected only for merged work | Version storage, D13, and wider evidence |
+| A18 | "Show all screens" off means focus only | `console_expert_mode: false` means vibe only today, new installs default to easy, and the desktop shell reads off as vibe | The meaning changes; upgrade note in D9 |
+| A19 | The phone's Projects tab shows tasks | It reads vibe projects only | The tab changes |
+| A20 | The critical list is complete in phase 1 | C4's engine switch needs phase 4 and C6 needs phase 5 | Phase 1 starts with five kinds |
+
+## Decisions taken (2026-12-05)
+
+| # | Question | Decision |
+| --- | --- | --- |
+| D1 | Merge without a tap | Yes. A PR with no checks at all needs one tap |
+| D2 | Tasks at once | 2 |
+| D3 | Applying a template proposal | One tap; `auto` can be set per template |
+| D4 | The second engine | Codex when installed, else a new conversation on the same engine |
+| D5 | Approve the plan automatically | Yes; it can be taken back until the first build stage ends |
+| D6 | Blocking irreversible actions | Claude Code deny rules plus the check after the fact |
+| D7 | The secret scanner | gitleaks when installed, else the built-in patterns |
+| D8 | A cost limit per task | None by default, optional. A subscription limit is waited out |
+| D9 | The "Show all screens" setting | `console.expert_mode`, reused. A workspace that used vibe mode opens on focus after the upgrade, with one line saying so |
+| D10 | Autonomy for a task started on the phone | Allowed in a registered folder |
+| D11 | File conflicts between concurrent tasks | Left to the merge-conflict fix in the first version |
+| D12 | Who writes the script after a pass | The build engine, from the checker's recorded steps |
+| D13 | Proposals for the built-in `dev` template | The first apply makes a copy and makes it the default |
+| D14 | Order | As in Phases above |
