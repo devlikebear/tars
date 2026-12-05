@@ -36,6 +36,8 @@ const focusNotifyCategory = "focus"
 
 type focusPoller struct {
 	wake chan struct{}
+	// logs keeps the failing-check logs this poller read (focus_check_log.go).
+	logs map[string]focuspipeline.CheckLog
 	// again is set by watchPR under the driver's mu: the poller re-reads
 	// the pipeline once more instead of ending.
 	again bool
@@ -45,6 +47,7 @@ type focusPoller struct {
 // and the events stream.
 func (d *focusDriver) bindPR(tooling chatToolingOptions) {
 	d.probe = focusprobe.ProbePR
+	d.checkLog = focusprobe.FailedCheckLog
 	d.localBranch = gitLocalBranch
 	d.discardCheck = gitDiscardCheck
 	d.notify = tooling.Notify
@@ -178,6 +181,7 @@ func (d *focusDriver) pollPR(sessionID string, poller *focusPoller) {
 		if number == 0 && probe.Status == focuspipeline.ProbeFound && d.localBranch != nil {
 			probe.LocalBranch = d.localBranch(d.ctx, dir)
 		}
+		probe = d.attachCheckLogs(p, probe, dir, poller)
 		if d.ctx.Err() != nil {
 			d.endPoll(sessionID, poller, true)
 			return
