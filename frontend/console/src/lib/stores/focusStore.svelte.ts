@@ -38,6 +38,7 @@ import type {
   FocusCriticalAction,
   FocusFindingInput,
   FocusGateAction,
+  FocusInstructWhen,
   FocusPipeline,
   FocusPlan,
   FocusPRDraft,
@@ -76,6 +77,9 @@ export type FocusStoreApi = {
   // Answers the critical stop goal mode is held at (POST …/critical).
   // Absent on a phone: the stop is answered at the desk.
   critical?(sessionId: string, action: FocusCriticalAction, note?: string): Promise<FocusActionResult>
+  // Gives the pipeline a note while a turn runs (POST …/instruct): after the
+  // turn, or now by stopping it. Goal mode stays on. Absent on a phone.
+  instruct?(sessionId: string, note: string, when: FocusInstructWhen, cardId?: string): Promise<FocusActionResult>
   ask?(sessionId: string, cardId: string, question: string): Promise<FocusQAResult>
   // Turns running now, across sessions (GET /v1/chat/activity).
   activity?(): Promise<{ running?: { session_id: string }[] | null }>
@@ -816,6 +820,22 @@ export class FocusStore {
     const critical = this.api.critical
     if (!sessionId || !critical) return false
     const ok = await this.act(() => critical(sessionId, action, note))
+    await this.flush()
+    return ok
+  }
+
+  // canInstruct says a note can go in while a turn runs.
+  get canInstruct(): boolean {
+    return !!this.api.instruct
+  }
+
+  // instruct gives the pipeline a note while a turn runs: after_turn keeps
+  // it for the next turn, now stops the running turn and sends it at once.
+  async instruct(note: string, when: FocusInstructWhen): Promise<boolean> {
+    const sessionId = this.sessionId
+    const instruct = this.api.instruct
+    if (!sessionId || !instruct || !note.trim()) return false
+    const ok = await this.act(() => instruct(sessionId, note.trim(), when))
     await this.flush()
     return ok
   }
