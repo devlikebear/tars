@@ -71,6 +71,11 @@ export function tarsServeWebServer(opts: { repoRoot: string; workspace: string; 
       TARS_EASY_PROJECTS_DIR: join(workspace, 'easy-projects'),
       TARS_EASY_SCAFFOLD_PATH: join(repoRoot, 'frontend', 'console', 'e2e', 'fake-scaffold.sh'),
       TARS_EASY_PREVIEW_PATH: join(repoRoot, 'frontend', 'console', 'e2e', 'fake-preview.sh'),
+      // The New task form goes through the task queue (focus-first phase
+      // 6). Specs on this one server create many tasks, and those left in
+      // goal mode keep their running slots: the most the queue allows keeps
+      // a spec's new task from waiting behind an earlier spec's.
+      TARS_FOCUS_MAX_RUNNING: '4',
     },
     reuseExistingServer: false,
     // The first `go run` compiles the binary.

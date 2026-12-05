@@ -3053,6 +3053,9 @@ export type FocusListItem = {
   // The pull request the task found, with its latest check counts. Absent
   // before one is found, and from servers before focus-first phase 2.
   pr?: { number: number; url?: string; state?: string; checks: { passed: number; failed: number; pending: number } }
+  // What a task the queue started does with a running slot; absent for
+  // a task created without the queue.
+  slot?: FocusSlot
 }
 
 // GET /v1/focus/answer-report: gate and card answers by where they were
@@ -3130,4 +3133,39 @@ export interface LocalEmbedState {
     done?: number
     total?: number
   }
+}
+
+// --- The focus task queue (focus-first phase 6) ---
+export type FocusSlot = 'running' | 'waiting_slot' | 'waiting_facts' | 'held' | 'done'
+
+export type FocusQueueItem = {
+  id: string
+  state: 'queued' | 'failed'
+  // 1 = next to start; absent for a task that failed to start.
+  position?: number
+  goal: string
+  title: string
+  cwd: string
+  template?: string
+  queued_at: string
+  error?: string
+}
+
+export type FocusQueue = {
+  max_running: number
+  // Tasks the queue started that hold a slot, and those waiting for one.
+  running: number
+  waiting_slot: number
+  resting_limit: boolean
+  entries: FocusQueueItem[]
+}
+
+// POST /v1/focus/queue: started at once (as creating a task answers) or
+// queued.
+export type FocusQueueAddResult = {
+  queued: boolean
+  queue_id: string
+  session_id?: string
+  pipeline?: FocusPipeline
+  entry?: FocusQueueItem
 }

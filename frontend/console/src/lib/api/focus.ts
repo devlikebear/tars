@@ -11,6 +11,8 @@ import type {
   FocusPipeline,
   FocusPlan,
   FocusPRDraft,
+  FocusQueue,
+  FocusQueueAddResult,
   FocusQAResult,
   FocusStageId,
   FocusTemplate,
@@ -317,4 +319,39 @@ export type FocusReadinessEngine = { id: string; state: string; version?: string
 export async function getFocusEngines(): Promise<FocusReadinessEngine[]> {
   const answer = await requestJSON<{ engines?: FocusReadinessEngine[] }>('/v1/focus/readiness')
   return Array.isArray(answer.engines) ? answer.engines : []
+}
+
+// --- The task queue (focus-first phase 6) ---
+
+const queueBase = '/v1/focus/queue'
+
+export function getFocusQueue(): Promise<FocusQueue> {
+  return requestJSON<FocusQueue>(queueBase)
+}
+
+// addFocusQueue puts a task in the queue; with a slot free it starts at
+// once and the answer carries its session, as createFocusPipeline's does.
+export function addFocusQueue(request: FocusCreateRequest): Promise<FocusQueueAddResult> {
+  return requestJSON(queueBase, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(request),
+  })
+}
+
+export function moveFocusQueue(id: string, position: number): Promise<{ ok: boolean }> {
+  return requestJSON(`${queueBase}/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ position }),
+  })
+}
+
+export function cancelFocusQueue(id: string): Promise<{ ok: boolean }> {
+  return requestJSON(`${queueBase}/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+// startFocusQueue starts a queued task now, past the limit once.
+export function startFocusQueue(id: string): Promise<{ session_id: string }> {
+  return requestJSON(`${queueBase}/${encodeURIComponent(id)}/start`, { method: 'POST' })
 }

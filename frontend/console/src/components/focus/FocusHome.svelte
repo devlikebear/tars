@@ -5,13 +5,15 @@
   // list item and /v1/chat/activity carry; this screen decides nothing.
   import { onDestroy, onMount } from 'svelte'
   import { t } from '../../i18n'
-  import { focusCritical, getChatActivity, listFocusPipelines } from '../../lib/api'
+  import { focusCritical, getChatActivity, getFocusQueue, listFocusPipelines } from '../../lib/api'
   import { listEasyBoard } from '../../lib/api/easy'
   import { stageLabel } from '../../lib/focus'
   import { boardGroupOrder, boardSummary, focusBoard, type BoardActivity } from '../../lib/focusBoard'
-  import type { FocusCriticalAction, FocusListItem } from '../../lib/types'
+  import { showQueue } from '../../lib/focusQueue'
+  import type { FocusCriticalAction, FocusListItem, FocusQueue as FocusQueueState } from '../../lib/types'
   import FocusCritical from './FocusCritical.svelte'
   import FocusNewTask from './FocusNewTask.svelte'
+  import FocusQueue from './FocusQueue.svelte'
   import { consoleMode } from '../../lib/stores/consoleMode.svelte'
 
   interface Props {
@@ -24,6 +26,7 @@
 
   let items = $state<FocusListItem[]>([])
   let activity = $state<BoardActivity | null>(null)
+  let queue = $state<FocusQueueState | null>(null)
   let now = $state(new Date())
   let loaded = $state(false)
   let error = $state('')
@@ -35,9 +38,11 @@
   async function refresh() {
     try {
       // Activity is extra: a desk that cannot answer it still lists tasks.
-      const [list, act] = await Promise.all([listFocusPipelines(), getChatActivity().catch(() => null)])
+      // So is the queue: a desk before focus-first phase 6 has none.
+      const [list, act, q] = await Promise.all([listFocusPipelines(), getChatActivity().catch(() => null), getFocusQueue().catch(() => null)])
       items = list
       activity = act
+      queue = q
       now = new Date()
       error = ''
     } catch (err) {
@@ -88,6 +93,10 @@
   // Critical stops are answered in place at the top of the board.
   let critical = $derived(board.waiting.filter((r) => !!r.item.critical))
   let shown = $derived(boardGroupOrder.filter((g) => board[g].length > 0 && (g !== 'earlier' || showEarlier)))
+  // The queue sits after the groups that still work (W1 ④), before the
+  // finished ones.
+  let queueShown = $derived(showQueue(queue))
+  let queueBefore = $derived(shown.find((g) => g === 'done' || g === 'earlier') ?? '')
 
   let answering = $state('')
   let answerError = $state<Record<string, string>>({})
@@ -115,7 +124,7 @@
     <div>
       <h2>{$t.focus.home.title}</h2>
       {#if loaded && items.length > 0}
-        <p class="subtitle" data-testid="focus-board-summary">{$t.focus.home.summary(summary.running, summary.waiting, summary.done)}</p>
+        <p class="subtitle" data-testid="focus-board-summary">{$t.focus.home.summary(summary.running, summary.waiting, summary.done)}{#if queueShown && queue}{' · '}<span class="mono" data-testid="focus-queue-slots">{$t.focus.queue.slots(queue.running, queue.max_running)}</span>{/if}</p>
       {:else}
         <p class="subtitle">{$t.focus.home.subtitle}</p>
       {/if}
@@ -141,7 +150,7 @@
   {/if}
 
   {#if creating}
-    <FocusNewTask onCreated={open} onCancel={() => { creating = false }} />
+    <FocusNewTask {queue} onCreated={open} onQueued={() => { creating = false; void refresh() }} onCancel={() => { creating = false }} />
   {/if}
 
   {#if error}
@@ -165,10 +174,13 @@
     </section>
   {/if}
 
-  {#if loaded && items.length === 0 && !error}
+  {#if loaded && items.length === 0 && !error && !queueShown}
     <p class="empty">{$t.focus.home.empty}</p>
   {:else}
     {#each shown as group (group)}
+      {#if queueShown && queue && group === queueBefore}
+        <FocusQueue {queue} onChanged={() => void refresh()} onStarted={open} />
+      {/if}
       <section class="group" data-testid="focus-group-{group}">
         <h3>{$t.focus.home.groups[group]} <span class="count mono">{board[group].length}</span></h3>
         {#if group === 'facts'}<p class="hint">{$t.focus.home.factsHint}</p>{/if}
@@ -190,6 +202,7 @@
                   {#if group === 'waiting' && !item.critical && item.open_gate}
                     <span class="badge badge-warning">{$t.focus.home.gateOpen}</span>
                   {/if}
+                  {#if item.slot === 'waiting_slot'}<span class="badge badge-default" data-testid="focus-task-waiting-slot">{$t.focus.queue.waitingSlot}</span>{/if}
                   {#if row.approvals > 0}
                     <span class="mono needs">{$t.focus.home.approvals(row.approvals)}</span>
                   {:else if row.running && group !== 'running'}
@@ -202,6 +215,9 @@
         </ul>
       </section>
     {/each}
+    {#if queueShown && queue && !queueBefore}
+      <FocusQueue {queue} onChanged={() => void refresh()} onStarted={open} />
+    {/if}
     {#if board.earlier.length > 0}
       <button type="button" class="btn btn-ghost btn-sm earlier-toggle" onclick={() => { showEarlier = !showEarlier }} data-testid="focus-show-earlier">
         {showEarlier ? $t.focus.home.hideEarlier : $t.focus.home.showEarlier(board.earlier.length)}
