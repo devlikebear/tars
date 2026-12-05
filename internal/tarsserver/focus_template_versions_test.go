@@ -8,7 +8,6 @@ import (
 	"github.com/devlikebear/tars/internal/focuspipeline"
 )
 
-
 func TestFocusTemplateVersionsAndRestore(t *testing.T) {
 	h, _, dir := newFocusTemplateEditFixture(t, nil)
 	for _, words := range []string{"one", "two"} {
