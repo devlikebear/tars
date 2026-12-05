@@ -125,7 +125,8 @@ test('the new task goal field takes multiple lines: Enter adds a line, ⌘/Ctrl+
 
   // Control+Enter starts the task (the handler also accepts Meta, for
   // macOS's ⌘), carrying the full multi-line goal as the first turn.
-  const created = page.waitForRequest((req) => req.method() === 'POST' && new URL(req.url()).pathname === '/v1/focus/pipelines')
+  // The form sends a task through the queue (focus-first phase 6).
+  const created = page.waitForRequest((req) => req.method() === 'POST' && new URL(req.url()).pathname === '/v1/focus/queue')
   await goalField.press('Control+Enter')
   const body = (await created).postDataJSON() as { goal: string }
   expect(body.goal).toBe(multiline)

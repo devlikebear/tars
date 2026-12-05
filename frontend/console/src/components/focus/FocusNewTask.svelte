@@ -11,20 +11,30 @@
   import { onDestroy, onMount, tick } from 'svelte'
   import { t } from '../../i18n'
   import { botRefusal, templateTeam } from '../../lib/focusBots'
-  import { APIRequestError, checkSessionFolder, createFocusPipeline, listAgentRuntimeSubagents, listFocusTemplates, listRecentSessionFolders, type SessionFolder } from '../../lib/api'
+  import { APIRequestError, addFocusQueue, checkSessionFolder, createFocusPipeline, listAgentRuntimeSubagents, listFocusTemplates, listRecentSessionFolders, type SessionFolder } from '../../lib/api'
   import { autonomyRequest, FOCUS_AUTONOMY_LEVELS, defaultExecTier, defaultSecondOpinionTier, execTierChoices, secondOpinionTierChoices, stageLabel, templateText, type ExecTierChoice, type FocusAutonomy, type SecondOpinionTierChoice } from '../../lib/focus'
   import { shortCwdLabel } from '../../lib/sessionLabels'
   import { clipboardImageFiles, filesToAttachments } from '../../lib/chatAttachments'
   import { stashKickoffAttachments } from '../../lib/focusKickoff'
-  import type { FocusTemplate } from '../../lib/types'
+  import { freeSlots } from '../../lib/focusQueue'
+  import type { FocusQueue as FocusQueueState, FocusTemplate } from '../../lib/types'
   import FolderPickerDialog from '../FolderPickerDialog.svelte'
 
   interface Props {
     onCreated: (sessionId: string) => void
     onCancel: () => void
+    // The desk's task queue (focus-first phase 6). With it the task goes
+    // through the queue: it starts now when a running slot is free and
+    // waits its turn when none is. Without it (an older desk) the task is
+    // created at once, as before.
+    queue?: FocusQueueState | null
+    onQueued?: () => void
   }
 
-  let { onCreated, onCancel }: Props = $props()
+  let { onCreated, onCancel, queue = null, onQueued }: Props = $props()
+
+  let free = $derived(queue ? freeSlots(queue) : 0)
+  let queueing = $derived(!!queue && free === 0)
 
   type Check =
     | { state: 'idle' }
@@ -367,7 +377,7 @@
       const extraPaths = extraDirs
         .map((row) => row.path.trim())
         .filter((p) => p !== '')
-      const created = await createFocusPipeline({
+      const request = {
         goal: goal.trim(),
         cwd: folder.path,
         isolate: isolate && !!folder.repo_root,
@@ -379,7 +389,20 @@
         ...(harnessProposal ? { harness_proposal: true } : {}),
         ...(verifyPromotion ? { verify_promotion: true } : {}),
         ...(execTierOn && execChoice ? { exec_tier: execChoice.name } : {}),
-      })
+      }
+      if (queue) {
+        // The server decides: started now (this console sends the first
+        // turn, images included) or queued (the server sends it later).
+        const added = await addFocusQueue(request)
+        if (added.queued || !added.session_id) {
+          onQueued?.()
+          return
+        }
+        if (attachments) stashKickoffAttachments(added.session_id, attachments)
+        onCreated(added.session_id)
+        return
+      }
+      const created = await createFocusPipeline(request)
       if (attachments) stashKickoffAttachments(created.session_id, attachments)
       onCreated(created.session_id)
     } catch (err) {
@@ -587,8 +610,13 @@
 
   {#if error}<p class="status error">{error}</p>{/if}
 
+  {#if queue}
+    <p class="status" data-testid="focus-new-slots">{queueing ? $t.focus.newTask.slotsFull(queue.max_running) : $t.focus.newTask.slotFree(free)}</p>
+    {#if queueing && images.length > 0}<p class="status" data-testid="focus-new-queue-images">{$t.focus.newTask.queueImages}</p>{/if}
+  {/if}
+
   <div class="actions">
-    <button type="submit" class="btn btn-primary" disabled={!canStart} data-testid="focus-new-start">{busy ? $t.focus.newTask.starting : $t.focus.newTask.start}</button>
+    <button type="submit" class="btn btn-primary" disabled={!canStart} data-testid="focus-new-start">{busy ? $t.focus.newTask.starting : queueing ? $t.focus.newTask.queueAdd : $t.focus.newTask.start}</button>
     <button type="button" class="btn btn-ghost" onclick={onCancel}>{$t.focus.newTask.cancel}</button>
   </div>
 </form>
