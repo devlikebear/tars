@@ -348,6 +348,15 @@ func runTaskShow(ctx context.Context, stdout io.Writer, api taskAPI, id string, 
 	}
 	_ = api.Do(ctx, http.MethodGet, "/v1/admin/sessions/"+url.PathEscape(id), nil, &sess)
 	f := taskFactsOf(p, sess.Title, sess.Worktree, full)
+	// A failed activity read leaves the running part unknown; it never
+	// fails the command or reads as idle.
+	var act *taskActivity
+	var raw taskActivity
+	if err := api.Do(ctx, http.MethodGet, "/v1/chat/activity", nil, &raw); err == nil {
+		act = &raw
+	}
+	now := taskNowOf(p, f.Waiting, act)
+	f.Now = &now
 	if asJSON {
 		return writeTaskJSON(stdout, f)
 	}
@@ -421,6 +430,9 @@ func writeTaskFacts(w io.Writer, f taskFacts, full bool) {
 		line += "   gate: " + f.OpenGate
 	}
 	fprintln(w, line)
+	if f.Now != nil {
+		fprintln(w, "now: "+taskNowLine(*f.Now))
+	}
 	if full {
 		var stages []string
 		for _, s := range f.Stages {
@@ -494,12 +506,61 @@ func writeTaskFacts(w io.Writer, f taskFacts, full bool) {
 			fprintf(w, "goal mode: ended (%s), pushes %d/%d\n", g.EndReason, g.Pushes, g.MaxPushes)
 		}
 	}
-	if len(f.Waiting) > 0 {
+	approvals := []taskApproval(nil)
+	if f.Now != nil {
+		approvals = f.Now.Approvals
+	}
+	if len(f.Waiting) > 0 || len(approvals) > 0 {
 		fprintln(w, "waiting on you:")
 		for _, c := range f.Waiting {
 			fprintf(w, "  [%s %s] %s\n", c.Kind, c.ID, c.Title)
 		}
+		for _, a := range approvals {
+			fprintf(w, "  [approval %s %s] %s\n", a.Kind, a.ID, a.Tool)
+		}
 	}
+}
+
+// taskNowLine is the one-line reading of taskNow.
+func taskNowLine(n taskNow) string {
+	session := func(s string) string {
+		if s == "qa" {
+			return "Q&A session"
+		}
+		return "pipeline session"
+	}
+	turn := ""
+	if n.Turn != nil {
+		turn = fmt.Sprintf("turn running in %s since %s", session(n.Turn.Session), n.Turn.StartedAt.Local().Format("15:04"))
+	}
+	switch n.State {
+	case nowFinished:
+		return "finished"
+	case nowWaitingOnYou:
+		var why []string
+		for _, r := range n.Reasons {
+			switch {
+			case strings.HasPrefix(r, "gate:"):
+				why = append(why, strings.TrimPrefix(r, "gate:")+" gate open")
+			case r == "cards":
+				why = append(why, "cards to decide")
+			case r == "approval":
+				why = append(why, "tool call needs approval")
+			case r == "stopped":
+				why = append(why, "stopped, needs Resume")
+			}
+		}
+		line := "waiting on you — " + strings.Join(why, ", ")
+		if turn != "" {
+			line += "; " + turn
+		}
+		return line
+	case nowRunning:
+		return turn
+	case nowUnknown:
+		return "unknown (could not read activity)"
+	}
+	return "idle"
 }
 
 func writeTaskJSON(w io.Writer, v any) error {
