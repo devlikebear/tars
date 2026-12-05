@@ -74,6 +74,7 @@ var defaultEndpointPolicyRules = []EndpointPolicyRule{
 	// gate and tool permission to the server); anyone at the console may
 	// turn it off.
 	userRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/goal", "focus goal mode"),
+	userRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/critical", "focus critical stop answer"),
 	userRule([]string{http.MethodGet}, "/v1/focus/templates", "focus template list"),
 	userRule([]string{http.MethodGet}, "/v1/focus/folders", "folders registered for phones"),
 	userRule([]string{http.MethodGet}, "/v1/focus/readiness", "whether a focus task can run here end to end"),

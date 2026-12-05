@@ -316,6 +316,9 @@ type Pipeline struct {
 	// PRUnavailable is the latest probe's error while gh cannot run; a
 	// probe that runs clears it.
 	PRUnavailable string `json:"pr_unavailable,omitempty"`
+	// PRUnavailableRun counts the probes in a row that could not run gh,
+	// on a pipeline with CriticalStops only (critical.go).
+	PRUnavailableRun int `json:"pr_unavailable_run,omitempty"`
 	// WorktreeEnd is how the session worktree ended once the pipeline
 	// finished (server-recorded).
 	WorktreeEnd *WorktreeEnd `json:"worktree_end,omitempty"`
@@ -331,6 +334,12 @@ type Pipeline struct {
 	// GoalMode is the pipeline's goal mode (goal.go): the server decides
 	// every gate itself and pushes the pipeline to its end.
 	GoalMode *GoalMode `json:"goal_mode,omitempty"`
+	// CriticalStops opts the pipeline in to critical stops (critical.go):
+	// where goal mode would end on something only a person can settle, it
+	// holds with Critical set and goes on once that is answered. Off —
+	// every pipeline that did not ask for it — ends goal mode as before.
+	CriticalStops bool      `json:"critical_stops,omitempty"`
+	Critical      *Critical `json:"critical,omitempty"`
 	// SecondOpinion opts the pipeline in to the second opinion review
 	// (second_opinion.go): another tier reviews the first round of each
 	// review-kind stage. Nil — every pipeline that did not ask for it —
@@ -628,6 +637,11 @@ func (p Pipeline) clone() Pipeline {
 			g.EndedAt = &at
 		}
 		out.GoalMode = &g
+	}
+	if p.Critical != nil {
+		c := *p.Critical
+		c.Actions = append([]string(nil), p.Critical.Actions...)
+		out.Critical = &c
 	}
 	if p.SecondOpinion != nil {
 		so := *p.SecondOpinion
