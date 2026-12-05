@@ -183,6 +183,10 @@ func (d *focusDriver) goalStep(sessionID string) {
 		}
 		return
 	case focuspipeline.GoalGate:
+		// What goes out with the PR or the merge is scanned first (C2).
+		if d.secretAtGate(sessionID, p, step) {
+			return
+		}
 		req := focusGateRequest{Action: step.Action, Note: step.Note, CardID: step.CardID, By: focuspipeline.AnswerGoal}
 		if _, _, _, err := focusApplyGate(d.ctx, d.sessions, d, d.logger, d.now, sessionID, step.Gate, req, serverauth.RoleAdmin); err != nil {
 			// A person decided it first, or the PR head moved under G4: the
