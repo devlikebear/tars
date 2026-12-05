@@ -24,6 +24,7 @@ const (
 var initiativeResumeProviderKinds = map[string]bool{
 	"claude-code-cli": true,
 	"antigravity-cli": true,
+	"codex-cli":       true,
 }
 
 // mostRecentUnansweredInitiativeMessage walks the transcript from the end

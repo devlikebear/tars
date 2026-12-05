@@ -126,7 +126,7 @@ func validateCandidate(candidate map[string]any) error {
 		// Match the kinds accepted by llm.NewProvider without constructing
 		// clients or requiring credentials during configuration validation.
 		switch resolved.Kind {
-		case "openai", "kimi", "gemini", "gemini-native", "anthropic", "openai-codex", "claude-code-cli", "antigravity-cli":
+		case "openai", "kimi", "gemini", "gemini-native", "anthropic", "openai-codex", "claude-code-cli", "antigravity-cli", "codex-cli":
 		default:
 			return &PatchValidationError{Message: fmt.Sprintf("unsupported llm provider: %s", resolved.Kind)}
 		}

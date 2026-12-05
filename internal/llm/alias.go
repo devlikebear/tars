@@ -111,6 +111,7 @@ var (
 	DefaultClientConfig          = pkgllm.DefaultClientConfig
 	FindAntigravityCLIPath       = pkgllm.FindAntigravityCLIPath
 	FindClaudeCodeCLIPath        = pkgllm.FindClaudeCodeCLIPath
+	FindCodexCLIPath             = pkgllm.FindCodexCLIPath
 	NewAnthropicClient           = pkgllm.NewAnthropicClient
 	NewAntigravityCLIClient      = pkgllm.NewAntigravityCLIClient
 	NewClaudeCodeCLIClient       = pkgllm.NewClaudeCodeCLIClient

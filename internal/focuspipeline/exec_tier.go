@@ -100,7 +100,7 @@ func AddExecTierFallback(p Pipeline, reason, sessionProvider, execProvider strin
 // when neither resumes an upstream session: a resuming provider never sees
 // the turns another provider ran in between, and hands the other kind an
 // upstream id it cannot use. resumes says which kinds resume
-// (claude-code-cli, antigravity-cli).
+// (claude-code-cli, antigravity-cli, codex-cli).
 func ExecTierSwitchSafe(sessionKind, execKind string, resumes func(kind string) bool) bool {
 	if sessionKind == execKind {
 		return true
