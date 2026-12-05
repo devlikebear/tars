@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -346,4 +347,172 @@ func TestTaskCommandWiring(t *testing.T) {
 	if _, err := taskGit(context.Background(), t.TempDir(), "rev-parse", "--show-toplevel"); err == nil {
 		t.Fatal("a temp folder is a repository")
 	}
+}
+
+func activePipeline() focuspipeline.Pipeline {
+	return focuspipeline.Pipeline{
+		SessionID: "abc", QASessionID: "qa1", Goal: "g", Current: focuspipeline.StageBuild,
+		Stages: []focuspipeline.Stage{{ID: focuspipeline.StageBuild, Status: focuspipeline.StatusActive}},
+	}
+}
+
+func TestTaskNowOf(t *testing.T) {
+	started := time.Date(2026, 12, 5, 14, 2, 0, 0, time.UTC)
+	running := func(id string) *taskActivity {
+		a := &taskActivity{}
+		a.Running = append(a.Running, struct {
+			SessionID string    `json:"session_id"`
+			StartedAt time.Time `json:"started_at"`
+		}{id, started})
+		return a
+	}
+	live := func(id string) *taskActivity {
+		a := &taskActivity{}
+		a.Pending = append(a.Pending, struct {
+			RequestID string `json:"request_id"`
+			SessionID string `json:"session_id"`
+			ToolName  string `json:"tool_name"`
+		}{"r1", id, "bash"})
+		return a
+	}
+	queued := func(id string) *taskActivity {
+		a := &taskActivity{}
+		a.Queued = append(a.Queued, struct {
+			ApprovalID string `json:"approval_id"`
+			SessionID  string `json:"session_id"`
+			ToolName   string `json:"tool_name"`
+		}{"q1", id, "write_file"})
+		return a
+	}
+	gate := activePipeline()
+	gate.Current = focuspipeline.StagePlan
+	gate.Stages = []focuspipeline.Stage{{ID: focuspipeline.StagePlan, Status: focuspipeline.StatusActive}}
+	gate.OpenGate = focuspipeline.GatePlan
+	cards := activePipeline()
+	cards.Cards = []focuspipeline.Card{{ID: "c2", Kind: focuspipeline.CardDecision, Stage: focuspipeline.StageBuild, Title: "Which?", State: focuspipeline.CardSeen}}
+	stopped := activePipeline()
+	stopped.Stages[0].Status = focuspipeline.StatusBlocked
+	done := mergedPipeline()
+
+	tests := []struct {
+		name    string
+		p       focuspipeline.Pipeline
+		act     *taskActivity
+		state   string
+		turn    string
+		reasons []string
+		appr    int
+	}{
+		{"finished ignores activity", done, running("abc"), nowFinished, "", nil, 0},
+		{"plan gate with phase active", gate, &taskActivity{}, nowWaitingOnYou, "", []string{"gate:plan"}, 0},
+		{"cards", cards, &taskActivity{}, nowWaitingOnYou, "", []string{"cards"}, 0},
+		{"live approval", activePipeline(), live("abc"), nowWaitingOnYou, "", []string{"approval"}, 1},
+		{"queued approval in qa", activePipeline(), queued("qa1"), nowWaitingOnYou, "", []string{"approval"}, 1},
+		{"pipeline turn", activePipeline(), running("abc"), nowRunning, "pipeline", nil, 0},
+		{"qa turn", activePipeline(), running("qa1"), nowRunning, "qa", nil, 0},
+		{"waiting wins but turn reported", gate, running("abc"), nowWaitingOnYou, "pipeline", []string{"gate:plan"}, 0},
+		{"stopped", stopped, &taskActivity{}, nowWaitingOnYou, "", []string{"stopped"}, 0},
+		{"idle", activePipeline(), &taskActivity{}, nowIdle, "", nil, 0},
+		{"unknown never idle", activePipeline(), nil, nowUnknown, "", nil, 0},
+		{"other sessions ignored", activePipeline(), func() *taskActivity {
+			a := running("other")
+			b := live("other")
+			a.Pending = b.Pending
+			return a
+		}(), nowIdle, "", nil, 0},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			phase := taskPhase(tc.p)
+			n := taskNowOf(tc.p, taskWaiting(tc.p), tc.act)
+			if taskPhase(tc.p) != phase {
+				t.Fatal("phase changed")
+			}
+			if n.State != tc.state || len(n.Approvals) != tc.appr || !reflect.DeepEqual(n.Reasons, tc.reasons) {
+				t.Fatalf("%+v", n)
+			}
+			if (n.Turn == nil) != (tc.turn == "") || (n.Turn != nil && n.Turn.Session != tc.turn) {
+				t.Fatalf("turn %+v", n.Turn)
+			}
+			if n.ActivityUnknown != (tc.act == nil) {
+				t.Fatalf("unknown flag %+v", n)
+			}
+		})
+	}
+	if taskPhase(gate) != "active" {
+		t.Fatal("plan gate must leave phase active")
+	}
+}
+
+func TestTaskShowNow(t *testing.T) {
+	started := `"started_at":"2026-12-05T14:02:00Z"`
+	show := func(p focuspipeline.Pipeline, activity string) (taskFacts, string) {
+		raw, _ := json.Marshal(p)
+		api := &fakeTaskAPI{answers: map[string]string{"GET /v1/focus/pipelines/abc": string(raw)}}
+		if activity != "" {
+			api.answers["GET /v1/chat/activity"] = activity
+		}
+		var js, txt bytes.Buffer
+		if err := runTaskShow(context.Background(), &js, api, "abc", false, true); err != nil {
+			t.Fatal(err)
+		}
+		if err := runTaskShow(context.Background(), &txt, api, "abc", false, false); err != nil {
+			t.Fatal(err)
+		}
+		var f taskFacts
+		if err := json.Unmarshal(js.Bytes(), &f); err != nil || f.Now == nil {
+			t.Fatalf("%v %s", err, js.String())
+		}
+		return f, txt.String()
+	}
+	has := func(text, want string) {
+		t.Helper()
+		if !strings.Contains(text, want) {
+			t.Fatalf("lacks %q:\n%s", want, text)
+		}
+	}
+
+	f, txt := show(activePipeline(), `{"running":[{"session_id":"abc",`+started+`}]}`)
+	if f.Now.State != nowRunning || f.Now.Turn.Session != "pipeline" {
+		t.Fatalf("%+v", f.Now)
+	}
+	has(txt, "now: turn running in pipeline session since")
+
+	f, txt = show(activePipeline(), `{"running":[{"session_id":"qa1",`+started+`}]}`)
+	if f.Now.Turn == nil || f.Now.Turn.Session != "qa" {
+		t.Fatalf("%+v", f.Now)
+	}
+	has(txt, "turn running in Q&A session")
+
+	gate := activePipeline()
+	gate.Current = focuspipeline.StagePlan
+	gate.Stages = []focuspipeline.Stage{{ID: focuspipeline.StagePlan, Status: focuspipeline.StatusActive}}
+	gate.OpenGate = focuspipeline.GatePlan
+	f, txt = show(gate, `{}`)
+	if f.Phase != "active" || f.Now.State != nowWaitingOnYou {
+		t.Fatalf("%+v", f)
+	}
+	has(txt, "phase: active")
+	has(txt, "now: waiting on you — plan gate open")
+
+	f, txt = show(activePipeline(), `{"queued_approvals":[{"approval_id":"q1","session_id":"abc","tool_name":"write_file"}]}`)
+	if f.Now.State != nowWaitingOnYou || len(f.Now.Approvals) != 1 || f.Now.Approvals[0].Kind != "queued" {
+		t.Fatalf("%+v", f.Now)
+	}
+	has(txt, "[approval queued q1] write_file")
+
+	f, txt = show(activePipeline(), "")
+	if f.Now.State != nowUnknown || f.Now.Turn != nil || !f.Now.ActivityUnknown {
+		t.Fatalf("%+v", f.Now)
+	}
+	has(txt, "now: unknown")
+
+	f, txt = show(mergedPipeline(), `{}`)
+	if f.Now.State != nowFinished {
+		t.Fatalf("%+v", f.Now)
+	}
+	has(txt, "now: finished")
+
+	_, txt = show(activePipeline(), `{}`)
+	has(txt, "now: idle")
 }

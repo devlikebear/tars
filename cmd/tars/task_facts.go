@@ -34,9 +34,13 @@ type taskFacts struct {
 	Checks      *focuspipeline.LastChecks `json:"checks,omitempty"`
 	LastFailure *taskFailure              `json:"last_failure,omitempty"`
 	GoalMode    *taskGoalMode             `json:"goal_mode,omitempty"`
-	HandedOff   bool                      `json:"handed_off"`
-	UpdatedAt   time.Time                 `json:"updated_at"`
-	FinishedAt  *time.Time                `json:"finished_at,omitempty"`
+	// Now says what the task is doing right now, from the pipeline and the
+	// server's chat activity. Phase keeps the console's rule and is not
+	// changed by it. Nil only where no activity was looked at (task list).
+	Now        *taskNow   `json:"now,omitempty"`
+	HandedOff  bool       `json:"handed_off"`
+	UpdatedAt  time.Time  `json:"updated_at"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
 }
 
 type taskStage struct {
@@ -206,4 +210,133 @@ func taskPROf(pr focuspipeline.PRInfo) *taskPR {
 		}
 	}
 	return out
+}
+
+// Values of taskNow.State.
+const (
+	nowFinished     = "finished"       // the task ended
+	nowWaitingOnYou = "waiting_on_you" // a gate, card, tool approval or a stop needs the developer
+	nowRunning      = "running"        // a turn is running and nothing waits on the developer
+	nowIdle         = "idle"           // no turn, nothing waiting
+	nowUnknown      = "unknown"        // activity could not be read, so a turn may be running
+)
+
+// taskNow is what the task is doing now. State is one of finished,
+// waiting_on_you, running, idle, unknown.
+type taskNow struct {
+	State string `json:"state"`
+	// Reasons says why the developer is waited on: gate:<name>, cards,
+	// approval, stopped.
+	Reasons []string `json:"reasons,omitempty"`
+	// Turn is the running turn of the pipeline or its Q&A session; it is
+	// reported even when the task waits on the developer.
+	Turn *taskTurn `json:"turn,omitempty"`
+	// Approvals are tool calls waiting for the developer's answer.
+	Approvals []taskApproval `json:"approvals,omitempty"`
+	// ActivityUnknown is set when /v1/chat/activity could not be read:
+	// Turn and Approvals are then not known, not absent.
+	ActivityUnknown bool `json:"activity_unknown,omitempty"`
+}
+
+type taskTurn struct {
+	// Session is pipeline or qa.
+	Session   string    `json:"session"`
+	StartedAt time.Time `json:"started_at"`
+}
+
+type taskApproval struct {
+	Tool string `json:"tool"`
+	ID   string `json:"id"`
+	// Kind is live (a running turn asks) or queued (an unattended run's
+	// call in the ops queue).
+	Kind string `json:"kind"`
+	// Session is pipeline or qa.
+	Session string `json:"session"`
+}
+
+// taskActivity is the part of GET /v1/chat/activity the facts read.
+type taskActivity struct {
+	Running []struct {
+		SessionID string    `json:"session_id"`
+		StartedAt time.Time `json:"started_at"`
+	} `json:"running"`
+	Pending []struct {
+		RequestID string `json:"request_id"`
+		SessionID string `json:"session_id"`
+		ToolName  string `json:"tool_name"`
+	} `json:"pending_approvals"`
+	Queued []struct {
+		ApprovalID string `json:"approval_id"`
+		SessionID  string `json:"session_id"`
+		ToolName   string `json:"tool_name"`
+	} `json:"queued_approvals"`
+}
+
+// taskNowOf decides taskNow from the pipeline, what waits on the developer
+// (taskWaiting) and the activity snapshot; act nil means the read failed.
+// Order: finished, then waiting_on_you, then running, then idle. When a
+// turn runs and something also waits on the developer, waiting_on_you wins
+// and the turn is still reported. A failed read never gives idle.
+func taskNowOf(p focuspipeline.Pipeline, waiting []taskCard, act *taskActivity) taskNow {
+	if p.FinishedAt != nil {
+		return taskNow{State: nowFinished}
+	}
+	n := taskNow{}
+	which := func(id string) string {
+		if id == "" {
+			return ""
+		}
+		if id == p.SessionID {
+			return "pipeline"
+		}
+		if id == p.QASessionID {
+			return "qa"
+		}
+		return ""
+	}
+	if act == nil {
+		n.ActivityUnknown = true
+	} else {
+		for _, r := range act.Running {
+			if s := which(r.SessionID); s != "" && n.Turn == nil {
+				n.Turn = &taskTurn{Session: s, StartedAt: r.StartedAt}
+			}
+		}
+		for _, a := range act.Pending {
+			if s := which(a.SessionID); s != "" {
+				n.Approvals = append(n.Approvals, taskApproval{Tool: a.ToolName, ID: a.RequestID, Kind: "live", Session: s})
+			}
+		}
+		for _, a := range act.Queued {
+			if s := which(a.SessionID); s != "" {
+				n.Approvals = append(n.Approvals, taskApproval{Tool: a.ToolName, ID: a.ApprovalID, Kind: "queued", Session: s})
+			}
+		}
+	}
+	if p.OpenGate != focuspipeline.GateNone {
+		n.Reasons = append(n.Reasons, "gate:"+p.OpenGate)
+	}
+	for _, c := range waiting {
+		if c.Kind != focuspipeline.CardGate {
+			n.Reasons = append(n.Reasons, "cards")
+			break
+		}
+	}
+	if len(n.Approvals) > 0 {
+		n.Reasons = append(n.Reasons, "approval")
+	}
+	if taskPhase(p) == "stopped" {
+		n.Reasons = append(n.Reasons, "stopped")
+	}
+	switch {
+	case len(n.Reasons) > 0:
+		n.State = nowWaitingOnYou
+	case n.Turn != nil:
+		n.State = nowRunning
+	case act == nil:
+		n.State = nowUnknown
+	default:
+		n.State = nowIdle
+	}
+	return n
 }
