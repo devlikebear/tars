@@ -126,13 +126,13 @@ func (a *focusAPI) planEdit(w http.ResponseWriter, r *http.Request) {
 	p, changed, err := focusEditPlan(a.sessions, id, edit, "console", false, a.now(), a.driver.auditFunc(), a.logger)
 	switch {
 	case errors.Is(err, focuspipeline.ErrNoApprovedPlan):
-		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "pipeline": p})
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "pipeline": focusView(p)})
 	case errors.Is(err, focuspipeline.ErrInvalidEdits):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 	case err != nil:
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "edit plan failed"})
 	default:
-		writeJSON(w, http.StatusOK, map[string]any{"pipeline": p, "changed": changed})
+		writeJSON(w, http.StatusOK, map[string]any{"pipeline": focusView(p), "changed": changed})
 	}
 }
 

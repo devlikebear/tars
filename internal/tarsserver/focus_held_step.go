@@ -95,5 +95,5 @@ func (a *focusAPI) recover(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.driver.release(id)
-	writeJSON(w, http.StatusOK, map[string]any{"pipeline": p})
+	writeJSON(w, http.StatusOK, map[string]any{"pipeline": focusView(p)})
 }

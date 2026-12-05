@@ -169,6 +169,15 @@ type Card struct {
 	// Bot is the bot whose turn added the card (ApplyBotTurn); empty for a
 	// card no bot's turn added, and in a pipeline without bots.
 	Bot string `json:"bot,omitempty"`
+	// ReversedBy and ReversedAt say the developer took the decision back
+	// (EventReopen); the decision itself stays. Reopens, on a finding,
+	// names the reversed card whose new decision this card carries.
+	ReversedBy string     `json:"reversed_by,omitempty"`
+	ReversedAt *time.Time `json:"reversed_at,omitempty"`
+	Reopens    string     `json:"reopens,omitempty"`
+	// Notes are what the developer said about the card; each went to the
+	// agent with the card's title on the next turn.
+	Notes []CardNote `json:"notes,omitempty"`
 }
 
 // Where a card was decided.

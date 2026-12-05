@@ -121,7 +121,12 @@ func TestFocusInstructWaitsForAnOpenGate(t *testing.T) {
 		t.Fatalf("gate = %q", p.OpenGate)
 	}
 	before := len(turns.seen())
-	rec := focusRequest(t, h, http.MethodPost, "/v1/focus/pipelines/"+id+"/instruct", `{"note":"wait for me","card_id":"nope"}`, false)
+	path := "/v1/focus/pipelines/" + id + "/instruct"
+	if rec := focusRequest(t, h, http.MethodPost, path, `{"note":"wait for me","card_id":"nope"}`, false); rec.Code != http.StatusNotFound {
+		t.Fatalf("an unknown card = %d", rec.Code)
+	}
+	gate := pipelineOf(t, store, id).Cards[0].ID
+	rec := focusRequest(t, h, http.MethodPost, path, `{"note":"wait for me","card_id":"`+gate+`"}`, false)
 	var resp struct {
 		Sent bool `json:"sent"`
 	}
@@ -134,8 +139,11 @@ func TestFocusInstructWaitsForAnOpenGate(t *testing.T) {
 	if len(turns.seen()) != before || len(p.QueuedNotes) != 1 {
 		t.Fatalf("turns=%d notes=%+v", len(turns.seen())-before, p.QueuedNotes)
 	}
-	// A card the note names gives it its title; an unknown card none.
-	if got := p.NoteText(p.QueuedNotes[0]); got != "wait for me" {
+	// The note goes with the card's title, and the card keeps it.
+	if got := p.NoteText(p.QueuedNotes[0]); !strings.HasSuffix(got, ": wait for me") || !strings.HasPrefix(got, "About ") {
 		t.Fatalf("note = %q", got)
+	}
+	if notes := p.Cards[0].Notes; len(notes) != 1 || notes[0].Note != "wait for me" || notes[0].By != focuspipeline.AnswerDesk {
+		t.Fatalf("card notes = %+v", notes)
 	}
 }

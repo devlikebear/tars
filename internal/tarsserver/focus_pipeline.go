@@ -32,6 +32,7 @@ import (
 //	GET  /v1/focus/pipelines/{id}                 → pipeline
 //	POST /v1/focus/pipelines/{id}/gates/{gate}    {action, note?, edits?, pr?, card_id?} → {pipeline, next_prompt}; 409 {error, pipeline} when the gate is not open, card_id is not the open gate's card, or approving merge finds the PR head moved (the probe it runs first closes G4)
 //	POST /v1/focus/pipelines/{id}/cards/{card}    {state, decision?} → {pipeline, next_prompt}
+//	POST /v1/focus/pipelines/{id}/cards/{card}/reopen {note?} → {pipeline, next_prompt} (focus_reopen.go)
 //	POST /v1/focus/pipelines/{id}/findings        {title, scenario?, file?, line?, severity?, decision?} → 201 {pipeline, next_prompt, card_id}; the developer's own finding joins the review triage or the pr_review fix round (decision "fix" = decided from the start); 400 without a title, 409 {error, pipeline} outside those stages or behind a blocked/merge gate; allowed while a turn runs (focus_finding.go)
 //	POST /v1/focus/pipelines/{id}/advance         {stage} → {pipeline, next_prompt}; 409 unless stage is the active current one with no gate open
 //	POST /v1/focus/pipelines/{id}/stop            → {pipeline, next_prompt: ""}; 409 when already finished or stopped
@@ -439,6 +440,7 @@ func newFocusPipelineHandler(sessions *session.Store, worktrees *chatWorktrees, 
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/goal", api.goal)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/critical", api.critical)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/instruct", api.instruct)
+	mux.HandleFunc("POST /v1/focus/pipelines/{id}/cards/{card}/reopen", api.reopen)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/plan", api.planEdit)
 	mux.HandleFunc("GET /v1/focus/templates", api.templates)
 	mux.HandleFunc("GET /v1/focus/folders", api.folders)
@@ -738,7 +740,7 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 	if req.GoalMode {
 		p = a.driver.goalStarted(sess.ID, p)
 	}
-	resp := map[string]any{"session_id": sess.ID, "pipeline": p, "started": req.Start}
+	resp := map[string]any{"session_id": sess.ID, "pipeline": focusView(p), "started": req.Start}
 	if secondOpinionWarning != "" {
 		resp["second_opinion_warning"] = secondOpinionWarning
 	}
@@ -958,7 +960,7 @@ func (a *focusAPI) goal(w http.ResponseWriter, r *http.Request) {
 		if !ended {
 			p = current // goal mode was not on
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"pipeline": p})
+		writeJSON(w, http.StatusOK, map[string]any{"pipeline": focusView(p)})
 		return
 	}
 	if serverauth.RoleFromRequest(r) != serverauth.RoleAdmin {
@@ -966,7 +968,7 @@ func (a *focusAPI) goal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if focuspipeline.Finished(current) || (!current.Active() && current.OpenGate != focuspipeline.GateBlocked) {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "the pipeline is finished or stopped", "pipeline": current})
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "the pipeline is finished or stopped", "pipeline": focusView(current)})
 		return
 	}
 	p, _, err := a.store().Update(id, func(p focuspipeline.Pipeline) (focuspipeline.Pipeline, error) {
@@ -976,7 +978,7 @@ func (a *focusAPI) goal(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"pipeline": a.driver.goalStarted(id, p)})
+	writeJSON(w, http.StatusOK, map[string]any{"pipeline": focusView(a.driver.goalStarted(id, p))})
 }
 
 // load reads the pipeline of a live session, writing 404 otherwise.
@@ -999,7 +1001,7 @@ func (a *focusAPI) load(w http.ResponseWriter, sessionID string) (focuspipeline.
 
 func (a *focusAPI) get(w http.ResponseWriter, r *http.Request) {
 	if p, ok := a.load(w, r.PathValue("id")); ok {
-		writeJSON(w, http.StatusOK, p)
+		writeJSON(w, http.StatusOK, focusView(p))
 	}
 }
 
@@ -1039,10 +1041,10 @@ func (a *focusAPI) gate(w http.ResponseWriter, r *http.Request) {
 		// The head was not checked: never approve unchecked.
 		return
 	case errors.Is(err, focuspipeline.ErrGateNotOpen), errors.Is(err, focuspipeline.ErrHeadMoved):
-		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "pipeline": p})
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "pipeline": focusView(p)})
 		return
 	case errors.Is(err, focuspipeline.ErrInvalidAction), errors.Is(err, focuspipeline.ErrInvalidEdits):
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error(), "pipeline": p})
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error(), "pipeline": focusView(p)})
 		return
 	case err != nil:
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
@@ -1185,7 +1187,7 @@ func (a *focusAPI) card(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
 		return
 	case errors.Is(err, focuspipeline.ErrCardDecided):
-		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "pipeline": p})
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "pipeline": focusView(p)})
 		return
 	case errors.Is(err, focuspipeline.ErrInvalidCardState):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
@@ -1258,7 +1260,7 @@ func (a *focusAPI) stop(w http.ResponseWriter, r *http.Request) {
 	// does not end in time, nothing is stopped.
 	if p.HasBots() && !a.driver.endTurn(id) {
 		writeJSON(w, http.StatusConflict, map[string]any{
-			"error": "the turn did not end in time, so the task was not stopped; try again", "code": "turn_still_running", "pipeline": p,
+			"error": "the turn did not end in time, so the task was not stopped; try again", "code": "turn_still_running", "pipeline": focusView(p),
 		})
 		return
 	}
@@ -1304,7 +1306,7 @@ func (a *focusAPI) cleanup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if phase := focusListPhase(p); phase != "stopped" && phase != "finished" {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "the pipeline is still active", "pipeline": p})
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "the pipeline is still active", "pipeline": focusView(p)})
 		return
 	}
 	var req focusCleanupRequest
@@ -1330,7 +1332,7 @@ func (a *focusAPI) cleanup(w http.ResponseWriter, r *http.Request) {
 	// Shaped like every other mutating route (next_prompt: "", no turn):
 	// the console reads the result the same way, and next.WorktreeEnd
 	// already carries end for anyone who only looks at the pipeline.
-	writeJSON(w, http.StatusOK, map[string]any{"pipeline": next, "next_prompt": "", "worktree_end": end})
+	writeJSON(w, http.StatusOK, map[string]any{"pipeline": focusView(next), "next_prompt": "", "worktree_end": end})
 }
 
 // applyEvent applies ev to a session's pipeline and writes the result; the
@@ -1351,7 +1353,7 @@ func (a *focusAPI) applyEvent(w http.ResponseWriter, r *http.Request, id string,
 	}
 	switch {
 	case errors.Is(err, conflict):
-		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "pipeline": p})
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "pipeline": focusView(p)})
 		return
 	case err != nil:
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
@@ -1369,5 +1371,5 @@ func focusActionResponse(p focuspipeline.Pipeline, act focuspipeline.Action) map
 	if act.Kind == focuspipeline.ActionSendTurn {
 		next = act.Prompt
 	}
-	return map[string]any{"pipeline": p, "next_prompt": next}
+	return map[string]any{"pipeline": focusView(p), "next_prompt": next}
 }

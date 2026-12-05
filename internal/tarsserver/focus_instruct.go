@@ -18,7 +18,8 @@ import (
 // mode, unlike POST /v1/chat/cancel, which is the person's stop. Either
 // way the notes go out with the next turn the pipeline sends, or as a turn
 // of their own once nothing is owed. Nothing runs while a gate is open: the
-// notes wait for it, and the screen shows them.
+// notes wait for it, and the screen shows them. A note that names a card
+// (404 when there is none) is also kept on the card (Card.Notes).
 
 type focusInstructRequest struct {
 	Note   string `json:"note"`
@@ -53,18 +54,28 @@ func (a *focusAPI) instruct(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "when is after_turn or now"})
 		return
 	case focuspipeline.Finished(current):
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "the pipeline is finished", "pipeline": current})
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "the pipeline is finished", "pipeline": focusView(current)})
 		return
+	}
+	cardID := strings.TrimSpace(req.CardID)
+	if cardID != "" {
+		if _, found := focuspipeline.NoteOnCard(current, cardID, note, "", a.now()); !found {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such card"})
+			return
+		}
 	}
 	cut := false
 	if when == focuspipeline.NoteNow {
 		cut = a.driver.cutTurn(id)
 	}
-	queued := focuspipeline.QueuedNote{Note: note, CardID: strings.TrimSpace(req.CardID), By: focusAnswerSource(r), Cut: cut}
+	queued := focuspipeline.QueuedNote{Note: note, CardID: cardID, By: focusAnswerSource(r), Cut: cut}
 	full := false
 	p, _, err := a.store().Update(id, func(p focuspipeline.Pipeline) (focuspipeline.Pipeline, error) {
 		next, ok := focuspipeline.QueueNote(p, queued, a.now())
 		full = !ok
+		if ok && cardID != "" {
+			next, _ = focuspipeline.NoteOnCard(next, cardID, note, queued.By, a.now())
+		}
 		return next, nil
 	})
 	if err != nil {
@@ -72,11 +83,11 @@ func (a *focusAPI) instruct(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if full {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "too many instructions are waiting", "pipeline": p})
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "too many instructions are waiting", "pipeline": focusView(p)})
 		return
 	}
 	sent := a.driver.flushNotes(id, serverauth.RoleFromRequest(r))
-	writeJSON(w, http.StatusOK, map[string]any{"pipeline": p, "cut": cut, "sent": sent})
+	writeJSON(w, http.StatusOK, map[string]any{"pipeline": focusView(p), "cut": cut, "sent": sent})
 }
 
 // cutTurn stops the turn running on a session and the driver run behind

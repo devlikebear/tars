@@ -102,7 +102,7 @@ func (a *focusAPI) critical(w http.ResponseWriter, r *http.Request) {
 	}
 	c := focusHeldCritical(p)
 	if c == nil {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "the pipeline is not held at a critical stop", "pipeline": p})
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "the pipeline is not held at a critical stop", "pipeline": focusView(p)})
 		return
 	}
 	action, note := strings.TrimSpace(req.Action), strings.TrimSpace(req.Note)
@@ -115,7 +115,7 @@ func (a *focusAPI) critical(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if a.driver.turnRunning(id) {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "a turn is running on the session", "pipeline": p})
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "a turn is running on the session", "pipeline": focusView(p)})
 		return
 	}
 	if action == focuspipeline.CriticalStop {
@@ -173,10 +173,10 @@ func (a *focusAPI) critical(w http.ResponseWriter, r *http.Request) {
 		return // the request ended while the head was checked: nothing applied
 	case errors.Is(err, focuspipeline.ErrGateNotOpen), errors.Is(err, focuspipeline.ErrHeadMoved), errors.Is(err, focuspipeline.ErrCardDecided), errors.Is(err, focuspipeline.ErrCardNotFound):
 		// Answered by hand meanwhile: the watcher releases the stop.
-		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "pipeline": p})
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "pipeline": focusView(p)})
 		return
 	case errors.Is(err, focuspipeline.ErrInvalidAction), errors.Is(err, focuspipeline.ErrInvalidCardState):
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error(), "pipeline": p})
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error(), "pipeline": focusView(p)})
 		return
 	case err != nil:
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
