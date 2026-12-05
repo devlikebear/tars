@@ -686,8 +686,10 @@ func (a *focusAPI) queueAdd(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unknown focus template"})
 		return
 	}
-	if info, err := os.Stat(expandCwdHome(strings.TrimSpace(req.Cwd))); strings.TrimSpace(req.Cwd) == "" || err != nil || !info.IsDir() {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "folder not found"})
+	// The same folder check creating a task does: a queued task with a
+	// folder that is not there would only fail when its turn comes.
+	if _, err := resolveChatFolder(r.Context(), req.Cwd); err != nil {
+		writeJSON(w, folderErrorStatus(err), map[string]string{"error": err.Error()})
 		return
 	}
 	req.atDesk = focusBotsAtDesk(r) == nil
