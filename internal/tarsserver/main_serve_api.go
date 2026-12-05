@@ -927,7 +927,7 @@ func buildAPIMux(
 		codexUsage:      codexUsageHandler,
 	})
 	// Empty outside an `-tags e2e` build (see e2e_hooks.go/e2e_events.go).
-	applyE2ERouteHooks(mux, e2eRouteDeps{Broker: broker, InitiativeRuntime: initiativeSetup.Runtime, Presence: presenceStore, Brief: initiativeSetup.Brief, ConsoleBuild: consoleBuildTracker})
+	applyE2ERouteHooks(mux, e2eRouteDeps{Broker: broker, InitiativeRuntime: initiativeSetup.Runtime, Presence: presenceStore, Brief: initiativeSetup.Brief, ConsoleBuild: consoleBuildTracker, TemplateProposals: templateProposals})
 
 	server := &http.Server{
 		Addr:    opts.APIAddr,

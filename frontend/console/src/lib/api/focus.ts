@@ -19,6 +19,9 @@ import type {
   FocusTemplateDraftRequest,
   FocusTemplateDraftResponse,
   FocusTemplateList,
+  FocusTemplateProposalApplied,
+  FocusTemplateProposal,
+  FocusTemplateProposals,
   FocusTemplateVersion,
   FocusTemplateVersions,
   ReleaseTrain,
@@ -283,6 +286,61 @@ export function restoreFocusTemplateVersion(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(bots),
+  })
+}
+
+// --- Template proposals (focus-first 3b, focus_template_proposals.go) ---
+// All admin: the server proposes edits to stage instructions from ended
+// tasks' evidence, and a person applies, edits, dismisses or rolls back.
+
+function proposalPath(id: string): string {
+  return `/v1/focus/templates/proposals/${encodeURIComponent(id)}`
+}
+
+export function listFocusTemplateProposals(): Promise<FocusTemplateProposals> {
+  return requestJSON<FocusTemplateProposals>('/v1/focus/templates/proposals')
+}
+
+// applyFocusTemplateProposal makes a new template version from the
+// proposal. edits replaces the proposed text of the stages it names
+// ("Edit and apply").
+export function applyFocusTemplateProposal(
+  id: string,
+  edits?: { stage: string; field: string; text: string }[],
+): Promise<FocusTemplateProposalApplied> {
+  return requestJSON<FocusTemplateProposalApplied>(`${proposalPath(id)}/apply`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(edits?.length ? { edits } : {}),
+  })
+}
+
+export function dismissFocusTemplateProposal(id: string): Promise<{ proposal: FocusTemplateProposal }> {
+  return requestJSON(`${proposalPath(id)}/dismiss`, { method: 'POST' })
+}
+
+// rollbackFocusTemplateProposal restores the version before an applied
+// proposal, as a new version.
+export function rollbackFocusTemplateProposal(
+  id: string,
+): Promise<{ proposal: FocusTemplateProposal; template: FocusTemplate; version: FocusTemplateVersion }> {
+  return requestJSON(`${proposalPath(id)}/rollback`, { method: 'POST' })
+}
+
+export function setFocusTemplateAutoApply(id: string, enabled: boolean): Promise<{ id: string; auto_apply: boolean }> {
+  return requestJSON(`${templatePath(id)}/auto-apply`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled }),
+  })
+}
+
+// setDefaultFocusTemplate names the template a new task starts from.
+export function setDefaultFocusTemplate(id: string): Promise<{ default: string }> {
+  return requestJSON('/v1/focus/template-default', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id }),
   })
 }
 

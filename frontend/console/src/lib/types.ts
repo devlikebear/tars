@@ -2635,6 +2635,8 @@ export type FocusTemplateList = {
   // versions maps each user template's id to the version its current
   // content is; 0 when not recorded yet (focuspipeline/template_versions.go).
   versions?: Record<string, number>
+  // The template a new task starts from when it names none.
+  default?: string
 }
 
 // One template version's numbers, from the evidence of the ended tasks
@@ -2657,8 +2659,10 @@ export type FocusTemplateVersion = {
   n: number
   hash?: string
   at?: string
-  reason?: 'saved' | 'restored' | 'found' | 'builtin'
+  reason?: 'saved' | 'restored' | 'found' | 'builtin' | 'proposal'
   restored_from?: number
+  // The proposal a "proposal" version applied.
+  proposal?: string
   current?: boolean
   stats?: FocusTemplateVersionStats
 }
@@ -2668,6 +2672,79 @@ export type FocusTemplateVersions = {
   current: number
   hash: string
   versions: FocusTemplateVersion[]
+}
+
+// A proposed change to one stage's instructions (focus-first 3b,
+// focuspipeline/template_proposal.go). before is the field's text when the
+// proposal was made — the kind's default guidance when before_default.
+export type FocusTemplateEdit = {
+  stage: string
+  field: 'instructions' | 'fix_instructions'
+  before: string
+  before_default?: boolean
+  after: string
+  evidence: string[]
+  why?: string
+  key: string
+}
+// A fact the server collected from an ended task (template_evidence.go).
+export type FocusTemplateEvidenceItem = {
+  id: string
+  kind: string
+  stage?: string
+  card_id?: string
+  count?: number
+  command?: string
+  exit_code?: number
+  timed_out?: boolean
+  check?: string
+  title?: string
+  decision?: string
+  severity?: string
+  text?: string
+  by?: string
+  critical?: string
+  reason?: string
+}
+export type FocusTemplateProposalState = 'pending' | 'applied' | 'dismissed' | 'rolled_back'
+export type FocusTemplateProposal = {
+  id: string
+  template_id: string
+  base: { id: string; version: number; hash: string; builtin?: boolean }
+  session_id: string
+  goal?: string
+  summary?: string
+  edits: FocusTemplateEdit[]
+  evidence: FocusTemplateEvidenceItem[]
+  stats?: FocusTemplateVersionStats
+  state: FocusTemplateProposalState
+  created_at: string
+  decided_at?: string
+  decided_by?: 'desk' | 'auto'
+  // The template the edits went into (a built-in's -custom copy), the
+  // version they made, and the version a rollback restores.
+  applied_to?: string
+  applied_version?: number
+  rollback_to?: number
+  copied_from?: string
+  edited?: boolean
+  rolled_back_version?: number
+}
+export type FocusTemplateProposals = {
+  // Newest first.
+  proposals: FocusTemplateProposal[]
+  // Pending proposals by template id; templates that apply by themselves;
+  // the template a new task starts from when it names none.
+  pending: Record<string, number>
+  auto: Record<string, boolean>
+  default: string
+}
+export type FocusTemplateProposalApplied = {
+  proposal: FocusTemplateProposal
+  template: FocusTemplate
+  version: FocusTemplateVersion
+  // The edits went into a new copy of a built-in template.
+  copied?: boolean
 }
 
 // AI-assisted template editing (natural language → draft → PUT/DELETE,

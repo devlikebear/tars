@@ -27,6 +27,9 @@ export function versionOrigin(v: FocusTemplateVersion, s: FocusTemplateVersionSt
     case 'restored':
       why = v.restored_from ? s.restoredFrom(v.restored_from) : s.saved
       break
+    case 'proposal':
+      why = s.proposal
+      break
   }
   const day = v.at ? v.at.slice(0, 10) : ''
   return [day, why].filter(Boolean).join(' · ')

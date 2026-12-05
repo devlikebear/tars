@@ -29,6 +29,9 @@ type e2eRouteDeps struct {
 	// overrides it so a spec can simulate a new server build landing
 	// without restarting the process.
 	ConsoleBuild *consoleBuildState
+	// TemplateProposals is the focus template proposer (phase 3b); the
+	// proposal hook writes evidence and runs one check synchronously.
+	TemplateProposals *templateProposer
 }
 
 // e2eRouteHooks lets a file built only with `-tags e2e` (see
