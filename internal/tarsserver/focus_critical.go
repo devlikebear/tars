@@ -37,12 +37,23 @@ func (d *focusDriver) holdGoal(sessionID string, c focuspipeline.Critical) (focu
 	if store == nil {
 		return focuspipeline.Pipeline{}, false
 	}
+	// The task's name for the stop's first line: the session's title, or
+	// the goal. Read before the update, whose lock is the folder's.
+	title := ""
+	if sess, err := d.sessions.Get(sessionID); err == nil {
+		title = sess.Title
+	}
 	held := false
 	p, found, err := store.Update(sessionID, func(p focuspipeline.Pipeline) (focuspipeline.Pipeline, error) {
 		if !p.GoalActive() || p.GoalMode.Held {
 			return p, nil
 		}
 		held = true
+		if strings.TrimSpace(title) == "" {
+			title = p.Goal
+		}
+		text := focuspipeline.CriticalTextOf(c, title)
+		c.Text = &text
 		return focuspipeline.HoldGoal(p, c, d.now()), nil
 	})
 	if err != nil || !found || !held {
@@ -156,4 +167,56 @@ func (a *focusAPI) critical(w http.ResponseWriter, r *http.Request) {
 	}
 	a.driver.watchGoal(id)
 	writeJSON(w, http.StatusOK, focusActionResponse(p, act))
+}
+
+// alertCritical tells the person about the stop a session is held at: one
+// desk notification and one Telegram message with the stop's three lines
+// (focuspipeline.CriticalTextOf). The stop is marked first, so it is never
+// announced twice — not on the next tick, not after a restart; a send that
+// fails is not retried. Unlike the phone's waiting alerts
+// (focus_mobile_alert.go) this needs no paired phone and goes out in goal
+// mode: it is the one thing goal mode calls a person for.
+func (d *focusDriver) alertCritical(sessionID string) {
+	store := focusStoreFor(d.sessions)
+	if store == nil {
+		return
+	}
+	due := false
+	p, found, err := store.Update(sessionID, func(p focuspipeline.Pipeline) (focuspipeline.Pipeline, error) {
+		if due = focuspipeline.CriticalAlertDue(p); !due {
+			return p, nil
+		}
+		return focuspipeline.MarkCriticalNotified(p, d.now()), nil
+	})
+	if err != nil || !found || !due || p.Critical == nil || p.Critical.Text == nil {
+		return
+	}
+	lines := p.Critical.Text.In(focuspipeline.CriticalLocale(p.Goal))
+	channels := []string{}
+	if d.notify != nil {
+		evt := newNotificationEvent(focusNotifyCategory, "warning", lines.What, lines.Why+"\n"+lines.Buttons())
+		evt.SessionID = sessionID
+		evt.OpenPath = "/console/focus/" + sessionID
+		d.notify(d.ctx, evt)
+		channels = append(channels, "desk")
+	}
+	if d.criticalTelegram != nil {
+		if err := d.criticalTelegram(d.ctx, sessionID, lines.Text()); err != nil {
+			// The reason only: never the message, a chat id or a token.
+			d.logger.Info().Str("session_id", sessionID).Str("reason", focusCriticalSendReason(err)).Msg("focus goal: critical stop not sent to telegram")
+		} else {
+			channels = append(channels, "telegram")
+		}
+	}
+	d.auditGoal(sessionID, "alerted", map[string]any{"kind": p.Critical.Kind, "reason": p.Critical.Reason, "channels": channels})
+}
+
+func focusCriticalSendReason(err error) string {
+	switch {
+	case errors.Is(err, errFocusAlertNoTelegram):
+		return "telegram_off"
+	case errors.Is(err, errFocusAlertNoChat):
+		return "no_single_chat"
+	}
+	return "send_failed"
 }

@@ -3,6 +3,7 @@ package tarsserver
 import (
 	"context"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -174,5 +175,125 @@ func TestFocusCreateRefusesCriticalStopsWithoutGoalMode(t *testing.T) {
 	rec := focusRequest(t, h, http.MethodPost, "/v1/focus/pipelines", `{"goal":"g","cwd":"`+t.TempDir()+`","critical_stops":true}`, true)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("create = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// criticalAlerts records what a driver sent about critical stops.
+type criticalAlerts struct {
+	mu       sync.Mutex
+	desk     []notificationEvent
+	telegram []string
+	fail     error
+}
+
+func (a *criticalAlerts) attach(d *focusDriver) {
+	d.notify = func(_ context.Context, e notificationEvent) {
+		a.mu.Lock()
+		a.desk = append(a.desk, e)
+		a.mu.Unlock()
+	}
+	d.criticalTelegram = func(_ context.Context, _ string, text string) error {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if a.fail != nil {
+			return a.fail
+		}
+		a.telegram = append(a.telegram, text)
+		return nil
+	}
+}
+
+func (a *criticalAlerts) counts() (int, int) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return len(a.desk), len(a.telegram)
+}
+
+// A critical stop is announced once, with its three lines, on the desk and
+// on Telegram, and nothing else is announced for it.
+func TestFocusCriticalStopIsAnnouncedOnceInThreeLines(t *testing.T) {
+	verifier := &fakeVerifier{result: func(_ int, command string) focuspipeline.VerificationResult {
+		return focuspipeline.VerificationResult{Command: command, ExitCode: 1, Excerpt: "boom"}
+	}}
+	d, _, store, id := goalDriver(t, stageReply, verifier)
+	alerts := &criticalAlerts{}
+	alerts.attach(d)
+	h := newFocusPipelineHandler(store, nil, d, zerolog.Nop())
+	startCriticalGoal(t, d, store, id, 1)
+	heldPipeline(t, store, id)
+	waitFor(t, "the alert", func() bool { return pipelineOf(t, store, id).Critical.NotifiedAt != nil })
+	waitDriverIdle(t, d, id)
+	// Many ticks later it has still gone out once.
+	time.Sleep(20 * d.goalTick)
+	if desk, telegram := alerts.counts(); desk != 1 || telegram != 1 {
+		t.Fatalf("alerts: desk %d, telegram %d", desk, telegram)
+	}
+	alerts.mu.Lock()
+	evt, text := alerts.desk[0], alerts.telegram[0]
+	alerts.mu.Unlock()
+	lines := strings.Split(text, "\n")
+	if len(lines) != 3 || lines[0] != "Stopped: focus" || lines[1] != "The same check keeps failing: make test (exit 1), 1 retry" || lines[2] != "Send instructions · Try again · Stop" {
+		t.Fatalf("telegram = %q", text)
+	}
+	if evt.Title != lines[0] || evt.Message != lines[1]+"\n"+lines[2] || evt.Severity != "warning" || evt.SessionID != id || evt.OpenPath != "/console/focus/"+id {
+		t.Fatalf("desk = %+v", evt)
+	}
+
+	// Answered and stopped on again: that is a new stop, announced again.
+	if rec := focusRequest(t, h, http.MethodPost, "/v1/focus/pipelines/"+id+"/critical", `{"action":"retry"}`, false); rec.Code != http.StatusOK {
+		t.Fatalf("answer = %d %s", rec.Code, rec.Body.String())
+	}
+	waitFor(t, "the second alert", func() bool {
+		desk, telegram := alerts.counts()
+		return desk == 2 && telegram == 2
+	})
+}
+
+// Telegram being off or failing does not hold the desk notification back,
+// and the stop is still marked: it is not retried every tick.
+func TestFocusCriticalStopAlertSurvivesAFailedSend(t *testing.T) {
+	verifier := &fakeVerifier{result: func(_ int, command string) focuspipeline.VerificationResult {
+		return focuspipeline.VerificationResult{Command: command, ExitCode: 1, Excerpt: "boom"}
+	}}
+	d, _, store, id := goalDriver(t, stageReply, verifier)
+	alerts := &criticalAlerts{fail: errFocusAlertNoChat}
+	alerts.attach(d)
+	startCriticalGoal(t, d, store, id, 1)
+	heldPipeline(t, store, id)
+	waitFor(t, "the alert", func() bool { return pipelineOf(t, store, id).Critical.NotifiedAt != nil })
+	time.Sleep(20 * d.goalTick)
+	if desk, telegram := alerts.counts(); desk != 1 || telegram != 0 {
+		t.Fatalf("alerts: desk %d, telegram %d", desk, telegram)
+	}
+	for err, want := range map[error]string{errFocusAlertNoTelegram: "telegram_off", errFocusAlertNoChat: "no_single_chat", context.Canceled: "send_failed"} {
+		if got := focusCriticalSendReason(err); got != want {
+			t.Errorf("reason for %v = %q", err, got)
+		}
+	}
+}
+
+// The Telegram message goes out with no phone paired, with the pipeline's
+// link; with the channel off there is nothing to send through.
+func TestFocusAlertsSendACriticalStopWithoutAPhone(t *testing.T) {
+	f := newAlertFixture(t)
+	f.paired = false
+	if err := f.alerts.critical(context.Background(), "s1", "Stopped: x\nwhy\nStop"); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.sent) != 1 || f.sent[0] != "TARS\nStopped: x\nwhy\nStop\nhttps://mac-mini.tail1.ts.net/console/focus/s1" {
+		t.Fatalf("sent = %q", f.sent)
+	}
+	f.alerts.baseURL = nil
+	_ = f.alerts.critical(context.Background(), "s1", "a\nb\nc")
+	if f.sent[1] != "TARS\na\nb\nc" {
+		t.Fatalf("without an address = %q", f.sent[1])
+	}
+	f.alerts.send = nil
+	if err := f.alerts.critical(context.Background(), "s1", "x"); err != errFocusAlertNoTelegram {
+		t.Fatalf("channel off = %v", err)
+	}
+	var none *focusMobileAlerts
+	if err := none.critical(context.Background(), "s1", "x"); err != errFocusAlertNoTelegram {
+		t.Fatalf("nil alerts = %v", err)
 	}
 }

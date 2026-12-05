@@ -929,6 +929,9 @@ func buildAPIMux(
 	cronManager := newWorkspaceCronManager(cronStoreResolver, cronRunner, 30*time.Second, nowFn, logger)
 	watchdogManager := newWorkspaceWatchdogManager(watchdogRunner, defaultWatchdogInterval)
 
+	focusAlerts := newFocusMobileAlerts(cfg, sessionStore, unattended, telegramSender, telegramPairings, logger)
+	focusDriver.criticalTelegram = focusAlerts.critical
+
 	return &serveAPIRuntime{
 		cfg:                         cfg,
 		configPath:                  resolvedConfigPath,
@@ -956,7 +959,7 @@ func buildAPIMux(
 		focusDriver:                 focusDriver,
 		caseBridge:                  caseBridge,
 		sessionRetention:            retention,
-		focusAlerts:                 newFocusMobileAlerts(cfg, sessionStore, unattended, telegramSender, telegramPairings, logger),
+		focusAlerts:                 focusAlerts,
 		focusEvents:                 focusEvents,
 		keepAwake:                   keepAwake,
 	}, nil

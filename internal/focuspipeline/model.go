@@ -641,6 +641,10 @@ func (p Pipeline) clone() Pipeline {
 	if p.Critical != nil {
 		c := *p.Critical
 		c.Actions = append([]string(nil), p.Critical.Actions...)
+		if p.Critical.NotifiedAt != nil {
+			at := *p.Critical.NotifiedAt
+			c.NotifiedAt = &at
+		}
 		out.Critical = &c
 	}
 	if p.SecondOpinion != nil {

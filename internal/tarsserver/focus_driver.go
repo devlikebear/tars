@@ -93,6 +93,9 @@ type focusDriver struct {
 	// checkLog reads a failing check's job log (focus_check_log.go); nil
 	// reads none.
 	checkLog focusprobe.CheckLogReader
+	// criticalTelegram sends a critical stop's lines to Telegram
+	// (focus_critical.go); nil sends none.
+	criticalTelegram func(ctx context.Context, sessionID, text string) error
 	// goalTick is how often the goal watcher looks; audit records its
 	// decisions in the ops automation audit (nil records none).
 	goalTick       time.Duration

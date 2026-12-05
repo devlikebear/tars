@@ -48,7 +48,10 @@ const (
 	focusAlertGoalRunes = 120
 )
 
-var errFocusAlertNoChat = errors.New("no single paired telegram chat")
+var (
+	errFocusAlertNoChat     = errors.New("no single paired telegram chat")
+	errFocusAlertNoTelegram = errors.New("the telegram channel is off")
+)
 
 type focusAlertState struct {
 	wait      focuspipeline.Waiting
@@ -199,6 +202,21 @@ func (a *focusMobileAlerts) tick(ctx context.Context) {
 	}
 	a.seen = next
 	a.primed = true
+}
+
+// critical sends a critical stop's lines (focus_critical.go) with the
+// pipeline's link. Its conditions are its own: the Telegram channel on with
+// a bot token and exactly one paired chat. No phone has to be paired, and
+// goal mode does not silence it.
+func (a *focusMobileAlerts) critical(ctx context.Context, sessionID, text string) error {
+	if a == nil || a.send == nil {
+		return errFocusAlertNoTelegram
+	}
+	msg := "TARS\n" + text
+	if link := a.link(ctx, sessionID); link != "" {
+		msg += "\n" + link
+	}
+	return a.send(ctx, msg)
 }
 
 // enabled reports whether a message may go out now.
