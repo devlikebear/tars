@@ -606,7 +606,13 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 	if err != nil {
 		return http.StatusBadRequest, map[string]any{"error": err.Error()}
 	}
-	tpl, ok := focuspipeline.FindTemplate(focusTemplateDir(a.sessions), req.Template)
+	templateID := req.Template
+	if strings.TrimSpace(templateID) == "" && kind != focuspipeline.KindRelease {
+		// A task that names no template starts from the one chosen for new
+		// tasks (a built-in template's copy, phase 3b), else development.
+		templateID = focuspipeline.DefaultTemplateID(focusTemplateDir(a.sessions))
+	}
+	tpl, ok := focuspipeline.FindTemplate(focusTemplateDir(a.sessions), templateID)
 	if !ok {
 		return http.StatusBadRequest, map[string]any{"error": "unknown focus template"}
 	}

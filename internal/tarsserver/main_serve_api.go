@@ -93,7 +93,9 @@ type serveAPIRuntime struct {
 	focusEvents *focusEventHub
 	// templateEvidence writes each ended focus pipeline's evidence about
 	// its template (focus_template_evidence.go).
-	templateEvidence      *templateEvidenceRecorder
+	templateEvidence *templateEvidenceRecorder
+	// templateProposals proposes template edits from that evidence (phase 3b).
+	templateProposals     *templateProposer
 	workScheduler         *workscheduler.Scheduler
 	telegramPoller        *telegramUpdatePoller
 	remoteAccessRunner    remoteaccess.Runner
@@ -561,6 +563,12 @@ func buildAPIMux(
 	focusDriver.execCosts = focusExecCosts(deps.usageTracker)
 	focusDriver.harnessLLM = newFocusHarnessLLM(deps.llmRouter)
 	focusDriver.harnessCost = focusHarnessCost(deps.usageTracker)
+	templateProposals := newTemplateProposer(cfg.WorkspaceDir, focusDriver.harnessLLM, logger)
+	templateProposals.sendText = focusHarnessSendsText(cfg)
+	templateProposals.notify = dispatcher.Emit
+	templateProposals.audit = auditTo(opsManager)
+	templateEvidence := newTemplateEvidenceRecorder(sessionStore, logger)
+	templateEvidence.onRecord = templateProposals.kick
 	focusDriver.irreversibleExtra = cfg.FocusCriticalExtraCommands
 	focusDriver.engines = newFocusEngineSetup(cfg)
 	focusDriver.maxRunning = cfg.FocusMaxRunning
@@ -866,7 +874,7 @@ func buildAPIMux(
 		worktrees:         newSessionWorktreeHandler(sessionWorktrees),
 		sessionFolders:    newSessionFoldersHandler(sessionWorktrees),
 		focus:             newFocusPipelineHandler(sessionStore, sessionWorktrees, focusDriver, logger),
-		focusTemplateEdit: newFocusTemplateEditHandler(sessionStore, deps.llmRouter, logger),
+		focusTemplateEdit: newFocusTemplateEditHandler(sessionStore, deps.llmRouter, logger, templateProposals),
 		bots:              botsHandler,
 		focusRelease:      newFocusReleaseHandler(sessionStore, logger),
 		focusReads:        apihandlers.NewFocusReadsHandler(sessionStore, checkpointStore, logger),
@@ -968,7 +976,8 @@ func buildAPIMux(
 		sessionRetention:            retention,
 		focusAlerts:                 focusAlerts,
 		focusEvents:                 focusEvents,
-		templateEvidence:            newTemplateEvidenceRecorder(sessionStore, logger),
+		templateEvidence:            templateEvidence,
+		templateProposals:           templateProposals,
 		keepAwake:                   keepAwake,
 	}, nil
 }
@@ -1035,6 +1044,7 @@ func registerAPIRoutes(mux *http.ServeMux, handlers apiRouteHandlers) {
 	}
 	if handlers.focusTemplateEdit != nil {
 		mux.Handle("/v1/focus/templates/", handlers.focusTemplateEdit)
+		mux.Handle("/v1/focus/template-default", handlers.focusTemplateEdit)
 	}
 	registerBotRoutes(mux, handlers.bots)
 	if handlers.focusRelease != nil {
@@ -1218,6 +1228,7 @@ func startBackgrounds(ctx context.Context, runtime *serveAPIRuntime, logger zero
 	runtime.sessionRetentionWait = runtime.sessionRetention.start(ctx)
 	startFocusAlerts(ctx, runtime)
 	runtime.focusEvents.start(ctx)
+	runtime.templateProposals.start(ctx)
 	runtime.templateEvidence.start(ctx)
 	runtime.keepAwake.start(ctx)
 	startLocalEmbed(ctx, runtime, logger)

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -87,6 +88,13 @@ func TestTemplateEvidenceRecorderSweepsAndWatches(t *testing.T) {
 	}
 	r := newTemplateEvidenceRecorder(sessions, zerolog.Nop())
 	r.settle = 10 * time.Millisecond
+	var kickedMu sync.Mutex
+	kicked := map[string]bool{}
+	r.onRecord = func(id string) {
+		kickedMu.Lock()
+		kicked[id] = true
+		kickedMu.Unlock()
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	r.start(ctx)
@@ -117,6 +125,11 @@ func TestTemplateEvidenceRecorderSweepsAndWatches(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor("s2")
+	kickedMu.Lock()
+	if !kicked["mine"] {
+		t.Fatal("writing evidence must tell the proposer")
+	}
+	kickedMu.Unlock()
 	var nilRecorder *templateEvidenceRecorder
 	nilRecorder.start(ctx)
 }
