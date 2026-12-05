@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/devlikebear/tars/internal/llm"
 	"github.com/devlikebear/tars/internal/remoteaccess"
 )
 
@@ -109,5 +110,43 @@ func TestFocusReadinessWithoutProbes(t *testing.T) {
 	}
 	if got := [3]string{answer.Checks[0].State, answer.Checks[1].State, answer.Checks[2].State}; got != [3]string{"missing", "unknown", "unknown"} {
 		t.Fatalf("no probes: %v", got)
+	}
+}
+
+func TestEngineOf(t *testing.T) {
+	yes, no := true, false
+	cases := []struct {
+		state llm.CodexCLIState
+		want  string
+	}{
+		{llm.CodexCLIState{}, ReadinessMissing},
+		{llm.CodexCLIState{Installed: true}, ReadinessUnknown},
+		{llm.CodexCLIState{Installed: true, SignedIn: &no}, ReadinessSignedOut},
+		{llm.CodexCLIState{Installed: true, SignedIn: &yes, Version: "0.147.0"}, ReadinessOK},
+	}
+	for _, tc := range cases {
+		if got := EngineOf(tc.state); got.ID != "codex" || got.State != tc.want || got.Version != tc.state.Version {
+			t.Errorf("EngineOf(%+v) = %+v, want %s", tc.state, got, tc.want)
+		}
+	}
+}
+
+func TestFocusReadinessReportsCodexApartFromChecks(t *testing.T) {
+	h := NewFocusReadinessHandler(ReadinessProbes{
+		ModelKind: func() string { return "codex-cli" },
+		FindCLI:   func(kind string) error { return errors.New(kind + " missing") },
+		Codex:     func(context.Context) llm.CodexCLIState { return llm.CodexCLIState{} },
+	})
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/focus/readiness", nil))
+	var answer readinessAnswer
+	if err := json.Unmarshal(rec.Body.Bytes(), &answer); err != nil {
+		t.Fatal(err)
+	}
+	if len(answer.Checks) != 3 || answer.Checks[0].State != ReadinessMissing {
+		t.Fatalf("a codex-cli chat tier needs its binary: %+v", answer.Checks)
+	}
+	if len(answer.Engines) != 1 || answer.Engines[0] != (ReadinessEngine{ID: "codex", State: ReadinessMissing}) {
+		t.Fatalf("engines = %+v", answer.Engines)
 	}
 }

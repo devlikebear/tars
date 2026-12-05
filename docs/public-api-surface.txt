@@ -227,6 +227,10 @@ pkg/llm field ClientConfig.MaxTokens
 pkg/llm field ClientConfig.ReasoningEffort
 pkg/llm field ClientConfig.ServiceTier
 pkg/llm field ClientConfig.ThinkingBudget
+pkg/llm field CodexCLIState.Installed
+pkg/llm field CodexCLIState.Path
+pkg/llm field CodexCLIState.SignedIn
+pkg/llm field CodexCLIState.Version
 pkg/llm field CodexRateLimitSnapshot.CapturedAt
 pkg/llm field CodexRateLimitSnapshot.Primary
 pkg/llm field CodexRateLimitSnapshot.RawHeaders
@@ -356,11 +360,13 @@ pkg/llm func NewOpenAIClient
 pkg/llm func NewOpenAICodexClient
 pkg/llm func NewProvider
 pkg/llm func NewRouter
+pkg/llm func ParseCodexLoginStatus
 pkg/llm func ParseRole
 pkg/llm func ParseRoleOrKeep
 pkg/llm func ParseTier
 pkg/llm func ParseTierOrKeep
 pkg/llm func PartialUsageFromError
+pkg/llm func ProbeCodexCLI
 pkg/llm func ReadClaudeCodeCLIModelCache
 pkg/llm func RecommendTierForTask
 pkg/llm func SelectionMetadataFromContext
@@ -384,6 +390,8 @@ pkg/llm method Client.Ask
 pkg/llm method Client.Chat
 pkg/llm method CodexCLIClient.Ask
 pkg/llm method CodexCLIClient.Chat
+pkg/llm method CodexCLIState.Ready
+pkg/llm method CodexCLIState.VersionOld
 pkg/llm method CodexRateLimitSource.LastCodexRateLimit
 pkg/llm method FakeClient.Ask
 pkg/llm method FakeClient.Chat
@@ -431,6 +439,7 @@ pkg/llm type ClaudeCodeSkill
 pkg/llm type Client
 pkg/llm type ClientConfig
 pkg/llm type CodexCLIClient
+pkg/llm type CodexCLIState
 pkg/llm type CodexRateLimitSnapshot
 pkg/llm type CodexRateLimitSource
 pkg/llm type CodexRateLimitWindow

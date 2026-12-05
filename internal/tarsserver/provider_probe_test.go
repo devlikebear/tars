@@ -271,3 +271,29 @@ func TestRunProviderCLI(t *testing.T) {
 		t.Fatalf("clip keeps whole runes plus an ellipsis, got %d runes", len([]rune(got)))
 	}
 }
+
+func TestProviderProbe_CodexCLI(t *testing.T) {
+	cases := []struct {
+		name, version, status   string
+		statusErr               error
+		wantStatus, wantProblem string
+	}{
+		{name: "signed in", version: "codex-cli 0.147.0", status: "Logged in using ChatGPT\n", wantStatus: providerProbeOK},
+		{name: "signed out", version: "codex-cli 0.147.0", status: "Not logged in\n", statusErr: errors.New("exit status 1"), wantStatus: providerProbeError, wantProblem: providerProbeNotLoggedIn},
+		{name: "too old", version: "codex-cli 0.140.2", status: "Logged in using an API key\n", wantStatus: providerProbeWarn, wantProblem: providerProbeVersionOld},
+		{name: "unreadable", version: "codex-cli 0.147.0", status: "", statusErr: errors.New("exit status 2: unknown command"), wantStatus: providerProbeInfo, wantProblem: providerProbeAuthUnknown},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			runner := &fakeCLIRunner{runs: map[string]fakeCLIRun{
+				"--version":    {out: []byte(tc.version + "\n")},
+				"login status": {out: []byte(tc.status), err: tc.statusErr},
+			}}
+			service := newProbeTestService(t, makePoolTestCfg("codex-cli", "gpt-5.6-luna", "cli", ""), &fakeModelFetcher{}, runner)
+			got := probeOne(t, service)
+			if got.Status != tc.wantStatus || got.Problem != tc.wantProblem {
+				t.Fatalf("unexpected result: %+v", got)
+			}
+		})
+	}
+}

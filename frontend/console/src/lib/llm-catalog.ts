@@ -94,6 +94,9 @@ export const wellKnownModelsByKind: Record<ProviderKind, string[]> = {
   // antigravity-cli accepts whatever slug `agy models` lists for the
   // signed-in account; there is no fixed catalog to seed here.
   'antigravity-cli': [],
+  // codex-cli answers only the models the signed-in account serves; name
+  // one from Codex's own model list.
+  'codex-cli': [],
 }
 
 // popularModelsForKind returns the curated catalog entries for a

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/devlikebear/tars/internal/focusprobe"
+	"github.com/devlikebear/tars/internal/llm"
 	"github.com/devlikebear/tars/internal/llmdefaults"
 )
 
@@ -142,6 +143,8 @@ func (s *providerModelsService) probe(ctx context.Context, alias string) provide
 		return s.probeClaudeCodeCLI(ctx, result)
 	case llmdefaults.ProviderAntigravityCLI:
 		return s.probeAntigravityCLI(ctx, result)
+	case llmdefaults.ProviderCodexCLI:
+		return s.probeCodexCLI(ctx, result)
 	}
 	info, err := s.models(ctx, alias)
 	switch {
@@ -238,6 +241,34 @@ func (s *providerModelsService) probeAntigravityCLI(ctx context.Context, result 
 		return result
 	}
 	result.Status = providerProbeOK
+	return result
+}
+
+// probeCodexCLI checks the version floor and asks `codex login status`,
+// which reads Codex's own login without a model call; TARS never reads the
+// credential.
+func (s *providerModelsService) probeCodexCLI(ctx context.Context, result providerProbeResult) providerProbeResult {
+	if !s.probeCLIPath(&result) {
+		return result
+	}
+	if out, err := s.runCLI(ctx, result.CLIPath, "--version"); err == nil {
+		result.Version = parseCLIVersion(string(out))
+	}
+	out, err := s.runCLI(ctx, result.CLIPath, "login", "status")
+	signedIn := llm.ParseCodexLoginStatus(string(out))
+	switch {
+	case signedIn == nil:
+		result.Status, result.Problem = providerProbeInfo, providerProbeAuthUnknown
+		if err != nil {
+			result.Detail = clipProbeOutput(err.Error())
+		}
+	case !*signedIn:
+		result.Status, result.Problem = providerProbeError, providerProbeNotLoggedIn
+	case result.Version != "" && compareCLIVersions(result.Version, llm.CodexCLIMinVersion) < 0:
+		result.Status, result.Problem, result.MinVersion = providerProbeWarn, providerProbeVersionOld, llm.CodexCLIMinVersion
+	default:
+		result.Status = providerProbeOK
+	}
 	return result
 }
 

@@ -55,11 +55,12 @@ type Readiness struct {
 const (
 	kindClaudeCodeCLI  = "claude-code-cli"
 	kindAntigravityCLI = "antigravity-cli"
+	kindCodexCLI       = "codex-cli"
 )
 
 // IsCLIEngine reports whether the engine kind runs a program on this computer.
 func IsCLIEngine(kind string) bool {
-	return kind == kindClaudeCodeCLI || kind == kindAntigravityCLI
+	return kind == kindClaudeCodeCLI || kind == kindAntigravityCLI || kind == kindCodexCLI
 }
 
 // ReadinessOf decides from the facts. toolsErr is the scaffolder's Ready().
