@@ -194,6 +194,20 @@ export const focusEn = {
     seen: 'seen',
     decided: 'done',
   },
+  decided: {
+    title: (n: number) => `What TARS decided ${n}`,
+    showAll: (n: number) => `Show all ${n}`,
+    showLess: 'Show fewer',
+    rule: {
+      gate: 'Rule: goal mode approves the gate',
+      retry: 'Rule: goal mode retries a blocked step',
+      fix: 'Rule: fixed unless its severity is low',
+      dismiss_low: 'Rule: low severity is dismissed',
+      self: 'Rule: the agent decides its own question',
+      '': '',
+    },
+    reversed: 'Taken back',
+  },
   card: {
     acknowledge: 'Acknowledge',
     acknowledged: 'Acknowledged',
@@ -757,6 +771,20 @@ export const focusKo: FocusTranslations = {
     unseen: '새 카드',
     seen: '봄',
     decided: '처리됨',
+  },
+  decided: {
+    title: (n: number) => `TARS가 정한 것 ${n}`,
+    showAll: (n: number) => `모두 보기 ${n}`,
+    showLess: '접기',
+    rule: {
+      gate: '규칙: 목표 모드는 게이트를 승인한다',
+      retry: '규칙: 목표 모드는 막힌 단계를 다시 시도한다',
+      fix: '규칙: 심각도가 낮음이 아니면 고친다',
+      dismiss_low: '규칙: 낮음은 무시한다',
+      self: '규칙: 에이전트가 자기 질문을 스스로 정한다',
+      '': '',
+    },
+    reversed: '되돌림',
   },
   card: {
     acknowledge: '확인',
