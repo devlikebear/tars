@@ -51,6 +51,8 @@ func newFocusTemplateEditHandler(sessions *session.Store, router llm.Router, log
 	mux.HandleFunc("POST /v1/focus/templates/draft", api.draft)
 	mux.HandleFunc("PUT /v1/focus/templates/{id}", api.save)
 	mux.HandleFunc("DELETE /v1/focus/templates/{id}", api.delete)
+	mux.HandleFunc("GET /v1/focus/templates/{id}/versions", api.versions)
+	mux.HandleFunc("POST /v1/focus/templates/{id}/versions/{n}/restore", api.restore)
 	return mux
 }
 

@@ -682,6 +682,13 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 		}
 	}
 	p := focuspipeline.NewFromTemplate(sess.ID, goal, tpl, a.now())
+	// Which version of the template the stages were copied from: a file
+	// changed since its last version is recorded first, as found.
+	ref, err := focuspipeline.EnsureTemplateVersion(focusTemplateDir(a.sessions), tpl, a.now())
+	if err != nil {
+		a.logger.Warn().Err(err).Str("template", ref.ID).Msg("focus: record the template's version")
+	}
+	p.TemplateVersion = &ref
 	if team != nil {
 		if p, err = withTeam(p, team); err != nil {
 			a.worktrees.retire(context.WithoutCancel(ctx), sess)
@@ -930,10 +937,19 @@ func (a *focusAPI) templates(w http.ResponseWriter, r *http.Request) {
 	if diagnostics == nil {
 		diagnostics = []focuspipeline.TemplateDiagnostic{}
 	}
+	// The version each user template's content is (0 when none is: never
+	// saved through TARS, or changed by hand since).
+	versions := map[string]int{}
+	for _, t := range templates {
+		if !t.Builtin {
+			versions[t.ID] = focuspipeline.CurrentTemplateVersion(dir, t)
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"templates":   templates,
 		"diagnostics": diagnostics,
 		"hub":         hub,
+		"versions":    versions,
 		"dir":         dir,
 	})
 }

@@ -337,6 +337,11 @@ type Pipeline struct {
 	// Template is the id of the template the stages came from (template.go);
 	// empty is the development template.
 	Template string `json:"template,omitempty"`
+	// TemplateVersion is the template and version the stages were copied
+	// from (template_versions.go). Set by the server when it creates the
+	// pipeline; nil on pipelines from before versions, and on ones made
+	// with New in tests.
+	TemplateVersion *TemplateRef `json:"template_version,omitempty"`
 	// E2E opts the pipeline in to end-to-end goals: the plan may list them
 	// (e2e, e2e_setup, e2e_teardown) and review runs them through
 	// computer_use after the verification commands. Off by default — the
@@ -602,6 +607,10 @@ func (p Pipeline) clone() Pipeline {
 		out.AllowOnce = &a
 	}
 	out.SecretsAllowed = append([]string(nil), p.SecretsAllowed...)
+	if p.TemplateVersion != nil {
+		ref := *p.TemplateVersion
+		out.TemplateVersion = &ref
+	}
 	if p.HandedOff != nil {
 		h := *p.HandedOff
 		out.HandedOff = &h
