@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
+	"github.com/devlikebear/tars/internal/focuspipeline"
 	"github.com/devlikebear/tars/internal/focusprobe"
 	"github.com/spf13/cobra"
 )
@@ -50,7 +52,13 @@ func focusPrePush(ctx context.Context, stdin io.Reader, stderr io.Writer, remote
 		fprintln(stderr, "TARS: could not read the refs being pushed; push refused.")
 		return errPushRefused
 	}
-	refused, rewrites := focusprobe.PrePush(ctx, dir, remote, focusprobe.ParsePushRefs(string(in)), allow)
+	refs := focusprobe.ParsePushRefs(string(in))
+	refused, rewrites := focusprobe.PrePush(ctx, dir, remote, refs, allow)
+	skip := map[string]bool{}
+	for _, r := range refused {
+		skip[r.Ref] = true
+	}
+	refused = append(refused, focusprobe.PrePushSecrets(ctx, dir, remote, refs, skip, focusprobe.ReadSecretsOK(marks), focusprobe.FindGitleaks())...)
 	if marks == "" {
 		if len(refused) > 0 {
 			fprintln(stderr, "TARS: this push cannot be undone and is refused during a goal-mode run.")
@@ -66,6 +74,14 @@ func focusPrePush(ctx context.Context, stdin io.Reader, stderr io.Writer, remote
 		return nil
 	}
 	for _, r := range refused {
+		if r.Kind == focuspipeline.PushSecret {
+			places := make([]string, 0, len(r.Hits))
+			for _, h := range r.Hits {
+				places = append(places, h.String())
+			}
+			fprintf(stderr, "TARS: refused the push of %s: what looks like a secret would go out (%s). The developer has been asked; do not try another way.\n", r.Ref, strings.Join(places, ", "))
+			continue
+		}
 		fprintf(stderr, "TARS: refused %s of %s: it cannot be undone. The developer has been asked; do not try another way.\n", r.Kind, r.Ref)
 	}
 	return errPushRefused

@@ -156,6 +156,10 @@ func (d *focusDriver) irreversibleAfterTurn(sessionID string, calls []ToolCallRe
 	}
 	if len(refused) > 0 {
 		r := refused[0]
+		if r.Kind == focuspipeline.PushSecret {
+			d.secretPushRefused(sessionID, p, r)
+			return
+		}
 		d.holdGoal(sessionID, focuspipeline.IrreversibleCritical(p, focuspipeline.IrreversiblePushRefused, r.Ref, r.Kind))
 		return
 	}
