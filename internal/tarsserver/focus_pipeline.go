@@ -818,6 +818,24 @@ type focusListItem struct {
 	Phase string `json:"phase"`
 	// Critical is the critical stop goal mode holds at (focus_critical.go).
 	Critical *focuspipeline.Critical `json:"critical,omitempty"`
+	// PR is the pull request the pipeline found, with its latest probe's
+	// check counts, so the board can show what a task waiting on CI waits
+	// for without reading each pipeline.
+	PR *focusListPR `json:"pr,omitempty"`
+}
+
+type focusListPR struct {
+	Number int                       `json:"number"`
+	URL    string                    `json:"url,omitempty"`
+	State  string                    `json:"state,omitempty"`
+	Checks focuspipeline.CheckCounts `json:"checks"`
+}
+
+func focusListPROf(p focuspipeline.Pipeline) *focusListPR {
+	if p.PR == nil || p.PR.Number == 0 {
+		return nil
+	}
+	return &focusListPR{Number: p.PR.Number, URL: p.PR.URL, State: p.PR.State, Checks: focuspipeline.CountChecks(p.PR.Checks)}
 }
 
 // focusListPhase reads a pipeline's phase from its current stage: active,
@@ -873,6 +891,7 @@ func (a *focusAPI) list(w http.ResponseWriter, _ *http.Request) {
 			QASessionID:  p.QASessionID,
 			Phase:        focusListPhase(p),
 			Critical:     focusHeldCritical(p),
+			PR:           focusListPROf(p),
 		})
 	}
 	writeJSON(w, http.StatusOK, out)

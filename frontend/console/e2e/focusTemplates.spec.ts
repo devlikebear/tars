@@ -94,7 +94,7 @@ test('a writing task in goal mode runs outline, draft and revise to the end with
 
   await expect(page.getByTestId('focus-step-revise')).toHaveAttribute('data-status', 'done', { timeout: 15_000 })
   await page.goto('/console/focus')
-  await expect(page.getByTestId('focus-task').first()).toContainText('Revise')
+  await expect(page.locator(`[data-testid="focus-task"][data-session="${id}"]`)).toContainText('Revise')
 })
 
 test('a workspace template file is offered, and goal mode can be turned on and off on a running task', async ({ page }) => {
