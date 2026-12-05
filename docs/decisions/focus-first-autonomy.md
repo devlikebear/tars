@@ -1,0 +1,237 @@
+# Decision: TARS is a focus-mode orchestrator that runs on its own and remembers
+
+- Status: proposed (draft, 2026-12-05; revised the same day after reading the code, with the open decisions settled). Written for the 2026-12-31 review in `product-focus.md` rule 5
+- Supersedes: `beside-claude-code.md` (proposed 2026-12-04, never accepted)
+- Amends, if accepted: `product-focus.md` (audience, classification), `vibe-coder-identity.md` (audience, console mode), `bot-mode.md` (bots as engines in a pipeline), `focus-mode.md` (goal mode as the default)
+
+## Context
+
+### What the maintainer said, after using all three modes
+
+On 2026-12-05 the maintainer compared the console's modes from their own use:
+
+- **Vibe mode was abandoned** because a run cannot be steered: there is no way to step in mid-run, take back a decision card, or add a word to one.
+- **Focus mode was better**, and its templates are its best part. Its problems:
+  1. **It spins.** When something fails for a reason the agent cannot see, it retries the same way until the budget runs out.
+  2. **It waits unseen.** A gate or a question waits for a person who does not know it is there.
+  3. **Its results are hard to trust**, because its end-to-end checking is weaker than what a developer gets from Claude Code or Codex directly.
+  4. **It is slow**, because a task's stages run one after another and nothing limits or orders the tasks.
+  5. **Its templates do not learn.** What one run teaches has to be typed into the template by hand, if at all.
+- **TARS should be more aggressively autonomous than other products**: approvals and confirmations run by themselves, and the person is asked only when it is critical, in a message that says the issue at a glance.
+- **TARS should not grow its own editor, terminal and agent loop** to become a main development tool. Claude Code and Codex already are those. TARS drives them.
+
+### What `beside-claude-code.md` got wrong
+
+It made the door from a Claude Code session the product. The maintainer's next point (2026-12-05) was that Claude Code already does most of what that door offered (`/ship`, `/steward`, hooks, scheduled and remote sessions). The handoff stays useful (`tars task`, `/tars`, merged in #1470 to #1472) but it is a side door, not the reason to use TARS.
+
+### What already exists
+
+| Need | Already in TARS |
+| --- | --- |
+| Engines | `claude-code-cli` and `antigravity-cli` providers; bots as records with a **tier** (no engine field: the engine is the provider that tier resolves to), assigned to focus stages (`bot-mode.md`, #1465, #1467) |
+| Finishing on facts | Focus pipeline, verify exit codes, pinned checks, CI and `gh` probes |
+| Running alone | Goal mode, push budget, `GoalCheckRetry`, unattended approvals, phone and Telegram alerts. Several pipelines already run at once, with no cap and no order |
+| Learning | Harness proposals (`.tars/skills`, `CLAUDE.md` via a new pipeline), verify promotion, natural-language template editing |
+| Memory | Hybrid recall, semantic memory, nightly reflection, memory inbox |
+
+### What is missing
+
+The first draft of this record said some of these existed. Reading the code showed they do not:
+
+- **Taking a decision back, and stepping in.** A decided card cannot be reopened (`ErrCardDecided`). The instruction box is locked while a turn runs, and cancelling a turn ends goal mode. `Card.DecidedBy` is recorded but no screen draws it.
+- **Seeing what a goal-mode agent runs.** Goal mode sets the session's permission mode to `auto`, so no command reaches the server (`chat_unattended.go`). `OnProviderTool` only observes. The publish deny rules are attached to easy projects only; nothing refuses a force push or a branch delete.
+- **Secrets on the way out.** `secrets.RedactText` covers tool results and screens. It is not on the path of a commit, a push or a pull request body.
+- **A spend limit per task.** Limits are workspace-wide (`usage.Limits`). A subscription's usage limit is a different thing (it lifts at a known time) and today both end goal mode.
+- **A Codex CLI engine.** `openai-codex` is an HTTP API provider, not the agent.
+- **CI failure logs in fix turns.** A failed check carries only its name and link.
+- **A cap and an order for tasks.** A plan task has a title, a done criterion and a stage; it names no files.
+- **Template versions.** A pipeline records only the template's id. Built-in templates cannot be edited. Instruct notes are saved only on pipelines with bots. Evidence is collected only from merged pipelines.
+- **An alert when the means to continue are gone.** `gh` signed out, an engine that cannot start and a lost bot conversation end goal mode without any notification.
+
+## Decision
+
+### 1. Who it is for
+
+**A developer who wants to start a task and get it back finished and checked, with TARS deciding everything it safely can.** The first is the maintainer, who develops TARS with TARS from now on.
+
+### 2. One mode: focus
+
+The console has one mode, focus. `/console` opens the focus board.
+
+- **Hidden, not removed**: vibe mode, the chat workbench, CASE and initiative screens, memory/sysprompt/pulse/reflection/ops/extension screens. Hidden screens keep their routes and keep working, and the features behind them keep running.
+- **The setting is the existing `console.expert_mode`**, shown as "Show all screens". **Its meaning changes**: today `false` means vibe mode only; it will mean focus only, and `true` stays everything. A workspace that used only vibe mode opens in focus after the upgrade and reaches its projects by turning the setting on. The desktop shell reads the same field and changes with it. `/v1/healthz` sends `console_default_mode` always, not only during setup. The skeleton config stops writing `default_mode: easy`.
+- **Stays visible**: the focus board and pipeline screens, the new-task screen, templates, a focus settings screen (engines, tiers, phones, remote access, autonomy defaults), and readiness.
+- **The phone app changes tabs.** Its Projects tab reads vibe projects only today, and a pipeline opens only from a link. The tab becomes a task list (pipelines, what waits on the person first); vibe projects stay readable from the desk where they were made.
+- No new mode switch is built: the vibe-only redirect is replaced by a focus-only one with the same allow-list rule.
+
+What vibe mode taught becomes work to do: **every automatic decision can be taken back or added to.** This is built, not kept (§3.1).
+
+### 3. Autonomous by default, critical only to the person
+
+- **Goal mode is on by default, and the clients send it.** The console's new-task screen and `tars task start` send `goal_mode: true`. The server's default for a request without the field does not change, so a pipeline without opt-ins stays byte-identical. Turning goal mode on still needs admin. The new-task screen offers three levels: all the way, plan first (`goal_mode_after_plan`), ask at every gate.
+- **The plan gate is answered automatically too**, and can be taken back until the first build stage ends. Measured rule: if the plan is taken back in 3 of 10 tasks, the default drops to plan first.
+- **From the phone**: a task started in a folder the owner registered may run in goal mode. A phone still cannot send check commands.
+- **Merge is automatic when checks are green. A pull request with no checks at all needs one tap**, because today it counts as green after 60 seconds (`PRSettle`) with nothing proven.
+- **A subscription's usage limit is not critical.** The pipeline rests until the reset time and continues by itself.
+- Everything else that used to wait (plan, PR and merge gates, decision cards, finding triage) is answered by goal mode's fixed policy and recorded with `DecidedBy: goal`. The console draws who decided, when, and by which rule.
+
+**What is critical is a fixed list in Go** (`focuspipeline.CriticalOf`, a pure function), never a model's judgment. Seven kinds:
+
+| # | Kind | The fact Go reads | What it cannot see |
+| --- | --- | --- | --- |
+| C1 | An irreversible action | A denied tool call that matches the deny list; a push the `pre-push` hook refused; a pull request head that is not a descendant of the previous head | Deploy commands inside a script; `--no-verify` and `gh api` deletes on engines other than Claude Code (seen only afterwards); changes outside the repository, unless the developer adds a pattern |
+| C2 | A secret about to leave | `focusprobe.ScanOutgoing` on the commits being pushed (in the hook) and on the diff, title and body before the PR and merge gates. gitleaks when installed, else the built-in patterns | Formats no pattern knows; encoded values; a push that skipped the hook |
+| C3 | A money limit | Workspace limits in hard mode; an optional per-task budget against `SessionCostsSince` | A subscription engine's real charge (the number is an estimate); cost another tool spends on its own account |
+| C4 | Spinning it cannot leave | `no_progress`, `BlockedRepeated` or a fix limit after the one engine switch; an exhausted budget; a question asked again after "you decide" | Slow spinning with a different failure each time; a fix that passes and is wrong |
+| C5 | A closed pull request | The probe's `CLOSED`. The probe cannot tell who closed it, so `gh pr close` is on the deny list | — |
+| C6 | A checker that gave no answer | `Incomplete` after two retries with no other checker (§5) | A verdict about the wrong screen |
+| C7 | No means to continue | The PR probe `unavailable` three times in a row; an engine that cannot start with none to switch to; a lost bot conversation | A sleeping computer |
+
+- **A critical stop holds goal mode; it does not end it.** One button continues with the same budget.
+- **A critical stop is three lines**: what stopped, why, and two or three buttons. Same text on the desk, the phone and Telegram. No transcript, no excerpt longer than one line.
+- **Critical alerts have their own send conditions.** The existing Telegram alert needs a paired phone and reports nothing in goal mode (`WaitingOf`); a critical stop is sent without either.
+- A turn the developer stopped is not critical and sends nothing.
+
+How C1 is prevented, in three layers, **a guardrail and not a security boundary**:
+
+1. Claude Code deny rules on goal-mode turns (force push, remote branch delete, `--no-verify`, `gh pr close`, deploy, release publish, and patterns the developer adds in workspace config), attached the way `easyPublishDeny` is.
+2. A `pre-push` hook on the pipeline's worktree that refuses a force push, a branch delete, a push to the default branch, and a secret, for any engine and any script. It is installed without writing into the repository's shared hooks folder, and it calls a hook the repository already has. A pipeline in goal mode is always isolated, so there is a worktree to hook.
+3. The fact afterwards: the new head is not a descendant of the old one.
+
+#### 3.1 Taking back and stepping in (new)
+
+- **Reopen**: a server event reopens a decided card when the kind of decision and the current stage allow it (`focuspipeline.CanReopen`). A plan approval until the first build stage ends; a dismissed finding while its review stage lives; a "fix" until the fix turn is sent. Opening a pull request and merging cannot be undone, and the screen offers what can be done instead. The original decision stays on the card with who reversed it.
+- **Add a word**: a note on a card goes into the next turn with the card's title, and is saved on every pipeline (today only on pipelines with bots).
+- **Step in**: the instruction box stays open while a turn runs. "After this turn" queues the note; "cut in now" cancels the turn and sends it. Neither ends goal mode.
+
+### 4. Stop spinning by knowing why
+
+- **A fix turn gets the failure, not just its name.** For a failed GitHub Actions check the server reads the run id from the check's details URL and fetches the failing job's log (`gh run view --log-failed`, read-only, bounded, redacted). The fix prompt carries the failing test names and the last lines. A check that is not an Actions run has no log; the card says so.
+- **Fix limits count agent and CI findings only.** A round made only of findings the developer added never trips `pr_fix_limit` (dogfooding note #13).
+- **Switch engine once.** `GoalCheckRetry` covers local verify retries only; CI spinning is caught by the fix limit and `BlockedRepeated`. When any of these, or an engine that cannot start, would end goal mode, and the pipeline has not switched yet, the next fix turn goes to the second engine. One CLI kind cannot follow another inside a resumed session (`ExecTierSwitchSafe`), so the second engine works in its own hidden conversation and gets the goal, the plan, the failure and the retry history in its first turn. It works until the blocked stage passes. If it fails too, that is C4.
+- **The second engine** is a tier that resolves to another provider: Codex CLI when installed, which needs a new `codex-cli` provider. Without one, the same engine in a new conversation, on a higher tier if there is one.
+
+### 5. End-to-end checks are delegated, and a pass leaves a script behind
+
+TARS does not rebuild computer use. Its own `computer_use` reads accessibility trees with a light model; what makes Claude's and Aside's agents good is their models and their browsers, which TARS reaches by calling them. So end-to-end checking is **delegated to a checker**, chosen by what is checked:
+
+| Target | Checker | How it is called |
+| --- | --- | --- |
+| A web app on a local address | **Aside** (first choice) | `aside exec --incognito --json --permission guard`, the start URL limited to loopback, `*.localhost`, `*.test` (`aside.LocalStartURL`, as `@Browser` goals already do). Today the call has neither `--incognito` nor `--json` |
+| A web app, no Aside | Claude Code | `claude -p --chrome` with the same origin limit in the prompt. The provider only has the flag that turns Chrome off today. This uses the developer's signed-in Chrome and the origin limit is only a prompt, so it is the weaker second choice |
+| A native app | Claude Code or Codex with computer use | A checker bot turn; never the TARS `computer_use` loop, which stays for chat |
+
+A checker answers with a fixed last line, `VERDICT: PASS` or `VERDICT: FAIL: <screen>: expected …, saw …`, as `@Browser` goals do today. It runs in the review stage after the shell checks pass, so a plan for a web UI cannot skip the review stage. What changes from `focus-mode.md`'s "no model decides", in two steps:
+
+**5a. Find and fix.**
+
+- **FAIL blocks.** It becomes a finding card with the checker's reproduction steps, and the fix turn gets them. Goal mode fixes it instead of ending (`GoalEndE2EFailed` today).
+- **No answer is not a pass.** A rate limit, an Aside model error or a timeout is `Incomplete`: retried twice, handed to another checker if there is one, then C6. Today it is skipped and counted as passed.
+- **It runs by default** for pipelines whose template touches a web UI (`touchesWebUI`) when a checker is installed. The old reasons for keeping e2e off (driving the developer's real desktop, accessibility trees blind to images, goal mode retrying an impossible goal) do not hold for an incognito Aside window on a local address with a retry cap.
+
+**5b. A pass leaves a script.** Started only after 5a's false-alarm count and run time are measured; not built if 5a is enough.
+
+- Aside is a browser agent and cannot write into the repository. After a PASS the server sends **the implementing engine** one turn with the checker's recorded steps, asking for a Playwright test or agent-browser script.
+- The server adds the script to the pipeline's check list through a server-only append (tightening-only, like `RepoVerify`; there is no such API today), runs it, and only its exit code passes the stage. The next review round reads the script as part of the diff.
+- A goal that has a script runs the script alone afterwards.
+- Known gap: the server cannot prove the script checks what the checker saw. Who writes it is confirmed again when 5b starts.
+
+Verify promotion (ADR §5.4) keeps deciding which recurring checks become permanent.
+
+### 6. Several tasks at once, not several agents in one task
+
+Splitting one task across agents costs context and money and often time. Pipelines already run side by side; what is missing is a cap and an order:
+
+- A **task queue** holds tasks the developer started. Up to N hold a running slot (default 2, setting 1 to 4), each in its own worktree and session.
+- A slot is held by a task whose turn or checks run. A task waiting on CI, held on a critical stop, or resting on a usage limit frees its slot. When it needs a turn again it goes ahead of new tasks.
+- **Two tasks that touch the same files are not ordered in the first version.** A plan names no files. The later merge gets the existing conflict finding and merges the base. How often that happens is measured before the plan format grows a file list.
+
+### 7. Templates that learn
+
+**7a. Versions and evidence** (no model call; built early so samples exist):
+
+- Templates get **versions**. Each save makes one; old ones are kept; a pipeline records the id and version it started from. Pipelines already copy their stages at start, so running ones are untouched. A rollback makes a new version from an old one.
+- When a pipeline ends, **merged or stopped**, Go collects its evidence: retries and repeated failures per stage, an engine switch, failed checks, decisions the developer reversed, words the developer added, findings the developer added, critical stops. This is `CollectHarnessEvidence` widened; today it reads merged pipelines only.
+
+**7b. Proposals:**
+
+- A model proposes **edits to the template's stage instructions only**: no new stages, no new transitions, no bots, no TARS code. Every edit must cite evidence ids, or the server drops it (same rule as harness proposals). A proposal is made once.
+- Applying: one tap by default; `auto` per template applies it and says so in one line.
+- **A built-in template cannot be edited.** The first proposal applied to `dev` makes a copy (`dev-custom`) and offers it as the default template for new tasks.
+- The developer can edit any stage's instructions directly, in words or by hand. Editing by hand and a text diff are new: today the screen shows only stage badges.
+
+### 8. Memory
+
+Collecting development memory from Claude Code, Codex and Gemini sessions, and the nightly consolidation into layers, is accepted in direction and gets its own record. It feeds §7 (evidence beyond one pipeline) and every bot's first turn.
+
+Next milestone after the queue: a **daily summary** in three lines, morning and evening (merged, critical stops, automatic decisions worth a second look), built on the existing fixed-text morning brief and evening recap, also sent to Telegram.
+
+### 9. What stays, what is hidden
+
+| Area | Class |
+| --- | --- |
+| Focus pipeline, goal mode, checks, templates, bots on stages, second opinion, execution tier, harness and verify promotion | Core |
+| Task queue, critical list, reopen and step in, push guard and outgoing secret scan, CI log fetch, Codex CLI engine and engine switch, delegated end-to-end checks, template versions | Core (new) |
+| `tars task`, `/tars` | Core: the side door |
+| Unattended approvals, desktop tray, phone app, Telegram | Core |
+| Settings, readiness, onboarding, `tars doctor` | Maintained |
+| Chat workbench, vibe mode, CASE, initiative, memory and system screens | **Hidden**. Code stays, tests stay, nothing new |
+
+## Phases
+
+In build order. The numbers follow the sections above, so they are not consecutive.
+
+| Order | Phase | Scope |
+| --- | --- | --- |
+| 1 | **1a. Stop spinning and waiting** | CI log fetch, developer findings outside the fix limit, goal mode sent by default, the critical list (C3, C4, C5, C7 at first), three-line alerts, usage-limit rest, who decided |
+| 2 | **1b. Take back, step in, guard** | Reopen, notes on cards, stepping in, deny rules, the `pre-push` hook, outgoing secret scan (C1, C2) |
+| 3 | **Stop and use it for two weeks** | No new features. At least ten tasks. Counted: merged untouched, critical stops and false ones, plans taken back, secret-scan false alarms. If fewer than half merge untouched, fix 1a and 1b before going on |
+| 4 | **2. Focus only** | The setting's new meaning, console redirect, grouped board, focus settings, the phone's task tab, desktop shell |
+| 5 | **3a. Template versions and evidence** | §7a |
+| 6 | **4. Codex CLI engine and engine switch** | §4. C4 gets its full meaning here |
+| 7 | **6. Task queue** | §6 |
+| 8 | **3b. Template proposals** | §7b, once ten tasks of evidence exist |
+| 9 | **5a. Delegated checks: find and fix** | §5a. C6 starts here |
+| 10 | **5b. A pass leaves a script** | §5b, if 5a's numbers call for it |
+
+About thirty pull requests in all.
+
+Done for phase 1a: the maintainer starts a TARS task in the morning and finds it merged or stopped with a three-line reason, without having been asked anything else.
+
+To check before building: how the hook is attached (an environment variable for `core.hooksPath` on the turns the server starts, or per-worktree config), and whether Codex's sandbox allows a push from a worktree.
+
+## Success criteria and review
+
+Review on 2027-02-28.
+
+**Held if:**
+
+1. In the four weeks before the review, the maintainer started most of their development tasks in TARS, and most ended merged without the maintainer taking over.
+2. Critical stops averaged fewer than one per task, and none of the merged work was reverted for a reason a check could have caught.
+3. At least one template changed from evidence and its next runs had fewer retries.
+
+**Reconsider if:**
+
+1. The maintainer keeps opening Claude Code to finish work TARS stopped on. Then the stops are in the wrong place, or the checks are.
+2. Merged work is reverted more than once a month. Then autonomy is ahead of the checks.
+
+## Decisions settled on 2026-12-05
+
+The first four were open in the draft. The rest came up while reading the code.
+
+| # | Question | Settled |
+| --- | --- | --- |
+| D1 | Merge without a tap | Yes. Only a pull request with no checks at all needs one tap |
+| D2 | Tasks at once | 2 |
+| D3 | Applying template proposals | One tap, `auto` per template |
+| D4 | The second engine | Codex CLI when installed, else the same engine in a new conversation |
+| D5 | The plan gate | Automatic, reversible until the first build stage ends. Plan first becomes the default if 3 of 10 plans are taken back |
+| D6 | Stopping irreversible actions | Deny rules, the `pre-push` hook, and the fact afterwards |
+| D7 | Secret scan tool | gitleaks when installed, else the built-in patterns |
+| D8 | Spend limit per task | None by default, optional on the new-task screen. A subscription limit rests and resumes |
+| D9 | The "Show all screens" setting | The existing `console.expert_mode`, with its new meaning |
+| D10 | Tasks started from the phone | Goal mode allowed in registered folders |
+| D11 | Tasks touching the same files | Left to the conflict fix in the first version |
+| D12 | Who writes the script after a PASS | The implementing engine, from the checker's steps. Confirmed again when 5b starts |
+| D13 | Proposals for the built-in `dev` | The first one applied makes a copy that becomes the default |
+| D14 | Build order | The table under Phases |
