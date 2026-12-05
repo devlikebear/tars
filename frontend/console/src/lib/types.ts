@@ -831,6 +831,10 @@ export type APIErrorPayload = {
   code?: string
   checks?: unknown
   sandbox_report?: SkillSandboxReport
+  // A refused change of a template's bots (code bot_changes_unconfirmed):
+  // what would change, to confirm and send back.
+  bot_changes?: FocusBotChange[]
+  base_version?: string
 }
 
 export type ChatEvent = {
@@ -2628,6 +2632,42 @@ export type FocusTemplateList = {
   // version; dir is the workspace focus-templates folder.
   hub?: Record<string, string>
   dir?: string
+  // versions maps each user template's id to the version its current
+  // content is; 0 when not recorded yet (focuspipeline/template_versions.go).
+  versions?: Record<string, number>
+}
+
+// One template version's numbers, from the evidence of the ended tasks
+// that ran it (GET /v1/focus/templates/{id}/versions).
+export type FocusTemplateVersionStats = {
+  version: number
+  hash?: string
+  tasks: number
+  merged: number
+  finished: number
+  stopped: number
+  goal_ended: number
+  mean_retries: number
+  criticals: number
+}
+// A recorded version of a template. A built-in template has one row per
+// build it ran in (n 0, reason "builtin"); n 0 on a user template is the
+// tasks from before versions were recorded.
+export type FocusTemplateVersion = {
+  n: number
+  hash?: string
+  at?: string
+  reason?: 'saved' | 'restored' | 'found' | 'builtin'
+  restored_from?: number
+  current?: boolean
+  stats?: FocusTemplateVersionStats
+}
+export type FocusTemplateVersions = {
+  id: string
+  builtin: boolean
+  current: number
+  hash: string
+  versions: FocusTemplateVersion[]
 }
 
 // AI-assisted template editing (natural language → draft → PUT/DELETE,

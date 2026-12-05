@@ -12,6 +12,7 @@
   import { APIRequestError } from '../../lib/api/client'
   import { diffFocusTemplateStages, focusBotChangeText, focusTemplateBotError, focusTemplateDraftHasChanges, focusTemplateDraftSummary, focusTemplateShareCommands } from '../../lib/focusTemplateEdit'
   import { stageLabel, templateText } from '../../lib/focus'
+  import FocusTemplateVersions from './FocusTemplateVersions.svelte'
   import type { FocusBotChange, FocusTemplate, FocusTemplateDraftResponse } from '../../lib/types'
 
   interface Props {
@@ -26,6 +27,10 @@
   let hubVersions = $state<Record<string, string>>({})
   let templateDir = $state('')
   let sharingId = $state('')
+  // The template whose versions are open, and the version each template's
+  // current content is (0: not recorded yet, or built-in).
+  let versionsId = $state('')
+  let currentVersions = $state<Record<string, number>>({})
   let shareCopied = $state(false)
   let diagnosticsCount = $state(0)
   let loaded = $state(false)
@@ -87,6 +92,7 @@
       const listed = await listFocusTemplates()
       templates = listed.templates
       hubVersions = listed.hub ?? {}
+      currentVersions = listed.versions ?? {}
       templateDir = listed.dir ?? ''
       diagnosticsCount = listed.diagnostics.length
       loadError = ''
@@ -328,6 +334,9 @@
         <div class="template-main">
           <span class="template-name" data-content>{templateName(item)}</span>
           <span class="badge badge-{item.builtin ? 'default' : 'accent'}">{item.builtin ? $t.focus.templateEditor.builtin : $t.focus.templateEditor.custom}</span>
+          {#if currentVersions[item.id]}
+            <span class="badge badge-default mono" data-testid="focus-templates-version-badge">{$t.focus.templateEditor.versions.badge(currentVersions[item.id])}</span>
+          {/if}
           {#if hubVersions[item.id]}
             <span class="badge badge-success" title={$t.focus.templateEditor.hubEditHint} data-testid="focus-templates-hub-badge">{$t.focus.templateEditor.hub(hubVersions[item.id])}</span>
           {/if}
@@ -356,10 +365,16 @@
               {$t.focus.templateEditor.delete}
             </button>
           {/if}
+          <button type="button" class="btn btn-ghost btn-sm" onclick={() => { versionsId = versionsId === item.id ? '' : item.id }} data-testid="focus-templates-versions-toggle">
+            {versionsId === item.id ? $t.focus.templateEditor.versions.close : $t.focus.templateEditor.versions.open}
+          </button>
           {#if !item.builtin && !hubVersions[item.id] && templateDir}
             <button type="button" class="btn btn-ghost btn-sm" onclick={() => toggleShare(item.id)} data-testid="focus-templates-share">{$t.focus.templateEditor.share}</button>
           {/if}
         </div>
+        {#if versionsId === item.id}
+          <FocusTemplateVersions id={item.id} onRestored={() => void refresh()} />
+        {/if}
         {#if sharingId === item.id}
           <div class="share-panel" data-testid="focus-templates-share-panel">
             <strong>{$t.focus.templateEditor.shareTitle(templateName(item))}</strong>

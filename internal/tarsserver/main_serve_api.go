@@ -90,7 +90,10 @@ type serveAPIRuntime struct {
 	keepAwake *deskKeepAwake
 	// focusEvents tells GET /v1/focus/events clients which pipeline changed
 	// (focus_events.go).
-	focusEvents           *focusEventHub
+	focusEvents *focusEventHub
+	// templateEvidence writes each ended focus pipeline's evidence about
+	// its template (focus_template_evidence.go).
+	templateEvidence      *templateEvidenceRecorder
 	workScheduler         *workscheduler.Scheduler
 	telegramPoller        *telegramUpdatePoller
 	remoteAccessRunner    remoteaccess.Runner
@@ -963,6 +966,7 @@ func buildAPIMux(
 		sessionRetention:            retention,
 		focusAlerts:                 focusAlerts,
 		focusEvents:                 focusEvents,
+		templateEvidence:            newTemplateEvidenceRecorder(sessionStore, logger),
 		keepAwake:                   keepAwake,
 	}, nil
 }
@@ -1210,6 +1214,7 @@ func startBackgrounds(ctx context.Context, runtime *serveAPIRuntime, logger zero
 	runtime.sessionRetentionWait = runtime.sessionRetention.start(ctx)
 	startFocusAlerts(ctx, runtime)
 	runtime.focusEvents.start(ctx)
+	runtime.templateEvidence.start(ctx)
 	runtime.keepAwake.start(ctx)
 	startLocalEmbed(ctx, runtime, logger)
 
