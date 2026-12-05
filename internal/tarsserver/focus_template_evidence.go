@@ -125,6 +125,9 @@ type templateEvidenceRecorder struct {
 	logger   zerolog.Logger
 	settle   time.Duration
 
+	// onRecord is told the template of each evidence file written.
+	onRecord func(templateID string)
+
 	mu      sync.Mutex
 	pending map[string]bool
 	wake    chan struct{}
@@ -207,7 +210,12 @@ func (r *templateEvidenceRecorder) sweep(store *focuspipeline.Store) {
 }
 
 func (r *templateEvidenceRecorder) record(p focuspipeline.Pipeline) {
-	if _, err := writeTemplateEvidence(r.sessions.WorkspaceDir(), p); err != nil {
+	wrote, err := writeTemplateEvidence(r.sessions.WorkspaceDir(), p)
+	if err != nil {
 		r.logger.Warn().Err(err).Str("session_id", p.SessionID).Msg("focus: write template evidence")
+		return
+	}
+	if wrote && r.onRecord != nil {
+		r.onRecord(focuspipeline.TemplateRefOf(p).ID)
 	}
 }

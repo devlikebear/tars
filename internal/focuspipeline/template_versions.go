@@ -46,6 +46,7 @@ const (
 	VersionSaved    = "saved"    // SaveTemplate: the screen, the API, a draft saved
 	VersionRestored = "restored" // RestoreTemplateVersion, from RestoredFrom
 	VersionFound    = "found"    // the file changed outside SaveTemplate
+	VersionProposal = "proposal" // a template proposal applied (template_proposal.go), Proposal names it
 	VersionBuiltin  = "builtin"  // a built-in template: the binary's copy, never stored
 )
 
@@ -61,6 +62,8 @@ type TemplateVersion struct {
 	// only on the single, unstored entry a built-in template reports).
 	Reason       string `json:"reason"`
 	RestoredFrom int    `json:"restored_from,omitempty"`
+	// Proposal is the id of the template proposal a VersionProposal applied.
+	Proposal string `json:"proposal,omitempty"`
 }
 
 // TemplateRef is the template a pipeline started from: its id, the version
@@ -76,6 +79,10 @@ type TemplateRef struct {
 type templateVersionIndex struct {
 	ID       string            `json:"id"`
 	Versions []TemplateVersion `json:"versions"`
+	// AutoApply applies this template's proposals as they come (§7b, D3).
+	// Kept here, never in the template file, so a template shared or
+	// installed from the hub does not turn it on by itself.
+	AutoApply bool `json:"auto_apply,omitempty"`
 }
 
 // templateNow is the clock versions are stamped with; tests replace it.
@@ -157,6 +164,13 @@ func writeFileAtomic(path string, raw []byte) error {
 // latest version already has its content. The caller holds dir's template
 // lock. It returns the version that now matches t.
 func recordTemplateVersionLocked(dir string, t Template, reason string, from int, now time.Time) (TemplateVersion, error) {
+	return recordTemplateVersionWith(dir, t, TemplateVersion{Reason: reason, RestoredFrom: from}, now)
+}
+
+// recordTemplateVersionWith is recordTemplateVersionLocked with the new
+// version's reason, origin and proposal given in v.
+func recordTemplateVersionWith(dir string, t Template, v TemplateVersion, now time.Time) (TemplateVersion, error) {
+	reason := v.Reason
 	vdir := versionsDir(dir, t.ID)
 	if vdir == "" {
 		return TemplateVersion{}, fmt.Errorf("%w: id %q has no versions folder", ErrInvalidTemplate, t.ID)
@@ -180,7 +194,7 @@ func recordTemplateVersionLocked(dir string, t Template, reason string, from int
 			next = v.N + 1
 		}
 	}
-	v := TemplateVersion{N: next, Hash: hash, At: now.UTC(), Reason: reason, RestoredFrom: from}
+	v.N, v.Hash, v.At = next, hash, now.UTC()
 	if err := os.MkdirAll(vdir, 0o755); err != nil {
 		return TemplateVersion{}, fmt.Errorf("create template versions folder: %w", err)
 	}
@@ -307,4 +321,128 @@ func RestoreTemplateVersion(dir, id string, n int, allow func(BotEdit) error) (T
 		return saved, TemplateVersion{}, err
 	}
 	return saved, v, nil
+}
+
+// SaveTemplateFromProposal saves t (a proposal's edits applied) under
+// originalID ("" for a new copy) and records the version it makes with
+// reason proposal and the proposal's id. It never changes which bot does a
+// stage. It returns the saved template and its version.
+func SaveTemplateFromProposal(dir, originalID string, t Template, proposalID string) (Template, TemplateVersion, error) {
+	if strings.TrimSpace(dir) == "" {
+		return Template{}, TemplateVersion{}, fmt.Errorf("%w: no workspace to save templates in", ErrInvalidTemplate)
+	}
+	defer lockTemplates(dir)()
+	saved, err := saveTemplateLocked(dir, originalID, t, nil)
+	if err != nil {
+		return Template{}, TemplateVersion{}, err
+	}
+	v, err := recordTemplateVersionWith(dir, saved, TemplateVersion{Reason: VersionProposal, Proposal: proposalID}, templateNow())
+	if err != nil {
+		return saved, TemplateVersion{}, err
+	}
+	return saved, v, nil
+}
+
+// SaveTemplateVersioned is SaveTemplate that also returns the version the
+// save made (or the version whose content it already was).
+func SaveTemplateVersioned(dir, originalID string, t Template) (Template, TemplateVersion, error) {
+	if strings.TrimSpace(dir) == "" {
+		return Template{}, TemplateVersion{}, fmt.Errorf("%w: no workspace to save templates in", ErrInvalidTemplate)
+	}
+	defer lockTemplates(dir)()
+	saved, err := saveTemplateLocked(dir, originalID, t, nil)
+	if err != nil {
+		return Template{}, TemplateVersion{}, err
+	}
+	v, err := recordTemplateVersionLocked(dir, saved, VersionSaved, 0, templateNow())
+	return saved, v, err
+}
+
+// TemplateAutoApply reports whether id's proposals are applied as they come.
+func TemplateAutoApply(dir, id string) bool {
+	idx, err := readVersionIndex(dir, strings.TrimSpace(id))
+	return err == nil && idx.AutoApply
+}
+
+// SetTemplateAutoApply turns id's automatic application on or off. A
+// built-in template has no versions and cannot be: its first proposal makes
+// a copy, which a person chooses to make.
+func SetTemplateAutoApply(dir, id string, on bool) error {
+	id = strings.TrimSpace(id)
+	if isBuiltinTemplateID(id) {
+		return fmt.Errorf("%w: id %q is a built-in template", ErrInvalidTemplate, id)
+	}
+	vdir := versionsDir(dir, id)
+	if vdir == "" {
+		return fmt.Errorf("%w: id %q has no versions folder", ErrInvalidTemplate, id)
+	}
+	defer lockTemplates(dir)()
+	idx, err := readVersionIndex(dir, id)
+	if err != nil {
+		return err
+	}
+	idx.ID, idx.AutoApply = id, on
+	if idx.Versions == nil {
+		idx.Versions = []TemplateVersion{}
+	}
+	out, err := json.MarshalIndent(idx, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(vdir, 0o755); err != nil {
+		return err
+	}
+	return writeFileAtomic(filepath.Join(vdir, "index.json"), out)
+}
+
+// defaultTemplateFile holds the template new tasks start from when they
+// name none. It sits in the versions folder, which LoadTemplates never
+// reads, and no template id can name it.
+const defaultTemplateFile = "default.json"
+
+// DefaultTemplateID is the template new tasks start from when they name
+// none: the one chosen with SetDefaultTemplate while it still exists,
+// else the development template.
+func DefaultTemplateID(dir string) string {
+	if strings.TrimSpace(dir) == "" {
+		return DevTemplateID
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, TemplateVersionsDirName, defaultTemplateFile))
+	if err != nil {
+		return DevTemplateID
+	}
+	var v struct {
+		ID string `json:"id"`
+	}
+	if json.Unmarshal(raw, &v) != nil || v.ID == "" {
+		return DevTemplateID
+	}
+	if _, ok := FindTemplate(dir, v.ID); !ok {
+		return DevTemplateID
+	}
+	return v.ID
+}
+
+// SetDefaultTemplate makes id the template new tasks start from when they
+// name none. The development template clears the choice.
+func SetDefaultTemplate(dir, id string) error {
+	id = strings.TrimSpace(id)
+	if strings.TrimSpace(dir) == "" {
+		return fmt.Errorf("%w: no workspace", ErrInvalidTemplate)
+	}
+	if _, ok := FindTemplate(dir, id); !ok || id == "" {
+		return fmt.Errorf("%w: unknown template %q", ErrInvalidTemplate, id)
+	}
+	path := filepath.Join(dir, TemplateVersionsDirName, defaultTemplateFile)
+	if id == DevTemplateID {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	raw, _ := json.Marshal(map[string]string{"id": id})
+	return writeFileAtomic(path, raw)
 }
