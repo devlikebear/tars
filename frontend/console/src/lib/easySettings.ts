@@ -112,3 +112,18 @@ export function restarted(before: { runtime_started_at?: string; process_id?: nu
   if (before.runtime_started_at && now.runtime_started_at) return before.runtime_started_at !== now.runtime_started_at
   return Boolean(before.process_id && now.process_id && before.process_id !== now.process_id)
 }
+
+// --- The second engine (focus mode) ---
+
+// secondEngineValue is focus.second_engine as the screen shows it: 'auto'
+// for empty, 'off', or a tier's name.
+export function secondEngineValue(values: ConfigValues): string {
+  const v = text(values.focus_second_engine).toLowerCase()
+  return v === '' ? 'auto' : v
+}
+
+// secondEngineUpdate is the config write for a picked choice: 'auto' is
+// written as empty, the server's default.
+export function secondEngineUpdate(choice: string): Record<string, unknown> {
+  return { focus_second_engine: choice === 'auto' ? '' : choice }
+}

@@ -116,6 +116,11 @@ func criticalWhy(c Critical, ko bool) string {
 		return fmt.Sprintf(pick(ko, "The retry budget is spent: %s and the task is not done", "재시도 예산을 다 씀: %s 해도 끝나지 않음"), retries(c.Count, ko))
 	case GoalEndNoProgress:
 		return fmt.Sprintf(pick(ko, "Retries change nothing: %s (exit %d), no file changed", "재시도해도 바뀌는 것이 없음: %s (exit %d), 파일 변경 없음"), orDash(command), c.ExitCode)
+	case GoalEndSecondEngineFailed:
+		if command != "" {
+			return fmt.Sprintf(pick(ko, "Fails on the second engine too: %s (exit %d)", "두 번째 엔진에서도 실패함: %s (exit %d)"), command, c.ExitCode)
+		}
+		return pick(ko, "The step fails on the second engine too", "두 번째 엔진에서도 이 단계가 실패함")
 	case GoalEndE2EFailed:
 		return fmt.Sprintf(pick(ko, "An end-to-end check fails: %s", "종단 검증이 실패함: %s"), orDash(clip(c.Command, criticalQuoteMax)))
 	case GoalEndRepeatedQuestion:

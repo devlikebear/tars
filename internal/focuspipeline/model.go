@@ -381,6 +381,13 @@ type Pipeline struct {
 	// (exec_tier.go). Nil — every pipeline that did not ask for it — runs
 	// every turn on the session's tier.
 	ExecTier *ExecTier `json:"exec_tier,omitempty"`
+	// SecondEngine opts the pipeline in to the engine switch
+	// (engine_switch.go): SecondEngineAuto or a tier name, set by the server
+	// at create for a pipeline with critical stops. Empty — every pipeline
+	// that did not opt in — never switches. EngineSwitched is the switch it
+	// made, at most one.
+	SecondEngine   string        `json:"second_engine,omitempty"`
+	EngineSwitched *EngineSwitch `json:"engine_switched,omitempty"`
 	// Harness opts the pipeline in to a harness proposal once it finishes
 	// with its work merged (harness.go). Nil — every pipeline that did not
 	// ask for it — is off. HarnessFrom marks a pipeline that is itself a
@@ -614,6 +621,10 @@ func (p Pipeline) clone() Pipeline {
 	if p.AllowOnce != nil {
 		a := *p.AllowOnce
 		out.AllowOnce = &a
+	}
+	if p.EngineSwitched != nil {
+		sw := *p.EngineSwitched
+		out.EngineSwitched = &sw
 	}
 	out.SecretsAllowed = append([]string(nil), p.SecretsAllowed...)
 	if p.TemplateVersion != nil {

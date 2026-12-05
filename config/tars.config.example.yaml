@@ -310,6 +310,14 @@ console:
   # expert_mode: true
 
 focus:
+  # The engine a focus task with critical stops switches to, once, when one
+  # step keeps failing in goal mode (the same failure again, a fix-round
+  # limit, retries that change nothing). Empty: a codex-cli tier when the
+  # Codex CLI is installed and signed in, else a fresh conversation on the
+  # session's own engine. A tier name picks that tier; "off" never switches.
+  # The switched turns run in a conversation of their own until the step
+  # passes. (docs/decisions/focus-first-autonomy.md, D4)
+  second_engine: ""
   critical:
     # Command patterns (Claude Code Bash rule globs, "*" matches anything)
     # that a focus pipeline in goal mode with critical stops may not run

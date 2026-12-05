@@ -68,6 +68,7 @@ var configInputFields = []configInputField{
 	stringField("pulse_timezone", []string{"PULSE_TIMEZONE", "TARS_PULSE_TIMEZONE"}, func(cfg *Config) *string { return &cfg.PulseTimezone }, strings.TrimSpace),
 	stringField("pulse_min_severity", []string{"PULSE_MIN_SEVERITY", "TARS_PULSE_MIN_SEVERITY"}, func(cfg *Config) *string { return &cfg.PulseMinSeverity }, lowerTrimmedString),
 	stringField("pulse_decider", []string{"PULSE_DECIDER", "TARS_PULSE_DECIDER"}, func(cfg *Config) *string { return &cfg.PulseDecider }, lowerTrimmedString),
+	withYAMLPath(stringField("focus_second_engine", []string{"FOCUS_SECOND_ENGINE", "TARS_FOCUS_SECOND_ENGINE"}, func(cfg *Config) *string { return &cfg.FocusSecondEngine }, lowerTrimmedString), "focus.second_engine"),
 	withYAMLPath(stringListField("focus_critical_extra_commands_json", []string{"FOCUS_CRITICAL_EXTRA_COMMANDS_JSON", "TARS_FOCUS_CRITICAL_EXTRA_COMMANDS_JSON"}, func(cfg *Config) *[]string { return &cfg.FocusCriticalExtraCommands }, parseJSONStringList), "focus.critical.extra_commands"),
 	withYAMLPath(stringListField("pulse_allowed_autofixes_json", []string{"PULSE_ALLOWED_AUTOFIXES_JSON", "TARS_PULSE_ALLOWED_AUTOFIXES_JSON"}, func(cfg *Config) *[]string { return &cfg.PulseAllowedAutofixes }, parseJSONStringList), "automation.pulse.allowed_autofixes"),
 	boolField("pulse_notify_telegram", []string{"PULSE_NOTIFY_TELEGRAM", "TARS_PULSE_NOTIFY_TELEGRAM"}, func(cfg *Config) *bool { return &cfg.PulseNotifyTelegram }),

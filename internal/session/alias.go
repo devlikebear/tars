@@ -46,6 +46,7 @@ const (
 	PrivateBot                               = pkgsession.PrivateBot
 	PrivateQA                                = pkgsession.PrivateQA
 	PrivateSecondOpinion                     = pkgsession.PrivateSecondOpinion
+	PrivateEngine                            = pkgsession.PrivateEngine
 	AutoContinueIterationWindow              = pkgsession.AutoContinueIterationWindow
 	AutoContinueIterationsHardCap            = pkgsession.AutoContinueIterationsHardCap
 	AutoResumeModeMoveToNextTask             = pkgsession.AutoResumeModeMoveToNextTask

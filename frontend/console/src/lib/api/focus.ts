@@ -309,3 +309,12 @@ export function askFocusQuestion(sessionId: string, cardId: string, question: st
     body: JSON.stringify({ card_id: cardId, question }),
   })
 }
+
+// The engines a focus task may switch to (GET /v1/focus/readiness's
+// engines; codex-cli today): ok, missing, signed_out or unknown.
+export type FocusReadinessEngine = { id: string; state: string; version?: string }
+
+export async function getFocusEngines(): Promise<FocusReadinessEngine[]> {
+  const answer = await requestJSON<{ engines?: FocusReadinessEngine[] }>('/v1/focus/readiness')
+  return Array.isArray(answer.engines) ? answer.engines : []
+}

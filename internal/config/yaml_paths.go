@@ -26,6 +26,8 @@ func inferPreferredYAMLPathForKey(key string) string {
 		return "automation.agent.max_iterations"
 	case "cron_run_history_limit":
 		return "automation.cron.run_history_limit"
+	case "focus_second_engine":
+		return "focus.second_engine"
 	case "focus_critical_extra_commands_json":
 		return "focus.critical.extra_commands"
 	case "pulse_allowed_autofixes_json":

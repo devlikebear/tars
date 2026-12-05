@@ -19,12 +19,13 @@
     disableRemoteAccess,
     enableRemoteAccess,
     getConfigSchema,
+    getFocusEngines,
     getRemoteAccessStatus,
     patchConfigValues,
     restartServer,
   } from '../../lib/api'
   import { engineName } from '../../lib/easy'
-  import { chatTier, phoneAccess, phoneAccessBlocker, restarted, thinkingChoices, thinkingUpdate } from '../../lib/easySettings'
+  import { chatTier, phoneAccess, phoneAccessBlocker, restarted, secondEngineUpdate, secondEngineValue, thinkingChoices, thinkingUpdate } from '../../lib/easySettings'
   import { consoleMode } from '../../lib/stores/consoleMode.svelte'
   import type { ConfigSchema, RemoteAccessResponse } from '../../lib/types'
   import PhonesCard from '../PhonesCard.svelte'
@@ -60,6 +61,11 @@
   let picked = $state('')
   let aiBusy = $state(false)
   let aiMessage = $state<'' | 'saved' | 'saveFailed'>('')
+  // The second engine (focus mode only).
+  let enginePicked = $state('')
+  let engineBusy = $state(false)
+  let engineMessage = $state<'' | 'saved' | 'saveFailed'>('')
+  let codexState = $state('')
   let expertBusy = $state(false)
   let expertMessage = $state<'' | 'saved' | 'saveFailed'>('')
 
@@ -84,6 +90,7 @@
   async function readSchema() {
     schema = await getConfigSchema()
     if (!picked) picked = chatTier({ ...schema.values, ...(schema.effective_values ?? {}) })
+    if (!enginePicked) enginePicked = secondEngineValue(schema.values ?? {})
   }
 
   async function readRemote() {
@@ -104,6 +111,7 @@
       return
     }
     phase = 'ready'
+    if (focus) void readEngines()
     await readRemote()
   }
 
@@ -129,6 +137,29 @@
     } finally {
       remoteBusy = false
       phoneCardKey++
+    }
+  }
+
+  async function readEngines() {
+    try {
+      codexState = (await getFocusEngines()).find((e) => e.id === 'codex-cli')?.state ?? ''
+    } catch {
+      codexState = ''
+    }
+  }
+
+  async function saveEngine() {
+    if (engineBusy || !enginePicked) return
+    engineBusy = true
+    engineMessage = ''
+    try {
+      await patchConfigValues(secondEngineUpdate(enginePicked))
+      await readSchema()
+      engineMessage = 'saved'
+    } catch {
+      engineMessage = 'saveFailed'
+    } finally {
+      engineBusy = false
     }
   }
 
@@ -318,6 +349,32 @@
       {/if}
       <p class="muted small">{s.ai.more}</p>
     </section>
+
+    {#if focus}
+      {@const e = $t.focus.settings.engine}
+      <section class="block" data-testid="focus-settings-engine">
+        <h2>{e.title}</h2>
+        <p class="muted">{e.body}</p>
+        {#if codexState}<p class="muted small" data-testid="focus-settings-codex" data-state={codexState}>{e.codex[codexState] ?? e.codex.unknown}</p>{/if}
+        <fieldset class="choices">
+          <legend class="sr-only">{e.title}</legend>
+          {#each [{ value: 'auto', label: e.auto }, ...choices.map((c) => ({ value: c.tier, label: e.tier(c.tier, engineName(c.kind)) })), { value: 'off', label: e.off }] as option (option.value)}
+            <label class="choice" class:picked={enginePicked === option.value} data-testid="focus-settings-engine-choice" data-value={option.value}>
+              <input type="radio" name="second-engine" value={option.value} bind:group={enginePicked} />
+              <span class="choice-text">{option.label}</span>
+            </label>
+          {/each}
+        </fieldset>
+        <div class="actions">
+          <button type="button" class="btn btn-primary btn-sm" disabled={engineBusy || enginePicked === secondEngineValue(schema?.values ?? {})} onclick={saveEngine} data-testid="focus-settings-engine-save">
+            {engineBusy ? e.saving : e.save}
+          </button>
+          {#if engineMessage}
+            <span class={engineMessage === 'saved' ? 'muted' : 'error'} role="status">{engineMessage === 'saved' ? e.saved : s.ai.saveFailed}</span>
+          {/if}
+        </div>
+      </section>
+    {/if}
 
     <section class="block" data-testid="easy-settings-expert">
       <h2>{s.expert.title}</h2>

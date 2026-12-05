@@ -100,7 +100,10 @@ type focusDriver struct {
 	// (focus.critical.extra_commands) and hookBin finds the binary git's
 	// hooks call back into (focus_irreversible.go); nil turns no hooks on.
 	irreversibleExtra []string
-	hookBin           func() (string, error)
+	// engines picks the engine a pipeline switches to
+	// (focus_engine_switch.go); nil never switches.
+	engines *focusEngineSetup
+	hookBin func() (string, error)
 	// findGitleaks finds the gitleaks binary secret scans use
 	// (focus_secret.go); nil searches the usual places.
 	findGitleaks func() string
@@ -317,10 +320,20 @@ func (d *focusDriver) bind(deps chatHandlerDeps) {
 		}
 		// A pipeline with bots: the saved worker's own conversation, or no
 		// turn at all.
-		if ctx, err = focusTurnContext(ctx, deps.store, p); err != nil {
-			return err
+		var tier string
+		if p.EngineActive() {
+			// The second engine works on the stage it switched for, in its
+			// own conversation (focus_engine_switch.go).
+			if ctx, err = focusEngineTurnContext(ctx, deps.store, p); err != nil {
+				return err
+			}
+			tier = p.EngineSwitched.ToTier
+		} else {
+			if ctx, err = focusTurnContext(ctx, deps.store, p); err != nil {
+				return err
+			}
+			tier = d.execTierFor(p, d.logger.With().Str("session_id", sessionID).Logger())
 		}
-		tier := d.execTierFor(p, d.logger.With().Str("session_id", sessionID).Logger())
 		_, err = runServerChatTurnOnTier(withFocusTurnOwner(ctx, sessionID), deps, sessionID, message, tier)
 		return err
 	}

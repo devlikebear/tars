@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { chatTier, phoneAccess, phoneAccessBlocker, restarted, thinkingChoices, thinkingUpdate } from '../src/lib/easySettings.ts'
+import { chatTier, phoneAccess, phoneAccessBlocker, restarted, secondEngineUpdate, secondEngineValue, thinkingChoices, thinkingUpdate } from '../src/lib/easySettings.ts'
 import type { RemoteAccessResponse } from '../src/lib/types.ts'
 
 const easySetup = {
@@ -81,4 +81,12 @@ test('a restart is seen as a new start time or process', () => {
   assert.equal(restarted({ runtime_started_at: 'a' }, { runtime_started_at: 'b' }), true)
   assert.equal(restarted({ process_id: 1 }, { process_id: 2 }), true)
   assert.equal(restarted({}, {}), false)
+})
+
+test('secondEngineValue and secondEngineUpdate: empty is automatic', () => {
+  assert.equal(secondEngineValue({}), 'auto')
+  assert.equal(secondEngineValue({ focus_second_engine: ' OFF ' }), 'off')
+  assert.equal(secondEngineValue({ focus_second_engine: 'codex' }), 'codex')
+  assert.deepEqual(secondEngineUpdate('auto'), { focus_second_engine: '' })
+  assert.deepEqual(secondEngineUpdate('heavy'), { focus_second_engine: 'heavy' })
 })

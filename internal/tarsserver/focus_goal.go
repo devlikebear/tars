@@ -157,6 +157,10 @@ func (d *focusDriver) goalStep(sessionID string) {
 	if step.Kind == focuspipeline.GoalGate && step.Gate == focuspipeline.GateBlocked {
 		step = focuspipeline.GoalCheckRetry(p, step, d.goalWorkTree(p), d.now())
 	}
+	if trigger := focuspipeline.EngineSwitchTrigger(p, step); trigger != "" && d.switchEngine(sessionID, p, trigger) {
+		return // the next tick retries on the second engine
+	}
+	step = focuspipeline.EngineSwitchStep(p, step)
 	log := d.logger.With().Str("session_id", sessionID).Str("step", step.Kind).Logger()
 	switch step.Kind {
 	case focuspipeline.GoalWait:
