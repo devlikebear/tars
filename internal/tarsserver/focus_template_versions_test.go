@@ -84,3 +84,39 @@ func TestFocusTemplateVersionsOfABuiltinAndUnknown(t *testing.T) {
 		t.Fatalf("unknown: %d", rec.Code)
 	}
 }
+
+func TestFocusTemplateRestoreConfirmsABotChange(t *testing.T) {
+	h, _, dir := newFocusTemplateEditFixture(t, nil)
+	desk := newFocusDesk(t, h)
+	withBot := map[string]any{"template": teamTemplate("coder")}
+	code, shown, text := desk.send(t, http.MethodPut, "/v1/focus/templates/team", withBot, nil)
+	if code != http.StatusConflict {
+		t.Fatalf("add bot: %d %s", code, text)
+	}
+	withBot["bot_changes"], withBot["base_version"] = shown["bot_changes"], shown["base_version"]
+	if code, _, text := desk.send(t, http.MethodPut, "/v1/focus/templates/team", withBot, nil); code != http.StatusOK {
+		t.Fatalf("save with bot: %d %s", code, text)
+	}
+	// v2 drops the bot (confirmed), then restoring v1 brings it back.
+	without := map[string]any{"template": teamTemplate("coder").WithoutBots(), "original_id": "team"}
+	_, shown, _ = desk.send(t, http.MethodPut, "/v1/focus/templates/team", without, nil)
+	without["bot_changes"], without["base_version"] = shown["bot_changes"], shown["base_version"]
+	if code, _, text := desk.send(t, http.MethodPut, "/v1/focus/templates/team", without, nil); code != http.StatusOK {
+		t.Fatalf("save without bot: %d %s", code, text)
+	}
+	code, shown, text = desk.send(t, http.MethodPost, "/v1/focus/templates/team/versions/1/restore", nil, nil)
+	if code != http.StatusConflict || shown["code"] != focusBotChangesUnconfirmed {
+		t.Fatalf("unconfirmed restore: %d %s", code, text)
+	}
+	if code, out, text := desk.send(t, http.MethodPost, "/v1/focus/templates/team/versions/1/restore", map[string]any{}, notDesk); code != http.StatusForbidden || out["code"] != focusBotsDeskOnly {
+		t.Fatalf("remote restore: %d %s", code, text)
+	}
+	confirm := map[string]any{"bot_changes": shown["bot_changes"], "base_version": shown["base_version"]}
+	if code, _, text := desk.send(t, http.MethodPost, "/v1/focus/templates/team/versions/1/restore", confirm, nil); code != http.StatusOK {
+		t.Fatalf("confirmed restore: %d %s", code, text)
+	}
+	tpl, _ := focuspipeline.FindTemplate(dir, "team")
+	if !tpl.NamesBots() {
+		t.Fatalf("restored = %+v", tpl)
+	}
+}

@@ -177,3 +177,95 @@ func TestPipelineCloneCopiesTheTemplateRef(t *testing.T) {
 		t.Fatal("clone shares the template ref")
 	}
 }
+
+func TestTemplateVersionsErrorPaths(t *testing.T) {
+	fixedTemplateClock(t)
+	dir := t.TempDir()
+	if _, err := SaveTemplate(dir, "", versionTestTemplate("mine", "one")); err != nil {
+		t.Fatal(err)
+	}
+	index := filepath.Join(dir, TemplateVersionsDirName, "mine", "index.json")
+	if err := os.WriteFile(index, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := TemplateVersions(dir, "mine"); err == nil {
+		t.Fatal("a broken index read as none")
+	}
+	tpl, _ := FindTemplate(dir, "mine")
+	if got := CurrentTemplateVersion(dir, tpl); got != 0 {
+		t.Fatalf("current with a broken index = %d", got)
+	}
+	if _, err := TemplateAtVersion(dir, "mine", 1); err == nil {
+		t.Fatal("a version read through a broken index")
+	}
+	ref, err := EnsureTemplateVersion(dir, tpl, templateNow())
+	if err == nil || ref.Version != 0 || ref.Hash == "" || ref.ID != "mine" {
+		t.Fatalf("ensure with a broken index = %+v, %v", ref, err)
+	}
+	if _, _, err := RestoreTemplateVersion(dir, "mine", 1, nil); err == nil {
+		t.Fatal("restore through a broken index")
+	}
+	// A version listed whose file is gone.
+	_ = os.WriteFile(index, []byte(`{"id":"mine","versions":[{"n":1,"hash":"x","reason":"saved"}]}`), 0o600)
+	_ = os.Remove(filepath.Join(dir, TemplateVersionsDirName, "mine", "v1.yaml"))
+	if _, err := TemplateAtVersion(dir, "mine", 1); !errors.Is(err, ErrTemplateVersionNotFound) {
+		t.Fatalf("missing file: %v", err)
+	}
+	// A version file of another template.
+	raw, _ := RenderTemplateYAML(versionTestTemplate("other", "x"))
+	_ = os.WriteFile(filepath.Join(dir, TemplateVersionsDirName, "mine", "v1.yaml"), raw, 0o600)
+	if _, err := TemplateAtVersion(dir, "mine", 1); !errors.Is(err, ErrInvalidTemplate) {
+		t.Fatalf("other template: %v", err)
+	}
+	if _, err := TemplateAtVersion(dir, "mine", 0); !errors.Is(err, ErrTemplateVersionNotFound) {
+		t.Fatalf("version 0: %v", err)
+	}
+	if _, _, err := RestoreTemplateVersion("", "mine", 1, nil); !errors.Is(err, ErrInvalidTemplate) {
+		t.Fatalf("no dir: %v", err)
+	}
+	if ref, err := EnsureTemplateVersion("", versionTestTemplate("mine", "x"), templateNow()); err != nil || ref.Version != 0 {
+		t.Fatalf("no dir ensure = %+v %v", ref, err)
+	}
+	if v, err := TemplateVersions(dir, "../bad"); err != nil || v != nil {
+		t.Fatalf("bad id = %v %v", v, err)
+	}
+	if _, err := recordTemplateVersionLocked(dir, Template{ID: "../bad"}, VersionSaved, 0, templateNow()); !errors.Is(err, ErrInvalidTemplate) {
+		t.Fatalf("bad id record: %v", err)
+	}
+}
+
+func TestTemplateVersionsCannotBeWritten(t *testing.T) {
+	fixedTemplateClock(t)
+	dir := t.TempDir()
+	// A file where the versions folder should be.
+	if err := os.WriteFile(filepath.Join(dir, TemplateVersionsDirName), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The save itself stands.
+	if _, err := SaveTemplate(dir, "", versionTestTemplate("mine", "one")); err != nil {
+		t.Fatal(err)
+	}
+	tpl, _ := FindTemplate(dir, "mine")
+	if _, err := EnsureTemplateVersion(dir, tpl, templateNow()); err == nil {
+		t.Fatal("ensure wrote into a file")
+	}
+	if err := writeFileAtomic(filepath.Join(dir, "missing", "x"), []byte("x")); err == nil {
+		t.Fatal("wrote into a missing folder")
+	}
+}
+
+func TestRestoreRefusesABotChangeWithoutAllow(t *testing.T) {
+	fixedTemplateClock(t)
+	dir := t.TempDir()
+	withBot := versionTestTemplate("mine", "one")
+	withBot.Stages[1].Bot = "maker"
+	if _, err := SaveTemplateWith(dir, "", withBot, func(BotEdit) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SaveTemplateWith(dir, "mine", versionTestTemplate("mine", "two"), func(BotEdit) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := RestoreTemplateVersion(dir, "mine", 1, nil); !errors.Is(err, ErrBotAssignments) {
+		t.Fatalf("restore without allow: %v", err)
+	}
+}
