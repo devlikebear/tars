@@ -5,9 +5,11 @@
   // ones apart (lib/focus pipelinePhase, mirroring Pipeline.Active).
   import { onDestroy, onMount } from 'svelte'
   import { t } from '../../i18n'
-  import { getFocusPipeline, listFocusPipelines } from '../../lib/api'
+  import { focusCritical, getFocusPipeline, listFocusPipelines } from '../../lib/api'
+  import { waitingOnYou } from '../../lib/focusCritical'
   import { pipelinePhase, stageLabel, type PipelinePhase } from '../../lib/focus'
-  import type { FocusListItem } from '../../lib/types'
+  import type { FocusCriticalAction, FocusListItem } from '../../lib/types'
+  import FocusCritical from './FocusCritical.svelte'
   import FocusNewTask from './FocusNewTask.svelte'
 
   interface Props {
@@ -51,6 +53,26 @@
     if (timer) clearInterval(timer)
   })
 
+  // Tasks held at a critical stop come first and are answered in place.
+  let waiting = $derived(waitingOnYou(items))
+  let answering = $state('')
+  let answerError = $state<Record<string, string>>({})
+
+  async function answer(id: string, action: FocusCriticalAction, note?: string) {
+    answering = id
+    answerError = { ...answerError, [id]: '' }
+    try {
+      const result = await focusCritical(id, action, note)
+      // A conflict means it was answered meanwhile: the list says how.
+      if (result.conflict) answerError = { ...answerError, [id]: '' }
+    } catch (err) {
+      answerError = { ...answerError, [id]: $t.focus.critical.failed(err instanceof Error ? err.message : String(err)) }
+    } finally {
+      answering = ''
+      await refresh()
+    }
+  }
+
   function open(id: string) {
     onNavigate(`/console/focus/${encodeURIComponent(id)}`)
   }
@@ -80,6 +102,23 @@
     <p class="banner error">{$t.focus.home.loadFailed(error)}</p>
   {/if}
 
+  {#if waiting.length > 0}
+    <section class="waiting" aria-label={$t.focus.critical.waiting(waiting.length)} data-testid="focus-waiting">
+      <h3>{$t.focus.critical.waiting(waiting.length)}</h3>
+      {#each waiting as item (item.session_id)}
+        {#if item.critical}
+          <FocusCritical
+            critical={item.critical}
+            busy={answering === item.session_id}
+            error={answerError[item.session_id] ?? ''}
+            onAnswer={(action, note) => void answer(item.session_id, action, note)}
+            onOpen={() => open(item.session_id)}
+          />
+        {/if}
+      {/each}
+    </section>
+  {/if}
+
   {#if loaded && items.length === 0 && !error}
     <p class="empty">{$t.focus.home.empty}</p>
   {:else}
@@ -94,7 +133,7 @@
             </span>
             <span class="task-facts">
               <span class="badge badge-default">{stageLabel({ template: item.template, stages: [{ id: item.current, label: item.current_label }] }, item.current, $t.focus)}</span>
-              {#if item.goal_mode}<span class="badge badge-accent" data-testid="focus-task-goal">{$t.focus.screen.goal}</span>{/if}
+              {#if item.critical}<span class="badge badge-warning" data-testid="focus-task-critical">{$t.focus.critical.label}</span>{:else if item.goal_mode}<span class="badge badge-accent" data-testid="focus-task-goal">{$t.focus.screen.goal}</span>{/if}
               {#if phase === 'finished'}
                 <span class="badge badge-success">{$t.focus.home.finished}</span>
               {:else if phase === 'stopped'}
@@ -144,6 +183,19 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
+  }
+
+  .waiting {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .waiting h3 {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+    font-weight: 600;
   }
 
   .task-list {

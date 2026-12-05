@@ -6,6 +6,7 @@
   import { onDestroy, untrack } from 'svelte'
   import { t } from '../../i18n'
   import * as api from '../../lib/api'
+  import { limitWait } from '../../lib/focusCritical'
   import { findingEntry, pipelinePhase, promoteDraft, stageLabel, stepperItems, triageProgress, type QAEntry } from '../../lib/focus'
   import { hasBots, messageRecipient, selfReviewStages, workingBot } from '../../lib/focusBots'
   import { finishedText, finishOutcome, ghUnavailable, prStageChip, type PRStageChip } from '../../lib/focusPR'
@@ -15,6 +16,7 @@
   import type { PipelineChanges } from '../../lib/mobile/desktopEvents'
   import type { FocusCard, FocusGateAction, FocusPlan, FocusPRDraft, FocusStageId } from '../../lib/types'
   import FocusAddFinding from './FocusAddFinding.svelte'
+  import FocusCritical from './FocusCritical.svelte'
   import FocusDeck from './FocusDeck.svelte'
   import FocusGraph from './FocusGraph.svelte'
   import FocusStepper from './FocusStepper.svelte'
@@ -57,6 +59,7 @@
     resume: api.focusResume,
     cleanup: api.focusCleanup,
     goal: api.setFocusGoal,
+    critical: api.focusCritical,
     ask: api.askFocusQuestion,
     activity: api.getChatActivity,
   }, typeof localStorage === 'undefined' ? null : localStorage)
@@ -117,6 +120,9 @@
     const reason = goal && !goal.enabled && phase !== 'finished' ? goal.end_reason : undefined
     return reason === 'exhausted' || reason === 'pr_closed' || reason === 'e2e_failed' || reason === 'usage_limit' || reason === 'bot_unavailable' || reason === 'bot_session_missing' || reason === 'repeated_question' || reason === 'no_progress' || reason === 'cancelled' ? $t.focus.screen.goalEnded[reason] : ''
   })
+  // Held at a critical stop, or waiting out a usage limit by itself.
+  let critical = $derived(goalOn && goal?.held ? (pipeline?.critical ?? null) : null)
+  let resumeAt = $derived(limitWait(goal))
   let viewing = $derived(store.stage)
   let openGate = $derived(pipeline?.open_gate ?? '')
   // The PR stages (P4): CI chips on the stepper, gh unavailable → pass by
@@ -316,6 +322,15 @@
     <p class="banner error">{$t.focus.screen.loadFailed(store.error)}</p>
   {:else if pipeline}
     {#if goalEnded}<p class="banner" data-testid="focus-goal-ended">{goalEnded}</p>{/if}
+    {#if critical}
+      <FocusCritical
+        {critical}
+        busy={store.busy}
+        onAnswer={remote ? undefined : (action, note) => void store.answerCritical(action, note)}
+      />
+    {:else if resumeAt}
+      <p class="banner" data-testid="focus-limit-wait">{$t.focus.critical.limitWait(resumeAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</p>
+    {/if}
     <div class="stage-bar">
       <FocusStepper items={steps} selected={viewing} onSelect={selectStage} chips={prChips} />
       <button

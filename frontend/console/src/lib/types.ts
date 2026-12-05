@@ -2670,6 +2670,27 @@ export type FocusGoalMode = {
   started_at?: string
   ended_at?: string
   end_reason?: 'finished' | 'stopped' | 'exhausted' | 'pr_closed' | 'e2e_failed' | 'usage_limit' | 'bot_unavailable' | 'bot_session_missing' | 'repeated_question' | 'no_progress' | 'cancelled' | 'disabled'
+  // Held at a critical stop (the pipeline's `critical`): on, deciding
+  // nothing until it is answered.
+  held?: boolean
+  // When goal mode retries by itself after a subscription's usage limit.
+  resume_at?: string
+}
+
+// A critical stop's three lines in one language, written by the server:
+// what stopped, why, and the answers' button labels in `actions` order.
+export type FocusCriticalLines = { what: string; why: string; labels: string[] }
+export type FocusCriticalAction = 'instruct' | 'retry' | 'approve' | 'stop'
+
+// The one thing a held pipeline waits on a person for (critical.go).
+export type FocusCritical = {
+  kind: 'repetition' | 'pr_closed' | 'no_means' | 'spend_limit' | 'unchecked_merge' | 'irreversible' | 'secret' | 'checker' | string
+  reason: string
+  actions: FocusCriticalAction[]
+  card_id?: string
+  at: string
+  text?: { en: FocusCriticalLines; ko: FocusCriticalLines }
+  notified_at?: string
 }
 
 export type FocusPlan = {
@@ -2747,6 +2768,8 @@ export type FocusBlocked = {
   bot_unavailable?: boolean
   bot_session_missing?: string
   attempt?: string
+  // pr_fix_limit: how many of the held round's findings are the developer's.
+  developer_findings?: number
 }
 // excerpt: the diff around file:line since the pipeline's base commit, set
 // by the server (P3). key and url are set on findings from the PR's checks
@@ -2899,6 +2922,9 @@ export type FocusPipeline = {
   // True when the pipeline opted in to end-to-end goals (computer use).
   e2e_enabled?: boolean
   goal_mode?: FocusGoalMode
+  // Critical stops: the opt-in, and the stop goal mode is held at.
+  critical_stops?: boolean
+  critical?: FocusCritical
   second_opinion?: FocusSecondOpinion
   // The harness proposal (tars#1291): the opt-in and how it ended, and on a
   // pipeline that is itself a proposal, where it came from.
@@ -2950,6 +2976,8 @@ export type FocusListItem = {
   // active | blocked | stopped | finished, by lib/focus pipelinePhase's
   // rule. Absent from servers before the phone's pipeline list.
   phase?: 'active' | 'blocked' | 'stopped' | 'finished'
+  // The critical stop goal mode is held at.
+  critical?: FocusCritical
 }
 
 // GET /v1/focus/answer-report: gate and card answers by where they were

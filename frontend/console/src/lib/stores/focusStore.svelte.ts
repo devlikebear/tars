@@ -35,6 +35,7 @@ import type {
   FocusActionResult,
   FocusCard,
   FocusCardState,
+  FocusCriticalAction,
   FocusFindingInput,
   FocusGateAction,
   FocusPipeline,
@@ -72,6 +73,9 @@ export type FocusStoreApi = {
   cleanup?(sessionId: string, action?: 'keep' | 'discard'): Promise<FocusActionResult>
   // Goal mode on or off (POST …/goal).
   goal?(sessionId: string, enabled: boolean): Promise<FocusActionResult>
+  // Answers the critical stop goal mode is held at (POST …/critical).
+  // Absent on a phone: the stop is answered at the desk.
+  critical?(sessionId: string, action: FocusCriticalAction, note?: string): Promise<FocusActionResult>
   ask?(sessionId: string, cardId: string, question: string): Promise<FocusQAResult>
   // Turns running now, across sessions (GET /v1/chat/activity).
   activity?(): Promise<{ running?: { session_id: string }[] | null }>
@@ -804,6 +808,16 @@ export class FocusStore {
     const goal = this.api.goal
     if (!sessionId || !goal) return false
     return this.act(() => goal(sessionId, enabled))
+  }
+
+  // answerCritical answers the critical stop the pipeline is held at.
+  async answerCritical(action: FocusCriticalAction, note?: string): Promise<boolean> {
+    const sessionId = this.sessionId
+    const critical = this.api.critical
+    if (!sessionId || !critical) return false
+    const ok = await this.act(() => critical(sessionId, action, note))
+    await this.flush()
+    return ok
   }
 
   showStage(stage: FocusStageId | null) {

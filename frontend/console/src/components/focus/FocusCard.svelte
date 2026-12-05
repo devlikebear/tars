@@ -19,6 +19,7 @@
     FocusReport,
   } from '../../lib/types'
   import { botName } from '../../lib/focusBots'
+  import { decider } from '../../lib/focusCritical'
   import { e2ePassedNotice, excerptLines, execTierNotice, findingReviewBadges, harnessNotice, promotionNotice, reportCardText, secondOpinionNotice, stageKindOf, stageLabel } from '../../lib/focus'
   import { mergeSummary, prDraftOf } from '../../lib/focusPR'
   import FocusChangeCard from './FocusChangeCard.svelte'
@@ -57,6 +58,8 @@
   let note = $state('')
 
   let decided = $derived(card.state === 'decided')
+  // Who decided it: goal mode, the developer at the desk, or on the phone.
+  let who = $derived(decider(card, $t.focus.card.decider))
   let isBlocked = $derived(card.kind === 'gate' && isBlockedPayload(card.payload))
   // The PR gates (P4): G3's editable draft and G4's merge summary.
   let prDraft = $derived(isBlocked ? null : prDraftOf(card))
@@ -139,8 +142,9 @@
       case 'pr_missing':
       case 'pr_closed':
       case 'not_merged':
-      case 'pr_fix_limit':
         return $t.focus.gate.blockedReason[b.reason]
+      case 'pr_fix_limit':
+        return b.developer_findings ? `${$t.focus.gate.blockedReason.pr_fix_limit} ${$t.focus.gate.blockedReason.developerFindings(b.developer_findings)}` : $t.focus.gate.blockedReason.pr_fix_limit
       default:
         return b.reason
     }
@@ -412,7 +416,9 @@
     {/if}
 
     {#if decided && card.decision && card.kind !== 'decision'}
-      <p class="decided-line">{$t.focus.card.decided(decisionLabel(card.decision))}</p>
+      <p class="decided-line" data-testid="focus-decided-line" data-decided-by={card.decided_by ?? ''}>{who ? $t.focus.card.decidedBy(who, decisionLabel(card.decision)) : $t.focus.card.decided(decisionLabel(card.decision))}</p>
+    {:else if decided && who}
+      <p class="decided-line" data-testid="focus-decided-line" data-decided-by={card.decided_by ?? ''}>{who}</p>
     {/if}
   </div>
 </article>
