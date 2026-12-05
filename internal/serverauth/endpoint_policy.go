@@ -155,6 +155,13 @@ var focusEndpointRules = []EndpointPolicyRule{
 	focusRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/qa", "focus Q&A"),
 	focusRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/goal", "focus goal mode"),
 	focusRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/plan", "focus plan edit"),
+	// Focus-first phase 2 (W10): a phone answers a critical stop, sends an
+	// instruction while a turn runs, and takes a decision back. Each names
+	// its pipeline in the path, and the handler loads that pipeline first;
+	// the answer is recorded as the phone's (focusAnswerSource).
+	focusRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/critical", "focus critical stop answer"),
+	focusRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/instruct", "focus instruction while a turn runs"),
+	focusRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/cards/:card/reopen", "focus decision taken back"),
 	// What the pipeline screen reads besides the pipeline, scoped by the
 	// pipeline in the path (internal/apihandlers/focus_reads.go): never the
 	// /v1/admin/sessions routes the desktop console reads them from.

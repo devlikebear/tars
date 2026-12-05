@@ -127,6 +127,38 @@ export const mobileAppEn = {
     failed: "The desktop didn't start the task.",
   },
 
+  // The Tasks tab (focus-first phase 2, W10): every focus task on every
+  // paired desktop, in the desk board's groups.
+  tasks: {
+    title: 'Tasks',
+    reading: 'Reading your tasks...',
+    noComputer: 'Pair a computer first. Your tasks run on it, and this phone shows them.',
+    empty: 'No tasks yet. Press + New to send one to a computer.',
+    notShown: (names: string) => `Not shown: ${names} did not answer.`,
+    critical: (n: number) => (n === 1 ? '1 stopped and asks you' : `${n} stopped and ask you`),
+    answerFailures: {
+      gone: 'Answered meanwhile. The list shows how.',
+      old: 'This computer is too old to take the answer from a phone. Answer at the desk, or update TARS there.',
+      unpaired: 'The computer no longer accepts this phone. Pair again.',
+      unreachable: "Can't reach this computer. Is it awake, and is this phone on Tailscale?",
+      failed: "The computer didn't take the answer.",
+    },
+  },
+
+  // The + New tab as a task sender (focus-first phase 2, W10).
+  newTask: {
+    title: 'New task',
+    hint: 'The computer drafts a plan and waits for your approval there or here. Running to the end without asking is set at the desk.',
+    goalPlaceholder: 'What should be done',
+    saveForLater: 'Keep on this phone',
+    saved: 'Kept on this phone. Send it once a computer is on.',
+    savedTitle: 'Kept on this phone',
+    noComputer: 'No computer answers right now. The task stays on this phone until one does.',
+    goalRequired: 'Write what should be done.',
+    openTask: 'Open',
+    folderRequired: 'Pick a folder.',
+  },
+
   // The Chat tab (docs/decisions/mobile-remote.md §8): one plain chat
   // session per paired device, not the chat workbench — no session list,
   // no history beyond this one session.
@@ -283,6 +315,35 @@ export const mobileAppKo: MobileAppTranslations = {
     unpaired: '데스크톱이 이 휴대폰을 더 이상 받지 않습니다. 다시 연결하세요.',
     unreachable: '이 데스크톱에 접속할 수 없습니다. 켜져 있고 이 휴대폰이 Tailscale에 연결되어 있나요?',
     failed: '데스크톱이 작업을 시작하지 않았습니다.',
+  },
+
+  tasks: {
+    title: '작업',
+    reading: '작업을 읽는 중...',
+    noComputer: '먼저 컴퓨터를 연결하세요. 작업은 컴퓨터에서 돌고, 이 폰은 그것을 보여 줍니다.',
+    empty: '아직 작업이 없습니다. + 새로 만들기로 컴퓨터에 보내세요.',
+    notShown: (names: string) => `표시하지 못함: ${names}에서 답이 없습니다.`,
+    critical: (n: number) => `${n}개가 멈춰서 묻고 있습니다`,
+    answerFailures: {
+      gone: '그 사이 답이 갔습니다. 목록에 결과가 보입니다.',
+      old: '이 컴퓨터의 TARS는 폰에서 온 답을 받지 못합니다. 데스크에서 답하거나 그쪽 TARS를 업데이트하세요.',
+      unpaired: '컴퓨터가 더 이상 이 폰을 받지 않습니다. 다시 연결하세요.',
+      unreachable: '이 컴퓨터에 연결할 수 없습니다. 켜져 있고 이 폰이 Tailscale에 연결돼 있나요?',
+      failed: '컴퓨터가 답을 받지 않았습니다.',
+    },
+  },
+
+  newTask: {
+    title: '새 작업',
+    hint: '컴퓨터가 계획을 쓰고, 데스크나 여기서 승인하기를 기다립니다. 묻지 않고 끝까지 가는 것은 데스크에서 정합니다.',
+    goalPlaceholder: '할 일',
+    saveForLater: '이 폰에 적어 두기',
+    saved: '이 폰에 적어 뒀습니다. 컴퓨터가 켜지면 보내세요.',
+    savedTitle: '이 폰에 적어 둔 것',
+    noComputer: '지금 답하는 컴퓨터가 없습니다. 작업은 하나가 켜질 때까지 이 폰에 남습니다.',
+    goalRequired: '할 일을 적어 주세요.',
+    openTask: '열기',
+    folderRequired: '폴더를 고르세요.',
   },
 
   chat: {
