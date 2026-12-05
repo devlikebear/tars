@@ -75,6 +75,11 @@ var defaultEndpointPolicyRules = []EndpointPolicyRule{
 	// turn it off.
 	userRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/goal", "focus goal mode"),
 	userRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/critical", "focus critical stop answer"),
+	// The task queue (focus-first phase 6); changing it is admin-only in
+	// the handler, as creating a task is.
+	userRule([]string{http.MethodGet, http.MethodPost}, "/v1/focus/queue", "focus task queue list/add"),
+	userRule([]string{http.MethodPatch, http.MethodDelete}, "/v1/focus/queue/:id", "focus queued task move/cancel"),
+	userRule([]string{http.MethodPost}, "/v1/focus/queue/:id/start", "focus queued task start now"),
 	userRule([]string{http.MethodGet}, "/v1/focus/templates", "focus template list"),
 	userRule([]string{http.MethodGet}, "/v1/focus/folders", "folders registered for phones"),
 	userRule([]string{http.MethodGet}, "/v1/focus/readiness", "whether a focus task can run here end to end"),

@@ -310,6 +310,10 @@ console:
   # expert_mode: true
 
 focus:
+  # How many focus tasks put in the queue run at once (1 to 4, default 2).
+  # A task waiting on its pull request, held at a critical stop or resting
+  # on a usage limit gives its slot up. (docs/decisions/focus-first-autonomy.md §6)
+  # max_running: 2
   # The engine a focus task with critical stops switches to, once, when one
   # step keeps failing in goal mode (the same failure again, a fix-round
   # limit, retries that change nothing). Empty: a codex-cli tier when the
