@@ -122,6 +122,9 @@ type BlockedFact struct {
 	// Attempt is the bot turn that had started when it was cut off
 	// (Interrupt): a retry says it may already have changed files.
 	Attempt string `json:"attempt,omitempty"`
+	// DeveloperFindings is how many of the findings the round at the
+	// pr_review fix limit holds are the developer's own (BlockedPRFixLimit).
+	DeveloperFindings int `json:"developer_findings,omitempty"`
 }
 
 var (
