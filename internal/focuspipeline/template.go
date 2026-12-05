@@ -519,6 +519,19 @@ func SaveTemplateWith(dir, originalID string, t Template, allow func(BotEdit) er
 		return Template{}, fmt.Errorf("%w: no workspace to save templates in", ErrInvalidTemplate)
 	}
 	defer lockTemplates(dir)()
+	saved, err := saveTemplateLocked(dir, originalID, t, allow)
+	if err != nil {
+		return Template{}, err
+	}
+	// The file is written: a version that cannot be recorded now is
+	// recorded as found the next time a pipeline starts from it
+	// (EnsureTemplateVersion), so the save itself stands.
+	_, _ = recordTemplateVersionLocked(dir, saved, VersionSaved, 0, templateNow())
+	return saved, nil
+}
+
+// saveTemplateLocked is SaveTemplateWith with dir's template lock held.
+func saveTemplateLocked(dir, originalID string, t Template, allow func(BotEdit) error) (Template, error) {
 	originalID = strings.TrimSpace(originalID)
 	// Looked up before anything is written: once the new file exists, an
 	// id shared with a hand-authored file (same id, mismatched name) would
