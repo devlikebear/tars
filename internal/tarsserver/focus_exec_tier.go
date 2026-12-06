@@ -94,7 +94,9 @@ func (d *focusDriver) checkExecTier(ctx context.Context, req focusCreateRequest,
 		return nil, "", http.StatusBadRequest, fmt.Errorf("exec_tier: %w", err)
 	}
 	warning := ""
-	if chatKind, err := d.tierKind(""); err == nil && !focuspipeline.ExecTierSwitchSafe(chatKind, execKind, providerResumesUpstream) {
+	// The turns that are not execution turns run on the task's tier when
+	// it pins one, else on the chat's.
+	if chatKind, err := d.tierKind(strings.ToLower(strings.TrimSpace(req.Tier))); err == nil && !focuspipeline.ExecTierSwitchSafe(chatKind, execKind, providerResumesUpstream) {
 		warning = focusExecTierResumeWarning
 	}
 	et := &focuspipeline.ExecTier{Tier: tier.String(), At: d.now().UTC()}

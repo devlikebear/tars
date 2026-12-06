@@ -527,6 +527,11 @@ type focusCreateRequest struct {
 	// fix rounds) on heavy|standard|light (focus_exec_tier.go). Empty is
 	// off: every turn on the session's tier.
 	ExecTier string `json:"exec_tier,omitempty"`
+	// Tier (heavy|standard|light) pins the pipeline's session to that tier
+	// when it is created, so every turn of the task — plan and review
+	// included — runs on it (focus_session_tier.go). Only an admin at this
+	// computer may send it; a phone never. Empty pins nothing.
+	Tier string `json:"tier,omitempty"`
 	// WorktreeBase is "" (a feature pipeline's isolated worktree branches
 	// from the fetched remote default branch, a release from HEAD) or
 	// "head" (from the folder's HEAD, no fetch).
@@ -581,6 +586,9 @@ func (a *focusAPI) create(w http.ResponseWriter, r *http.Request) {
 		req.Start = true
 	default:
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "starting a focus task in a folder needs the admin token"})
+		return
+	}
+	if refuseFocusTier(w, r, req) {
 		return
 	}
 	req.atDesk = focusBotsAtDesk(r) == nil
@@ -663,6 +671,10 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 	if err != nil {
 		return status, map[string]any{"error": err.Error()}
 	}
+	tierPin, status, err := a.driver.checkSessionTier(req)
+	if err != nil {
+		return status, map[string]any{"error": err.Error()}
+	}
 	execTier, execTierWarning, status, err := a.driver.checkExecTier(ctx, req, kind)
 	if err != nil {
 		return status, map[string]any{"error": err.Error()}
@@ -705,6 +717,15 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 		_, release, _ := a.driver.claims().Claim(sess.ID)
 		defer release()
 		focusTeamClaimed(sess.ID)
+	}
+	if tierPin != "" {
+		// Every turn of the task runs on the asked tier: the session's pin
+		// is what a turn without a tier of its own uses.
+		if err := a.sessions.SetTierPin(sess.ID, tierPin); err != nil {
+			a.worktrees.retire(context.WithoutCancel(ctx), sess)
+			_ = a.sessions.Delete(sess.ID)
+			return http.StatusInternalServerError, map[string]any{"error": "the task's tier could not be set"}
+		}
 	}
 	if req.stayInFolder {
 		if err := a.sessions.SetIsolation(sess.ID, session.IsolationOff); err != nil {

@@ -535,6 +535,9 @@ export const focusEn = {
     verifying: (command: string, index: number, total: number) => `verifying ${command} (${index}/${total})`,
     verified: (index: number, total: number) => `verifying (${index}/${total} done)`,
     verifiedSkipped: (index: number, total: number) => `verifying (${index}/${total}, computer_use unavailable — skipped)`,
+    notRun: (command: string, index: number, total: number) => `${command}: not run (stopped early) (${index}/${total})`,
+    reused: (command: string, index: number, total: number) =>
+      `${command}: skipped, passed on this unchanged work tree (${index}/${total})`,
     secondOpinion: (tier: string) => `second opinion review · ${tier}`,
     next: 'Sent by the pipeline',
   },
@@ -1318,6 +1321,9 @@ export const focusKo: FocusTranslations = {
     verifying: (command: string, index: number, total: number) => `${command} 검증 중 (${index}/${total})`,
     verified: (index: number, total: number) => `검증 중 (${index}/${total} 완료)`,
     verifiedSkipped: (index: number, total: number) => `검증 중 (${index}/${total}, computer_use 미설정 — 건너뜀)`,
+    notRun: (command: string, index: number, total: number) => `${command}: 실행 안 함 (먼저 실패해 중단) (${index}/${total})`,
+    reused: (command: string, index: number, total: number) =>
+      `${command}: 건너뜀, 바뀌지 않은 작업 트리에서 이미 통과 (${index}/${total})`,
     secondOpinion: (tier: string) => `세컨드 오피니언 리뷰 중 · ${tier}`,
     next: '파이프라인이 보낸 지시',
   },

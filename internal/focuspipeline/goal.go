@@ -538,7 +538,7 @@ func GoalRetryFailure(p Pipeline) string {
 	var b strings.Builder
 	failed := 0
 	for _, r := range f.Results {
-		if r.Passed || r.Skipped {
+		if r.Passed || r.Skipped || r.NotRun {
 			continue
 		}
 		failed++
