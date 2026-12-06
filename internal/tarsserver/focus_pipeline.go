@@ -175,6 +175,7 @@ func appendFocusGuidanceTo(p focuspipeline.Pipeline, message string, sessions *s
 			}
 		}
 	}
+	focusNoteScriptTurn(p, sessions, sessionID, logger)
 	return strings.TrimRight(message, "\n") + "\n\n" + focusStageOpen + "\n" + guidance + "\n" + focusStageClose, mark
 }
 
@@ -761,6 +762,14 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 	// Whether this desk can run scripted browser checks, read like the
 	// repository's verify list: once, from the folder the pipeline works in.
 	p.BrowserCheck = focusprobe.BrowserCheckCLI(sess.CurrentDir)
+	if req.E2E {
+		// Scripts earlier tasks left for end-to-end goals, and what a new
+		// one would be written with (focus_e2e_script.go).
+		p.RepoE2EScripts = a.driver.repoE2EScripts(ctx, sess.CurrentDir)
+		if p.DelegatedE2E() {
+			p.E2EScriptTool = focusprobe.E2EScriptTool(ctx, sess.CurrentDir)
+		}
+	}
 	p.Checks = checks
 	p.SaveVersion = req.saveVersion
 	p.GoalAfterPlan = req.goalAfterPlan || (req.GoalModeAfterPlan && !req.GoalMode)

@@ -63,6 +63,7 @@ func (p Pipeline) pinList(name string, list []string) []string {
 	switch name {
 	case "verify":
 		list = MergeRepoVerify(list, p.RepoVerify)
+		list = MergeRepoVerify(list, p.scriptCommands())
 		if c != nil {
 			list = MergeRepoVerify(list, c.Verify)
 		}

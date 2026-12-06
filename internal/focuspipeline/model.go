@@ -415,6 +415,17 @@ type Pipeline struct {
 	// (MergeRepoVerify). Empty — a repository without the file — changes
 	// nothing.
 	RepoVerify []string `json:"repo_verify,omitempty"`
+	// E2EScripts are the scripts the server accepted for delegated
+	// end-to-end goals in this task (AppendCheckByServer), RepoE2EScripts
+	// those the repository already had when the task was created
+	// (.tars/e2e-scripts.json), E2EScriptTool how a new one is written
+	// (ScriptToolPlaywright, ScriptToolAgentBrowser; empty: no tool, no
+	// script) and E2EScriptAsked the goals already asked about
+	// (e2e_script.go). All empty on a pipeline without delegated checks.
+	E2EScripts     []E2EScript `json:"e2e_scripts,omitempty"`
+	RepoE2EScripts []E2EScript `json:"repo_e2e_scripts,omitempty"`
+	E2EScriptTool  string      `json:"e2e_script_tool,omitempty"`
+	E2EScriptAsked []string    `json:"e2e_script_asked,omitempty"`
 	// BrowserCheck is how a shell in the session's folder runs the
 	// scripted-browser CLI (agent-browser), found when the pipeline was
 	// created (browser_check.go): the plan stage is then taught to prove a
@@ -749,6 +760,9 @@ func (p Pipeline) clone() Pipeline {
 	if p.RepoVerify != nil {
 		out.RepoVerify = append([]string(nil), p.RepoVerify...)
 	}
+	out.E2EScripts = slices.Clone(p.E2EScripts)
+	out.RepoE2EScripts = slices.Clone(p.RepoE2EScripts)
+	out.E2EScriptAsked = slices.Clone(p.E2EScriptAsked)
 	if p.Checks != nil {
 		c := PinnedChecks{
 			Verify: slices.Clone(p.Checks.Verify), E2E: slices.Clone(p.Checks.E2E),

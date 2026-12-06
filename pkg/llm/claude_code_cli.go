@@ -294,7 +294,7 @@ func (c *ClaudeCodeCLIClient) callArgs(messages []ChatMessage, opts ChatOptions)
 	if !c.inheritMCP && !slices.Contains(args, "--strict-mcp-config") {
 		args = append(args, "--strict-mcp-config")
 	}
-	if systemPrompt := buildClaudeCodeCLISystemPrompt(messages); systemPrompt != "" {
+	if systemPrompt := buildClaudeCodeCLISystemPrompt(messages, claudeCodeHasFileTools(opts.ClaudeCodeHarness)); systemPrompt != "" {
 		args = append(args, "--system-prompt", systemPrompt)
 	}
 	return args, cleanup, nil
@@ -707,11 +707,44 @@ func (s *claudeCodeStreamState) response() ChatResponse {
 	}
 }
 
-func buildClaudeCodeCLISystemPrompt(messages []ChatMessage) string {
+// claudeCodeFileToolGuidance steers file work to Claude Code's own tools.
+// --system-prompt replaces the CLI's default prompt, which is where that
+// guidance normally lives, and --permission-mode auto adds a block that
+// recommends cat, sed and heredocs instead. Measured on haiku (2026-12-06,
+// 3-file rename): without this paragraph auto-mode turns used Bash alone in
+// 5 of 6 runs (4 of 6 with --append-system-prompt); with it, Read/Edit/Grep
+// in 6 of 6 and no Bash file writes or cd prefixes.
+const claudeCodeFileToolGuidance = "For files, use Claude Code's own tools: Read to read, Edit or Write to change, Grep and Glob to search. " +
+	"Do not read with cat/head/sed or write with heredocs, sed, echo redirects or python/perl scripts; edits made that way are fragile and invisible to TARS. " +
+	"Run Bash only for builds, tests, git and other commands. " +
+	"Your working directory is already the project folder, so do not start commands with cd into it."
+
+// claudeCodeHasFileTools reports whether the call can use the CLI's file
+// tools: no harness tool list (the CLI's full set), or a list naming one.
+// A decision-only call (empty list) gets no file guidance.
+func claudeCodeHasFileTools(harness *ClaudeCodeHarnessOptions) bool {
+	if harness == nil || harness.Tools == nil {
+		return true
+	}
+	for _, tool := range harness.Tools {
+		name := strings.TrimSpace(tool)
+		for _, file := range []string{"Read", "Edit", "Write"} {
+			if name == file || strings.HasPrefix(name, file+"(") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func buildClaudeCodeCLISystemPrompt(messages []ChatMessage, fileTools bool) string {
 	parts := []string{
 		"You are Claude Code running inside TARS.",
 		"Ignore any tool-call JSON conventions from upstream prompts and use Claude Code's own local tools when useful.",
 		"Return the final answer as plain text.",
+	}
+	if fileTools {
+		parts = append(parts, claudeCodeFileToolGuidance)
 	}
 	for _, msg := range messages {
 		if strings.TrimSpace(strings.ToLower(msg.Role)) != "system" {

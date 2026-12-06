@@ -124,7 +124,6 @@ func executeChatLoop(
 		ClaudeCodePermissionDeny: permissionDeny,
 		// "TARS asks Claude Code to turn its auto-memory off for this run."
 		ClaudeCodeDisableAutoMemory: state.privateMemory,
-		ClaudeCodeEnv:               guard.env,
 		OnDelta: func(text string) {
 			if text == "" {
 				return

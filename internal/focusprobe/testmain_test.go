@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -47,6 +48,16 @@ func isolateGitHome(root string) error {
 	global := filepath.Join(root, "gitconfig")
 	if err := os.WriteFile(global, []byte("[user]\n\temail = t@example.com\n\tname = t\n[commit]\n\tgpgsign = false\n[init]\n\tdefaultBranch = main\n"), 0o600); err != nil {
 		return err
+	}
+	// Settings git or TARS's hooks would take from the parent process (a
+	// test run started inside an agent's turn, for one) stay out too.
+	for _, kv := range os.Environ() {
+		k, _, _ := strings.Cut(kv, "=")
+		if strings.HasPrefix(k, "GIT_CONFIG_COUNT") || strings.HasPrefix(k, "GIT_CONFIG_KEY_") || strings.HasPrefix(k, "GIT_CONFIG_VALUE_") || strings.HasPrefix(k, "TARS_FOCUS_HOOK_") {
+			if err := os.Unsetenv(k); err != nil {
+				return err
+			}
+		}
 	}
 	for k, v := range map[string]string{
 		"HOME":                home,
