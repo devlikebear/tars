@@ -324,6 +324,28 @@ func (q *focusQueue) take(ctx context.Context, sessionID string) bool {
 	}
 }
 
+// slotFor decides whether a driver run's next step may go now: proceed is
+// false when the run was cancelled while it waited. holding reports that
+// the run took a slot through take (or is not the queue's, so it never asks
+// again). A short finishing step, or the first after a person's answer,
+// goes on without taking one (focuspipeline.SlotWaitSkip); the run asks
+// again before its next step.
+func (d *focusDriver) slotFor(run *focusRun, answered bool, log zerolog.Logger) (proceed, holding bool) {
+	if !d.queue.manages(run.sessionID) {
+		return true, true
+	}
+	if p, ok, err := focusStoreFor(d.sessions).Get(run.sessionID); err == nil && ok {
+		if skip, reason := focuspipeline.SlotWaitSkip(p, answered); skip {
+			log.Info().Str("stage", string(p.Current)).Str("reason", reason).Msg("focus queue: a turn skips the running-slot wait")
+			return true, false
+		}
+	}
+	if !d.queue.take(run.ctx, run.sessionID) {
+		return false, false
+	}
+	return true, true
+}
+
 func (q *focusQueue) mayTake(sessionID string, since time.Time) bool {
 	holders, _ := q.usage(sessionID)
 	q.mu.Lock()
@@ -664,6 +686,13 @@ func (a *focusAPI) queueAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	var req focusCreateRequest
 	if !decodeJSONBody(w, r, &req) {
+		return
+	}
+	if refuseFocusTier(w, r, req) {
+		return
+	}
+	if _, status, err := a.driver.checkSessionTier(req); err != nil {
+		writeJSON(w, status, map[string]string{"error": err.Error()})
 		return
 	}
 	if strings.TrimSpace(req.Goal) == "" {

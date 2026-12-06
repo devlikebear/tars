@@ -123,6 +123,12 @@ type focusDriver struct {
 	// why a merged pipeline's worktree must be kept ("" = safe to discard).
 	localBranch  func(ctx context.Context, dir string) string
 	discardCheck func(ctx context.Context, dir, head string) string
+	// treeState reads a session's working tree fingerprint for the
+	// verification pass cache (focus_verify_order.go); nil reads it with
+	// focusprobe.WorkTreeState in the session's folder.
+	treeState func(ctx context.Context, sessionID string) (string, error)
+	// verifyPasses are the verify commands that passed on an exact tree.
+	verifyPasses focusVerifyPasses
 
 	mu   sync.Mutex
 	runs map[string]*focusRun
@@ -142,6 +148,11 @@ type focusDriver struct {
 	// turnArmed is the worktree a guarded turn armed TARS's git hooks in
 	// (focus_irreversible.go), so the turn's end disarms that one.
 	turnArmed map[string]string
+	// turnHeads are the heads of the remotes' default branches when a
+	// guarded turn started (remote → branch → commit, "" for none), so the
+	// turn's end can tell whether a push to one really moved it. Absent when
+	// they could not be read.
+	turnHeads map[string]map[string]map[string]string
 	// harnessBusy holds the sessions whose harness proposal runs now.
 	harnessBusy map[string]bool
 	// promotion runs verify promotions (focus_promotion.go); nil when
@@ -194,6 +205,9 @@ type focusRun struct {
 	ctx       context.Context
 	cancel    context.CancelFunc
 	done      chan struct{}
+	// answered: a person's gate or card answer started the run, so its
+	// first step does not wait for a running slot (focuspipeline.SlotWaitSkip).
+	answered bool
 
 	mu        sync.Mutex
 	queue     []focuspipeline.Action
@@ -435,6 +449,17 @@ func (d *focusDriver) canRunTurns() bool {
 // one is going, else in a new run. role is the role of the person whose
 // action led here; the run's turns run as that role.
 func (d *focusDriver) start(sessionID string, act focuspipeline.Action, role string) {
+	d.startRun(sessionID, act, role, false)
+}
+
+// startAnswered is start for an action a gate or card answer led to; by is
+// where the answer came from. A new run started by a person's answer (not
+// goal mode's) lets its first step past the running-slot wait.
+func (d *focusDriver) startAnswered(sessionID string, act focuspipeline.Action, role, by string) {
+	d.startRun(sessionID, act, role, by == focuspipeline.AnswerDesk || by == focuspipeline.AnswerPhone)
+}
+
+func (d *focusDriver) startRun(sessionID string, act focuspipeline.Action, role string, answered bool) {
 	d.watchPR(sessionID)
 	if d == nil || act.Kind == focuspipeline.ActionNone || strings.TrimSpace(sessionID) == "" || d.runTurn == nil {
 		return
@@ -451,7 +476,7 @@ func (d *focusDriver) start(sessionID string, act focuspipeline.Action, role str
 		return
 	}
 	ctx, cancel := context.WithCancel(d.ctx)
-	run := &focusRun{sessionID: sessionID, role: role, cancel: cancel, done: make(chan struct{}), queue: []focuspipeline.Action{act}}
+	run := &focusRun{sessionID: sessionID, role: role, cancel: cancel, done: make(chan struct{}), answered: answered, queue: []focuspipeline.Action{act}}
 	run.ctx = context.WithValue(serverauth.WithRoleContext(ctx, role), focusRunKey{}, run)
 	d.runs[sessionID] = run
 	d.wg.Add(1)
@@ -524,13 +549,10 @@ func (d *focusDriver) loop(run *focusRun, after <-chan struct{}) {
 			return
 		}
 	}
-	// A task the queue started waits here for a running slot.
-	if !d.queue.take(run.ctx, run.sessionID) {
-		return
-	}
 	defer d.queue.give(run.sessionID)
 	log := d.logger.With().Str("session_id", run.sessionID).Logger()
 	busy := 0
+	holding, first := false, true
 	for {
 		act, ok := run.pop()
 		if !ok {
@@ -544,6 +566,15 @@ func (d *focusDriver) loop(run *focusRun, after <-chan struct{}) {
 			}
 			act = focuspipeline.Action{Kind: focuspipeline.ActionSendTurn}
 		}
+		if !holding {
+			// A task the queue started waits here for a running slot,
+			// unless its step is a short finishing one.
+			var proceed bool
+			if proceed, holding = d.slotFor(run, first && run.answered, log); !proceed {
+				return
+			}
+		}
+		first = false
 		if !d.waitIdle(run) {
 			return
 		}
@@ -782,38 +813,91 @@ func (d *focusDriver) runVerification(run *focusRun, log zerolog.Logger) (focusp
 	stream.feed = feed
 	stream.status("stream_open", "stream connected", "", "", "", "")
 
-	v := focuspipeline.Verification{Passed: true, Results: make([]focuspipeline.VerificationResult, 0, total), ScriptAdds: scriptAdds, ScriptRefused: scriptRefused}
 	i := 0
-	// runOne reports false on a cancelled run (verification stops there);
+	// step reports false on a cancelled run (verification stops there);
 	// true otherwise, whichever way the step itself came out.
-	runOne := func(command string, call func() (focuspipeline.VerificationResult, error)) bool {
+	step := func(command string, call func() (focuspipeline.VerificationResult, error)) (focuspipeline.VerificationResult, bool) {
 		i++
 		stream.focusProgress("verifying", command, i, total, nil)
 		started := time.Now()
 		result, err := call()
 		if run.ctx.Err() != nil {
 			stream.cancelled()
-			return false
+			return result, false
 		}
 		if err != nil {
 			// A command that could not run at all is a failed fact, not a
 			// reason to guess: the loop sees the error as its output.
 			result = focuspipeline.VerificationResult{Command: command, ExitCode: -1, Excerpt: err.Error()}
 		}
+		logE2EResult(log, result, time.Since(started))
+		stream.focusProgress("verified", command, i, total, &result)
+		return result, true
+	}
+
+	// A re-verification (the last one failed) runs last time's failures
+	// first and stops when one fails again; a first verification runs every
+	// command. Either reuses a pass on exactly this working tree, which the
+	// driver keeps only after a failed verification — so a blocked gate's
+	// retry (which clears the last failure) skips what passed on a tree
+	// nothing changed (focuspipeline/verify_order.go).
+	last := p.ReverifyResults()
+	tree := d.workTreeState(run.ctx, run.sessionID)
+	unchanged := d.verifyPasses.on(run.sessionID, tree)
+	schedule := focuspipeline.ScheduleVerify(verifyCmds, last, unchanged)
+	for idx, command := range verifyCmds {
+		if reason := schedule.Reused[idx]; reason != "" {
+			i++
+			stream.focusProgress("reused", command, i, total, &focuspipeline.VerificationResult{Command: command, Passed: true, Reused: reason})
+		}
+	}
+	ran := make(map[int]focuspipeline.VerificationResult, len(schedule.Order))
+	anyFailed := false
+	for k, idx := range schedule.Order {
+		command := verifyCmds[idx]
+		result, ok := step(command, func() (focuspipeline.VerificationResult, error) {
+			return d.verify(run.ctx, run.sessionID, command)
+		})
+		if !ok {
+			return none, true
+		}
+		ran[idx] = result
+		anyFailed = anyFailed || !result.Passed
+		if schedule.StopAfter(k+1, anyFailed) {
+			break
+		}
+	}
+	v := focuspipeline.AssembleVerification(verifyCmds, ran, schedule.Reused)
+	v.ScriptAdds, v.ScriptRefused = scriptAdds, scriptRefused
+	for _, r := range v.Results {
+		if r.NotRun {
+			i++
+			stream.focusProgress("not_run", r.Command, i, total, &r)
+		}
+	}
+	// The passes are kept for the next re-verification only when nothing
+	// changed the tree while the commands ran (read before the end-to-end
+	// setup, which builds and launches the app); a passing verification
+	// ends the round, and the next one runs everything.
+	commandsOnly := v
+	treeKept := tree != "" && d.workTreeState(run.ctx, run.sessionID) == tree
+	defer func() {
+		if v.Passed || !treeKept {
+			d.verifyPasses.forget(run.sessionID)
+			return
+		}
+		d.verifyPasses.record(run.sessionID, tree, commandsOnly)
+	}()
+	runOne := func(command string, call func() (focuspipeline.VerificationResult, error)) bool {
+		result, ok := step(command, call)
+		if !ok {
+			return false
+		}
 		if !result.Passed {
 			v.Passed = false
 		}
 		v.Results = append(v.Results, result)
-		logE2EResult(log, result, time.Since(started))
-		stream.focusProgress("verified", command, i, total, &result)
 		return true
-	}
-	for _, command := range verifyCmds {
-		if !runOne(command, func() (focuspipeline.VerificationResult, error) {
-			return d.verify(run.ctx, run.sessionID, command)
-		}) {
-			return none, true
-		}
 	}
 	// The end-to-end goals check this folder's build, not whatever copy of
 	// the app happens to be on screen: the plan's setup commands build and

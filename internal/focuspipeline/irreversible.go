@@ -1,6 +1,7 @@
 package focuspipeline
 
 import (
+	"slices"
 	"strings"
 	"time"
 )
@@ -128,20 +129,78 @@ func cleanPatterns(extra []string) []string {
 	return out
 }
 
+// IrreversibleHit is a command that falls under the irreversible list.
+type IrreversibleHit struct {
+	// Rule is the deny rule it falls under: the first push's (see
+	// PushRule), else Other.
+	Rule string
+	// Push is the first `git push` judged by where it goes, Pushes every
+	// one of them in order.
+	Push   *PushHit
+	Pushes []PushHit
+	// Other is the first non-push rule the command falls under ("" when
+	// none): it stands even when every push is cleared by the facts.
+	Other string
+}
+
+// isPushRule reports whether pattern is one of the fixed `git push` globs.
+// They stay in the deny rules Claude Code is given, but a push already run
+// is judged by its parsed target (ParsePushes), never by a glob over the
+// whole line: " main " in `gh pr create --base main` is not a push to main.
+func isPushRule(pattern string) bool {
+	return slices.Contains(irreversibleCommands, pattern) && strings.Contains(pattern, "git push")
+}
+
 // IrreversibleMatch reports the deny rule a shell command falls under, if
-// any: the whole command or any part of a compound one, as Claude Code
-// checks them.
+// any: the whole command or any part of a compound one. A `git push` is
+// read for its remote and refspecs against main and master; see
+// IrreversibleMatchIn for one read against the checkout's own branch.
 func IrreversibleMatch(command string, extra []string) (string, bool) {
+	hit, ok := IrreversibleMatchIn(command, extra, PushContext{})
+	return hit.Rule, ok
+}
+
+// IrreversibleMatchIn is IrreversibleMatch with the push context: the
+// branch the checkout is on and the remote's default branch names.
+func IrreversibleMatchIn(command string, extra []string, pc PushContext) (IrreversibleHit, bool) {
+	var hit IrreversibleHit
+	// A here-document's body is data (a file being written), not commands.
+	command = StripHeredocs(command)
+	if pushes := IrreversiblePushes(ParsePushes(command), pc); len(pushes) > 0 {
+		hit.Pushes = pushes
+		hit.Push = &hit.Pushes[0]
+		hit.Rule = PushRule(pushes[0])
+	}
 	parts := append([]string{command}, splitCompound(command)...)
+rules:
 	for _, rule := range IrreversibleDenyRules(extra) {
 		pattern := strings.TrimSuffix(strings.TrimPrefix(rule, "Bash("), ")")
+		if isPushRule(pattern) {
+			continue
+		}
 		for _, part := range parts {
 			if globMatch(pattern, strings.TrimSpace(part)) {
-				return rule, true
+				hit.Other = rule
+				break rules
 			}
 		}
 	}
-	return "", false
+	if hit.Rule == "" {
+		hit.Rule = hit.Other
+	}
+	return hit, hit.Rule != ""
+}
+
+// PushRule is the deny rule a push falls under: the first fixed `git push`
+// glob its own text matches, else a description of the push (HEAD while on
+// the default branch matches no glob).
+func PushRule(push PushHit) string {
+	for _, pattern := range irreversibleCommands {
+		if isPushRule(pattern) && globMatch(pattern, strings.TrimSpace(push.Push.Segment)) {
+			return "Bash(" + pattern + ")"
+		}
+	}
+	return "git push (" + push.Kind + ")"
 }
 
 // WithoutRule is rules without one rule (a person's allow-once).

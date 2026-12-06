@@ -84,7 +84,20 @@ type VerificationResult struct {
 	// after "VERDICT: FAIL:", or why there was no verdict.
 	Checker string `json:"checker,omitempty"`
 	Reason  string `json:"reason,omitempty"`
+	// NotRun is a command a re-verification never ran: an earlier command
+	// that failed last time still failed, so it stopped there
+	// (verify_order.go, Reason VerifyStoppedEarly). Never passed, never a
+	// failure of its own.
+	NotRun bool `json:"not_run,omitempty"`
+	// Reused is why a passed command was not run again: it passed on
+	// exactly this working tree in an earlier verification
+	// (VerifyUnchangedTree).
+	Reused string `json:"reused,omitempty"`
 }
+
+// ran reports whether the command actually ran (or was reused) in this
+// verification.
+func (r VerificationResult) ran() bool { return !r.NotRun }
 
 // FailureFact is a failed verification as a failure card shows it.
 type FailureFact struct {
@@ -465,7 +478,7 @@ func applyBlockedGate(p *Pipeline, ev Event, decide func()) (Pipeline, Action, e
 func failureFact(v Verification, iteration int) FailureFact {
 	fact := FailureFact{Iteration: iteration, Results: append([]VerificationResult(nil), v.Results...)}
 	for _, r := range v.Results {
-		if !r.Passed {
+		if !r.Passed && r.ran() {
 			fact.Command, fact.ExitCode, fact.TimedOut, fact.E2E = r.Command, r.ExitCode, r.TimedOut, r.E2E
 			fact.Excerpt = tailRunes(strings.TrimSpace(r.Excerpt), excerptRunes)
 			if !r.E2E && !r.TimedOut {

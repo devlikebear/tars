@@ -617,3 +617,64 @@ func TestTaskStartQueue(t *testing.T) {
 		t.Fatalf("output:\n%s", out.String())
 	}
 }
+
+func TestTaskStartTiers(t *testing.T) {
+	withFakeGit(t, dirtyRepoGit())
+	answer := `{"session_id":"abc","worktree_base":{"commit":"` + fakeHead + `","carried":"` + fakeCarry + `"}}`
+	start := func(opts taskStartOptions) (map[string]any, error) {
+		api := &fakeTaskAPI{answers: map[string]string{"POST /v1/focus/pipelines": answer}}
+		opts.goal, opts.cwd = "g", t.TempDir()
+		if opts.goalMode == "" {
+			opts.goalMode = taskGoalOn
+		}
+		if err := runTaskStart(context.Background(), &bytes.Buffer{}, nil, api, opts, true); err != nil {
+			return nil, err
+		}
+		raw, err := json.Marshal(api.sent["POST /v1/focus/pipelines"])
+		if err != nil {
+			t.Fatal(err)
+		}
+		var body map[string]any
+		if err := json.Unmarshal(raw, &body); err != nil {
+			t.Fatal(err)
+		}
+		return body, nil
+	}
+
+	body, err := start(taskStartOptions{tier: " Heavy ", execTier: "light"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body["tier"] != "heavy" || body["exec_tier"] != "light" {
+		t.Fatalf("body = %v, want tier heavy and exec_tier light", body)
+	}
+	body, err = start(taskStartOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := body["tier"]; ok {
+		t.Fatalf("no --tier sent a tier: %v", body)
+	}
+	if _, ok := body["exec_tier"]; ok {
+		t.Fatalf("no --exec-tier sent an exec_tier: %v", body)
+	}
+
+	for want, opts := range map[string]taskStartOptions{
+		"--tier must be heavy, standard or light":      {tier: "opus"},
+		"--exec-tier must be heavy, standard or light": {execTier: "max"},
+	} {
+		if _, err := start(opts); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("%q: %v", want, err)
+		}
+	}
+}
+
+func TestTaskFactsShowChecksNotRun(t *testing.T) {
+	p := mergedPipeline()
+	p.HandoffChecks.Results = append(p.HandoffChecks.Results, focuspipeline.HandoffCheck{Command: "make console-e2e", NotRun: true})
+	var out bytes.Buffer
+	writeTaskFacts(&out, taskFactsOf(p, "", nil, false), false)
+	if text := out.String(); !strings.Contains(text, "not run (stopped early)  make console-e2e") {
+		t.Fatalf("output lacks the not-run check:\n%s", text)
+	}
+}

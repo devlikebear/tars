@@ -69,5 +69,15 @@ func isolateGitHome(root string) error {
 			return err
 		}
 	}
+	// A test run from inside a focus turn inherits that turn's hook config
+	// (GIT_CONFIG_COUNT/KEY/VALUE → core.hooksPath) and TARS hook variables.
+	for _, k := range []string{
+		"GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE",
+		"TARS_FOCUS_HOOK_BIN", "TARS_FOCUS_HOOK_CHAIN", "TARS_FOCUS_HOOK_MARKS", "TARS_FOCUS_HOOK_ALLOW",
+	} {
+		if err := os.Unsetenv(k); err != nil {
+			return err
+		}
+	}
 	return nil
 }
