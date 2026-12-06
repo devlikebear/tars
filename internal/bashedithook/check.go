@@ -64,26 +64,26 @@ func checkStmt(stmt *syntax.Stmt) string {
 	}
 	base := filepath.Base(name)
 	args := call.Args[1:]
-	switch {
-	case base == "sed" || base == "gsed":
+	switch base {
+	case "sed", "gsed":
 		if sedInPlace(args) {
 			return "Blocked by TARS: `sed -i` edits a file in place. " + editAdvice
 		}
-	case base == "perl":
+	case "perl":
 		if perlInPlace(args) {
 			return "Blocked by TARS: `perl -i` edits a file in place. " + editAdvice
 		}
-	case base == "echo" || base == "printf":
+	case "echo", "printf":
 		if target := fileOutput(stmt); target != "" {
 			return fmt.Sprintf("Blocked by TARS: `%s … > %s` writes a file through a redirect. %s", base, target, editAdvice)
 		}
-	case base == "cat":
+	case "cat":
 		if len(positional(args)) == 0 {
 			if target := fileOutput(stmt); target != "" {
 				return fmt.Sprintf("Blocked by TARS: `cat > %s` writes a file through a heredoc or redirect. %s", target, editAdvice)
 			}
 		}
-	case base == "tee":
+	case "tee":
 		if hasHeredoc(stmt) {
 			for _, arg := range positional(args) {
 				if writesFile(arg) {
