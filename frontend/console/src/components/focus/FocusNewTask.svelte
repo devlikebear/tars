@@ -204,6 +204,9 @@
       const listed = await listFocusTemplates()
       templates = listed.templates
       templatesSkipped = listed.diagnostics.length
+      // Preselect the template chosen for new tasks (a built-in's copy,
+      // focus-first 3b), when it is listed.
+      if (listed.default && listed.templates.some((item) => item.id === listed.default)) templateId = listed.default
     } catch {
       // An older server: only the development pipeline.
       templates = []
@@ -382,7 +385,9 @@
         cwd: folder.path,
         isolate: isolate && !!folder.repo_root,
         ...(extraPaths.length > 0 ? { extra_dirs: extraPaths } : {}),
-        ...(template && template.id !== 'dev' ? { template: template.id } : {}),
+        // Always named: a server with a chosen default would otherwise start
+        // the task from that one, not from the template shown here.
+        ...(template ? { template: template.id } : {}),
         ...autonomyRequest(autonomy),
         ...(e2e ? { e2e: true } : {}),
         ...(secondOpinion && secondOpinionChoice ? { second_opinion: { tier: secondOpinionChoice.name } } : {}),

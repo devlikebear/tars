@@ -409,4 +409,12 @@ func TestFocusCreateUsesTheDefaultTemplate(t *testing.T) {
 	if p := create(`{"goal":"g","cwd":` + jsonString(f.repo) + `,"template":"dev"}`); p.Template != "dev" && p.Template != "" {
 		t.Fatalf("dev named: %q", p.Template)
 	}
+	rec := focusRequest(t, h, http.MethodGet, "/v1/focus/templates", "", true)
+	var listed struct {
+		Default string `json:"default"`
+	}
+	decodeInto(t, rec, &listed)
+	if listed.Default != "dev-custom" {
+		t.Fatalf("templates list default = %q", listed.Default)
+	}
 }

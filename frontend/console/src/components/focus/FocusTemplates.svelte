@@ -13,7 +13,9 @@
   import { diffFocusTemplateStages, focusBotChangeText, focusTemplateBotError, focusTemplateDraftHasChanges, focusTemplateDraftSummary, focusTemplateShareCommands } from '../../lib/focusTemplateEdit'
   import { stageLabel, templateText } from '../../lib/focus'
   import FocusTemplateVersions from './FocusTemplateVersions.svelte'
-  import type { FocusBotChange, FocusTemplate, FocusTemplateDraftResponse } from '../../lib/types'
+  import FocusTemplateProposals from './FocusTemplateProposals.svelte'
+  import FocusTemplateHandEdit from './FocusTemplateHandEdit.svelte'
+  import type { FocusBotChange, FocusTemplate, FocusTemplateDraftResponse, FocusTemplateProposals as ProposalsView } from '../../lib/types'
 
   interface Props {
     onNavigate: (path: string) => void
@@ -31,6 +33,14 @@
   // current content is (0: not recorded yet, or built-in).
   let versionsId = $state('')
   let currentVersions = $state<Record<string, number>>({})
+  // Pending proposals per template and the template new tasks start from
+  // (focus-first 3b); the panel reloads them and bumps proposalsKey after a
+  // template change made elsewhere.
+  let pendingProposals = $state<Record<string, number>>({})
+  let defaultTemplate = $state('')
+  let proposalsKey = $state(0)
+  // The template whose instructions are open for hand-editing.
+  let handEditId = $state('')
   let shareCopied = $state(false)
   let diagnosticsCount = $state(0)
   let loaded = $state(false)
@@ -68,6 +78,16 @@
     return (item.builtin && templateText(item.id, $t.focus.templates)?.name) || item.name
   }
 
+  function templateNameById(id: string): string {
+    const item = templates.find((tpl) => tpl.id === id)
+    return item ? templateName(item) : ''
+  }
+
+  function proposalsLoaded(view: ProposalsView) {
+    pendingProposals = view.pending
+    defaultTemplate = view.default
+  }
+
   function templateDescription(item: FocusTemplate): string {
     return (item.builtin && templateText(item.id, $t.focus.templates)?.description) || item.description || ''
   }
@@ -93,6 +113,7 @@
       templates = listed.templates
       hubVersions = listed.hub ?? {}
       currentVersions = listed.versions ?? {}
+      defaultTemplate = listed.default ?? ''
       templateDir = listed.dir ?? ''
       diagnosticsCount = listed.diagnostics.length
       loadError = ''
@@ -235,6 +256,16 @@
   {#if status}<p class="banner success" data-testid="focus-templates-status">{status}</p>{/if}
   {#if deleteError}<p class="banner error" data-testid="focus-templates-delete-error">{$t.focus.templateEditor.deleteFailed(deleteError)}</p>{/if}
 
+  {#key proposalsKey}
+    <FocusTemplateProposals
+      {templates}
+      {hubVersions}
+      templateName={templateNameById}
+      onLoaded={proposalsLoaded}
+      onChanged={() => void refresh()}
+    />
+  {/key}
+
   {#if mode !== 'closed'}
     <section class="editor" data-testid="focus-templates-editor">
       <h3>{mode === 'edit' && baseTemplate ? $t.focus.templateEditor.editing(templateName(baseTemplate)) : $t.focus.templateEditor.newTemplate}</h3>
@@ -337,6 +368,12 @@
           {#if currentVersions[item.id]}
             <span class="badge badge-default mono" data-testid="focus-templates-version-badge">{$t.focus.templateEditor.versions.badge(currentVersions[item.id])}</span>
           {/if}
+          {#if (defaultTemplate || 'dev') === item.id}
+            <span class="badge badge-accent" data-testid="focus-templates-default-badge">{$t.focus.templateEditor.proposals.defaultBadge}</span>
+          {/if}
+          {#if pendingProposals[item.id]}
+            <span class="badge badge-warning" data-testid="focus-templates-proposal-badge">{$t.focus.templateEditor.proposals.pendingBadge(pendingProposals[item.id])}</span>
+          {/if}
           {#if hubVersions[item.id]}
             <span class="badge badge-success" title={$t.focus.templateEditor.hubEditHint} data-testid="focus-templates-hub-badge">{$t.focus.templateEditor.hub(hubVersions[item.id])}</span>
           {/if}
@@ -345,6 +382,11 @@
         <p class="template-stages mono" data-content>{$t.focus.templateEditor.stages(templateStageSummary(item))}</p>
         <div class="template-actions">
           <button type="button" class="btn btn-ghost btn-sm" onclick={() => openEdit(item.id)} data-testid="focus-templates-edit">{$t.focus.templateEditor.edit}</button>
+          {#if !item.builtin}
+            <button type="button" class="btn btn-ghost btn-sm" onclick={() => { handEditId = handEditId === item.id ? '' : item.id }} data-testid="focus-templates-hand-edit-toggle">
+              {handEditId === item.id ? $t.focus.templateEditor.handEdit.close : $t.focus.templateEditor.handEdit.open}
+            </button>
+          {/if}
           {#if item.builtin}
             <span class="hint" title={$t.focus.templateEditor.cannotDeleteBuiltin}>{$t.focus.templateEditor.cannotDeleteBuiltin}</span>
           {:else if confirmingDeleteId === item.id}
@@ -372,6 +414,18 @@
             <button type="button" class="btn btn-ghost btn-sm" onclick={() => toggleShare(item.id)} data-testid="focus-templates-share">{$t.focus.templateEditor.share}</button>
           {/if}
         </div>
+        {#if handEditId === item.id}
+          <FocusTemplateHandEdit
+            template={item}
+            onClose={() => { handEditId = '' }}
+            onSaved={(saved) => {
+              handEditId = ''
+              status = $t.focus.templateEditor.handEdit.saved(templateName(saved))
+              proposalsKey++
+              void refresh()
+            }}
+          />
+        {/if}
         {#if versionsId === item.id}
           <FocusTemplateVersions id={item.id} onRestored={() => void refresh()} />
         {/if}

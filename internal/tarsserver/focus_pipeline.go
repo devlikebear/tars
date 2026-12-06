@@ -975,6 +975,8 @@ func (a *focusAPI) templates(w http.ResponseWriter, r *http.Request) {
 		"hub":         hub,
 		"versions":    versions,
 		"dir":         dir,
+		// The template a new task starts from when it names none (phase 3b).
+		"default": focuspipeline.DefaultTemplateID(dir),
 	})
 }
 

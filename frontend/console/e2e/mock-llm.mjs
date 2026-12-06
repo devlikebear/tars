@@ -419,6 +419,26 @@ function bridgeReply(messages, text) {
     '{"kind":"focus","id":"made-up","title":"Invented","severity":"block"}]</case-cards>'
 }
 
+// Template proposals (focus-first 3b): the server asks the focus_harness
+// role to improve a template from one ended task's evidence. Only a
+// template whose id starts with e2e-proposal gets an edit (the review
+// stage's instructions, citing the evidence the e2e hook wrote); any other
+// template gets none, so no spec sees a proposal it did not ask for.
+function focusTemplateProposalReply(text) {
+  if (!text.startsWith('You improve a TARS focus pipeline template')) return null
+  if (!/Template "e2e-proposal[^"]*"/.test(text)) return JSON.stringify({ edits: [], summary: 'nothing to learn' })
+  return JSON.stringify({
+    edits: [{
+      stage: 'review',
+      field: 'instructions',
+      text: 'Report findings only. Do not edit files in this turn.\nWhen a test spawns git, set core.autocrlf=false in its own repository.',
+      evidence: ['E1'],
+      why: 'windows-test failed on line endings.',
+    }],
+    summary: 'Add a line-ending rule to the review stage.',
+  })
+}
+
 function replyFor(body) {
   const decision = computerUseDecision(body.messages ?? [])
   if (decision) return decision
@@ -431,6 +451,8 @@ function replyFor(body) {
   if (bridge) return bridge
   const templateDraft = focusTemplateDraftReply(text)
   if (templateDraft) return templateDraft
+  const templateProposal = focusTemplateProposalReply(text)
+  if (templateProposal) return templateProposal
   const secondOpinion = secondOpinionReply(text)
   if (secondOpinion) return secondOpinion
   const focus = focusReply(text)
