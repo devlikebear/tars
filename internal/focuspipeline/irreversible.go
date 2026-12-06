@@ -164,6 +164,8 @@ func IrreversibleMatch(command string, extra []string) (string, bool) {
 // branch the checkout is on and the remote's default branch names.
 func IrreversibleMatchIn(command string, extra []string, pc PushContext) (IrreversibleHit, bool) {
 	var hit IrreversibleHit
+	// A here-document's body is data (a file being written), not commands.
+	command = StripHeredocs(command)
 	if pushes := IrreversiblePushes(ParsePushes(command), pc); len(pushes) > 0 {
 		hit.Pushes = pushes
 		hit.Push = &hit.Pushes[0]

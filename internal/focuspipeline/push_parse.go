@@ -42,7 +42,120 @@ type GitPush struct {
 // ParsePushes returns every `git push` in command, in order. Commands run
 // through `sh -c`, `bash -c`, `zsh -c` or `eval` are read too.
 func ParsePushes(command string) []GitPush {
-	return parsePushes(command, 0)
+	return parsePushes(StripHeredocs(command), 0)
+}
+
+// StripHeredocs removes the bodies of here-documents (<<WORD, <<'WORD',
+// <<"WORD", <<-WORD) from a shell command, closing lines included: a body
+// is data handed to a program (a file being written), never a command. The
+// line that opens one stays. A here-string (<<<) is not a here-document. An
+// opener whose closing line never comes (`$((a<<2))`, for one) strips
+// nothing, so a misread can only keep text, never hide a command.
+func StripHeredocs(command string) string {
+	if !strings.Contains(command, "<<") {
+		return command
+	}
+	lines := strings.Split(command, "\n")
+	out := make([]string, 0, len(lines))
+	for i := 0; i < len(lines); i++ {
+		out = append(out, lines[i])
+		next := i + 1
+		for _, doc := range heredocOpeners(lines[i]) {
+			end := -1
+			for j := next; j < len(lines); j++ {
+				line := lines[j]
+				if doc.dash {
+					line = strings.TrimLeft(line, "\t")
+				}
+				if line == doc.word {
+					end = j
+					break
+				}
+			}
+			if end < 0 {
+				break // no closing line: not a here-document, keep the rest
+			}
+			next = end + 1
+		}
+		i = next - 1
+	}
+	return strings.Join(out, "\n")
+}
+
+type heredocOpener struct {
+	word string
+	dash bool
+}
+
+// heredocOpeners are the here-documents a line opens, in order, outside
+// quotes.
+func heredocOpeners(line string) []heredocOpener {
+	var docs []heredocOpener
+	var quote byte
+	for i := 0; i < len(line); i++ {
+		c := line[i]
+		if quote != 0 {
+			if c == quote {
+				quote = 0
+			} else if c == '\\' && quote == '"' {
+				i++
+			}
+			continue
+		}
+		switch c {
+		case '\'', '"':
+			quote = c
+			continue
+		case '\\':
+			i++
+			continue
+		}
+		if c != '<' || i+1 >= len(line) || line[i+1] != '<' {
+			continue
+		}
+		if i+2 < len(line) && line[i+2] == '<' {
+			i += 2 // a here-string
+			continue
+		}
+		j := i + 2
+		doc := heredocOpener{}
+		if j < len(line) && line[j] == '-' {
+			doc.dash = true
+			j++
+		}
+		for j < len(line) && (line[j] == ' ' || line[j] == '\t') {
+			j++
+		}
+		var word strings.Builder
+		var q byte
+		for ; j < len(line); j++ {
+			ch := line[j]
+			if q != 0 {
+				if ch == q {
+					q = 0
+				} else {
+					word.WriteByte(ch)
+				}
+				continue
+			}
+			if ch == '\'' || ch == '"' {
+				q = ch
+				continue
+			}
+			if ch == '\\' {
+				continue
+			}
+			if strings.IndexByte(" \t;&|<>()", ch) >= 0 {
+				break
+			}
+			word.WriteByte(ch)
+		}
+		if doc.word = word.String(); doc.word != "" {
+			docs = append(docs, doc)
+		}
+		i = j - 1
+	}
+	return docs
 }
 
 const maxPushNesting = 3
