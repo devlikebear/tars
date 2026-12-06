@@ -128,6 +128,14 @@ type LLMConfig struct {
 	// servers TARS is configured with (extensions.mcp, a session's
 	// mcp_servers_extra) and the TARS tool bridge.
 	ClaudeCodeCLIInheritMCP bool
+	// ClaudeCodeCLIFileEditHook gives every claude-code-cli call that can
+	// use file tools a PreToolUse hook on Bash (`tars claude-hook bash`)
+	// that refuses file edits made through the shell — sed -i, heredocs
+	// into files, inline scripts that write — and a leading cd into the
+	// folder the command already runs in, telling the model to use
+	// Edit/Write. On by default; an explicit false turns it off.
+	ClaudeCodeCLIFileEditHook    bool
+	claudeCodeCLIFileEditHookSet bool
 }
 
 // LLMProviderSettings is one entry in the named provider pool. It holds

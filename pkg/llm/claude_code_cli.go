@@ -57,6 +57,23 @@ type ClaudeCodeCLIClient struct {
 	// inheritMCP lets a call load the MCP servers Claude Code is configured
 	// with outside TARS (see ProviderOptions.ClaudeCodeInheritMCP).
 	inheritMCP bool
+	// fileEditHook is the command of a PreToolUse hook on Bash that refuses
+	// file edits made through the shell (see WithFileEditHook).
+	fileEditHook string
+}
+
+// WithFileEditHook returns a copy of the client whose calls that can use
+// the CLI's file tools run command as a PreToolUse hook on Bash. The
+// command reads Claude Code's hook JSON on stdin and exits 2 with a reason
+// on stderr to refuse a shell file edit (`tars claude-hook bash`). An empty
+// command adds no hook.
+func (c *ClaudeCodeCLIClient) WithFileEditHook(command string) *ClaudeCodeCLIClient {
+	if c == nil {
+		return nil
+	}
+	clone := *c
+	clone.fileEditHook = strings.TrimSpace(command)
+	return &clone
 }
 
 // WithInheritedMCP returns a copy of the client whose calls also load the
@@ -275,7 +292,17 @@ func (c *ClaudeCodeCLIClient) callArgs(messages []ChatMessage, opts ChatOptions)
 		cleanups = append(cleanups, done)
 		args = append(args, "--plugin-dir", pluginDir)
 	}
-	if settingsPath, done, err := writeClaudeCodeSettingsFile(opts.ClaudeCodePermissionDeny, opts.ClaudeCodePermissionAllow, opts.ClaudeCodeDisableAutoMemory); err != nil {
+	fileTools := claudeCodeHasFileTools(opts.ClaudeCodeHarness)
+	bashHook := ""
+	if fileTools {
+		bashHook = c.fileEditHook
+	}
+	if settingsPath, done, err := writeClaudeCodeSettings(claudeCodeSettings{
+		deny:              opts.ClaudeCodePermissionDeny,
+		allow:             opts.ClaudeCodePermissionAllow,
+		disableAutoMemory: opts.ClaudeCodeDisableAutoMemory,
+		bashHook:          bashHook,
+	}); err != nil {
 		return fail("settings", err)
 	} else if settingsPath != "" {
 		cleanups = append(cleanups, done)
@@ -294,7 +321,7 @@ func (c *ClaudeCodeCLIClient) callArgs(messages []ChatMessage, opts ChatOptions)
 	if !c.inheritMCP && !slices.Contains(args, "--strict-mcp-config") {
 		args = append(args, "--strict-mcp-config")
 	}
-	if systemPrompt := buildClaudeCodeCLISystemPrompt(messages, claudeCodeHasFileTools(opts.ClaudeCodeHarness)); systemPrompt != "" {
+	if systemPrompt := buildClaudeCodeCLISystemPrompt(messages, fileTools); systemPrompt != "" {
 		args = append(args, "--system-prompt", systemPrompt)
 	}
 	return args, cleanup, nil
@@ -908,17 +935,34 @@ func writeClaudeCodeMCPConfigFile(servers []ClaudeCodeMCPServer) (string, func()
 	return path, cleanup, nil
 }
 
-// writeClaudeCodeSettingsFile materializes the smallest possible Claude Code
-// settings document — only `{"permissions":{"deny":[...],"allow":[...]}}` —
-// into a temp file and returns its path plus a cleanup function. Returns an
-// empty path when there is no usable rule so the caller skips the --settings
-// flag.
+// claudeCodeSettings is what a call's --settings file may say.
+type claudeCodeSettings struct {
+	deny, allow       []string
+	disableAutoMemory bool
+	// bashHook is the command of a PreToolUse hook on the Bash tool. It
+	// comes only from the client (WithFileEditHook), which the server
+	// builds from its own executable — never from a session override.
+	bashHook string
+}
+
+// writeClaudeCodeSettingsFile is writeClaudeCodeSettings for permission
+// rules and the auto-memory switch.
+func writeClaudeCodeSettingsFile(deny, allow []string, disableAutoMemory ...bool) (string, func(), error) {
+	return writeClaudeCodeSettings(claudeCodeSettings{deny: deny, allow: allow, disableAutoMemory: len(disableAutoMemory) > 0 && disableAutoMemory[0]})
+}
+
+// writeClaudeCodeSettings materializes the smallest possible Claude Code
+// settings document — `{"permissions":{"deny":[...],"allow":[...]}}`, plus
+// the auto-memory env switch and the Bash hook when set — into a temp file
+// and returns its path plus a cleanup function. Returns an empty path when
+// there is nothing to say so the caller skips the --settings flag.
 //
 // This is intentionally NOT a generic settings passthrough. The function
-// accepts only permission rule lists and emits a fixed shape; there is no
-// code path here that can write `env`, `hooks`, `apiKeyHelper`, `model`, or
-// any other key. That makes the credential / arbitrary-binary threat model a
-// schema-level guarantee rather than a runtime filter.
+// emits a fixed shape; there is no code path here that can write
+// `apiKeyHelper`, `model`, or any other key, and the one hook it writes runs
+// the command the client was built with. That makes the credential /
+// arbitrary-binary threat model a schema-level guarantee rather than a
+// runtime filter.
 //
 // The two lists have different sources and different trust. deny comes from
 // session overrides, which a repository's .tars files can supply, and from
@@ -930,9 +974,11 @@ func writeClaudeCodeMCPConfigFile(servers []ClaudeCodeMCPServer) (string, func()
 // Entries are trimmed; blank entries are dropped and duplicates are removed
 // while preserving first-seen order so the emitted document is stable. An
 // allow rule with a control character is refused.
-func writeClaudeCodeSettingsFile(deny, allow []string, disableAutoMemory ...bool) (string, func(), error) {
-	noAutoMemory := len(disableAutoMemory) > 0 && disableAutoMemory[0]
-	allowRules, err := normalizedClaudeCodeRules(allow)
+func writeClaudeCodeSettings(s claudeCodeSettings) (string, func(), error) {
+	deny := s.deny
+	noAutoMemory := s.disableAutoMemory
+	bashHook := strings.TrimSpace(s.bashHook)
+	allowRules, err := normalizedClaudeCodeRules(s.allow)
 	if err != nil {
 		return "", func() { /* nothing written yet, nothing to remove */ }, fmt.Errorf("allow rules: %w", err)
 	}
@@ -949,7 +995,7 @@ func writeClaudeCodeSettingsFile(deny, allow []string, disableAutoMemory ...bool
 		seen[rule] = struct{}{}
 		rules = append(rules, rule)
 	}
-	if len(rules) == 0 && len(allowRules) == 0 && !noAutoMemory {
+	if len(rules) == 0 && len(allowRules) == 0 && !noAutoMemory && bashHook == "" {
 		return "", func() {}, nil
 	}
 	permissions := map[string]any{}
@@ -960,6 +1006,16 @@ func writeClaudeCodeSettingsFile(deny, allow []string, disableAutoMemory ...bool
 		permissions["allow"] = allowRules
 	}
 	payload := map[string]any{"permissions": permissions}
+	if bashHook != "" {
+		// Exit code 2 refuses the call and shows the hook's stderr to the
+		// model, which is how a shell file edit is turned toward Edit/Write.
+		payload["hooks"] = map[string]any{
+			"PreToolUse": []any{map[string]any{
+				"matcher": "Bash",
+				"hooks":   []any{map[string]string{"type": "command", "command": bashHook}},
+			}},
+		}
+	}
 	if noAutoMemory {
 		// An env value in a settings file replaces the process's, so the
 		// run's own file says it too; it ranks above user and project

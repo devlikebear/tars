@@ -35,6 +35,9 @@ var CorePackages = []string{
 	"aside",
 	"atomicwrite",
 	"auth",
+	// bashedithook decides whether a claude-code-cli Bash call edits a file
+	// the shell way; `tars claude-hook bash` runs it as a PreToolUse hook.
+	"bashedithook",
 	"config",
 	"execsandbox",
 	"exepath",
