@@ -52,6 +52,11 @@ var ErrInvalidVerification = errors.New("invalid verification event")
 type Verification struct {
 	Passed  bool                 `json:"passed"`
 	Results []VerificationResult `json:"results"`
+	// ScriptAdds and ScriptRefused are what the server found in the
+	// scripts a script turn wrote (e2e_script.go): the verification after
+	// that turn carries them.
+	ScriptAdds    []E2EScript     `json:"script_adds,omitempty"`
+	ScriptRefused []ScriptRefusal `json:"script_refused,omitempty"`
 }
 
 // VerificationResult is one command's outcome.
@@ -208,12 +213,25 @@ func applyVerification(p Pipeline, ev Event, now time.Time) (Pipeline, Action, e
 		// so the pipeline could not show that its end-to-end goals ever ran.
 		next.addCard(CardNotice, ev.Turn, NoticeE2EPassed, map[string]any{"checks": checks}, now)
 	}
+	scriptRound := false
+	if next.CurrentKind() == StageReview && next.Review.ScriptCheck {
+		next.applyScriptOutcome(v, ev.Turn, now)
+		scriptRound = true
+	}
+	next.noteScriptsOwed(v, ev.Turn, now)
 	if next.CurrentKind() == StageReview && next.DelegatedE2E() && !v.Passed {
 		if out, act, ok := next.delegatedVerificationFailed(v, ev.Turn, now); ok {
 			return out, act, nil
 		}
 	}
 	if next.CurrentKind() == StageReview {
+		if v.Passed && scriptRound && !next.Review.Fixed {
+			// One more look at the diff the script turn changed, whether
+			// the server kept its scripts or not; the round is not counted
+			// against the stage's limit.
+			next.Review = next.Review.nextRound()
+			return next, Action{Kind: ActionSendTurn, Prompt: scriptRoundPrompt(v.ScriptRefused)}, nil
+		}
 		if v.Passed {
 			return next.reviewVerificationPassed(ev.Turn, now)
 		}

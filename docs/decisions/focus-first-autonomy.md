@@ -129,12 +129,13 @@ A checker answers with a fixed last line, `VERDICT: PASS` or `VERDICT: FAIL: <sc
 - **No answer is not a pass.** A rate limit, an Aside model error or a timeout is `Incomplete`: retried twice, handed to another checker if there is one, then C6. Today it is skipped and counted as passed.
 - **It runs by default** for pipelines whose template touches a web UI (`touchesWebUI`) when a checker is installed. The old reasons for keeping e2e off (driving the developer's real desktop, accessibility trees blind to images, goal mode retrying an impossible goal) do not hold for an incognito Aside window on a local address with a retry cap.
 
-**5b. A pass leaves a script.** Started only after 5a's false-alarm count and run time are measured; not built if 5a is enough.
+**5b. A pass leaves a script.** Built (2026-12-06). Started only after 5a's false-alarm count and run time are measured; not built if 5a is enough.
 
 - Aside is a browser agent and cannot write into the repository. After a PASS the server sends **the implementing engine** one turn with the checker's recorded steps, asking for a Playwright test or agent-browser script.
 - The server adds the script to the pipeline's check list through a server-only append (tightening-only, like `RepoVerify`; there is no such API today), runs it, and only its exit code passes the stage. The next review round reads the script as part of the diff.
 - A goal that has a script runs the script alone afterwards.
 - Known gap: the server cannot prove the script checks what the checker saw. Who writes it is confirmed again when 5b starts.
+- As built: the engine also writes `.tars/e2e-scripts.json` (goal → script → command); the server accepts a script only if its file is new in the work tree, names the goal's start URL and its command exits 0 when run once, then adds it with `AppendCheckByServer`. The next task reads the file like `.tars/verify.json`, keeps only entries the server accepted before (a server-side ledger of goal, script, command and content hash in the repository's harness library folder, written when the accepting task finishes so a later fix to the script is what gets trusted), and runs those scripts instead of asking the checker. Every script turn is followed by one uncounted review round, which is told to have refused scripts removed. No Playwright and no agent-browser: the checker's PASS stands and a notice says the script was not left.
 
 Verify promotion (ADR §5.4) keeps deciding which recurring checks become permanent.
 

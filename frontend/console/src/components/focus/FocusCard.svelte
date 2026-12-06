@@ -20,7 +20,7 @@
   } from '../../lib/types'
   import { botName } from '../../lib/focusBots'
   import { decider } from '../../lib/focusCritical'
-  import { e2ePassedNotice, engineSwitchNotice, excerptLines, execTierNotice, findingReviewBadges, harnessNotice, promotionNotice, reportCardText, secondOpinionNotice, stageKindOf, stageLabel } from '../../lib/focus'
+  import { e2ePassedNotice, e2eScriptNotice, engineSwitchNotice, excerptLines, execTierNotice, findingReviewBadges, harnessNotice, promotionNotice, reportCardText, secondOpinionNotice, stageKindOf, stageLabel } from '../../lib/focus'
   import { mergeSummary, prDraftOf } from '../../lib/focusPR'
   import FocusChangeCard from './FocusChangeCard.svelte'
   import FocusMergeSummary from './FocusMergeSummary.svelte'
@@ -108,6 +108,7 @@
   let esNotice = $derived(engineSwitchNotice(card, $t.focus.notice))
   // Passing end-to-end goals (each goal and the checker's last lines).
   let e2eNotice = $derived(e2ePassedNotice(card, $t.focus.notice))
+  let e2eScript = $derived(e2eScriptNotice(card, $t.focus.notice))
   let reportText = $derived(
     card.kind === 'report' && !isDraft(card.payload)
       ? reportCardText(card.title, (card.payload as FocusReport | undefined)?.summary)
@@ -138,7 +139,9 @@
                       ? esNotice.title
                     : e2eNotice
                       ? e2eNotice.title
-                      : card.title,
+                      : e2eScript
+                        ? e2eScript.title
+                        : card.title,
   )
   // The heading's hover text: the whole summary when the heading is the label.
   let hoverTitle = $derived(reportText && reportText.heading === null ? reportText.body : title)
@@ -436,6 +439,16 @@
           {#each e2eNotice.checks as check, i (i)}
             <li><span class="mono" data-content>{check.goal}</span>{#if check.summary}<pre class="mono" data-content>{check.summary}</pre>{/if}</li>
           {/each}
+        </ul>
+      {/if}
+      {#if e2eScript}
+        <ul class="risks" data-testid="focus-e2e-script">
+          <li>
+            <span class="mono" data-content>{e2eScript.goal}</span>
+            {#if e2eScript.script}<pre class="mono" data-content data-testid="focus-e2e-script-file">{e2eScript.script}</pre>{/if}
+            {#if e2eScript.command}<pre class="mono" data-content>{e2eScript.command}</pre>{/if}
+            {#if e2eScript.reason}<p class="prose" data-testid="focus-e2e-script-reason">{e2eScript.reason}</p>{/if}
+          </li>
         </ul>
       {/if}
       {#if hNotice}

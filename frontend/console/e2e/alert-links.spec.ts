@@ -72,7 +72,15 @@ test.describe('on an iPhone', () => {
   async function atDesk(page: Page) {
     await page.route(`${desk}/**`, async (route) => {
       if (route.request().url().includes('/v1/events/stream')) return route.abort()
-      return route.fulfill({ response: await route.fetch({ url: local(route.request().url()) }) })
+      try {
+        return await route.fulfill({ response: await route.fetch({ url: local(route.request().url()) }) })
+      } catch (err) {
+        // A reload while a request is still being answered disposes its
+        // response (seen under the full suite's load): the page that asked
+        // is gone, so the request is dropped, not the test.
+        if (String(err).includes('disposed')) return
+        throw err
+      }
     })
   }
 

@@ -459,6 +459,15 @@ export const focusEn = {
     harnessOpen: 'Open the proposal',
     e2ePassed: 'End-to-end checks passed',
     e2eSkipped: 'skipped: nothing could run it',
+    e2eScriptAdded: 'End-to-end script added',
+    e2eScriptNotLeft: 'End-to-end script not left',
+    e2eScriptReasons: {
+      no_tool: 'The repository has neither Playwright nor agent-browser, so the checker\'s pass stands without a script.',
+      missing: 'The turn left no script for this goal.',
+      not_new: 'The file was already in the work tree, so it is not a script this turn wrote.',
+      no_url: 'The script never names the goal\'s start address.',
+      failed: 'The script\'s command did not pass when the server ran it.',
+    } as Record<string, string>,
     execTierFallback: 'Execution tier not used',
     engineSwitched: 'Engine switched',
     engineSwitchedBody: (from: string, to: string, reason: string, fresh: boolean) =>
@@ -715,7 +724,8 @@ export const focusEn = {
         no_progress_retries: 'Retried with nothing changed',
         engine_switched: 'Switched engines',
         e2e_finding: 'End-to-end check failed',
-        e2e_no_verdict: 'No end-to-end verdict'
+        e2e_no_verdict: 'No end-to-end verdict',
+        e2e_script_not_left: 'End-to-end check left no script'
       } as Record<string, string>,
     },
     handEdit: {
@@ -1232,6 +1242,15 @@ export const focusKo: FocusTranslations = {
     harnessOpen: '제안 열기',
     e2ePassed: '종단 검증 통과',
     e2eSkipped: '건너뜀: 실행할 수단이 없음',
+    e2eScriptAdded: '종단 검증 스크립트 추가됨',
+    e2eScriptNotLeft: '종단 검증 스크립트를 남기지 못함',
+    e2eScriptReasons: {
+      no_tool: '저장소에 Playwright도 agent-browser도 없어서, 검사기의 통과만 인정하고 스크립트는 남기지 않았습니다.',
+      missing: '이 목표의 스크립트를 이번 턴이 남기지 않았습니다.',
+      not_new: '그 파일은 이미 작업 트리에 있었으므로 이번 턴이 쓴 스크립트가 아닙니다.',
+      no_url: '스크립트가 목표의 시작 주소를 담고 있지 않습니다.',
+      failed: '서버가 스크립트의 명령을 돌렸더니 통과하지 못했습니다.',
+    } as Record<string, string>,
     execTierFallback: '실행 tier를 쓰지 않음',
     engineSwitched: '엔진을 바꿈',
     engineSwitchedBody: (from: string, to: string, reason: string, fresh: boolean) =>
@@ -1488,7 +1507,8 @@ export const focusKo: FocusTranslations = {
         no_progress_retries: '바뀐 것 없는 재시도',
         engine_switched: '엔진 전환',
         e2e_finding: '종단 검증 실패',
-        e2e_no_verdict: '종단 검증 판정 없음'
+        e2e_no_verdict: '종단 검증 판정 없음',
+        e2e_script_not_left: '종단 검증이 스크립트를 남기지 못함'
       } as Record<string, string>,
     },
     handEdit: {

@@ -30,6 +30,7 @@ import {
   secondOpinionTierChoices,
   harnessNotice,
   e2ePassedNotice,
+  e2eScriptNotice,
   promotionNotice,
   defaultExecTier,
   execTierChoices,
@@ -806,4 +807,30 @@ test('engineSwitchNotice: the engine switch in the console language', () => {
   assert.match(engineSwitchNotice({ kind: 'notice', title: 'engine switched', payload: null })?.body ?? '', /another engine instead of the first engine/)
   assert.equal(engineSwitchNotice({ kind: 'notice', title: 'execution tier not used', payload: {} }), null)
   assert.equal(engineSwitchNotice({ kind: 'report', title: 'engine switched', payload: {} }), null)
+})
+
+test('e2eScriptNotice: the script added and why one was not left', () => {
+  const added = {
+    kind: 'notice' as const,
+    title: 'end-to-end script added',
+    payload: { goal: '@Browser http://127.0.0.1:1/ list', script: 'e2e/list.spec.ts', command: 'npx playwright test e2e/list.spec.ts' },
+  }
+  assert.deepEqual(e2eScriptNotice(added), {
+    title: 'End-to-end script added',
+    goal: '@Browser http://127.0.0.1:1/ list',
+    script: 'e2e/list.spec.ts',
+    command: 'npx playwright test e2e/list.spec.ts',
+    reason: '',
+  })
+  assert.equal(e2eScriptNotice(added, focusKo.notice)?.title, '종단 검증 스크립트 추가됨')
+  const left = { kind: 'notice' as const, title: 'end-to-end script not left', payload: { goal: 'g', reason: 'no_tool' } }
+  assert.match(e2eScriptNotice(left)?.reason ?? '', /neither Playwright nor agent-browser/)
+  assert.match(e2eScriptNotice(left, focusKo.notice)?.reason ?? '', /Playwright도 agent-browser도 없어서/)
+  for (const reason of ['missing', 'not_new', 'no_url', 'failed']) {
+    assert.notEqual(e2eScriptNotice({ ...left, payload: { goal: 'g', reason } })?.reason, reason)
+  }
+  assert.equal(e2eScriptNotice({ ...left, payload: { goal: 'g', reason: 'other' } })?.reason, 'other')
+  assert.equal(e2eScriptNotice({ ...left, payload: null })?.goal, '')
+  assert.equal(e2eScriptNotice({ kind: 'notice', title: 'plan edited', payload: {} }), null)
+  assert.equal(e2eScriptNotice({ kind: 'report', title: 'end-to-end script added', payload: {} }), null)
 })
