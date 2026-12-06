@@ -23,11 +23,18 @@ import (
 //     person's focus.critical.extra_commands) ride on the turn like the
 //     easy-mode publish guard. A refused command is found in the turn's
 //     tool records afterwards and holds goal mode at C1.
-//  2. git runs TARS's own hooks for the turn (focusprobe.HookEnv, through
-//     the process environment, so no repository's config is changed): a
-//     pre-push hook refuses deleting a remote branch, pushing the default
-//     branch and rewriting a branch other than the one checked out, and
-//     leaves a mark the after-turn check turns into C1. It works for any
+//  2. git runs TARS's own hooks for the turn in the session's worktree
+//     only: its worktree-scoped config points core.hooksPath at the
+//     session's hook folder while the turn runs (focusprobe.
+//     ArmWorktreeHooks; extensions.worktreeConfig is turned on when it is
+//     off, the one setting shared with other worktrees), and every turn's
+//     end takes it out again. Nothing goes through the turn's environment,
+//     so a repository a test makes in a temporary folder never runs the
+//     hook, and unsetting a variable does not turn it off. A pre-push hook
+//     refuses deleting a remote branch, pushing the default branch and
+//     rewriting a branch other than the one checked out, and leaves a mark
+//     the after-turn check turns into C1 — only when the push came from the
+//     session's worktree or went to one of its remotes. It works for any
 //     command that pushes, however it is spelled, and chains to the
 //     repository's own hooks.
 //  3. The PR poller checks a moved head after the fact: when the old head
@@ -37,12 +44,13 @@ import (
 // A guardrail, not a security boundary: the agent is the same macOS user,
 // can unset the environment, call git with its own config or reach the
 // remote by other means. The deny rules bind claude-code-cli only; native
-// providers' exec tool runs without them and without the hooks.
+// providers' exec tool runs without them (git there still runs the hooks).
 
-// focusTurnGuard is what one turn of a guarded pipeline carries.
+// focusTurnGuard is what one turn of a guarded pipeline carries. There is
+// no environment: the hooks are armed in the worktree's config, and an
+// environment would reach every command of the turn.
 type focusTurnGuard struct {
 	deny []string
-	env  []string
 }
 
 // focusIrreversibleGuarded reports whether p's turns are guarded.
@@ -74,7 +82,12 @@ func (d *focusDriver) irreversibleGuard(ctx context.Context, sessionID, cwd stri
 		return focusTurnGuard{}
 	}
 	p, ok, err := store.Get(sessionID)
-	if err != nil || !ok || !focusIrreversibleGuarded(p) {
+	if err != nil || !ok {
+		return focusTurnGuard{}
+	}
+	if !focusIrreversibleGuarded(p) {
+		// A guard a crashed turn left armed does not outlive goal mode.
+		d.disarmHooks(ctx, sessionID, cwd)
 		return focusTurnGuard{}
 	}
 	allow := p.AllowOnce
@@ -102,33 +115,95 @@ func (d *focusDriver) irreversibleGuard(ctx context.Context, sessionID, cwd stri
 		g.deny = focuspipeline.WithoutRule(g.deny, allow.Rule)
 		push = allow.Push
 	}
-	g.env = d.hookEnv(ctx, sessionID, cwd, push)
+	d.armHooks(ctx, sessionID, cwd, push)
 	return g
 }
 
-// hookEnv turns TARS's git hooks on for one turn, or answers nothing when
-// they cannot be (no server binary, no workspace).
-func (d *focusDriver) hookEnv(ctx context.Context, sessionID, cwd, allow string) []string {
+// sessionHooksDir is the folder of one session's hook scripts, named like
+// its marks folder.
+func (d *focusDriver) sessionHooksDir(sessionID string) string {
+	shared := d.sharedDir()
+	if shared == "" || strings.TrimSpace(sessionID) == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(sessionID))
+	return filepath.Join(shared, "focus-hooks", hex.EncodeToString(sum[:12]))
+}
+
+// armHooks turns TARS's git hooks on for one turn in the session's own
+// worktree (its worktree-scoped config, never the turn's environment), or
+// does nothing when they cannot be (no server binary, no workspace, not a
+// repository).
+func (d *focusDriver) armHooks(ctx context.Context, sessionID, cwd, allow string) {
 	if d.hookBin == nil || strings.TrimSpace(cwd) == "" {
-		return nil
+		return
 	}
 	bin, err := d.hookBin()
 	marks := d.pushMarksDir(sessionID)
-	if err != nil || bin == "" || marks == "" {
-		return nil
-	}
-	hooks, err := focusprobe.InstallHooks(filepath.Join(d.sharedDir(), "focus-hooks"))
-	if err != nil {
-		d.logger.Warn().Err(err).Msg("focus: install git hooks")
-		return nil
+	hooks := d.sessionHooksDir(sessionID)
+	if err != nil || bin == "" || marks == "" || hooks == "" {
+		return
 	}
 	if err := os.MkdirAll(marks, 0o700); err != nil {
+		return
+	}
+	// The repository's own hooks, as git finds them without TARS's (a
+	// setting left armed is taken out first): they still run, after
+	// TARS's check.
+	d.disarmHooks(ctx, sessionID, cwd)
+	// Never another session's TARS hooks (two tasks in one checkout).
+	chain := focusprobe.ChainHooksDir(ctx, cwd, filepath.Dir(hooks))
+	if chain == "" {
+		return // not a repository: nothing can push from here
+	}
+	if _, err := focusprobe.InstallSessionHooks(hooks, focusprobe.HookSettings{Bin: bin, Chain: chain, Marks: marks, Allow: allow}); err != nil {
+		d.logger.Warn().Err(err).Msg("focus: install git hooks")
+		return
+	}
+	if err := focusprobe.ArmWorktreeHooks(ctx, cwd, hooks); err != nil {
+		d.logger.Warn().Err(err).Str("session_id", sessionID).Msg("focus: arm git hooks")
+		return
+	}
+	d.mu.Lock()
+	if d.turnArmed == nil {
+		d.turnArmed = map[string]string{}
+	}
+	d.turnArmed[sessionID] = cwd
+	d.mu.Unlock()
+}
+
+// disarmHooks takes the session's hooks out of dir's worktree config.
+func (d *focusDriver) disarmHooks(ctx context.Context, sessionID, dir string) {
+	hooks := d.sessionHooksDir(sessionID)
+	if hooks == "" || strings.TrimSpace(dir) == "" {
+		return
+	}
+	if err := focusprobe.DisarmWorktreeHooks(ctx, dir, hooks); err != nil {
+		d.logger.Warn().Err(err).Str("session_id", sessionID).Msg("focus: disarm git hooks")
+	}
+}
+
+// sessionRefusals keeps the refusals a push of this session made: from its
+// worktree, or to one of that worktree's remotes. Any other (a repository
+// a test made in a temporary folder) is not the task's push.
+func (d *focusDriver) sessionRefusals(ctx context.Context, sessionID, dir string, refused []focusprobe.PushMark) []focusprobe.PushMark {
+	if len(refused) == 0 {
 		return nil
 	}
-	// The repository's own hooks, as git would find them without TARS's:
-	// they still run, after TARS's check.
-	chain := focusprobe.RepoHooksDir(ctx, cwd)
-	return focusprobe.HookEnv(os.Environ(), hooks, bin, chain, marks, allow)
+	if dir == "" {
+		dir = d.sessionDir(sessionID)
+	}
+	top := focusprobe.RepoTopLevel(ctx, dir)
+	urls := focusprobe.RemoteURLs(ctx, dir)
+	kept := refused[:0]
+	for _, m := range refused {
+		if focusprobe.MarkFromSession(m, top, urls) {
+			kept = append(kept, m)
+			continue
+		}
+		d.logger.Info().Str("session_id", sessionID).Str("ref", m.Ref).Str("kind", m.Kind).Msg("focus: ignored a refused push from another repository")
+	}
+	return kept
 }
 
 // irreversibleAfterTurn looks at what a guarded turn did and holds goal
@@ -141,7 +216,16 @@ func (d *focusDriver) irreversibleAfterTurn(sessionID string, calls []ToolCallRe
 	d.mu.Lock()
 	allowed := d.turnAllowed[sessionID]
 	delete(d.turnAllowed, sessionID)
+	armed := d.turnArmed[sessionID]
+	delete(d.turnArmed, sessionID)
 	d.mu.Unlock()
+	// Every turn's end takes the hooks out again: between turns (the
+	// server's verify commands, a person at the desk) git runs as it would
+	// without TARS.
+	ctx := context.Background()
+	if armed != "" {
+		d.disarmHooks(ctx, sessionID, armed)
+	}
 	store := focusStoreFor(d.sessions)
 	if store == nil {
 		return
@@ -150,7 +234,7 @@ func (d *focusDriver) irreversibleAfterTurn(sessionID string, calls []ToolCallRe
 	if err != nil || !ok {
 		return
 	}
-	refused := focusprobe.TakePushRefusals(d.pushMarksDir(sessionID))
+	refused := d.sessionRefusals(ctx, sessionID, armed, focusprobe.TakePushRefusals(d.pushMarksDir(sessionID)))
 	if !focusIrreversibleGuarded(p) || p.GoalHeld() {
 		return
 	}

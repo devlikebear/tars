@@ -139,6 +139,9 @@ type focusDriver struct {
 	// turnAllowed is the one-time allowance a guarded turn runs with, so
 	// its after-turn check does not stop on what the person allowed.
 	turnAllowed map[string]focuspipeline.AllowOnce
+	// turnArmed is the worktree a guarded turn armed TARS's git hooks in
+	// (focus_irreversible.go), so the turn's end disarms that one.
+	turnArmed map[string]string
 	// harnessBusy holds the sessions whose harness proposal runs now.
 	harnessBusy map[string]bool
 	// promotion runs verify promotions (focus_promotion.go); nil when

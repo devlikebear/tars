@@ -177,17 +177,53 @@ func TestPushMarksRoundTrip(t *testing.T) {
 	}
 }
 
-func TestHookEnvAppendsAfterTheServersOwnConfig(t *testing.T) {
-	env := HookEnv([]string{"PATH=/bin", "GIT_CONFIG_COUNT=2"}, "/h", "/bin/tars", "/repo/.git/hooks", "/m", "rewrite")
-	want := []string{
-		"GIT_CONFIG_COUNT=3", "GIT_CONFIG_KEY_2=core.hooksPath", "GIT_CONFIG_VALUE_2=/h",
-		HookEnvBin + "=/bin/tars", HookEnvChain + "=/repo/.git/hooks", HookEnvMarks + "=/m", HookEnvAllow + "=rewrite",
+func TestPushMarksKeepWhereThePushCameFrom(t *testing.T) {
+	marks := filepath.Join(t.TempDir(), "s1")
+	now := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	origin := PushOrigin{Repo: "/w/session", URL: "git@example.com:o/r.git"}
+	if err := WritePushMarksFrom(marks, origin, []PushRefusal{{Kind: focuspipeline.PushDefaultBranch, Ref: "refs/heads/main"}}, nil, now); err != nil {
+		t.Fatal(err)
 	}
-	if !slices.Equal(env, want) {
-		t.Fatalf("env = %v", env)
+	got := TakePushRefusals(marks)
+	if len(got) != 1 || got[0].Repo != origin.Repo || got[0].URL != origin.URL {
+		t.Fatalf("got %+v", got)
 	}
-	if env := HookEnv(nil, "/h", "b", "c", "m", ""); env[0] != "GIT_CONFIG_COUNT=1" || env[1] != "GIT_CONFIG_KEY_0=core.hooksPath" {
-		t.Fatalf("env = %v", env)
+}
+
+func TestMarkFromSession(t *testing.T) {
+	root := t.TempDir()
+	session := filepath.Join(root, "session")
+	other := filepath.Join(root, "other")
+	link := filepath.Join(root, "link")
+	for _, dir := range []string{session, other} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	linked := os.Symlink(session, link) == nil
+	remote := filepath.Join(root, "remote.git")
+	urls := []string{"git@example.com:o/r.git", remote}
+	for _, c := range []struct {
+		name string
+		mark PushMark
+		want bool
+	}{
+		{"an old mark says nothing", PushMark{}, true},
+		{"the session's checkout", PushMark{Repo: session, URL: filepath.Join(root, "x.git")}, true},
+		{"another repository to its own remote", PushMark{Repo: other, URL: filepath.Join(root, "x.git")}, false},
+		{"another checkout to the session's remote", PushMark{Repo: other, URL: "git@example.com:o/r.git"}, true},
+		{"another checkout to the session's local remote", PushMark{Repo: other, URL: remote + string(filepath.Separator)}, true},
+		{"no repository, unknown remote", PushMark{URL: "https://example.com/x.git"}, false},
+	} {
+		if got := MarkFromSession(c.mark, session, urls); got != c.want {
+			t.Errorf("%s: got %v", c.name, got)
+		}
+	}
+	if linked && !MarkFromSession(PushMark{Repo: link, URL: "elsewhere"}, session, nil) {
+		t.Error("a symlink to the session's checkout is the session's")
+	}
+	if SameRepository("", session) || SameRepository(session, " ") {
+		t.Error("an empty folder matched")
 	}
 }
 
@@ -206,16 +242,17 @@ func TestRepoHooksDirFollowsCoreHooksPath(t *testing.T) {
 	}
 }
 
-func TestInstallHooksWritesEveryHookOnce(t *testing.T) {
+func TestInstallSessionHooksWritesEveryHookOnce(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "hooks")
-	if _, err := InstallHooks(dir); err != nil {
+	s := HookSettings{Bin: "tars", Marks: "m"}
+	if _, err := InstallSessionHooks(dir, s); err != nil {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(filepath.Join(dir, "pre-push"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := InstallHooks(dir); err != nil {
+	if _, err := InstallSessionHooks(dir, s); err != nil {
 		t.Fatal(err)
 	}
 	again, _ := os.Stat(filepath.Join(dir, "pre-push"))
