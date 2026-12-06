@@ -666,6 +666,13 @@ func (a *focusAPI) queueAdd(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSONBody(w, r, &req) {
 		return
 	}
+	if refuseFocusTier(w, r, req) {
+		return
+	}
+	if _, status, err := a.driver.checkSessionTier(req); err != nil {
+		writeJSON(w, status, map[string]string{"error": err.Error()})
+		return
+	}
 	if strings.TrimSpace(req.Goal) == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "goal is required"})
 		return

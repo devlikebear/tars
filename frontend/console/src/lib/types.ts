@@ -937,7 +937,9 @@ export type ChatEvent = {
   // turn the server suggests sending next ('' when none).
   pipeline?: FocusPipeline
   // focus_progress: the focus driver's verification step (P2) — phase
-  // "verifying" before command index/total runs, "verified" after it.
+  // "verifying" before command index/total runs, "verified" after it,
+  // "not_run" for a command a re-verification stopped before, "reused" for
+  // one that passed on this unchanged work tree already.
   command?: string
   index?: number
   total?: number

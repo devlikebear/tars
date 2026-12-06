@@ -491,6 +491,35 @@ test('progressLine marks a skipped end-to-end goal (no computer_use backend), no
   )
 })
 
+test('progressLine says a command a re-verification stopped before was not run, never passed', () => {
+  const events: ChatEvent[] = [
+    { type: 'focus_progress', phase: 'verified', command: 'make test', index: 1, total: 2, passed: false, exit_code: 1 },
+    { type: 'focus_progress', phase: 'not_run', command: 'make console-e2e', index: 2, total: 2, passed: false },
+  ]
+  assert.equal(
+    progressLine(events, { stage: 'review' }),
+    'Reviewing · make console-e2e: not run (stopped early) (2/2)',
+  )
+  assert.equal(
+    progressLine(events, { stage: 'review', text: focusKo.progress }),
+    '리뷰 중 · make console-e2e: 실행 안 함 (먼저 실패해 중단) (2/2)',
+  )
+})
+
+test('progressLine says a command passed on the unchanged work tree was skipped', () => {
+  const events: ChatEvent[] = [
+    { type: 'focus_progress', phase: 'reused', command: 'make lint', index: 1, total: 2, passed: true },
+  ]
+  assert.equal(
+    progressLine(events, { stage: 'build' }),
+    'Implementing · make lint: skipped, passed on this unchanged work tree (1/2)',
+  )
+  assert.equal(
+    progressLine(events, { stage: 'build', text: focusKo.progress }),
+    '구현 중 · make lint: 건너뜀, 바뀌지 않은 작업 트리에서 이미 통과 (1/2)',
+  )
+})
+
 const qaHistory: SessionMessage[] = [
   { id: 'u1', role: 'user', content: 'why make test?\n\n<console-context>\nCard c1 …\n</console-context>', timestamp: '' },
   { id: 't1', role: 'tool', content: 'read', timestamp: '' },

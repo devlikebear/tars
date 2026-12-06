@@ -286,6 +286,10 @@ export function progressLine(
       parts.push(text.secondOpinion(verify.command ?? ''))
     } else if (verify.phase === 'verifying') {
       parts.push(text.verifying(verify.command ?? '', at, of))
+    } else if (verify.phase === 'not_run') {
+      parts.push(text.notRun(verify.command ?? '', at, of))
+    } else if (verify.phase === 'reused') {
+      parts.push(text.reused(verify.command ?? '', at, of))
     } else if (verify.e2e_skipped) {
       parts.push(text.verifiedSkipped(at, of))
     } else {
