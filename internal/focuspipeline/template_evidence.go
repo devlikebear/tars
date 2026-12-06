@@ -106,6 +106,8 @@ const (
 	TemplateEvidenceCritical      = "critical"            // goal mode held at a critical stop
 	TemplateEvidenceNoProgress    = "no_progress_retries" // goal mode's retries that changed nothing
 	TemplateEvidenceEngineSwitch  = "engine_switched"     // goal mode switched engines for a stage that kept failing
+	TemplateEvidenceE2EFinding    = "e2e_finding"         // a delegated end-to-end check failed (e2e_delegated.go)
+	TemplateEvidenceE2ENoVerdict  = "e2e_no_verdict"      // no checker answered a delegated end-to-end check
 )
 
 // TemplateEvidenceItem is one fact about a pipeline, with the id a
@@ -244,7 +246,7 @@ func CollectTemplateEvidence(p Pipeline) (TemplateEvidence, bool) {
 			// A failed check that reached the stage's limit is on the
 			// blocked gate's card, not a failure card.
 			var fact BlockedFact
-			if decodePayload(c.Payload, &fact) && fact.Failure != nil {
+			if decodePayload(c.Payload, &fact) && fact.Failure != nil && fact.Reason != BlockedCheckerIncomplete {
 				countFailure(c.Stage, *fact.Failure)
 			}
 		case CardFailure:
@@ -337,6 +339,29 @@ func CollectTemplateEvidence(p Pipeline) (TemplateEvidence, bool) {
 			Kind: TemplateEvidenceEngineSwitch, Stage: sw.Stage, Reason: sw.Reason, Count: sw.Retries,
 			Command: clipRunes(sw.Command, 200), ExitCode: sw.ExitCode, Title: engineSwitchLabel(*sw),
 		})
+	}
+	// Delegated end-to-end checks, after everything older for the same
+	// reason: a failed check, and a check no checker answered.
+	for _, c := range p.Cards {
+		switch c.Kind {
+		case CardFinding:
+			var f Finding
+			if decodePayload(c.Payload, &f) && f.Source == FindingSourceE2E && c.Reopens == "" {
+				add(TemplateEvidenceItem{
+					Kind: TemplateEvidenceE2EFinding, Stage: c.Stage, CardID: c.ID,
+					Title: clipRunes(strings.TrimPrefix(strings.TrimSpace(c.Title), E2EFindingTitlePrefix), 120), Decision: c.Decision,
+				})
+			}
+		case CardGate:
+			var fact BlockedFact
+			if stoppedGateOf(p, c) == GateBlocked && decodePayload(c.Payload, &fact) && fact.Reason == BlockedCheckerIncomplete {
+				it := TemplateEvidenceItem{Kind: TemplateEvidenceE2ENoVerdict, Stage: c.Stage, CardID: c.ID, Decision: c.Decision}
+				if fact.Failure != nil {
+					it.Command = clipRunes(strings.TrimSpace(fact.Failure.Command), templateEvidenceRunes)
+				}
+				add(it)
+			}
+		}
 	}
 	return ev, true
 }

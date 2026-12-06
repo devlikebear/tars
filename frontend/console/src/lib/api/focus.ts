@@ -93,7 +93,7 @@ export type FocusCreateRequest = {
   // instead of ending goal mode.
   critical_stops?: boolean
   // Opt in to end-to-end goals run through computer use; off when absent.
-  e2e?: boolean
+  e2e?: boolean | 'auto'
   // Opt in to the second opinion review on a pinnable tier; off when absent.
   second_opinion?: { tier: string }
   // Opt in to a harness proposal once the pipeline finishes merged; off when absent.

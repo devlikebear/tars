@@ -55,6 +55,9 @@
   let autonomy = $state<FocusAutonomy>('auto')
   // End-to-end goals (computer_use or @Browser) are opt-in per task.
   let e2e = $state(false)
+  // Delegated web screen checks: on by default. The server turns them on only
+  // when the template touches a web UI and a checker is installed ("auto").
+  let screenChecks = $state(true)
   // The second opinion review is opt-in per task, on a tier picked here.
   let secondOpinion = $state(false)
   let harnessProposal = $state(false)
@@ -389,7 +392,7 @@
         // the task from that one, not from the template shown here.
         ...(template ? { template: template.id } : {}),
         ...autonomyRequest(autonomy),
-        ...(e2e ? { e2e: true } : {}),
+        ...(e2e ? { e2e: true } : screenChecks ? { e2e: 'auto' as const } : {}),
         ...(secondOpinion && secondOpinionChoice ? { second_opinion: { tier: secondOpinionChoice.name } } : {}),
         ...(harnessProposal ? { harness_proposal: true } : {}),
         ...(verifyPromotion ? { verify_promotion: true } : {}),
@@ -545,6 +548,14 @@
       </label>
     {/each}
     <p class="status" data-testid="focus-new-autonomy-hint">{$t.focus.newTask.autonomy.hint[autonomy]}</p>
+  </div>
+
+  <div class="field">
+    <label class="check">
+      <input type="checkbox" bind:checked={screenChecks} disabled={e2e} data-testid="focus-new-screen-checks" />
+      {$t.focus.newTask.screenChecks}
+    </label>
+    {#if screenChecks && !e2e}<p class="status" data-testid="focus-new-screen-checks-hint">{$t.focus.newTask.screenChecksHint}</p>{/if}
   </div>
 
   <div class="field">

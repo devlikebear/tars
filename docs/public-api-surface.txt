@@ -188,6 +188,7 @@ pkg/llm field ChatResponse.Turns
 pkg/llm field ChatResponse.Usage
 pkg/llm field ClaudeCodeHarnessOptions.AllowedTools
 pkg/llm field ClaudeCodeHarnessOptions.DisableChrome
+pkg/llm field ClaudeCodeHarnessOptions.EnableChrome
 pkg/llm field ClaudeCodeHarnessOptions.IsolateEnvironment
 pkg/llm field ClaudeCodeHarnessOptions.MaxBudgetUSD
 pkg/llm field ClaudeCodeHarnessOptions.MaxTurns

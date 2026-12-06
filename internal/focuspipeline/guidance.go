@@ -118,7 +118,11 @@ func stageInstruction(p Pipeline) string {
 		text = stageInstructions[stage.KindOf()]
 	}
 	if p.E2E && stage.KindOf() == StagePlan {
-		text += " " + e2ePlanInstructions
+		if p.DelegatedE2E() {
+			text += " " + delegatedPlanInstructions
+		} else {
+			text += " " + e2ePlanInstructions
+		}
 	}
 	if stage.KindOf() == StagePlan {
 		text += p.browserCheckPlanInstructions()
@@ -244,7 +248,11 @@ func (p Pipeline) writePlan(b *strings.Builder, stage Stage) {
 		if len(plan.E2ESetup) == 0 {
 			b.WriteString(e2eNoSetupNote)
 		}
-		b.WriteString(e2eChecksNote)
+		if p.DelegatedE2E() {
+			b.WriteString(delegatedChecksNote)
+		} else {
+			b.WriteString(e2eChecksNote)
+		}
 	}
 }
 
@@ -290,6 +298,9 @@ func (p Pipeline) planBlockFormat() string {
 	}
 	if !p.E2E {
 		return format
+	}
+	if p.DelegatedE2E() {
+		return strings.Replace(format, `"limits":`, delegatedPlanE2EFields+`"limits":`, 1)
 	}
 	return strings.Replace(format, `"limits":`, planE2EFields+`"limits":`, 1)
 }
@@ -353,3 +364,30 @@ func orDash(s string) string {
 	}
 	return s
 }
+
+// delegatedPlanE2EFields are the plan block's end-to-end fields on a
+// pipeline whose checks go to a checker (e2e_delegated.go).
+const delegatedPlanE2EFields = `"e2e":["@Browser http://127.0.0.1:5199/ what a person would check on that page"],"e2e_setup":["build this folder and start it on 127.0.0.1:5199 in the background"],"e2e_teardown":["stop it"],`
+
+// delegatedPlanInstructions replace e2ePlanInstructions on a pipeline whose
+// end-to-end goals go to a checker: a browser agent in a private window,
+// which sees the rendered page.
+const delegatedPlanInstructions = "This pipeline also runs end-to-end checks in the review stage, after the verification commands " +
+	"pass: list in \"e2e\" what a person would check on screen, each as \"@Browser <URL> <goal>\". A browser agent opens the URL in a " +
+	"private window, uses the app and answers pass or fail; it sees the rendered page, images and layout included. The URL must be " +
+	"the app this work starts in e2e_setup — localhost, 127.0.0.1, *.localhost or *.test; any other address is not run. Give each " +
+	"goal one thing to check, in words a tester would follow. A failed check comes back as a finding with what the agent saw. " +
+	"Keep the review stage when you list checks: they run there. " + delegatedSetupInstructions
+
+// delegatedSetupInstructions: the checker opens a URL, it never builds or
+// starts the app.
+const delegatedSetupInstructions = "The checker only opens the URL — it never builds or starts anything — so also list in " +
+	"\"e2e_setup\" the shell commands that build the working folder and start it on that address (a long-running server in the " +
+	"background with its output redirected, on a port of its own, waiting until it answers), and in \"e2e_teardown\" the " +
+	"commands that stop it; the server runs them in the working folder before and after the checks every time."
+
+// delegatedChecksNote is e2eChecksNote for checks that go to a checker.
+const delegatedChecksNote = "The end-to-end checks are run by the server after you finish, not tasks for you and not questions " +
+	"to ask: do the approved tasks and report. Never change the setup's served folder, copy or link files into it, or change " +
+	"anything else only to make a check pass. A failed check comes back as a finding with what the checker saw; fix the app, " +
+	"not the check.\n"

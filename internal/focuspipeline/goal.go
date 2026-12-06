@@ -252,7 +252,7 @@ func EndGoal(p Pipeline, reason string, now time.Time) (Pipeline, bool) {
 	next.GoalMode.Held, next.Critical = false, nil
 	next.GoalMode.ResumeAt = nil
 	switch reason {
-	case GoalEndExhausted, GoalEndPRClosed, GoalEndE2EFailed, GoalEndSecondEngineFailed, GoalEndUsageLimit, GoalEndBotUnavailable, GoalEndBotSessionMissing, GoalEndRepeatedQuestion, GoalEndNoProgress, GoalEndCancelled:
+	case GoalEndExhausted, GoalEndPRClosed, GoalEndE2EFailed, GoalEndCheckerIncomplete, GoalEndSecondEngineFailed, GoalEndUsageLimit, GoalEndBotUnavailable, GoalEndBotSessionMissing, GoalEndRepeatedQuestion, GoalEndNoProgress, GoalEndCancelled:
 		payload := map[string]any{
 			"reason": reason, "pushes": next.GoalMode.Pushes, "max_pushes": next.GoalMode.MaxPushes,
 		}
@@ -478,7 +478,13 @@ func goalBlockedStep(p Pipeline, g GoalMode, spent bool, now time.Time) GoalStep
 		// Someone closed the pull request: that is a decision, not a glitch.
 		return GoalStep{Kind: GoalEnd, Reason: GoalEndPRClosed}
 	}
-	if fact.Failure != nil && fact.Failure.E2E {
+	if fact.Reason == BlockedCheckerIncomplete {
+		// No checker answered: retrying it now asks the same limit again.
+		return GoalStep{Kind: GoalEnd, Reason: GoalEndCheckerIncomplete}
+	}
+	if fact.Failure != nil && fact.Failure.E2E && !p.DelegatedE2E() {
+		// A delegated check's failure is a finding goal mode fixes; only
+		// the computer_use goals end goal mode.
 		return GoalStep{Kind: GoalEnd, Reason: GoalEndE2EFailed}
 	}
 	if p.UsageLimitStop() != nil {

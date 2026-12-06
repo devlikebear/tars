@@ -53,6 +53,9 @@ const (
 	CriticalRetry    = "retry"    // go on as it was
 	CriticalStop     = "stop"     // stop the task
 	CriticalApprove  = "approve"  // approve the gate it stands on
+	// CriticalSkipCheck goes on without the end-to-end check no checker
+	// answered (C6): the stage's delegated checks are not run again.
+	CriticalSkipCheck = "skip_check"
 )
 
 // Reasons goal mode holds on that it never ended on before: they exist
@@ -151,6 +154,12 @@ func CriticalOf(p Pipeline, reason string) *Critical {
 	case GoalEndNoProgress, GoalEndE2EFailed, GoalEndSecondEngineFailed:
 		c.Kind = CriticalRepetition
 		c.Actions = []string{CriticalInstruct, CriticalRetry, CriticalStop}
+	case GoalEndCheckerIncomplete:
+		c.Kind = CriticalChecker
+		c.Actions = []string{CriticalRetry, CriticalSkipCheck, CriticalStop}
+		if f := fact.Failure; f != nil {
+			c.Detail = clip(firstLine(checkerIncompleteDetail(*f)), maxCriticalDetail)
+		}
 	case GoalEndRepeatedQuestion:
 		c.Kind = CriticalRepetition
 		c.Actions = []string{CriticalInstruct, CriticalStop}

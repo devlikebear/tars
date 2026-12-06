@@ -167,6 +167,9 @@ func (a *focusAPI) critical(w http.ResponseWriter, r *http.Request) {
 		if action == focuspipeline.CriticalInstruct {
 			gate.Action, gate.Note = focuspipeline.GateInstruct, note
 		}
+		if action == focuspipeline.CriticalSkipCheck {
+			gate.Action = focuspipeline.GateSkipCheck
+		}
 		// A bot whose conversation is gone starts a new one only when a
 		// person asks: this answer is that.
 		gate.FreshConversation = gate.Action == focuspipeline.GateRetry && c.Reason == focuspipeline.GoalEndBotSessionMissing

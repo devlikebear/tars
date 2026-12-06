@@ -69,6 +69,16 @@ type VerificationResult struct {
 	Skipped bool `json:"skipped,omitempty"`
 	// E2E marks an end-to-end goal's result, as opposed to a shell command's.
 	E2E bool `json:"e2e,omitempty"`
+	// Incomplete is a delegated end-to-end check that gave no verdict at
+	// all — its checker hit a limit, a model error or a time-out, on every
+	// checker it could go to (e2e_delegated.go). Never passed and never a
+	// failure of the app: the stage stops on it (BlockedCheckerIncomplete).
+	Incomplete bool `json:"incomplete,omitempty"`
+	// Checker is the checker that answered a delegated check (or the last
+	// one asked, when none did), and Reason its verdict's words: the text
+	// after "VERDICT: FAIL:", or why there was no verdict.
+	Checker string `json:"checker,omitempty"`
+	Reason  string `json:"reason,omitempty"`
 }
 
 // FailureFact is a failed verification as a failure card shows it.
@@ -197,6 +207,11 @@ func applyVerification(p Pipeline, ev Event, now time.Time) (Pipeline, Action, e
 		// A failed goal leaves its failure card; a passed one left nothing,
 		// so the pipeline could not show that its end-to-end goals ever ran.
 		next.addCard(CardNotice, ev.Turn, NoticeE2EPassed, map[string]any{"checks": checks}, now)
+	}
+	if next.CurrentKind() == StageReview && next.DelegatedE2E() && !v.Passed {
+		if out, act, ok := next.delegatedVerificationFailed(v, ev.Turn, now); ok {
+			return out, act, nil
+		}
 	}
 	if next.CurrentKind() == StageReview {
 		if v.Passed {
@@ -335,7 +350,7 @@ func failTurn(p Pipeline, errText string, botUnavailable bool, now time.Time) (P
 // retry instead of starting a new round.
 func resumable(reason string) bool {
 	switch reason {
-	case BlockedInterrupted, BlockedTurnFailed, BlockedPRMissing, BlockedPRClosed, BlockedNotMerged:
+	case BlockedInterrupted, BlockedTurnFailed, BlockedPRMissing, BlockedPRClosed, BlockedNotMerged, BlockedCheckerIncomplete:
 		return true
 	}
 	return false
@@ -364,6 +379,8 @@ func applyBlockedGate(p *Pipeline, ev Event, decide func()) (Pipeline, Action, e
 			return *p, noAction, fmt.Errorf("%w: instruct needs a note", ErrInvalidAction)
 		}
 	case GateRetry:
+	case GateSkipCheck:
+		return p.skipDelegatedCheck(decide)
 	default:
 		return *p, noAction, fmt.Errorf("%w: the blocked gate takes retry, instruct or stop", ErrInvalidAction)
 	}
@@ -542,6 +559,11 @@ type E2ECheck struct {
 	Goal    string `json:"goal"`
 	Skipped bool   `json:"skipped,omitempty"`
 	Summary string `json:"summary,omitempty"`
+	// Checker and Steps are a delegated check's (e2e_delegated.go): who
+	// passed it and the end of its run as it reported it, bounded. They
+	// are what a later step reads to write the check down as a script.
+	Checker string `json:"checker,omitempty"`
+	Steps   string `json:"steps,omitempty"`
 }
 
 // e2eSummaryLines and e2eSummaryRunes bound a check's summary on its card.
@@ -559,7 +581,11 @@ func passedE2EChecks(v Verification) []E2ECheck {
 	var checks []E2ECheck
 	for _, r := range v.Results {
 		if r.E2E {
-			checks = append(checks, E2ECheck{Goal: r.Command, Skipped: r.Skipped, Summary: summaryTail(r.Excerpt)})
+			check := E2ECheck{Goal: r.Command, Skipped: r.Skipped, Summary: summaryTail(r.Excerpt)}
+			if r.Checker != "" {
+				check.Checker, check.Steps = r.Checker, tailRunes(strings.TrimSpace(r.Excerpt), e2eStepsRunes)
+			}
+			checks = append(checks, check)
 		}
 	}
 	return checks

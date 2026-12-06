@@ -66,6 +66,10 @@ export function tarsServeWebServer(opts: { repoRoot: string; workspace: string; 
       // installed on the host — that one reads the real screen.
       CUA_DRIVER_PATH: join(repoRoot, 'frontend', 'console', 'e2e', 'fake-cua-driver.sh'),
       TARS_E2E_CUA_LOG: join(workspace, 'e2e-cua-driver.log'),
+      // New tasks ask for delegated web screen checks by default; an
+      // @Browser goal runs this stub, never an Aside installed on the host.
+      ASIDE_CLI_PATH: join(repoRoot, 'frontend', 'console', 'e2e', 'fake-aside.sh'),
+      TARS_E2E_ASIDE_LOG: join(workspace, 'e2e-aside.log'),
       // Easy-mode projects are made under the workspace, scaffolded by this
       // stub (no npm, no network), never in the host's ~/TARS Projects.
       TARS_EASY_PROJECTS_DIR: join(workspace, 'easy-projects'),

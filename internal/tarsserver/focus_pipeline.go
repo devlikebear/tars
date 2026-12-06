@@ -2,6 +2,7 @@ package tarsserver
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"path/filepath"
@@ -498,10 +499,16 @@ type focusCreateRequest struct {
 	// HandedOff marks a task another agent handed off (`tars task start`):
 	// the pipeline then keeps each check's exit code for it to read back.
 	HandedOff *focuspipeline.HandedOff `json:"handed_off,omitempty"`
-	// E2E opts the pipeline in to end-to-end goals run through computer_use
-	// (focus_e2e.go). Off unless asked for: the plan's verify commands are
-	// the checks.
-	E2E bool `json:"e2e,omitempty"`
+	// E2ERaw is the request's "e2e": true opts the pipeline in to
+	// end-to-end goals run through computer_use (focus_e2e.go); "auto"
+	// turns on delegated checks (focus_e2e_delegated.go) when the template
+	// touches a web UI and a checker is installed, and nothing otherwise.
+	// Off unless asked for: the plan's verify commands are the checks.
+	// Read by readE2E into E2E and e2eAuto.
+	E2ERaw json.RawMessage `json:"e2e,omitempty"`
+	E2E    bool            `json:"-"`
+	// e2eAuto is "e2e": "auto".
+	e2eAuto bool
 	// Checks pins verify commands and (with E2E) end-to-end goals, setup
 	// and teardown: every plan carries them and no edit removes them
 	// (focuspipeline/pinned.go). Absent pins nothing.
@@ -585,6 +592,9 @@ func (a *focusAPI) create(w http.ResponseWriter, r *http.Request) {
 // returns the response's status and body. role is who the first turn runs
 // as when req.Start asks the server to send it.
 func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string) (int, map[string]any) {
+	if err := req.readE2E(); err != nil {
+		return http.StatusBadRequest, map[string]any{"error": err.Error()}
+	}
 	goal := strings.TrimSpace(req.Goal)
 	if goal == "" {
 		return http.StatusBadRequest, map[string]any{"error": "goal is required"}
@@ -626,6 +636,11 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 	}
 	if kind == focuspipeline.KindRelease && tpl.ID != focuspipeline.DevTemplateID {
 		return http.StatusBadRequest, map[string]any{"error": "a release runs the development template"}
+	}
+	checker := ""
+	if req.e2eAuto && kind != focuspipeline.KindRelease && focuspipeline.TemplateTakesDelegatedChecks(tpl) {
+		checker = a.driver.availableChecker()
+		req.E2E = checker != ""
 	}
 	checks, err := focuspipeline.CleanPinnedChecks(req.Checks, req.E2E)
 	if err != nil {
@@ -714,6 +729,7 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 		p = focuspipeline.SetWorktreeBase(p, worktreeNoticeResult.Base.Fallback, a.now())
 	}
 	p.E2E = req.E2E
+	p.E2EChecker = checker
 	p.SecondOpinion = secondOpinion
 	p.ExecTier = execTier
 	p.Harness, p.HarnessFrom = harness, req.harnessFrom
