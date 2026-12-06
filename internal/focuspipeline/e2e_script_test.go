@@ -1,6 +1,7 @@
 package focuspipeline
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -145,7 +146,7 @@ func TestTrustedE2EScriptsKeepsOnlyAccepted(t *testing.T) {
 }
 
 func TestE2EScriptLedger(t *testing.T) {
-	lib, err := OpenHarnessLibrary(t.TempDir(), "/repo/app")
+	lib, err := OpenHarnessLibrary(t.TempDir(), filepath.Join(t.TempDir(), "app")) // absolute on every OS
 	if err != nil {
 		t.Fatal(err)
 	}
