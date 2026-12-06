@@ -26,26 +26,12 @@ func Check(command, cwd string) (reason string, blocked bool) {
 	if strings.TrimSpace(command) == "" {
 		return "", false
 	}
-	file, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(command), "")
+	file, err := parse(command)
 	if err != nil {
 		return "", false
 	}
-	syntax.Walk(file, func(n syntax.Node) bool {
-		if blocked {
-			return false
-		}
-		stmt, ok := n.(*syntax.Stmt)
-		if !ok {
-			return true
-		}
-		if why := checkStmt(stmt); why != "" {
-			reason, blocked = why, true
-			return false
-		}
-		return true
-	})
-	if blocked {
-		return reason, true
+	if why := checkFile(file, 0); why != "" {
+		return why, true
 	}
 	if why := checkLeadingCD(file, cwd); why != "" {
 		return why, true
@@ -53,17 +39,45 @@ func Check(command, cwd string) (reason string, blocked bool) {
 	return "", false
 }
 
-func checkStmt(stmt *syntax.Stmt) string {
+func parse(command string) (*syntax.File, error) {
+	return syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(command), "")
+}
+
+// maxShellNesting bounds how many `sh -c` layers are read.
+const maxShellNesting = 3
+
+// checkFile walks every statement and pipeline of a parsed command. depth
+// counts the `sh -c` layers already opened.
+func checkFile(file *syntax.File, depth int) (reason string) {
+	syntax.Walk(file, func(n syntax.Node) bool {
+		if reason != "" {
+			return false
+		}
+		switch n := n.(type) {
+		case *syntax.Stmt:
+			reason = checkStmt(n, depth)
+		case *syntax.BinaryCmd:
+			if n.Op == syntax.Pipe || n.Op == syntax.PipeAll {
+				reason = checkPipe(n)
+			}
+		}
+		return reason == ""
+	})
+	return reason
+}
+
+func checkStmt(stmt *syntax.Stmt, depth int) string {
 	call, ok := stmt.Cmd.(*syntax.CallExpr)
 	if !ok || len(call.Args) == 0 {
 		return ""
 	}
-	name, ok := literal(call.Args[0])
+	base, args, ok := unwrapCommand(call.Args)
 	if !ok {
 		return ""
 	}
-	base := filepath.Base(name)
-	args := call.Args[1:]
+	if isShell(base) {
+		return checkShellScript(args, depth)
+	}
 	switch base {
 	case "sed", "gsed":
 		if sedInPlace(args) {
@@ -280,11 +294,8 @@ func inlineScript(stmt *syntax.Stmt, base string, args []*syntax.Word) (string, 
 			return source(args[i+1]), true
 		}
 	}
-	pos := positional(args)
-	if len(pos) > 0 {
-		if v, ok := literal(pos[0]); !ok || v != "-" {
-			return "", false
-		}
+	if !readsScriptFromStdin(args) {
+		return "", false
 	}
 	for _, r := range stmt.Redirs {
 		if (r.Op == syntax.Hdoc || r.Op == syntax.DashHdoc) && r.Hdoc != nil {
@@ -295,6 +306,18 @@ func inlineScript(stmt *syntax.Stmt, base string, args []*syntax.Word) (string, 
 		}
 	}
 	return "", false
+}
+
+// readsScriptFromStdin reports whether an interpreter called without an
+// inline script flag takes its script from stdin: no script file argument,
+// or `-` or /dev/stdin in its place.
+func readsScriptFromStdin(args []*syntax.Word) bool {
+	pos := positional(args)
+	if len(pos) == 0 {
+		return true
+	}
+	v, ok := literal(pos[0])
+	return ok && (v == "-" || v == "/dev/stdin")
 }
 
 // literal returns a word's value when it has no expansion.
