@@ -355,6 +355,15 @@ type Pipeline struct {
 	// shell commands in verify are the checks; a plan's end-to-end fields
 	// are dropped and never run.
 	E2E bool `json:"e2e_enabled,omitempty"`
+	// E2EChecker is the checker a pipeline's delegated end-to-end checks
+	// go to first (e2e_delegated.go): CheckerAside or CheckerClaudeChrome,
+	// chosen by the server when the pipeline was created. Empty on every
+	// pipeline that never asked for delegated checks, which keep the
+	// computer_use path above.
+	E2EChecker string `json:"e2e_checker,omitempty"`
+	// E2ESkipped are the stages a person let go on without their delegated
+	// checks after the checker gave no answer (GateSkipCheck).
+	E2ESkipped []StageID `json:"e2e_skipped,omitempty"`
 	// GoalMode is the pipeline's goal mode (goal.go): the server decides
 	// every gate itself and pushes the pipeline to its end.
 	GoalMode *GoalMode `json:"goal_mode,omitempty"`
@@ -613,6 +622,7 @@ func (p Pipeline) clone() Pipeline {
 	out.QueuedNotes = append([]QueuedNote(nil), p.QueuedNotes...)
 	out.Said = append([]SaidNote(nil), p.Said...)
 	out.Criticals = append([]CriticalMark(nil), p.Criticals...)
+	out.E2ESkipped = append([]StageID(nil), p.E2ESkipped...)
 	if p.LastChecks != nil {
 		lc := *p.LastChecks
 		lc.Results = append([]HandoffCheck(nil), p.LastChecks.Results...)

@@ -755,8 +755,14 @@ func appendClaudeCodeHarnessArgs(args []string, options *ClaudeCodeHarnessOption
 	if options.StrictMCP {
 		args = append(args, "--strict-mcp-config")
 	}
+	if options.DisableChrome && options.EnableChrome {
+		return nil, fmt.Errorf("harness cannot both enable and disable Chrome")
+	}
 	if options.DisableChrome {
 		args = append(args, "--no-chrome")
+	}
+	if options.EnableChrome {
+		args = append(args, "--chrome")
 	}
 	tools, err := normalizedClaudeCodeRules(options.Tools)
 	if err != nil {

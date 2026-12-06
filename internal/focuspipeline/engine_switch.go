@@ -93,7 +93,7 @@ func engineFailureReason(p Pipeline, step GoalStep) string {
 		return ""
 	}
 	fact := p.openBlockedFact()
-	if fact.UsageLimit || fact.BotUnavailable || fact.BotSessionMissing != "" || (fact.Failure != nil && fact.Failure.E2E) {
+	if fact.UsageLimit || fact.BotUnavailable || fact.BotSessionMissing != "" || fact.Reason == BlockedCheckerIncomplete || (fact.Failure != nil && fact.Failure.E2E && !p.DelegatedE2E()) {
 		return ""
 	}
 	switch {

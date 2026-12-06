@@ -34,6 +34,9 @@ type CheckResult struct {
 	Reason string
 	// Transcript is the agent's output without terminal colors.
 	Transcript string
+	// Steps is what a delegated run printed to stderr — the session, the
+	// agent's thinking and tool calls — bounded (VerifyIncognito).
+	Steps string
 }
 
 // LocalStartURL validates a check's start page. Verification runs with no

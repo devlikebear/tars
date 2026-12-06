@@ -2562,7 +2562,7 @@ export type FocusCardKind = 'gate' | 'decision' | 'finding' | 'failure' | 'repor
 export type FocusCardState = 'unseen' | 'seen' | 'decided'
 export type FocusGate = '' | 'plan' | 'triage' | 'pr' | 'merge' | 'blocked'
 // retry and instruct answer only the blocked gate.
-export type FocusGateAction = 'approve' | 'request_changes' | 'stop' | 'retry' | 'instruct'
+export type FocusGateAction = 'approve' | 'request_changes' | 'stop' | 'retry' | 'instruct' | 'skip_check'
 
 export type FocusStage = {
   id: FocusStageId

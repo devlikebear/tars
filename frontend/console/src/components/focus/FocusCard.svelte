@@ -175,6 +175,8 @@
         return $t.focus.gate.blockedReason.repeated
       case 'no_progress':
         return $t.focus.gate.blockedReason.no_progress
+      case 'checker_incomplete':
+        return $t.focus.gate.blockedReason.checker_incomplete
       case 'pr_missing':
       case 'pr_closed':
       case 'not_merged':
@@ -229,6 +231,8 @@
         return $t.focus.gate.retry
       case 'instruct':
         return $t.focus.gate.instruct
+      case 'skip_check':
+        return $t.focus.gate.skipCheck
       case 'acknowledged':
         return $t.focus.card.acknowledged
       case 'fix':
@@ -298,6 +302,9 @@
             <div class="actions">
               <button type="button" class="btn btn-primary" disabled={busy} onclick={() => onGate('blocked', 'retry')} data-testid="focus-blocked-retry">{$t.focus.gate.retry}</button>
               <button type="button" class="btn btn-secondary" disabled={busy} onclick={() => { asking = true }} data-testid="focus-blocked-instruct">{$t.focus.gate.instruct}</button>
+              {#if b.reason === 'checker_incomplete'}
+                <button type="button" class="btn btn-secondary" disabled={busy} onclick={() => onGate('blocked', 'skip_check')} data-testid="focus-blocked-skip-check">{$t.focus.gate.skipCheck}</button>
+              {/if}
               <button type="button" class="btn btn-danger" disabled={busy} onclick={() => onGate('blocked', 'stop')}>{$t.focus.gate.stop}</button>
             </div>
             {#if b.bot_session_missing && onFresh}
@@ -368,6 +375,7 @@
         {/if}
         {#if f?.file}<span class="mono" data-content data-testid="focus-finding-loc">{f.file}{f.line ? `:${f.line}` : ''}</span>{/if}
         {#if f?.source === 'developer'}<span class="badge badge-accent" data-testid="focus-finding-developer">{$t.focus.finding.fromDeveloper}</span>{/if}
+        {#if f?.source === 'e2e'}<span class="badge badge-accent" data-testid="focus-finding-e2e">{$t.focus.finding.fromE2E}</span>{/if}
         {#if findingReviewBadges(f).secondOpinion}<span class="badge badge-accent" data-testid="focus-finding-second-opinion">{$t.focus.finding.fromSecondOpinion}</span>{/if}
         {#if findingReviewBadges(f).confirmed}<span class="badge badge-accent" data-testid="focus-finding-confirmed">{$t.focus.finding.confirmedBySecondOpinion}</span>{/if}
       </p>

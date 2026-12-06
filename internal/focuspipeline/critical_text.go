@@ -123,6 +123,8 @@ func criticalWhy(c Critical, ko bool) string {
 		return pick(ko, "The step fails on the second engine too", "두 번째 엔진에서도 이 단계가 실패함")
 	case GoalEndE2EFailed:
 		return fmt.Sprintf(pick(ko, "An end-to-end check fails: %s", "종단 검증이 실패함: %s"), orDash(clip(c.Command, criticalQuoteMax)))
+	case GoalEndCheckerIncomplete:
+		return fmt.Sprintf(pick(ko, "No checker gave an end-to-end verdict: %s", "종단 검증 검사자가 판정을 내지 못함: %s"), orDash(quote))
 	case GoalEndRepeatedQuestion:
 		return fmt.Sprintf(pick(ko, "The same question was asked again: %s", "같은 질문을 다시 물음: %s"), orDash(quote))
 	case GoalEndPRClosed:
@@ -217,6 +219,8 @@ func criticalLabel(c Critical, action string, ko bool) string {
 		return pick(ko, "Allow once", "이번만 허용")
 	case CriticalNotSecret:
 		return pick(ko, "Not a secret", "비밀 아님")
+	case CriticalSkipCheck:
+		return pick(ko, "Go on without it", "검사 없이 계속")
 	case CriticalStop:
 		if c.Kind == CriticalPRClosed {
 			return pick(ko, "End the task", "여기서 끝냄")
@@ -232,6 +236,8 @@ func criticalLabel(c Critical, action string, ko bool) string {
 			return pick(ko, "Continue", "계속")
 		case CriticalSecret:
 			return pick(ko, "Remove it, go on", "지우고 계속")
+		case CriticalChecker:
+			return pick(ko, "Check again", "다시 검사")
 		case CriticalIrreversible:
 			if c.CriticalTakes(CriticalAllowOnce) {
 				return pick(ko, "Don't, keep going", "하지 말고 계속")

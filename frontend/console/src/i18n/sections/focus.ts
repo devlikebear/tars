@@ -125,6 +125,8 @@ export const focusEn = {
       },
     },
     e2e: 'End-to-end goals: let TARS check the running app',
+    screenChecks: 'Check web screens in a private browser',
+    screenChecksHint: 'When the task changes a web screen and a checker is installed (Aside, or Claude Code with Chrome), the plan may add @Browser goals that a separate checker runs in a private window against the local app. A failed check becomes a finding the team must fix. Turn off to rely on the plan\'s shell commands.',
     e2eHint: 'Off, the plan\'s shell commands are the only checks. On, the plan may add plain-language goals that TARS drives on this desktop after them: each one calls the model step by step, takes over the named app\'s window, and can read text and controls but not images or video. A web app can use an @Browser goal instead: it runs in your Aside browser, which sees the rendered page, images included.',
     secondOpinion: 'Second opinion review: another tier reviews too',
     secondOpinionHint: 'The first round of each review stage is reviewed once more, read-only, on the tier below, without seeing the first review\'s findings. Its findings join the same triage. One more review turn per review stage.',
@@ -379,6 +381,7 @@ export const focusEn = {
       reviewLimit: (iteration: number, limit: number) => `Review round ${iteration} of ${limit} still needed fixes or failed verification.`,
       repeated: 'The same verification failure came back twice in a row.',
       no_progress: 'Verification passes, but the reports never said every task is done.',
+      checker_incomplete: 'No end-to-end checker gave a verdict, after retries and every installed checker. Check again, or go on without the check for this step.',
       interrupted: 'The server stopped while this turn was owed. Retry sends it.',
       interruptedVerify: 'The server stopped while verification ran. Retry runs it again.',
       interruptedSecondOpinion: 'The server stopped while the second opinion review ran. Retry runs it again.',
@@ -393,6 +396,7 @@ export const focusEn = {
     interruptedTitle: 'Pipeline interrupted',
     turnFailedTitle: 'Turn failed',
     retry: 'Try once more',
+    skipCheck: 'Go on without the check',
     instruct: 'Give an instruction',
     instructPlaceholder: 'What should the agent do differently?',
     instructReviewHint: 'This note becomes a fix turn. If the agent changes nothing in the repository, the server treats the round as nothing fixed: once verification passes, the review stage ends instead of blocking again.',
@@ -413,6 +417,7 @@ export const focusEn = {
     triage: (decided: number, total: number) => `${decided} / ${total} decided`,
     fromDeveloper: 'added by you',
     fromSecondOpinion: 'second opinion',
+    fromE2E: 'end-to-end check',
     confirmedBySecondOpinion: 'both reviews',
   },
   addFinding: {
@@ -709,6 +714,8 @@ export const focusEn = {
         critical: 'Stopped to ask you',
         no_progress_retries: 'Retried with nothing changed',
         engine_switched: 'Switched engines',
+        e2e_finding: 'End-to-end check failed',
+        e2e_no_verdict: 'No end-to-end verdict'
       } as Record<string, string>,
     },
     handEdit: {
@@ -895,6 +902,8 @@ export const focusKo: FocusTranslations = {
       },
     },
     e2e: '종단 검증: 실행 중인 앱을 TARS가 확인',
+    screenChecks: '비공개 브라우저로 웹 화면 확인',
+    screenChecksHint: '작업이 웹 화면을 바꾸고 검사자(Aside, 또는 Chrome을 쓰는 Claude Code)가 설치되어 있으면, 계획에 @Browser 목표를 넣을 수 있고 별도 검사자가 비공개 창에서 로컬 앱을 확인합니다. 실패한 검사는 팀이 고쳐야 할 지적이 됩니다. 끄면 계획의 셸 명령만으로 검증합니다.',
     e2eHint: '끄면 계획의 셸 명령만으로 검증합니다. 켜면 계획에 자연어 목표를 넣을 수 있고, TARS가 셸 명령 뒤에 이 데스크톱에서 직접 조작해 확인합니다. 목표마다 단계별로 모델을 호출하고, 지정한 앱의 창을 조작하며, 글자와 컨트롤은 읽지만 이미지나 영상 내용은 볼 수 없습니다. 웹 앱은 대신 @Browser 목표를 쓸 수 있고, 이 목표는 Aside 브라우저에서 돌아 이미지를 포함한 화면을 봅니다.',
     secondOpinion: '세컨드 오피니언 리뷰: 다른 tier가 한 번 더 리뷰',
     secondOpinionHint: '리뷰 단계마다 첫 라운드를 아래 tier가 읽기 전용으로 한 번 더 리뷰합니다. 첫 리뷰의 지적은 보지 않고, 그 지적은 같은 triage에 함께 나옵니다. 리뷰 단계마다 리뷰 턴이 한 번 늘어납니다.',
@@ -1145,6 +1154,7 @@ export const focusKo: FocusTranslations = {
       reviewLimit: (iteration: number, limit: number) => `리뷰 ${limit}회 중 ${iteration}회차에도 고칠 것이 남았거나 검증이 실패했습니다.`,
       repeated: '같은 검증 실패가 연달아 두 번 나왔습니다.',
       no_progress: '검증은 통과하지만 모든 할 일을 끝냈다는 보고가 없었습니다.',
+      checker_incomplete: '재시도하고 설치된 검사자를 모두 써 봤지만 종단 검증 판정이 나오지 않았습니다. 다시 검사하거나 이 단계에서는 검사 없이 계속하세요.',
       interrupted: '보내야 할 턴이 남은 채로 서버가 멈췄습니다. 다시 시도하면 그 턴을 보냅니다.',
       interruptedVerify: '검증 중에 서버가 멈췄습니다. 다시 시도하면 검증을 다시 돌립니다.',
       interruptedSecondOpinion: '세컨드 오피니언 리뷰 중에 서버가 멈췄습니다. 다시 시도하면 다시 돌립니다.',
@@ -1159,6 +1169,7 @@ export const focusKo: FocusTranslations = {
     interruptedTitle: '파이프라인 중단됨',
     turnFailedTitle: '턴 실패',
     retry: '한 번 더 시도',
+    skipCheck: '검사 없이 계속',
     instruct: '지시하기',
     instructPlaceholder: '에이전트가 무엇을 다르게 해야 하나요?',
     instructReviewHint: '이 지시는 수정 턴으로 처리됩니다. 에이전트가 저장소를 실제로 바꾸지 않으면 서버는 이번 라운드를 아무것도 고치지 않은 것으로 보고, 검증이 통과하는 즉시 다시 막히는 대신 리뷰 단계를 끝냅니다.',
@@ -1179,6 +1190,7 @@ export const focusKo: FocusTranslations = {
     triage: (decided: number, total: number) => `${total}개 중 ${decided}개 결정`,
     fromDeveloper: '직접 추가',
     fromSecondOpinion: '세컨드 오피니언',
+    fromE2E: '종단 검증',
     confirmedBySecondOpinion: '두 리뷰 모두 지적',
   },
   addFinding: {
@@ -1475,6 +1487,8 @@ export const focusKo: FocusTranslations = {
         critical: '멈춰서 물음',
         no_progress_retries: '바뀐 것 없는 재시도',
         engine_switched: '엔진 전환',
+        e2e_finding: '종단 검증 실패',
+        e2e_no_verdict: '종단 검증 판정 없음'
       } as Record<string, string>,
     },
     handEdit: {

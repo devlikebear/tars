@@ -334,9 +334,13 @@ type ClaudeCodeHarnessOptions struct {
 	// MCP servers given with --mcp-config, so an embedding app can switch the
 	// person's own setup off while still handing Claude Code its own tools;
 	// pair it with StrictMCP to drop every other MCP configuration.
-	Restricted         bool
-	StrictMCP          bool
-	DisableChrome      bool
+	Restricted    bool
+	StrictMCP     bool
+	DisableChrome bool
+	// EnableChrome passes --chrome: Claude in Chrome, the person's own
+	// signed-in browser. Only a delegated end-to-end check sets it, and
+	// never together with DisableChrome.
+	EnableChrome       bool
 	IsolateEnvironment bool
 	Tools              []string
 	AllowedTools       []string

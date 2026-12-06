@@ -60,11 +60,17 @@ type focusDriver struct {
 	verify   focusVerifier
 	// e2e runs one of the plan's end-to-end items through computer use
 	// (focus_e2e.go); nil only in a test that never calls bind.
-	e2e      focusE2ERunner
-	feeds    *chatTurnFeeds
-	activity *chatActivity
-	cancels  *chatCancelRegistry
-	qaTurn   focusQATurnRunner
+	e2e focusE2ERunner
+	// delegatedE2E runs the end-to-end goals of a pipeline whose checks go
+	// to a checker (focus_e2e_delegated.go); nil falls back to e2e.
+	delegatedE2E focusE2ERunner
+	// e2eCheckers names the checker a new pipeline's delegated checks go
+	// to first, "" when none is installed; nil offers none.
+	e2eCheckers func() string
+	feeds       *chatTurnFeeds
+	activity    *chatActivity
+	cancels     *chatCancelRegistry
+	qaTurn      focusQATurnRunner
 	// secondOpinionTurn runs a second opinion review turn
 	// (focus_second_opinion.go); secondOpinionTiers checks its tier against
 	// the configuration. Without both, pipelines cannot opt in.
@@ -820,8 +826,12 @@ func (d *focusDriver) runVerification(run *focusRun, log zerolog.Logger) (focusp
 			if !v.Passed {
 				break
 			}
+			runner := d.e2e
+			if p.DelegatedE2E() && d.delegatedE2E != nil {
+				runner = d.delegatedE2E
+			}
 			if !runOne(goal, func() (focuspipeline.VerificationResult, error) {
-				return d.e2e(run.ctx, run.sessionID, goal)
+				return runner(run.ctx, run.sessionID, goal)
 			}) {
 				return none, true
 			}
@@ -881,7 +891,7 @@ func focusVerifyCommands(p focuspipeline.Pipeline) (verify, e2e []string) {
 		return nil, nil
 	}
 	verify = cleanedCommands(p.Plan.Verify)
-	if p.E2E && p.CurrentKind() == focuspipeline.StageReview {
+	if p.E2E && p.CurrentKind() == focuspipeline.StageReview && !p.E2ESkippedHere() {
 		e2e = cleanedCommands(p.Plan.E2E)
 	}
 	return verify, e2e
