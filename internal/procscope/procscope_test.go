@@ -71,7 +71,7 @@ func TestGrowFollowsParentsAndGroupsButNotReusedPIDs(t *testing.T) {
 		400: {pid: 400, ppid: 100, pgid: 100, start: "i"}, // protected
 	}
 	members := map[int]string{100: "a", 300: "old"}
-	grow(members, table, map[int]bool{400: true})
+	settle(members, table, map[int]bool{400: true})
 	for _, pid := range []int{100, 101, 102, 103, 104} {
 		if _, ok := members[pid]; !ok {
 			t.Errorf("pid %d not in scope", pid)
@@ -84,7 +84,7 @@ func TestGrowFollowsParentsAndGroupsButNotReusedPIDs(t *testing.T) {
 	}
 	// An exited member still owns what it left behind in its group.
 	members = map[int]string{500: "z"}
-	grow(members, map[int]proc{501: {pid: 501, ppid: 1, pgid: 500, start: "y"}}, nil)
+	settle(members, map[int]proc{501: {pid: 501, ppid: 1, pgid: 500, start: "y"}}, nil)
 	if _, ok := members[501]; !ok {
 		t.Fatal("orphan of an exited group leader not found")
 	}
@@ -92,7 +92,7 @@ func TestGrowFollowsParentsAndGroupsButNotReusedPIDs(t *testing.T) {
 	// process running under that pid now reused it: neither its children
 	// nor its group join the scope.
 	members = map[int]string{600: ""}
-	grow(members, map[int]proc{
+	settle(members, map[int]proc{
 		600: {pid: 600, ppid: 1, pgid: 600, start: "reused"},
 		601: {pid: 601, ppid: 600, pgid: 601, start: "child"},
 		602: {pid: 602, ppid: 1, pgid: 600, start: "group"},
@@ -104,8 +104,62 @@ func TestGrowFollowsParentsAndGroupsButNotReusedPIDs(t *testing.T) {
 	}
 	// While it is gone, what it left in its group is still the scope's.
 	members = map[int]string{700: ""}
-	grow(members, map[int]proc{701: {pid: 701, ppid: 1, pgid: 700, start: "left"}}, nil)
+	settle(members, map[int]proc{701: {pid: 701, ppid: 1, pgid: 700, start: "left"}}, nil)
 	if _, ok := members[701]; !ok {
 		t.Fatal("orphan of a member gone before it was added not found")
+	}
+}
+
+// settle is one look's work on a table: expire, then grow.
+func settle(members map[int]string, table map[int]proc, protected map[int]bool) map[int]bool {
+	expired := map[int]bool{}
+	expire(members, expired, table)
+	grow(members, expired, table, protected)
+	return expired
+}
+
+// A dead member vouches for its group only while every look still finds the
+// group (or a child of it): once a look finds it empty, the pid may be
+// reused, and a later group with that id is someone else's.
+func TestExpireEndsADeadMembersVouchingOnceItsGroupIsGone(t *testing.T) {
+	members := map[int]string{100: "shell"}
+	expired := map[int]bool{}
+	look := func(table map[int]proc) {
+		expire(members, expired, table)
+		grow(members, expired, table, nil)
+	}
+
+	// The shell exits; what it backgrounded is still in its group.
+	look(map[int]proc{101: {pid: 101, ppid: 1, pgid: 100, start: "bg"}})
+	if _, ok := members[101]; !ok || expired[100] {
+		t.Fatalf("what the shell left in its group: members %v expired %v", members, expired)
+	}
+	// The group stays alive through another process: still the shell's.
+	look(map[int]proc{
+		101: {pid: 101, ppid: 1, pgid: 100, start: "bg"},
+		102: {pid: 102, ppid: 1, pgid: 100, start: "bg2"},
+	})
+	if _, ok := members[102]; !ok || expired[100] {
+		t.Fatal("a process in the still-living group did not join")
+	}
+	// The group empties: the shell vouches for nothing from now on.
+	look(map[int]proc{})
+	if !expired[100] {
+		t.Fatal("a dead member with an empty group did not expire")
+	}
+	// Pid 100 comes back as a user's group leader, which starts a child and
+	// exits: the child is in group 100 but is not the turn's.
+	look(map[int]proc{300: {pid: 300, ppid: 1, pgid: 100, start: "later"}})
+	if _, ok := members[300]; ok {
+		t.Fatal("a process in a group that reused an expired member's pid joined")
+	}
+	// A member running under another start time was reused: expired too.
+	members[200], members[201] = "old", ""
+	look(map[int]proc{
+		200: {pid: 200, ppid: 1, pgid: 200, start: "new"},
+		201: {pid: 201, ppid: 1, pgid: 201, start: "any"},
+	})
+	if !expired[200] || !expired[201] {
+		t.Fatalf("reused running members not expired: %v", expired)
 	}
 }

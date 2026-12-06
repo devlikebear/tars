@@ -4,6 +4,7 @@ package procscope
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -28,6 +29,21 @@ func (s *Scope) Env() string {
 		return ""
 	}
 	return EnvKey + "=" + s.token
+}
+
+// JoinEnv is nil on Windows: there is no join socket.
+func (s *Scope) JoinEnv() []string { return nil }
+
+// ShellPrefixScript is "" on Windows: there is no join socket.
+func (s *Scope) ShellPrefixScript([]string) string { return "" }
+
+// Join does nothing on Windows.
+func Join(context.Context, string) error { return nil }
+
+// RunShellPrefix is never configured on Windows (no claude-code-cli shell
+// prefix is set there).
+func RunShellPrefix([]string) error {
+	return errors.New("procscope: shell prefix is not supported on Windows")
 }
 
 // Add does nothing on Windows.

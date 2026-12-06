@@ -43,6 +43,7 @@ func TestTurnScopeStopsWhatTheCLILeftRunning(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("CLAUDE_CODE_CLI_PATH", cli)
+	t.Setenv(claudeCodeShellPrefixKey, "")
 
 	outside := exec.Command("sleep", "300")
 	if err := outside.Start(); err != nil {
@@ -57,7 +58,9 @@ func TestTurnScopeStopsWhatTheCLILeftRunning(t *testing.T) {
 	bridge := openToolBridge(context.Background(), toolBridgeRun{provider: "claude-code-cli", logger: zerolog.Nop()})
 	var runOptions agent.RunOptions
 	bridge.apply(&runOptions)
-	if len(runOptions.ClaudeCodeEnv) != 1 || !strings.HasPrefix(runOptions.ClaudeCodeEnv[0], "TARS_PROC_SCOPE=") || runOptions.OnProcessStart == nil {
+	// The marker, then the join socket and the shell prefix
+	// (claudeCodeShellPrefixEnv), which this stand-in does not use.
+	if len(runOptions.ClaudeCodeEnv) != 3 || !strings.HasPrefix(runOptions.ClaudeCodeEnv[0], "TARS_PROC_SCOPE=") || runOptions.OnProcessStart == nil {
 		t.Fatalf("run options = env %v, hook set %v", runOptions.ClaudeCodeEnv, runOptions.OnProcessStart != nil)
 	}
 	if _, err := client.Chat(context.Background(), []llm.ChatMessage{{Role: "user", Content: "start a server"}},
