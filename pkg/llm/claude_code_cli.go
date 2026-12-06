@@ -348,27 +348,33 @@ func (c *ClaudeCodeCLIClient) runOnce(ctx context.Context, args []string, dir st
 		return ChatResponse{}, newProviderError(claudeCodeCLIProviderLabel, "request", fmt.Errorf("start cli: %w", err))
 	}
 
-	resp, parseErr := parseClaudeCodeCLIStream(stdout, opts, claudeCodeStreamHooks{activity: clock.touch})
+	resp, parseErr := parseClaudeCodeCLIStream(stdout, opts, claudeCodeStreamHooks{
+		activity: clock.touch,
+		event:    clock.observe,
+	})
 	waitErr := cmd.Wait()
-	return finishClaudeCodeCLIRun(ctx, clock.idle, stderr.String(), resp, parseErr, waitErr)
+	clock.forgetBackground()
+	return finishClaudeCodeCLIRun(ctx, clock.timeoutDetail(), stderr.String(), resp, parseErr, waitErr)
 }
 
 // finishClaudeCodeCLIRun turns a finished process into the turn's outcome,
 // ranking the failure causes so the most specific one is reported. A failed
 // run keeps the stream's session ID (and nothing else) on the response.
-func finishClaudeCodeCLIRun(ctx context.Context, idle time.Duration, stderr string, resp ChatResponse, parseErr, waitErr error) (ChatResponse, error) {
-	if err := claudeCodeCLIRunError(ctx, idle, stderr, parseErr, waitErr); err != nil {
+// timeout is the clock's account of the limit that fired
+// (claudeCodeTurnClock.timeoutDetail), used only when the run timed out.
+func finishClaudeCodeCLIRun(ctx context.Context, timeout string, stderr string, resp ChatResponse, parseErr, waitErr error) (ChatResponse, error) {
+	if err := claudeCodeCLIRunError(ctx, timeout, stderr, parseErr, waitErr); err != nil {
 		return ChatResponse{SessionID: resp.SessionID, Usage: resp.Usage, spentByModel: resp.spentByModel}, err
 	}
 	return resp, nil
 }
 
-func claudeCodeCLIRunError(ctx context.Context, idle time.Duration, stderr string, parseErr, waitErr error) error {
+func claudeCodeCLIRunError(ctx context.Context, timeout string, stderr string, parseErr, waitErr error) error {
 	// An idle kill surfaces as a process/stream error; report it as a
 	// timeout so callers (and the retry policy) can tell it apart from a
 	// transient crash, and say it was silence, not total run time.
 	if errors.Is(context.Cause(ctx), context.DeadlineExceeded) {
-		return newProviderError(claudeCodeCLIProviderLabel, "request", fmt.Errorf("cli timed out: no output for %s", idle))
+		return newProviderError(claudeCodeCLIProviderLabel, "request", fmt.Errorf("cli timed out: %s", timeout))
 	}
 	errText := strings.TrimSpace(stderr)
 	// Checked before the stream error: a missing session prints nothing to
