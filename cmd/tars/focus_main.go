@@ -31,7 +31,11 @@ func newFocusCommand(stderr io.Writer) *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return focusPrePush(cmd.Context(), cmd.InOrStdin(), stderr, args[0], ".", os.Getenv(focusprobe.HookEnvMarks), os.Getenv(focusprobe.HookEnvAllow), time.Now())
+			url := ""
+			if len(args) > 1 {
+				url = args[1]
+			}
+			return focusPrePush(cmd.Context(), cmd.InOrStdin(), stderr, args[0], url, ".", os.Getenv(focusprobe.HookEnvMarks), os.Getenv(focusprobe.HookEnvAllow), time.Now())
 		},
 	})
 	return cmd
@@ -41,9 +45,11 @@ func newFocusCommand(stderr io.Writer) *cobra.Command {
 var errPushRefused = fmt.Errorf("push refused")
 
 // focusPrePush reads git's ref lines, refuses the irreversible ones and
-// leaves its marks for the server. It refuses (fails closed) when it cannot
-// leave them: a push nobody would hear about must not go through.
-func focusPrePush(ctx context.Context, stdin io.Reader, stderr io.Writer, remote, dir, marks, allow string, now time.Time) error {
+// leaves its marks for the server, with the checkout that pushed and the
+// remote's URL so the server can tell its session's pushes from others.
+// It refuses (fails closed) when it cannot leave them: a push nobody would
+// hear about must not go through.
+func focusPrePush(ctx context.Context, stdin io.Reader, stderr io.Writer, remote, url, dir, marks, allow string, now time.Time) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -66,7 +72,8 @@ func focusPrePush(ctx context.Context, stdin io.Reader, stderr io.Writer, remote
 		}
 		return nil
 	}
-	if err := focusprobe.WritePushMarks(marks, refused, rewrites, now); err != nil {
+	origin := focusprobe.PushOrigin{Repo: focusprobe.RepoTopLevel(ctx, dir), URL: url}
+	if err := focusprobe.WritePushMarksFrom(marks, origin, refused, rewrites, now); err != nil {
 		fprintln(stderr, "TARS: could not record this push; push refused.")
 		return errPushRefused
 	}
