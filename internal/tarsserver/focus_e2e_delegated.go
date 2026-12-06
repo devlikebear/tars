@@ -190,7 +190,7 @@ func claudeChromeDelegatedCheck(turn claudeChromeTurn) delegatedCheckFunc {
 		if err != nil {
 			return aside.CheckResult{}, err
 		}
-		defer os.RemoveAll(dir)
+		defer func() { _ = os.RemoveAll(dir) }()
 		resp, err := turn(ctx, dir, aside.CheckPrompt(check, u.Scheme+"://"+u.Host))
 		if errors.Is(err, aside.ErrNotFound) {
 			return aside.CheckResult{}, err
