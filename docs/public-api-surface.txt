@@ -54,6 +54,7 @@ pkg/agentloop field RunOptions.ClaudeCodeSkills
 pkg/agentloop field RunOptions.ClaudeCodeTurnHold
 pkg/agentloop field RunOptions.MaxIterations
 pkg/agentloop field RunOptions.OnDelta
+pkg/agentloop field RunOptions.OnProcessStart
 pkg/agentloop field RunOptions.OnReasoningDelta
 pkg/agentloop field RunOptions.OnTurnEnd
 pkg/agentloop field RunOptions.PersistUpstreamSession
@@ -168,6 +169,7 @@ pkg/llm field ChatOptions.ClaudeCodePermissionMode
 pkg/llm field ChatOptions.ClaudeCodeSkills
 pkg/llm field ChatOptions.ClaudeCodeTurnHold
 pkg/llm field ChatOptions.OnDelta
+pkg/llm field ChatOptions.OnProcessStart
 pkg/llm field ChatOptions.OnProviderTool
 pkg/llm field ChatOptions.OnReasoningDelta
 pkg/llm field ChatOptions.OnToolCallStart

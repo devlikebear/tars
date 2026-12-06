@@ -12,6 +12,7 @@ import (
 	"github.com/devlikebear/tars/internal/focuspipeline"
 	"github.com/devlikebear/tars/internal/focusprobe"
 	"github.com/devlikebear/tars/internal/ops"
+	"github.com/devlikebear/tars/internal/procscope"
 	"github.com/devlikebear/tars/internal/serverauth"
 	"github.com/devlikebear/tars/internal/session"
 	"github.com/devlikebear/tars/internal/usage"
@@ -371,17 +372,7 @@ func (d *focusDriver) bind(deps chatHandlerDeps) {
 		resp, err := runServerChatTurnAs(ctx, deps, sessionID, prompt, "", chatTurnOrigin{unattended: focusSecondOpinionSource, readOnly: true})
 		return resp.Message.Content, err
 	}
-	d.verify = func(ctx context.Context, sessionID, command string) (focuspipeline.VerificationResult, error) {
-		results, _, err := runTaskVerificationCommands(ctx, deps.store, sessionID, "", []string{command}, focusVerifyTimeout, focusprobe.FailureExcerpt)
-		if err != nil || len(results) == 0 {
-			return focuspipeline.VerificationResult{Command: command}, err
-		}
-		r := results[0]
-		return focuspipeline.VerificationResult{
-			Command: command, ExitCode: r.ExitCode, TimedOut: r.TimedOut,
-			Passed: r.Status == "passed", Excerpt: r.Output,
-		}, nil
-	}
+	d.verify = focusVerifyCommand(deps.store)
 	// Pipelines a restart left waiting on PR facts poll again.
 	if n := d.resumePRPolls(); n > 0 {
 		d.logger.Info().Int("count", n).Msg("focus: resumed PR polls")
@@ -782,6 +773,14 @@ func (d *focusDriver) runVerification(run *focusRun, log zerolog.Logger) (focusp
 	stream.feed = feed
 	stream.status("stream_open", "stream connected", "", "", "", "")
 
+	// Everything this run's commands start — an e2e_setup server, a test
+	// runner's browsers — belongs to one scope that is stopped when the run
+	// ends, after the teardown below: the setup's server must live through
+	// the goals, and nothing may outlive the run to hold its ports.
+	scope := procscope.New("focus-verify")
+	defer scope.Close(context.WithoutCancel(run.ctx), procscope.DefaultGrace)
+	verifyCtx := withVerifyScope(run.ctx, scope)
+
 	v := focuspipeline.Verification{Passed: true, Results: make([]focuspipeline.VerificationResult, 0, total), ScriptAdds: scriptAdds, ScriptRefused: scriptRefused}
 	i := 0
 	// runOne reports false on a cancelled run (verification stops there);
@@ -810,7 +809,7 @@ func (d *focusDriver) runVerification(run *focusRun, log zerolog.Logger) (focusp
 	}
 	for _, command := range verifyCmds {
 		if !runOne(command, func() (focuspipeline.VerificationResult, error) {
-			return d.verify(run.ctx, run.sessionID, command)
+			return d.verify(verifyCtx, run.sessionID, command)
 		}) {
 			return none, true
 		}
@@ -821,11 +820,11 @@ func (d *focusDriver) runVerification(run *focusRun, log zerolog.Logger) (focusp
 	// verify or setup command — it would only report on a stale screen.
 	if v.Passed && len(e2eGoals) > 0 {
 		if len(teardown) > 0 {
-			defer d.e2eTeardown(run.sessionID, teardown, log)
+			defer d.e2eTeardown(run.sessionID, teardown, scope, log)
 		}
 		for _, command := range setup {
 			if !runOne(command, func() (focuspipeline.VerificationResult, error) {
-				return d.verify(run.ctx, run.sessionID, command)
+				return d.verify(verifyCtx, run.sessionID, command)
 			}) {
 				return none, true
 			}
@@ -930,9 +929,9 @@ const focusE2ETeardownTimeout = 2 * time.Minute
 // goals, whatever their result and also when the run was cancelled — what
 // the setup launched must not outlive the check. A failing teardown is
 // logged, never a verification fact.
-func (d *focusDriver) e2eTeardown(sessionID string, commands []string, log zerolog.Logger) {
+func (d *focusDriver) e2eTeardown(sessionID string, commands []string, scope *procscope.Scope, log zerolog.Logger) {
 	for _, command := range commands {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(d.ctx), focusE2ETeardownTimeout)
+		ctx, cancel := context.WithTimeout(withVerifyScope(context.WithoutCancel(d.ctx), scope), focusE2ETeardownTimeout)
 		result, err := d.verify(ctx, sessionID, command)
 		cancel()
 		if err != nil || !result.Passed {
@@ -949,4 +948,22 @@ func cleanedCommands(list []string) []string {
 		}
 	}
 	return out
+}
+
+// focusVerifyCommand runs one verify command in the session's folder as the
+// pipeline's verification does. What it starts is stopped when it returns,
+// or added to the verification run's scope (withVerifyScope) when there is
+// one.
+func focusVerifyCommand(store *session.Store) func(ctx context.Context, sessionID, command string) (focuspipeline.VerificationResult, error) {
+	return func(ctx context.Context, sessionID, command string) (focuspipeline.VerificationResult, error) {
+		results, _, err := runTaskVerificationCommands(ctx, store, sessionID, "", []string{command}, focusVerifyTimeout, focusprobe.FailureExcerpt)
+		if err != nil || len(results) == 0 {
+			return focuspipeline.VerificationResult{Command: command}, err
+		}
+		r := results[0]
+		return focuspipeline.VerificationResult{
+			Command: command, ExitCode: r.ExitCode, TimedOut: r.TimedOut,
+			Passed: r.Status == "passed", Excerpt: r.Output,
+		}, nil
+	}
 }

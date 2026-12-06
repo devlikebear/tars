@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/devlikebear/tars/internal/procscope"
 	"github.com/devlikebear/tars/internal/proofverifier"
 	"github.com/devlikebear/tars/internal/session"
 	"github.com/devlikebear/tars/internal/workscheduler"
@@ -110,6 +111,24 @@ func runTaskVerificationCommands(ctx context.Context, store *session.Store, sess
 	return run.results, run.allPassed, nil
 }
 
+type verifyScopeKey struct{}
+
+// withVerifyScope makes the verification commands run under ctx add what
+// they start to scope, for the caller to stop (a focus verification run
+// stops its scope once the run ends). Without one, each command's leftovers
+// are stopped as soon as it returns.
+func withVerifyScope(ctx context.Context, scope *procscope.Scope) context.Context {
+	if scope == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, verifyScopeKey{}, scope)
+}
+
+func verifyScopeFrom(ctx context.Context) *procscope.Scope {
+	scope, _ := ctx.Value(verifyScopeKey{}).(*procscope.Scope)
+	return scope
+}
+
 type taskVerificationRun struct {
 	taskID    string
 	results   []taskVerificationResult
@@ -152,6 +171,7 @@ func verifySessionTask(ctx context.Context, store *session.Store, sessionID, tas
 	}
 	verifier, err := proofverifier.New(proofverifier.Options{
 		ID: "session-proof-verifier", RootDir: workDir, Timeout: timeout, Excerpt: excerpt,
+		Scope: verifyScopeFrom(ctx),
 	})
 	if err != nil {
 		return taskVerificationRun{}, err

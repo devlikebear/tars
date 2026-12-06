@@ -320,6 +320,7 @@ func (c *ClaudeCodeCLIClient) runOnce(ctx context.Context, args []string, dir st
 	if err := cmd.Start(); err != nil {
 		return ChatResponse{}, newProviderError(claudeCodeCLIProviderLabel, "request", fmt.Errorf("start cli: %w", err))
 	}
+	opts.processStarted(cmd)
 
 	resp, parseErr := parseClaudeCodeCLIStream(stdout, opts, claudeCodeStreamHooks{activity: clock.touch})
 	waitErr := cmd.Wait()

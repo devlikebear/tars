@@ -320,6 +320,12 @@ type ChatOptions struct {
 	// turn. codex-cli adds them to its process too (Codex passes them on to
 	// the commands it runs); other providers ignore this field.
 	ClaudeCodeEnv []string
+	// OnProcessStart, when set, is called with the pid of each CLI process
+	// a CLI provider (claude-code-cli, codex-cli, antigravity-cli) starts
+	// for this call, right after it starts. The server uses it to stop what
+	// the turn left running once the turn ends; other providers never call
+	// it.
+	OnProcessStart func(pid int)
 }
 
 // ClaudeCodeHarnessOptions is intentionally limited to authority-reducing

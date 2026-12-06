@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/devlikebear/tars/internal/procscope"
 	"github.com/devlikebear/tars/internal/shellexec"
 	"github.com/devlikebear/tars/internal/workscheduler"
 	"github.com/devlikebear/tars/internal/workstore"
@@ -53,6 +54,12 @@ type Options struct {
 	// (the shared default); the focus build loop passes one that keeps the
 	// failure.
 	Excerpt func(text string, limit int) string
+	// Scope, when set, collects every process a command starts and leaves
+	// stopping them to the caller (procscope.Scope.Close): a focus
+	// verification's e2e_setup starts a server the e2e goals still need.
+	// Without it each command's own processes — its process group and what
+	// left it — are stopped as soon as the command returns.
+	Scope *procscope.Scope
 }
 
 type CommandResult struct {
@@ -144,7 +151,7 @@ func New(opts Options) (*Engine, error) {
 	}
 	runner := opts.CommandRunner
 	if runner == nil {
-		runner = processCommandRunner{}
+		runner = processCommandRunner{scope: opts.Scope}
 	}
 	lookupIP := opts.LookupIP
 	if lookupIP == nil {
@@ -608,9 +615,19 @@ func cloneHTTPClient(source *http.Client, timeout time.Duration, validate func(c
 	return &client
 }
 
-type processCommandRunner struct{}
+// processCommandRunner runs a command in a shell. Nothing the command starts
+// outlives it: with no shared scope, the command's process group and every
+// descendant that left it are stopped once the shell returns; with one, they
+// are added to it for the caller to stop.
+type processCommandRunner struct {
+	scope *procscope.Scope
+}
 
-func (processCommandRunner) Run(ctx context.Context, directory, command string, timeout time.Duration) (CommandResult, error) {
+// leftoverGrace is how long stopping a command's leftovers waits between
+// SIGTERM and SIGKILL.
+const leftoverGrace = 2 * time.Second
+
+func (runner processCommandRunner) Run(ctx context.Context, directory, command string, timeout time.Duration) (CommandResult, error) {
 	shell, err := shellexec.Executable()
 	if err != nil {
 		return CommandResult{}, fmt.Errorf("proofverifier: %w", err)
@@ -626,12 +643,24 @@ func (processCommandRunner) Run(ctx context.Context, directory, command string, 
 	// process's environment, PATH included, via verifierEnvironment.
 	cmd := exec.CommandContext(commandCtx, shell, "-c", command)
 	cmd.Dir = directory
-	cmd.Env = verifierEnvironment()
+	scope := runner.scope
+	if scope == nil {
+		scope = procscope.New("verify")
+	}
+	cmd.Env = append(verifierEnvironment(), scope.Env())
 	var stdout, stderr strings.Builder
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	configureCommand(cmd)
-	err = cmd.Run()
+	err = cmd.Start()
+	if err == nil {
+		scope.Add(cmd.Process.Pid)
+		err = cmd.Wait()
+		if runner.scope == nil {
+			procscope.KillGroup(cmd.Process.Pid, leftoverGrace)
+			scope.Close(context.Background(), leftoverGrace)
+		}
+	}
 	result := CommandResult{Stdout: stdout.String(), Stderr: stderr.String(), Duration: time.Since(startedAt)}
 	if commandCtx.Err() != nil {
 		result.ExitCode = -1

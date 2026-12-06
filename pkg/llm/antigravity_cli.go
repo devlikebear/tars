@@ -171,6 +171,7 @@ func (c *AntigravityCLIClient) Chat(ctx context.Context, messages []ChatMessage,
 	if err := cmd.Start(); err != nil {
 		return ChatResponse{}, newProviderError(antigravityCLIProviderLabel, "request", fmt.Errorf("start cli: %w", err))
 	}
+	opts.processStarted(cmd)
 
 	resp, parseErr := parseAntigravityCLIStream(stdout, opts)
 	waitErr := cmd.Wait()
