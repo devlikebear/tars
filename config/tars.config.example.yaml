@@ -202,6 +202,12 @@ llm:
     # mcp_servers_extra) and the TARS tool bridge. Turn it on only if you
     # want every TARS run, unattended ones included, to reach those.
     inherit_mcp: false
+    # Refuse file edits made through Bash (sed -i, heredocs or echo into a
+    # file, inline python/perl/node/ruby scripts that write) and a leading cd
+    # into the folder the command already runs in, telling the model to use
+    # Edit/Write instead. A PreToolUse hook that runs `tars claude-hook bash`,
+    # passed only in the run's own --settings file. false turns it off.
+    file_edit_hook: true
 
 memory:
   semantic:

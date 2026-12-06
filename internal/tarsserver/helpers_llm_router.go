@@ -45,7 +45,8 @@ func buildLLMRouter(cfg config.Config, tracker *usage.Tracker) (llm.Router, erro
 			MaxTokens:       r.MaxTokens,
 			BetaFeatures:    r.BetaFeatures,
 
-			ClaudeCodeInheritMCP: cfg.ClaudeCodeCLIInheritMCP,
+			ClaudeCodeInheritMCP:   cfg.ClaudeCodeCLIInheritMCP,
+			ClaudeCodeFileEditHook: claudeCodeFileEditHook(cfg.ClaudeCodeCLIFileEditHook),
 		})
 		if err != nil {
 			return nil, fmt.Errorf("tier %s: %w", r.Tier, err)
