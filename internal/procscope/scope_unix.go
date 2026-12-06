@@ -69,6 +69,10 @@ func (s *Scope) Add(pid int) {
 	if s == nil || pid <= 1 {
 		return
 	}
+	// The start time is read now, before the pid can be reused: "" means the
+	// process was already gone (or ps could not say), and a later process
+	// with the same pid is then never taken for it (isMember).
+	start := startOf(context.Background(), pid)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -81,7 +85,7 @@ func (s *Scope) Add(pid int) {
 		return
 	}
 	if _, ok := s.members[pid]; !ok {
-		s.members[pid] = ""
+		s.members[pid] = start
 	}
 	if !s.watching {
 		s.watching = true
@@ -111,11 +115,6 @@ func (s *Scope) look(ctx context.Context) map[int]proc {
 	}
 	table := parseTable(out)
 	s.mu.Lock()
-	for pid, start := range s.members {
-		if p, ok := table[pid]; ok && start == "" {
-			s.members[pid] = p.start
-		}
-	}
 	grow(s.members, table, s.protected)
 	s.mu.Unlock()
 	return table
@@ -269,6 +268,16 @@ func markedPIDs(token string) []int {
 		}
 	}
 	return pids
+}
+
+// startOf reads one process's start time (ps lstart), or "" when it is gone
+// or ps cannot say.
+func startOf(ctx context.Context, pid int) string {
+	out, err := psOutput(ctx, "-o", "pid=,ppid=,pgid=,lstart=", "-p", strconv.Itoa(pid))
+	if err != nil {
+		return ""
+	}
+	return parseTable(out)[pid].start
 }
 
 // ancestors returns the calling process and every ancestor it can name.

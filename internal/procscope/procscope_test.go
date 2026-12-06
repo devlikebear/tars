@@ -88,4 +88,24 @@ func TestGrowFollowsParentsAndGroupsButNotReusedPIDs(t *testing.T) {
 	if _, ok := members[501]; !ok {
 		t.Fatal("orphan of an exited group leader not found")
 	}
+	// A member added after it had already exited carries no start time. A
+	// process running under that pid now reused it: neither its children
+	// nor its group join the scope.
+	members = map[int]string{600: ""}
+	grow(members, map[int]proc{
+		600: {pid: 600, ppid: 1, pgid: 600, start: "reused"},
+		601: {pid: 601, ppid: 600, pgid: 601, start: "child"},
+		602: {pid: 602, ppid: 1, pgid: 600, start: "group"},
+	}, nil)
+	for _, pid := range []int{601, 602} {
+		if _, ok := members[pid]; ok {
+			t.Errorf("pid %d of a process that reused a gone member's pid joined the scope", pid)
+		}
+	}
+	// While it is gone, what it left in its group is still the scope's.
+	members = map[int]string{700: ""}
+	grow(members, map[int]proc{701: {pid: 701, ppid: 1, pgid: 700, start: "left"}}, nil)
+	if _, ok := members[701]; !ok {
+		t.Fatal("orphan of a member gone before it was added not found")
+	}
 }

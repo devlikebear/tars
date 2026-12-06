@@ -119,6 +119,37 @@ func TestCloseStopsReparentedDescendantOnly(t *testing.T) {
 	}
 }
 
+// Add records a process's start time at once, so a later process that
+// reuses the pid is never taken for it; a pid already gone is recorded with
+// none.
+func TestAddRecordsStartTime(t *testing.T) {
+	isolateEnv(t)
+	live := exec.Command("sleep", "300")
+	if err := live.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = live.Process.Kill(); _ = live.Wait() })
+	gone := exec.Command("true")
+	if err := gone.Run(); err != nil {
+		t.Fatal(err)
+	}
+
+	s := New("test")
+	s.interval = time.Hour // only Add's own look
+	s.Add(live.Process.Pid)
+	s.Add(gone.Process.Pid)
+	s.mu.Lock()
+	liveStart, goneStart := s.members[live.Process.Pid], s.members[gone.Process.Pid]
+	s.mu.Unlock()
+	if liveStart == "" {
+		t.Fatal("Add recorded no start time for a running process")
+	}
+	if goneStart != "" {
+		t.Fatalf("Add recorded %q for a process already gone", goneStart)
+	}
+	s.Close(t.Context(), time.Second)
+}
+
 func TestCloseStopsMarkedProcessOnLinux(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("another process's environment is readable only on Linux")

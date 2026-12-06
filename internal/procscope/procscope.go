@@ -130,12 +130,19 @@ func grow(members map[int]string, table map[int]proc, protected map[int]bool) {
 }
 
 // isMember reports whether pid is a member that is still the same process,
-// or one that has exited (its children were already its children).
+// or one that has exited (what it left in its group or as its children was
+// already in the scope). A running pid counts only when its start time is
+// the one recorded: an empty start means the member was already gone when it
+// was added, so a process running under that pid now is another one that
+// reused it, and neither it nor its children belong to the scope.
 func isMember(members map[int]string, table map[int]proc, pid int) bool {
 	start, ok := members[pid]
 	if !ok {
 		return false
 	}
 	p, running := table[pid]
-	return !running || start == "" || p.start == start
+	if !running {
+		return true
+	}
+	return start != "" && p.start == start
 }
