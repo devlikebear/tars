@@ -35,12 +35,16 @@ printf '%s\n' '{"type":"result","subtype":"success","duration_ms":12,"duration_a
 		t.Fatalf("new provider: %v", err)
 	}
 
+	var startedPID int
 	resp, err := client.Chat(context.Background(), []ChatMessage{
 		{Role: "system", Content: "You are a local coding assistant."},
 		{Role: "user", Content: "Say hello."},
-	}, ChatOptions{})
+	}, ChatOptions{OnProcessStart: func(pid int) { startedPID = pid }})
 	if err != nil {
 		t.Fatalf("chat: %v", err)
+	}
+	if startedPID <= 0 {
+		t.Fatalf("OnProcessStart was not called with the CLI's pid (got %d)", startedPID)
 	}
 	if resp.Message.Content != "hello from claude" {
 		t.Fatalf("expected assistant content, got %q", resp.Message.Content)

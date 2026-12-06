@@ -88,6 +88,7 @@ func (c *ClaudeCodeCLIClient) runControlOnce(ctx context.Context, args []string,
 	if err := cmd.Start(); err != nil {
 		return ChatResponse{}, newProviderError(claudeCodeCLIProviderLabel, "request", fmt.Errorf("start cli: %w", err))
 	}
+	opts.processStarted(cmd)
 
 	conn := ccproto.NewConn(stdin, claudeCodeControlHandler(opts.ClaudeCodePermissionHandler))
 	var closeInput sync.Once

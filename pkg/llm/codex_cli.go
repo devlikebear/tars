@@ -154,6 +154,7 @@ func (c *CodexCLIClient) Chat(ctx context.Context, messages []ChatMessage, opts 
 	if err := cmd.Start(); err != nil {
 		return ChatResponse{}, newProviderError(codexCLIProviderLabel, "request", fmt.Errorf("start cli: %w", err))
 	}
+	opts.processStarted(cmd)
 
 	result, parseErr := parseCodexCLIStream(stdout, opts, clock.touch)
 	waitErr := cmd.Wait()

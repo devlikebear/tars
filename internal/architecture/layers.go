@@ -122,6 +122,9 @@ var SharedPackages = []string{
 	// keepawake holds the OS's stay-awake assertion (macOS caffeinate);
 	// standard library only.
 	"keepawake",
+	// procscope marks the processes a turn or verification run starts and
+	// stops what they leave running; standard library only.
+	"procscope",
 	"scheduleexpr",
 	"shellexec",
 	"sysprompt",

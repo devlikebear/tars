@@ -289,10 +289,14 @@ func TestCodexCLIClient_ChatExecutesCLI(t *testing.T) {
 		gotCmd = exec.CommandContext(ctx, os.Args[0], "-test.run=TestCodexCLIHelperProcess")
 		return gotCmd
 	}
+	var startedPID int
 	resp, err := client.Chat(context.Background(), []ChatMessage{{Role: "user", Content: "Say ACK."}},
-		ChatOptions{WorkDir: run, PersistSession: true, ClaudeCodeEnv: []string{"GIT_CONFIG_COUNT=1"}})
+		ChatOptions{WorkDir: run, PersistSession: true, ClaudeCodeEnv: []string{"GIT_CONFIG_COUNT=1"}, OnProcessStart: func(pid int) { startedPID = pid }})
 	if err != nil {
 		t.Fatalf("Chat: %v", err)
+	}
+	if startedPID == 0 || startedPID != gotCmd.Process.Pid {
+		t.Errorf("OnProcessStart got %d, want the CLI's pid %d", startedPID, gotCmd.Process.Pid)
 	}
 	if resp.Message.Content != "ACK" || resp.SessionID != "fresh-thread" || resp.Usage.InputTokens != 100 {
 		t.Errorf("response = %+v", resp)
