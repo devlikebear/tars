@@ -10,8 +10,10 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/devlikebear/tars/internal/focuspipeline"
@@ -47,6 +49,10 @@ type taskStartOptions struct {
 	// queue puts the task in the server's task queue (focus-first phase
 	// 6): it starts now when a running slot is free, else in its turn.
 	queue bool
+	// tier pins every turn of the task to heavy|standard|light; execTier
+	// sends only its execution turns (build, fixes) on one. "" = the
+	// server's default.
+	tier, execTier string
 }
 
 // defaultTaskStart is `tars task start` with no flags: the task runs to
@@ -121,6 +127,8 @@ func newTaskCommand(stdout, stderr io.Writer) *cobra.Command {
 	sf.BoolVar(&start.criticalStops, "critical-stops", start.criticalStops, "in goal mode, hold at a critical stop and go on once answered instead of ending goal mode")
 	sf.IntVar(&start.maxPushes, "max-pushes", 0, "goal mode's push budget (0 = the server's default)")
 	sf.BoolVar(&start.queue, "queue", false, "put the task in the queue: it starts when a running slot is free (focus.max_running)")
+	sf.StringVar(&start.tier, "tier", "", "run every turn of the task, plan and review included, on this tier: heavy, standard or light")
+	sf.StringVar(&start.execTier, "exec-tier", "", "run the execution turns (build, fixes) on this tier: heavy, standard or light")
 
 	statusCmd := &cobra.Command{
 		Use:   "status <id>",
@@ -149,7 +157,26 @@ func newTaskCommand(stdout, stderr io.Writer) *cobra.Command {
 	}
 	listCmd.Flags().BoolVar(&listAll, "all", false, "include finished tasks")
 
-	cmd.AddCommand(startCmd, statusCmd, resultCmd, listCmd)
+	watch := defaultTaskWatchOptions()
+	watchCmd := &cobra.Command{
+		Use:   "watch",
+		Short: "Print one line per unfinished task (stage, goal mode, critical stop, PR, CI), then only what changes",
+		Long: "Print one line per unfinished task from the facts the server recorded, then read again " +
+			"whenever the server reports a change (and every 30 seconds) and print only the lines that changed. " +
+			"A fact the server does not have prints as -. Runs no gh and asks no model. Ctrl-C stops it.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+			opts := watch
+			opts.asJSON = asJSON
+			return runTaskWatch(ctx, stdout, stderr, newTaskAPI(clientOpts), opts)
+		},
+	}
+	watchCmd.Flags().BoolVar(&watch.all, "all", false, "include finished tasks")
+	watchCmd.Flags().BoolVar(&watch.once, "once", false, "print the current lines and exit")
+
+	cmd.AddCommand(startCmd, statusCmd, resultCmd, listCmd, watchCmd)
 	return cmd
 }
 
@@ -170,6 +197,8 @@ type taskStartRequest struct {
 	GoalMaxPushes     int                         `json:"goal_max_pushes,omitempty"`
 	CriticalStops     bool                        `json:"critical_stops,omitempty"`
 	HandedOff         *focuspipeline.HandedOff    `json:"handed_off"`
+	Tier              string                      `json:"tier,omitempty"`
+	ExecTier          string                      `json:"exec_tier,omitempty"`
 }
 
 type taskWorktreeBase struct {
@@ -214,6 +243,14 @@ func runTaskStart(ctx context.Context, stdout, _ io.Writer, api taskAPI, opts ta
 	if mode != taskGoalAfterPlan && mode != taskGoalOn && mode != taskGoalOff {
 		return fmt.Errorf("--goal-mode must be after-plan, on or off, not %q", opts.goalMode)
 	}
+	tier, err := taskTier("--tier", opts.tier)
+	if err != nil {
+		return err
+	}
+	execTier, err := taskTier("--exec-tier", opts.execTier)
+	if err != nil {
+		return err
+	}
 	cwd := strings.TrimSpace(opts.cwd)
 	if cwd == "" {
 		if cwd, err = os.Getwd(); err != nil {
@@ -254,6 +291,8 @@ func runTaskStart(ctx context.Context, stdout, _ io.Writer, api taskAPI, opts ta
 		Template:      strings.TrimSpace(opts.template),
 		GoalMaxPushes: opts.maxPushes,
 		HandedOff:     &focuspipeline.HandedOff{From: focuspipeline.HandedOffFromClaudeCode},
+		Tier:          tier,
+		ExecTier:      execTier,
 	}
 	if len(checks) > 0 {
 		req.Checks = &focuspipeline.PinnedChecks{Verify: checks}
@@ -505,6 +544,10 @@ func writeTaskFacts(w io.Writer, f taskFacts, full bool) {
 	if c := f.Checks; c != nil {
 		fprintf(w, "checks (%s round %d):\n", c.Stage, c.Round)
 		for _, r := range c.Results {
+			if r.NotRun {
+				fprintf(w, "  not run (stopped early)  %s\n", r.Command)
+				continue
+			}
 			mark := "pass"
 			if !r.Passed {
 				mark = "FAIL"
@@ -643,4 +686,15 @@ func writeTaskQueued(w io.Writer, q taskQueued, asJSON bool) error {
 	}
 	fprintln(w, "see the queue on the focus board (/console/focus)")
 	return nil
+}
+
+// taskTier checks a --tier or --exec-tier value before anything runs: ""
+// (the server's default) or one of heavy, standard and light.
+func taskTier(flag, raw string) (string, error) {
+	tier := strings.ToLower(strings.TrimSpace(raw))
+	switch tier {
+	case "", "heavy", "standard", "light":
+		return tier, nil
+	}
+	return "", fmt.Errorf("%s must be heavy, standard or light, not %q", flag, raw)
 }

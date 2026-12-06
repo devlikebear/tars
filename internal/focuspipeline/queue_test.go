@@ -92,6 +92,46 @@ func TestSlotOf(t *testing.T) {
 	}
 }
 
+func TestSlotWaitSkip(t *testing.T) {
+	base := New("s1", "goal", t0)
+	finished := queueClone(base)
+	for i := range finished.Stages {
+		finished.Stages[i].Status = StatusDone
+	}
+	twoBuilds := NewFromTemplate("s2", "goal", Template{ID: "two", Stages: []TemplateStage{
+		{ID: StagePlan}, {ID: "draft", Kind: StageBuild}, {ID: "polish", Kind: StageBuild},
+		{ID: "check", Kind: StageReview}, {ID: StagePR}, {ID: StageMerge},
+	}}, t0)
+	cases := []struct {
+		name     string
+		p        Pipeline
+		answered bool
+		skip     bool
+		reason   string
+	}{
+		{"plan", base, false, false, ""},
+		{"plan after an answer", base, true, true, SlotSkipPersonAnswered},
+		{"build", queueAtStage(base, StageBuild), false, false, ""},
+		{"build after a gate answer", queueAtStage(base, StageBuild), true, true, SlotSkipPersonAnswered},
+		{"review", queueAtStage(base, StageReview), false, false, ""},
+		{"review after a card answer", queueAtStage(base, StageReview), true, true, SlotSkipPersonAnswered},
+		{"pr", queueAtStage(base, StagePR), false, true, SlotSkipFinishing},
+		{"pr after an answer", queueAtStage(base, StagePR), true, true, SlotSkipFinishing},
+		{"pr_review", queueAtStage(base, StagePRReview), false, true, SlotSkipFinishing},
+		{"merge", queueAtStage(base, StageMerge), false, true, SlotSkipFinishing},
+		{"second build stage of a template", queueAtStage(twoBuilds, "polish"), false, false, ""},
+		{"review-kind stage of a template", queueAtStage(twoBuilds, "check"), false, false, ""},
+		{"pr of a template", queueAtStage(twoBuilds, StagePR), false, true, SlotSkipFinishing},
+		{"finished", finished, true, false, ""},
+	}
+	for _, tc := range cases {
+		skip, reason := SlotWaitSkip(tc.p, tc.answered)
+		if skip != tc.skip || reason != tc.reason {
+			t.Errorf("%s: (%v, %q), want (%v, %q)", tc.name, skip, reason, tc.skip, tc.reason)
+		}
+	}
+}
+
 func TestClampMaxRunning(t *testing.T) {
 	for in, want := range map[int]int{0: 2, -3: 1, 1: 1, 3: 3, 4: 4, 9: 4} {
 		if got := ClampMaxRunning(in); got != want {

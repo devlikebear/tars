@@ -39,6 +39,17 @@ func isolateGitEnv(t *testing.T) {
 			_ = os.Unsetenv(k)
 		}
 	}
+	for _, k := range inheritedGitEnv {
+		t.Setenv(k, "")
+		_ = os.Unsetenv(k)
+	}
+}
+
+// inheritedGitEnv are variables a parent process (a focus turn's git, a
+// hook) may pass down that change what git reads in a test repository.
+var inheritedGitEnv = []string{
+	"GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE",
+	"TARS_FOCUS_HOOK_BIN", "TARS_FOCUS_HOOK_CHAIN", "TARS_FOCUS_HOOK_MARKS", "TARS_FOCUS_HOOK_ALLOW",
 }
 
 func bashCall(command, result string, isError bool) ToolCallRecord {

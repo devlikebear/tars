@@ -37,7 +37,7 @@ func checkDeviceCreate(store *consoleauth.Store, req focusCreateRequest) (int, s
 		return http.StatusForbidden, "goal mode needs the admin token"
 	case req.HandedOff != nil:
 		return http.StatusForbidden, errDeviceCreateOption.Error()
-	case req.e2eAsked(), req.HarnessProposal, req.VerifyPromotion, req.Checks != nil:
+	case req.e2eAsked(), req.HarnessProposal, req.VerifyPromotion, req.Checks != nil, strings.TrimSpace(req.Tier) != "":
 		return http.StatusForbidden, errDeviceCreateOption.Error()
 	}
 	if store == nil {

@@ -483,6 +483,11 @@ type ProviderOptions struct {
 	// loads only the servers named in ChatOptions.ClaudeCodeMCPServers.
 	// Other providers ignore this field.
 	ClaudeCodeInheritMCP bool
+	// ClaudeCodeFileEditHook is a command a claude-code-cli call that can
+	// use file tools runs as a PreToolUse hook on Bash, to refuse file edits
+	// made through the shell (ClaudeCodeCLIClient.WithFileEditHook). Empty
+	// adds no hook. Other providers ignore this field.
+	ClaudeCodeFileEditHook string
 }
 
 // NewProvider builds a Client for the requested provider kind.
@@ -530,7 +535,7 @@ func NewProvider(opts ProviderOptions) (Client, error) {
 		if err != nil {
 			return nil, err
 		}
-		return client.WithInheritedMCP(opts.ClaudeCodeInheritMCP), nil
+		return client.WithInheritedMCP(opts.ClaudeCodeInheritMCP).WithFileEditHook(opts.ClaudeCodeFileEditHook), nil
 	}
 	// antigravity-cli authenticates through the CLI's own Google login, so it
 	// is constructed before ResolveProviderCredential — there is no TARS-held

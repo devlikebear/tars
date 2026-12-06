@@ -240,7 +240,8 @@ func newAgentPromptRunnerWithToolsAndMemory(
 					MaxTokens:       resolved.MaxTokens,
 					BetaFeatures:    resolved.BetaFeatures,
 
-					ClaudeCodeInheritMCP: cfg.ClaudeCodeCLIInheritMCP,
+					ClaudeCodeInheritMCP:   cfg.ClaudeCodeCLIInheritMCP,
+					ClaudeCodeFileEditHook: claudeCodeFileEditHook(cfg.ClaudeCodeCLIFileEditHook),
 				})
 				if err != nil {
 					return "", err
@@ -464,7 +465,8 @@ func resolveProviderOverrideClient(cfg config.Config, workspaceDir string, track
 		MaxTokens:    tierMaxTokens,
 		BetaFeatures: tierBetaFeatures,
 
-		ClaudeCodeInheritMCP: cfg.ClaudeCodeCLIInheritMCP,
+		ClaudeCodeInheritMCP:   cfg.ClaudeCodeCLIInheritMCP,
+		ClaudeCodeFileEditHook: claudeCodeFileEditHook(cfg.ClaudeCodeCLIFileEditHook),
 	})
 	if err != nil {
 		return providerOverrideClient{}, err
