@@ -20,6 +20,9 @@ import (
 // every platform, unlike a shell script.
 const previewHelperEnv = "TARS_EASY_PREVIEW_HELPER"
 
+// standInPathEnv names the e2e preview stand-in for the "standin" helper.
+const standInPathEnv = "TARS_EASY_STANDIN_PATH"
+
 func TestMain(m *testing.M) {
 	switch os.Getenv(previewHelperEnv) {
 	case "":
@@ -33,6 +36,16 @@ func TestMain(m *testing.M) {
 	case "exit":
 		os.Exit(3)
 	case "hang":
+		time.Sleep(time.Minute)
+		os.Exit(0)
+	case "standin":
+		// Starts the e2e preview stand-in as its parent, the way the server
+		// does, and waits to be killed.
+		port := os.Args[len(os.Args)-1]
+		cmd := exec.Command(os.Getenv(standInPathEnv), ".", port) // #nosec G204 -- the repository's own stand-in
+		if err := cmd.Start(); err != nil {
+			os.Exit(2)
+		}
 		time.Sleep(time.Minute)
 		os.Exit(0)
 	}
