@@ -8,6 +8,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { previewPidDir } from './teardown.ts'
 
 // isolateGitConfig keeps every git the harness runs — the specs' own and
 // the server's (worktrees, commits) — away from the machine's global and
@@ -75,6 +76,9 @@ export function tarsServeWebServer(opts: { repoRoot: string; workspace: string; 
       TARS_EASY_PROJECTS_DIR: join(workspace, 'easy-projects'),
       TARS_EASY_SCAFFOLD_PATH: join(repoRoot, 'frontend', 'console', 'e2e', 'fake-scaffold.sh'),
       TARS_EASY_PREVIEW_PATH: join(repoRoot, 'frontend', 'console', 'e2e', 'fake-preview.sh'),
+      // Each preview stand-in leaves its pid here, so the teardown can stop
+      // any the server did not (a server killed before it stopped them).
+      TARS_E2E_PREVIEW_PIDS: previewPidDir(workspace),
       // The New task form goes through the task queue (focus-first phase
       // 6). Specs on this one server create many tasks, and those left in
       // goal mode keep their running slots: the most the queue allows keeps
