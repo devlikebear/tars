@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/devlikebear/tars/internal/focuspipeline"
 	"github.com/devlikebear/tars/internal/focusprobe"
@@ -116,6 +118,7 @@ func (d *focusDriver) irreversibleGuard(ctx context.Context, sessionID, cwd stri
 		push = allow.Push
 	}
 	d.armHooks(ctx, sessionID, cwd, push)
+	d.recordStartHeads(ctx, sessionID, cwd)
 	return g
 }
 
@@ -202,6 +205,7 @@ func (d *focusDriver) sessionRefusals(ctx context.Context, sessionID, dir string
 			continue
 		}
 		d.logger.Info().Str("session_id", sessionID).Str("ref", m.Ref).Str("kind", m.Kind).Msg("focus: ignored a refused push from another repository")
+		d.noteNotRaised(sessionID, map[string]string{"ref": m.Ref, "kind": m.Kind, "at": m.At.UTC().Format(time.RFC3339)}, focuspipeline.NotRaisedForeignPush, "")
 	}
 	return kept
 }
@@ -218,6 +222,8 @@ func (d *focusDriver) irreversibleAfterTurn(sessionID string, calls []ToolCallRe
 	delete(d.turnAllowed, sessionID)
 	armed := d.turnArmed[sessionID]
 	delete(d.turnArmed, sessionID)
+	startHeads := d.turnHeads[sessionID]
+	delete(d.turnHeads, sessionID)
 	d.mu.Unlock()
 	// Every turn's end takes the hooks out again: between turns (the
 	// server's verify commands, a person at the desk) git runs as it would
@@ -247,21 +253,215 @@ func (d *focusDriver) irreversibleAfterTurn(sessionID string, calls []ToolCallRe
 		d.holdGoal(sessionID, focuspipeline.IrreversibleCritical(p, focuspipeline.IrreversiblePushRefused, r.Ref, r.Kind))
 		return
 	}
+	pc := d.pushContext(ctx, sessionID, armed)
 	for _, call := range calls {
 		command, ok := focusShellCommand(call)
 		if !ok {
 			continue
 		}
-		rule, hit := focuspipeline.IrreversibleMatch(command, d.irreversibleExtra)
-		if !hit || (allowed.Rule != "" && rule == allowed.Rule) {
+		hit, found := focuspipeline.IrreversibleMatchIn(command, d.irreversibleExtra, pc(command))
+		rule := hit.Rule
+		if !found || (allowed.Rule != "" && rule == allowed.Rule) {
 			continue
 		}
 		reason := focuspipeline.IrreversibleRan
 		if call.upstream && call.ToolIsError && focusDeniedResult(call.ToolResult) {
 			reason = focuspipeline.IrreversibleRefused
 		}
-		d.holdGoal(sessionID, focuspipeline.IrreversibleCritical(p, reason, command, rule))
+		fingerprint := ""
+		if reason == focuspipeline.IrreversibleRan && len(hit.Pushes) > 0 {
+			var stands bool
+			rule, fingerprint, stands = d.confirmPushes(ctx, sessionID, armed, startHeads, p, hit, command)
+			if !stands {
+				continue
+			}
+		}
+		if _, held := d.holdGoal(sessionID, focuspipeline.IrreversibleCritical(p, reason, command, rule)); held && fingerprint != "" {
+			d.markCriticalSeen(sessionID, fingerprint)
+		}
 		return
+	}
+}
+
+// confirmPushes checks every irreversible push of a command that ran,
+// in order, against the facts. The stop stands (with the rule it stands
+// on) at the first push the facts do not clear: a force, delete, mirror or
+// --no-verify push (no fact clears those), or a push to the default branch
+// whose remote head moved or could not be read. When every push is
+// cleared, each gets its `critical stop not raised` notice, and the stop
+// still stands on a non-push rule the command falls under. fingerprint is
+// set for a stop that stands on read facts, so the same facts raise it
+// once.
+func (d *focusDriver) confirmPushes(ctx context.Context, sessionID, armed string, start map[string]map[string]string, p focuspipeline.Pipeline, hit focuspipeline.IrreversibleHit, command string) (rule, fingerprint string, stands bool) {
+	var cleared []map[string]string
+	for _, push := range hit.Pushes {
+		if push.Kind != focuspipeline.PushKindDefaultBranch {
+			return focuspipeline.PushRule(push), "", true
+		}
+		facts, outcome := d.confirmDefaultPush(ctx, sessionID, armed, start, push)
+		switch outcome {
+		case pushUnmoved:
+			cleared = append(cleared, facts)
+			continue
+		case pushMoved:
+			fingerprint = focuspipeline.CriticalFingerprint(focuspipeline.IrreversibleRan, facts)
+			if focuspipeline.CriticalFactsSeen(p, fingerprint) {
+				d.logger.Info().Str("session_id", sessionID).Msg("focus: irreversible stop for the same facts was already raised")
+				return "", "", false
+			}
+		}
+		return focuspipeline.PushRule(push), fingerprint, true
+	}
+	for _, facts := range cleared {
+		d.noteNotRaised(sessionID, facts, focuspipeline.NotRaisedDefaultUnmoved, command)
+	}
+	if hit.Other != "" {
+		return hit.Other, "", true
+	}
+	return "", "", false
+}
+
+// pushContext builds, lazily, what a `git push` in a command is read
+// against: the branch the session's checkout is on and the default branch
+// names of its remotes. Nothing is run for a command that has no push.
+func (d *focusDriver) pushContext(ctx context.Context, sessionID, armed string) func(command string) focuspipeline.PushContext {
+	var (
+		built bool
+		pc    focuspipeline.PushContext
+	)
+	return func(command string) focuspipeline.PushContext {
+		if !strings.Contains(command, "push") {
+			return focuspipeline.PushContext{}
+		}
+		if !built {
+			built = true
+			if dir := d.guardDir(sessionID, armed); dir != "" {
+				pc.Current = focusprobe.CurrentBranch(ctx, dir)
+				for _, remote := range focusRemotes(ctx, dir) {
+					for _, name := range focusprobe.DefaultBranchNames(ctx, dir, remote) {
+						if !slices.Contains(pc.Defaults, name) {
+							pc.Defaults = append(pc.Defaults, name)
+						}
+					}
+				}
+			}
+		}
+		return pc
+	}
+}
+
+// guardDir is the folder a guarded turn ran in.
+func (d *focusDriver) guardDir(sessionID, armed string) string {
+	if strings.TrimSpace(armed) != "" {
+		return armed
+	}
+	return d.sessionDir(sessionID)
+}
+
+// maxGuardedRemotes bounds the remotes whose default branch is read at a
+// turn's start: each read reaches the network.
+const maxGuardedRemotes = 3
+
+func focusRemotes(ctx context.Context, dir string) []string {
+	names := focusprobe.RemoteNames(ctx, dir)
+	if len(names) > maxGuardedRemotes {
+		names = names[:maxGuardedRemotes]
+	}
+	return names
+}
+
+// recordStartHeads remembers where each remote's default branch points as a
+// guarded turn starts. A remote that cannot be read is left out: a push to
+// it is then confirmed by nothing and stops as before.
+func (d *focusDriver) recordStartHeads(ctx context.Context, sessionID, cwd string) {
+	dir := d.guardDir(sessionID, cwd)
+	d.mu.Lock()
+	delete(d.turnHeads, sessionID)
+	d.mu.Unlock()
+	if dir == "" {
+		return
+	}
+	heads := map[string]map[string]string{}
+	for _, remote := range focusRemotes(ctx, dir) {
+		got, err := focusprobe.RemoteBranchHeads(ctx, dir, remote, focusprobe.DefaultBranchNames(ctx, dir, remote))
+		if err != nil {
+			d.logger.Info().Str("session_id", sessionID).Msg("focus: could not read the remote's default branch at the turn start")
+			continue
+		}
+		heads[remote] = got
+	}
+	if len(heads) == 0 {
+		return
+	}
+	d.mu.Lock()
+	if d.turnHeads == nil {
+		d.turnHeads = map[string]map[string]map[string]string{}
+	}
+	d.turnHeads[sessionID] = heads
+	d.mu.Unlock()
+}
+
+// Outcomes of confirming a push to the default branch from facts.
+const (
+	pushUnknown = iota // the facts could not be read: stop as before
+	pushUnmoved        // the remote's default branch is where the turn found it
+	pushMoved          // it moved
+)
+
+// confirmDefaultPush compares the remote default branch's head now with the
+// one recorded as the turn started. facts are what was compared.
+func (d *focusDriver) confirmDefaultPush(ctx context.Context, sessionID, armed string, start map[string]map[string]string, hit focuspipeline.PushHit) (map[string]string, int) {
+	remote := strings.TrimSpace(hit.Push.Remote)
+	if remote == "" {
+		remote = "origin"
+	}
+	facts := map[string]string{"remote": remote, "branch": hit.Branch}
+	before, recorded := start[remote][hit.Branch]
+	if !recorded {
+		return facts, pushUnknown
+	}
+	dir := d.guardDir(sessionID, armed)
+	if dir == "" {
+		return facts, pushUnknown
+	}
+	now, err := focusprobe.RemoteBranchHeads(ctx, dir, remote, []string{hit.Branch})
+	if err != nil {
+		return facts, pushUnknown
+	}
+	facts["head_before"], facts["head_after"] = shortOID(before), shortOID(now[hit.Branch])
+	if before == now[hit.Branch] {
+		return facts, pushUnmoved
+	}
+	return facts, pushMoved
+}
+
+// noteNotRaised records, once per set of facts, that a critical stop was
+// checked and not raised, and logs it.
+func (d *focusDriver) noteNotRaised(sessionID string, facts map[string]string, reason, command string) {
+	d.logger.Info().Str("session_id", sessionID).Str("reason", reason).Interface("facts", facts).Msg("focus: critical stop not raised, the facts do not bear it out")
+	store := focusStoreFor(d.sessions)
+	if store == nil {
+		return
+	}
+	fp := focuspipeline.CriticalFingerprint(reason, facts)
+	if _, _, err := store.Update(sessionID, func(p focuspipeline.Pipeline) (focuspipeline.Pipeline, error) {
+		return focuspipeline.NoteCriticalNotRaised(p, fp, reason, command, facts, d.now()), nil
+	}); err != nil {
+		d.logger.Warn().Err(err).Str("session_id", sessionID).Msg("focus: record that a critical stop was not raised")
+	}
+}
+
+// markCriticalSeen records a raised stop's facts so the same ones do not
+// raise it again.
+func (d *focusDriver) markCriticalSeen(sessionID, fingerprint string) {
+	store := focusStoreFor(d.sessions)
+	if store == nil {
+		return
+	}
+	if _, _, err := store.Update(sessionID, func(p focuspipeline.Pipeline) (focuspipeline.Pipeline, error) {
+		return focuspipeline.MarkCriticalFactsSeen(p, fingerprint), nil
+	}); err != nil {
+		d.logger.Warn().Err(err).Str("session_id", sessionID).Msg("focus: remember a raised critical stop")
 	}
 }
 
