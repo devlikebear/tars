@@ -380,6 +380,10 @@ type Pipeline struct {
 	// SecretsAllowed are the fingerprints of secret-check hits a person
 	// said are not secrets (secret.go): they stop the task no more.
 	SecretsAllowed []string `json:"secrets_allowed,omitempty"`
+	// CriticalSeen are the fingerprints of irreversible-action facts the
+	// server already answered (critical_facts.go): a stop raised, or one
+	// not raised, for the same facts is not answered again.
+	CriticalSeen []string `json:"critical_seen,omitempty"`
 	// SecondOpinion opts the pipeline in to the second opinion review
 	// (second_opinion.go): another tier reviews the first round of each
 	// review-kind stage. Nil — every pipeline that did not ask for it —
@@ -648,6 +652,7 @@ func (p Pipeline) clone() Pipeline {
 		out.EngineSwitched = &sw
 	}
 	out.SecretsAllowed = append([]string(nil), p.SecretsAllowed...)
+	out.CriticalSeen = append([]string(nil), p.CriticalSeen...)
 	if p.TemplateVersion != nil {
 		ref := *p.TemplateVersion
 		out.TemplateVersion = &ref

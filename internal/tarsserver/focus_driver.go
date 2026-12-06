@@ -142,6 +142,11 @@ type focusDriver struct {
 	// turnArmed is the worktree a guarded turn armed TARS's git hooks in
 	// (focus_irreversible.go), so the turn's end disarms that one.
 	turnArmed map[string]string
+	// turnHeads are the heads of the remotes' default branches when a
+	// guarded turn started (remote → branch → commit, "" for none), so the
+	// turn's end can tell whether a push to one really moved it. Absent when
+	// they could not be read.
+	turnHeads map[string]map[string]map[string]string
 	// harnessBusy holds the sessions whose harness proposal runs now.
 	harnessBusy map[string]bool
 	// promotion runs verify promotions (focus_promotion.go); nil when
