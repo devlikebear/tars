@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/devlikebear/tars/internal/focuspipeline"
 	"github.com/rs/zerolog"
@@ -278,5 +279,68 @@ func TestFocusReverificationStopsBeforeEndToEndGoals(t *testing.T) {
 	runVerificationOnce(t, d, id)
 	if got := verifier.take(); !slices.Equal(got, []string{"unit"}) {
 		t.Fatalf("re-verification ran %q, want unit only — no setup, no goal", got)
+	}
+}
+
+// A blocked gate's retry — goal mode's usual retry — clears the last
+// failure, so its verification is a first one: every command that did not
+// pass on this tree runs, in order, and what passed on it is reused.
+func TestFocusBlockedRetryReusesPassesOnAnUnchangedTree(t *testing.T) {
+	verifier := &orderVerifier{failing: map[string]bool{"unit": true}}
+	tree := "t1"
+	d, id := verifyOrderDriver(t, verifier, &tree)
+	runVerificationOnce(t, d, id)
+	p, _ := runVerificationOnce(t, d, id) // the same failure again: blocked as repeated
+	if p.OpenGate != focuspipeline.GateBlocked {
+		t.Fatalf("open gate = %q, want the blocked gate after the same failure twice", p.OpenGate)
+	}
+	verifier.take()
+
+	store := focusStoreFor(d.sessions)
+	if _, _, err := store.Update(id, func(p focuspipeline.Pipeline) (focuspipeline.Pipeline, error) {
+		next, _, err := focuspipeline.Apply(p, focuspipeline.Event{Kind: focuspipeline.EventGate, Gate: focuspipeline.GateBlocked, Action: focuspipeline.GateRetry}, time.Now())
+		return next, err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if p := pipelineOf(t, d.sessions, id); p.LastFailure != nil {
+		t.Fatalf("the retry kept the last failure: %+v", p.LastFailure)
+	}
+
+	// Nothing changed the tree; unit passes now.
+	verifier.failing = nil
+	p, _ = runVerificationOnce(t, d, id)
+	if got := verifier.take(); !slices.Equal(got, []string{"unit"}) {
+		t.Fatalf("the retry's verification ran %q, want only unit — lint and console passed on this tree", got)
+	}
+	if p.LastFailure != nil || p.OpenGate != focuspipeline.GateNone {
+		t.Fatalf("the retry's verification failed: gate %q, failure %+v", p.OpenGate, p.LastFailure)
+	}
+	for _, c := range []string{"lint", "console"} {
+		if got := d.verifyPasses.on(id, "t1"); got[c] {
+			t.Fatalf("passes kept after a passing verification: %v", got)
+		}
+	}
+}
+
+// A changed tree after a blocked gate's retry runs every command again.
+func TestFocusBlockedRetryRunsEverythingOnAChangedTree(t *testing.T) {
+	verifier := &orderVerifier{failing: map[string]bool{"unit": true}}
+	tree := "t1"
+	d, id := verifyOrderDriver(t, verifier, &tree)
+	runVerificationOnce(t, d, id)
+	runVerificationOnce(t, d, id)
+	verifier.take()
+	if _, _, err := focusStoreFor(d.sessions).Update(id, func(p focuspipeline.Pipeline) (focuspipeline.Pipeline, error) {
+		next, _, err := focuspipeline.Apply(p, focuspipeline.Event{Kind: focuspipeline.EventGate, Gate: focuspipeline.GateBlocked, Action: focuspipeline.GateRetry}, time.Now())
+		return next, err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	tree = "t2"
+	verifier.failing = nil
+	runVerificationOnce(t, d, id)
+	if got := verifier.take(); !slices.Equal(got, []string{"lint", "unit", "console"}) {
+		t.Fatalf("the retry's verification on a changed tree ran %q, want every command in order", got)
 	}
 }

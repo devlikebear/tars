@@ -800,15 +800,14 @@ func (d *focusDriver) runVerification(run *focusRun, log zerolog.Logger) (focusp
 	}
 
 	// A re-verification (the last one failed) runs last time's failures
-	// first and stops when one fails again, and reuses a pass on exactly
-	// this working tree; a stage round's first verification runs every
-	// command (focuspipeline/verify_order.go).
+	// first and stops when one fails again; a first verification runs every
+	// command. Either reuses a pass on exactly this working tree, which the
+	// driver keeps only after a failed verification — so a blocked gate's
+	// retry (which clears the last failure) skips what passed on a tree
+	// nothing changed (focuspipeline/verify_order.go).
 	last := p.ReverifyResults()
 	tree := d.workTreeState(run.ctx, run.sessionID)
-	var unchanged map[string]bool
-	if last != nil {
-		unchanged = d.verifyPasses.on(run.sessionID, tree)
-	}
+	unchanged := d.verifyPasses.on(run.sessionID, tree)
 	schedule := focuspipeline.ScheduleVerify(verifyCmds, last, unchanged)
 	for idx, command := range verifyCmds {
 		if reason := schedule.Reused[idx]; reason != "" {

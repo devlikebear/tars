@@ -20,9 +20,13 @@ func TestScheduleVerify(t *testing.T) {
 		{
 			name:     "first verification runs everything in order",
 			commands: cmds,
-			// unchanged is ignored without a failed verification before
-			unchanged: map[string]bool{"unit": true},
-			want:      VerifySchedule{Order: []int{0, 1, 2, 3}},
+			want:     VerifySchedule{Order: []int{0, 1, 2, 3}},
+		},
+		{
+			name:      "a blocked gate's retry has no failed-first group but reuses passes on the same tree",
+			commands:  cmds,
+			unchanged: map[string]bool{"lint": true, "e2e-console": true},
+			want:      VerifySchedule{Order: []int{1, 3}, Reused: map[int]string{0: VerifyUnchangedTree, 2: VerifyUnchangedTree}},
 		},
 		{
 			name:     "re-verification runs last time's failures first, in list order",

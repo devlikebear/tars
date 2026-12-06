@@ -7,9 +7,11 @@ package focuspipeline
 // failed last time, in their original order, and stops there when any of
 // them still fails: the commands it did not reach are recorded as not run,
 // never as passed, and the fix turn starts at once. Only when all of them
-// pass does it run the rest. A command that already passed on exactly this
-// working tree (the server reads focusprobe.WorkTreeState) is not run
-// again; its result is reused with a recorded reason. End-to-end goals and
+// pass does it run the rest. After a failed verification, a command that
+// already passed on exactly this working tree (the server reads
+// focusprobe.WorkTreeState) is not run again — also on the retry of a
+// blocked gate, goal mode's usual retry — and its result is reused with a
+// recorded reason. End-to-end goals and
 // their setup and teardown are never part of this list: they run after
 // every verify command passed, as before.
 
@@ -49,15 +51,13 @@ func (p Pipeline) ReverifyResults() []VerificationResult {
 // ScheduleVerify orders commands for a verification. last is the previous
 // verification's results when it failed (nil for a first verification);
 // unchanged names the commands that passed on the working tree as it is
-// now. unchanged is ignored on a first verification, which runs everything.
+// now. A first verification (a stage round's, or the one a blocked gate's
+// retry starts, which clears the last failure) has no failed-first group and
+// never stops early, but still reuses a pass on an unchanged tree: the
+// server keeps those only after a failed verification, and a command that
+// passed on this exact tree has nothing new to say.
 func ScheduleVerify(commands []string, last []VerificationResult, unchanged map[string]bool) VerifySchedule {
 	s := VerifySchedule{}
-	if last == nil {
-		for i := range commands {
-			s.Order = append(s.Order, i)
-		}
-		return s
-	}
 	failed := map[string]bool{}
 	for _, r := range last {
 		if !r.E2E && !r.Passed && !r.NotRun && !r.Skipped {
