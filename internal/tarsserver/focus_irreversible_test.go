@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -29,6 +30,15 @@ func isolateGitEnv(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(root, "xdg"))
 	t.Setenv("GIT_CONFIG_GLOBAL", global)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	// A hook setting inherited from the process that started the tests (an
+	// agent's turn, for one) stays out too.
+	for _, kv := range os.Environ() {
+		k, _, _ := strings.Cut(kv, "=")
+		if strings.HasPrefix(k, "GIT_CONFIG_COUNT") || strings.HasPrefix(k, "GIT_CONFIG_KEY_") || strings.HasPrefix(k, "GIT_CONFIG_VALUE_") || strings.HasPrefix(k, "TARS_FOCUS_HOOK_") {
+			t.Setenv(k, "")
+			_ = os.Unsetenv(k)
+		}
+	}
 }
 
 func bashCall(command, result string, isError bool) ToolCallRecord {
@@ -114,7 +124,7 @@ func TestFocusForcePushIsRefusedAndAnnounced(t *testing.T) {
 // allowance drops its rule for one turn and is used up.
 func TestFocusIrreversibleGuard(t *testing.T) {
 	d, _, store, id := goalDriver(t, stageReply, &fakeVerifier{result: passAll})
-	if g := d.irreversibleGuard(context.Background(), id, ""); g.deny != nil || g.env != nil {
+	if g := d.irreversibleGuard(context.Background(), id, ""); g.deny != nil {
 		t.Fatalf("not in goal mode: %+v", g)
 	}
 	var nilDriver *focusDriver
@@ -155,35 +165,117 @@ func TestFocusIrreversibleGuard(t *testing.T) {
 	}
 }
 
-// The turn's environment turns TARS's hooks on, chained to the
-// repository's own; a push the hook refused holds goal mode.
+// worktreeHooksPath is core.hooksPath in dir's worktree-scoped config.
+func worktreeHooksPath(t *testing.T, dir string) string {
+	t.Helper()
+	out, _ := focusprobe.RunGit(context.Background(), focusprobe.GitTimeout, dir, nil, "config", "--worktree", "--get", "core.hooksPath")
+	return out
+}
+
+// hookTestRepo is a repository with a first commit and a bare remote.
+func hookTestRepo(t *testing.T) (repo, remote string) {
+	t.Helper()
+	root := t.TempDir()
+	repo = filepath.Join(root, "repo")
+	remote = filepath.Join(root, "remote.git")
+	gitRun(t, root, "init", "-q", "--bare", "-b", "main", remote)
+	gitRun(t, root, "init", "-q", "-b", "main", repo)
+	gitRun(t, repo, "commit", "-q", "--allow-empty", "-m", "first")
+	gitRun(t, repo, "remote", "add", "origin", remote)
+	return repo, remote
+}
+
+// recordingHookBin stands in for `tars focus pre-push`: it records that it
+// ran and refuses.
+func recordingHookBin(t *testing.T) (bin, record string) {
+	t.Helper()
+	dir := t.TempDir()
+	record = filepath.Join(dir, "record")
+	bin = filepath.Join(dir, "tars")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\necho ran >> '"+record+"'\nexit 1\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return bin, record
+}
+
+// A guarded turn arms TARS's hooks in the session's worktree config, not in
+// the turn's environment, chained to the repository's own; the turn's end
+// takes them out. A push the hook refused from that worktree holds goal
+// mode; one from another repository does not.
 func TestFocusIrreversibleHooks(t *testing.T) {
 	isolateGitEnv(t)
 	d, _, store, id := goalDriver(t, stageReply, &fakeVerifier{result: passAll})
-	repo := t.TempDir()
-	gitRun(t, repo, "init", "-q", "-b", "main")
-	d.hookBin = func() (string, error) { return "/opt/tars/bin/tars", nil }
+	repo, remote := hookTestRepo(t)
+	bin, record := recordingHookBin(t)
+	d.hookBin = func() (string, error) { return bin, nil }
+	hooks := d.sessionHooksDir(id)
+	if filepath.Dir(hooks) != filepath.Join(store.WorkspaceDir(), "_shared", "focus-hooks") || strings.Contains(hooks, id) {
+		t.Fatalf("hooks = %s", hooks)
+	}
+
+	// Not in goal mode: a setting a crashed turn left is taken out.
+	if err := focusprobe.ArmWorktreeHooks(context.Background(), repo, hooks); err != nil {
+		t.Fatal(err)
+	}
+	if g := d.irreversibleGuard(context.Background(), id, repo); g.deny != nil {
+		t.Fatalf("guard = %+v", g)
+	}
+	if got := worktreeHooksPath(t, repo); got != "" {
+		t.Fatalf("left armed: %q", got)
+	}
+
 	startCriticalGoal(t, d, store, id, 0)
 	d.unwatchGoal(id)
 	waitDriverIdle(t, d, id)
 
-	g := d.irreversibleGuard(context.Background(), id, repo)
-	env := strings.Join(g.env, "\n")
-	hooks := filepath.Join(store.WorkspaceDir(), "_shared", "focus-hooks")
+	d.irreversibleGuard(context.Background(), id, repo)
 	marks := d.pushMarksDir(id)
 	if filepath.Dir(marks) != filepath.Join(store.WorkspaceDir(), "_shared", "focus-push") || strings.Contains(marks, id) {
 		t.Fatalf("marks = %s", marks)
 	}
-	for _, want := range []string{"=core.hooksPath", "=" + hooks, focusprobe.HookEnvBin + "=/opt/tars/bin/tars", focusprobe.HookEnvMarks + "=" + marks, filepath.Join(".git", "hooks")} {
-		if !strings.Contains(env, want) {
-			t.Fatalf("env lacks %q:\n%s", want, env)
-		}
+	if got := worktreeHooksPath(t, repo); got != hooks {
+		t.Fatalf("worktree core.hooksPath = %q, want %q", got, hooks)
 	}
-	if _, err := os.Stat(filepath.Join(hooks, "pre-push")); err != nil {
+	if shared, _ := focusprobe.RunGit(context.Background(), focusprobe.GitTimeout, repo, nil, "config", "--local", "--get", "core.hooksPath"); shared != "" {
+		t.Fatalf("the shared config got %q", shared)
+	}
+	script, err := os.ReadFile(filepath.Join(hooks, "pre-push"))
+	if err != nil {
 		t.Fatal(err)
 	}
+	for _, want := range []string{focusprobe.HookEnvBin + "='" + bin + "'", focusprobe.HookEnvMarks + "='" + marks + "'", filepath.Join(".git", "hooks") + "'"} {
+		if !strings.Contains(string(script), want) {
+			t.Fatalf("script lacks %q:\n%s", want, script)
+		}
+	}
 
-	if err := focusprobe.WritePushMarks(marks, []focusprobe.PushRefusal{{Kind: focuspipeline.PushDefaultBranch, Ref: "refs/heads/main"}}, nil, d.now()); err != nil {
+	// A push to main from the session's worktree runs the check, which
+	// refuses it.
+	cmd := exec.Command("git", "push", "-q", "origin", "HEAD:refs/heads/main")
+	cmd.Dir = repo
+	if out, err := cmd.CombinedOutput(); err == nil {
+		t.Fatalf("push went through:\n%s", out)
+	}
+	if _, err := os.Stat(record); err != nil {
+		t.Fatal("the check did not run for the session's push")
+	}
+
+	// A refusal from a repository a test made elsewhere is not the task's.
+	foreign, _ := hookTestRepo(t)
+	if err := focusprobe.WritePushMarksFrom(marks, focusprobe.PushOrigin{Repo: foreign, URL: filepath.Join(t.TempDir(), "x.git")}, []focusprobe.PushRefusal{{Kind: focuspipeline.PushDefaultBranch, Ref: "refs/heads/main"}}, nil, d.now()); err != nil {
+		t.Fatal(err)
+	}
+	d.irreversibleAfterTurn(id, nil)
+	if p := pipelineOf(t, store, id); p.GoalHeld() {
+		t.Fatalf("held on another repository's push: %+v", p.Critical)
+	}
+	if got := worktreeHooksPath(t, repo); got != "" {
+		t.Fatalf("the turn's end left %q", got)
+	}
+
+	// One from the session's worktree (or to its remote) holds goal mode.
+	d.irreversibleGuard(context.Background(), id, repo)
+	if err := focusprobe.WritePushMarksFrom(marks, focusprobe.PushOrigin{Repo: repo, URL: remote}, []focusprobe.PushRefusal{{Kind: focuspipeline.PushDefaultBranch, Ref: "refs/heads/main"}}, nil, d.now()); err != nil {
 		t.Fatal(err)
 	}
 	d.irreversibleAfterTurn(id, nil)
@@ -193,6 +285,62 @@ func TestFocusIrreversibleHooks(t *testing.T) {
 	}
 	if left := focusprobe.TakePushRefusals(marks); len(left) != 0 {
 		t.Fatalf("marks left: %+v", left)
+	}
+}
+
+// While a guarded turn runs, a repository the agent's tests make in a
+// temporary folder pushes to its main without TARS's hook: no mark, no
+// stop. This is the 2026-12-06 false C1.
+func TestFocusTempRepositoryPushIsNotGuarded(t *testing.T) {
+	isolateGitEnv(t)
+	d, _, store, id := goalDriver(t, stageReply, &fakeVerifier{result: passAll})
+	repo, _ := hookTestRepo(t)
+	bin, record := recordingHookBin(t)
+	d.hookBin = func() (string, error) { return bin, nil }
+	startCriticalGoal(t, d, store, id, 0)
+	d.unwatchGoal(id)
+	waitDriverIdle(t, d, id)
+
+	d.irreversibleGuard(context.Background(), id, repo)
+	for _, parent := range []string{filepath.Join(repo, "tmp"), t.TempDir()} {
+		bare := filepath.Join(parent, "remote.git")
+		tmp := filepath.Join(parent, "work")
+		gitRun(t, repo, "init", "-q", "--bare", "-b", "main", bare)
+		gitRun(t, repo, "init", "-q", "-b", "main", tmp)
+		gitRun(t, tmp, "commit", "-q", "--allow-empty", "-m", "one")
+		cmd := exec.Command("git", "push", "-q", bare, "main")
+		cmd.Dir = tmp
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("temp push in %s: %v\n%s", parent, err, out)
+		}
+	}
+	if _, err := os.Stat(record); !os.IsNotExist(err) {
+		t.Fatal("TARS's check ran for a temporary repository")
+	}
+	d.irreversibleAfterTurn(id, nil)
+	if p := pipelineOf(t, store, id); p.GoalHeld() {
+		t.Fatalf("held: %+v", p.Critical)
+	}
+}
+
+// A session with no focus pipeline gets no guard and its repository is
+// left exactly as it was.
+func TestFocusIrreversibleGuardLeavesOtherSessionsAlone(t *testing.T) {
+	isolateGitEnv(t)
+	d, _, _, _ := goalDriver(t, stageReply, &fakeVerifier{result: passAll})
+	repo, _ := hookTestRepo(t)
+	d.hookBin = func() (string, error) { return "tars", nil }
+	before, _ := os.ReadFile(filepath.Join(repo, ".git", "config"))
+	if g := d.irreversibleGuard(context.Background(), "no-such-session", repo); g.deny != nil {
+		t.Fatalf("guard = %+v", g)
+	}
+	d.irreversibleAfterTurn("no-such-session", nil)
+	after, _ := os.ReadFile(filepath.Join(repo, ".git", "config"))
+	if string(before) != string(after) {
+		t.Fatalf("config changed:\n%s\n---\n%s", before, after)
+	}
+	if _, err := os.Stat(filepath.Join(repo, ".git", "config.worktree")); !os.IsNotExist(err) {
+		t.Fatal("a worktree config was written")
 	}
 }
 
