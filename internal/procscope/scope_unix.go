@@ -107,9 +107,15 @@ func (s *Scope) watch() {
 	}
 }
 
+// processTableArgs lists every process with what grow needs. -A is POSIX for
+// every process on BSD ps and Linux procps alike; -ax is not: procps reads it
+// as the POSIX -a, which leaves out session leaders and processes without a
+// terminal — every detached process.
+var processTableArgs = []string{"-A", "-o", "pid=,ppid=,pgid=,lstart="}
+
 // look takes one snapshot of the process table and grows the scope from it.
 func (s *Scope) look(ctx context.Context) map[int]proc {
-	out, err := psOutput(ctx, "-ax", "-o", "pid=,ppid=,pgid=,lstart=")
+	out, err := psOutput(ctx, processTableArgs...)
 	if err != nil {
 		return nil
 	}
@@ -283,7 +289,7 @@ func startOf(ctx context.Context, pid int) string {
 // ancestors returns the calling process and every ancestor it can name.
 func ancestors(ctx context.Context) map[int]bool {
 	protected := map[int]bool{os.Getpid(): true}
-	out, err := psOutput(ctx, "-ax", "-o", "pid=,ppid=,pgid=,lstart=")
+	out, err := psOutput(ctx, processTableArgs...)
 	if err != nil {
 		return protected
 	}
