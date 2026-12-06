@@ -2,7 +2,7 @@ package procscope
 
 import (
 	"os"
-	"path/filepath"
+	"path"
 )
 
 // SockEnvKey is the environment variable that carries the path of a scope's
@@ -44,10 +44,13 @@ func admitted(members map[int]string, table map[int]proc, protected map[int]bool
 // /bin/zsh, /bin/bash and /bin/sh that exists.
 func prefixShell(getenv func(string) string, exists func(string) bool) string {
 	for _, candidate := range []string{getenv("CLAUDE_CODE_SHELL"), getenv("SHELL")} {
-		if !filepath.IsAbs(candidate) {
+		// POSIX paths on every system (path, not path/filepath): the prefix
+		// only runs where Claude Code runs a POSIX shell, and on Windows
+		// filepath would not call "/bin/zsh" absolute.
+		if !path.IsAbs(candidate) {
 			continue
 		}
-		switch filepath.Base(candidate) {
+		switch path.Base(candidate) {
 		case "zsh", "bash":
 			if exists(candidate) {
 				return candidate
