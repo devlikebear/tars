@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -165,6 +166,117 @@ func TestShellPrefixRunsTheCommandWithoutAScope(t *testing.T) {
 	}
 	if err := RunShellPrefix(nil); err == nil {
 		t.Fatal("RunShellPrefix with nothing to run returned nil")
+	}
+}
+
+// The steps of RunShellPrefix, in this process: join when a socket is named,
+// then exec the shell (or the program) — and say so when that fails.
+func TestRunShellPrefixJoinsThenExecs(t *testing.T) {
+	var joined string
+	var ran []string
+	env := map[string]string{SockEnvKey: "/sock/path", "SHELL": "/bin/zsh"}
+	deps := shellPrefixDeps{
+		getenv:   func(k string) string { return env[k] },
+		exists:   func(string) bool { return true },
+		lookPath: func(name string) (string, error) { return "/usr/bin/" + name, nil },
+		join: func(_ context.Context, path string) error {
+			joined = path
+			return errNotJoined // a refusal still runs the command
+		},
+		exec: func(bin string, argv, _ []string) error {
+			ran = append([]string{bin}, argv...)
+			return nil
+		},
+	}
+	if err := runShellPrefix([]string{"echo hi"}, deps); err != nil {
+		t.Fatal(err)
+	}
+	if joined != "/sock/path" || strings.Join(ran, "|") != "/bin/zsh|/bin/zsh|-c|echo hi" {
+		t.Fatalf("joined %q, ran %q", joined, ran)
+	}
+
+	joined, ran = "", nil
+	delete(env, SockEnvKey)
+	if err := runShellPrefix([]string{"env", "X=1"}, deps); err != nil {
+		t.Fatal(err)
+	}
+	if joined != "" || strings.Join(ran, "|") != "/usr/bin/env|env|X=1" {
+		t.Fatalf("joined %q, ran %q", joined, ran)
+	}
+
+	deps.lookPath = func(string) (string, error) { return "", os.ErrNotExist }
+	if err := runShellPrefix([]string{"nope", "x"}, deps); err == nil {
+		t.Fatal("a program not found was not reported")
+	}
+	deps.exec = func(string, []string, []string) error { return syscall.ENOEXEC }
+	if err := runShellPrefix([]string{"/bin/x", "y"}, deps); err == nil || !strings.Contains(err.Error(), "/bin/x") {
+		t.Fatalf("exec failure: %v", err)
+	}
+	if !fileExists("/bin/sh") || fileExists("/") || fileExists(filepath.Join(t.TempDir(), "missing")) {
+		t.Fatal("fileExists")
+	}
+}
+
+// Join reports a socket nobody listens on and an answer cut short.
+func TestJoinFailsWithoutAnAnswer(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	dir, err := os.MkdirTemp("/tmp", "tars-ps-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	if err := Join(ctx, filepath.Join(dir, "missing")); err == nil {
+		t.Fatal("joining a missing socket succeeded")
+	}
+	path := filepath.Join(dir, "s")
+	listener, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = listener.Close() }()
+	go func() {
+		if conn, err := listener.Accept(); err == nil {
+			_ = conn.Close() // hangs up without answering
+		}
+	}()
+	if err := Join(ctx, path); err == nil {
+		t.Fatal("a hang-up was taken for a yes")
+	}
+}
+
+// A temporary folder too long for a socket path falls back to /tmp; one that
+// cannot be made leaves the scope without a socket.
+func TestJoinEnvSocketFolder(t *testing.T) {
+	long := filepath.Join(t.TempDir(), strings.Repeat("d", 80))
+	if err := os.MkdirAll(long, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", long)
+	s := New("test")
+	env := s.JoinEnv()
+	if len(env) != 1 || !strings.HasPrefix(env[0], SockEnvKey+"=/tmp/tars-ps-") {
+		t.Fatalf("long TMPDIR: %v", env)
+	}
+	s.Close(t.Context(), time.Second)
+
+	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing"))
+	broken := New("test")
+	if env := broken.JoinEnv(); env != nil {
+		t.Fatalf("unmakeable folder: %v", env)
+	}
+	if path := broken.ShellPrefixScript([]string{"/bin/true"}); path != "" {
+		t.Fatalf("script without a folder: %q", path)
+	}
+	broken.Close(t.Context(), time.Second)
+}
+
+// admit refuses the scope's own process group and pid 1 before it looks.
+func TestAdmitRefusesOwnGroup(t *testing.T) {
+	s := New("test")
+	defer s.Close(t.Context(), time.Second)
+	if s.admit(t.Context(), syscall.Getpgrp()) || s.admit(t.Context(), 1) || s.admit(t.Context(), os.Getpid()) {
+		t.Fatal("admitted the caller, its group or pid 1")
 	}
 }
 

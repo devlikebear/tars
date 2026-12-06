@@ -179,24 +179,43 @@ func Join(ctx context.Context, path string) error {
 // socket, no answer within joinTimeout or a refusal, the command runs all
 // the same. It returns only when the exec fails.
 func RunShellPrefix(args []string) error {
+	return runShellPrefix(args, shellPrefixDeps{
+		getenv:   os.Getenv,
+		exists:   fileExists,
+		lookPath: exec.LookPath,
+		join:     Join,
+		exec:     syscall.Exec,
+	})
+}
+
+// shellPrefixDeps is what RunShellPrefix reaches outside itself.
+type shellPrefixDeps struct {
+	getenv   func(string) string
+	exists   func(string) bool
+	lookPath func(string) (string, error)
+	join     func(context.Context, string) error
+	exec     func(string, []string, []string) error
+}
+
+func runShellPrefix(args []string, deps shellPrefixDeps) error {
 	if len(args) == 0 {
 		return errors.New("procscope: no command to run")
 	}
-	if path := os.Getenv(SockEnvKey); path != "" {
+	if path := deps.getenv(SockEnvKey); path != "" {
 		ctx, cancel := context.WithTimeout(context.Background(), joinTimeout)
-		_ = Join(ctx, path)
+		_ = deps.join(ctx, path)
 		cancel()
 	}
-	argv := prefixArgv(args, os.Getenv, fileExists)
+	argv := prefixArgv(args, deps.getenv, deps.exists)
 	bin := argv[0]
 	if !strings.Contains(bin, "/") {
-		found, err := exec.LookPath(bin)
+		found, err := deps.lookPath(bin)
 		if err != nil {
 			return err
 		}
 		bin = found
 	}
-	if err := syscall.Exec(bin, argv, os.Environ()); err != nil {
+	if err := deps.exec(bin, argv, os.Environ()); err != nil {
 		return fmt.Errorf("procscope: run %s: %w", argv[0], err)
 	}
 	return nil
