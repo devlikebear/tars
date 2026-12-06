@@ -344,6 +344,11 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"stop_reaso
 	if strings.Contains(args, "--no-session-persistence") {
 		t.Fatalf("--no-session-persistence must be dropped in resume mode, got:\n%s", args)
 	}
+	// A resumed call still carries the system prompt, file-tool guidance
+	// included: the CLI's auto mode adds its prefer-Bash block on every call.
+	if !strings.Contains(args, "--system-prompt") || !strings.Contains(args, "be brief") || !strings.Contains(args, claudeCodeFileToolGuidance) {
+		t.Fatalf("resumed call lost its system prompt or file guidance, got:\n%s", args)
+	}
 	// Slim-prompt assertions: the historical transcript text builder output
 	// (uppercase ROLE labels, "Continue the conversation below…") must not be
 	// re-sent, since the upstream session already has it.
@@ -1143,6 +1148,46 @@ func TestAppendClaudeCodeHarnessArgs_restricted(t *testing.T) {
 	}
 	if args, _ := appendClaudeCodeHarnessArgs(nil, &ClaudeCodeHarnessOptions{}); slices.Contains(args, "--restricted") {
 		t.Fatalf("--restricted without the option: %q", args)
+	}
+}
+
+// --system-prompt drops the CLI's own file-tool guidance and auto mode adds
+// a prefer-Bash block, so a call that can edit files is told to use Read,
+// Edit and Write; a decision-only call (no tools) is not.
+func TestClaudeCodeCLISystemPromptFileToolGuidance(t *testing.T) {
+	client := &ClaudeCodeCLIClient{cliPath: "claude", workDir: ".", model: "sonnet"}
+	prompt := func(opts ChatOptions) string {
+		t.Helper()
+		args, cleanup, err := client.callArgs([]ChatMessage{{Role: "system", Content: "be brief"}, {Role: "user", Content: "hi"}}, opts)
+		if err != nil {
+			t.Fatalf("callArgs: %v", err)
+		}
+		defer cleanup()
+		if i := slices.Index(args, "--system-prompt"); i >= 0 && i+1 < len(args) {
+			return args[i+1]
+		}
+		return ""
+	}
+	cases := []struct {
+		name string
+		opts ChatOptions
+		want bool
+	}{
+		{"chat turn", ChatOptions{}, true},
+		{"harness without tool list", ChatOptions{ClaudeCodeHarness: &ClaudeCodeHarnessOptions{StrictMCP: true}}, true},
+		{"tool list with Edit", ChatOptions{ClaudeCodeHarness: &ClaudeCodeHarnessOptions{Tools: []string{"Bash", "Edit"}}}, true},
+		{"scoped Read rule", ChatOptions{ClaudeCodeHarness: &ClaudeCodeHarnessOptions{Tools: []string{"Read(src/**)"}}}, true},
+		{"decision-only", ChatOptions{ClaudeCodeHarness: &ClaudeCodeHarnessOptions{Tools: []string{}}}, false},
+		{"no file tools", ChatOptions{ClaudeCodeHarness: &ClaudeCodeHarnessOptions{Tools: []string{"Bash", "Agent"}}}, false},
+	}
+	for _, tc := range cases {
+		got := prompt(tc.opts)
+		if !strings.Contains(got, "be brief") {
+			t.Fatalf("%s: system message missing from prompt %q", tc.name, got)
+		}
+		if has := strings.Contains(got, claudeCodeFileToolGuidance); has != tc.want {
+			t.Fatalf("%s: guidance present = %v, want %v", tc.name, has, tc.want)
+		}
 	}
 }
 
