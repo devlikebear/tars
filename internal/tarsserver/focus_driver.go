@@ -199,6 +199,9 @@ type focusRun struct {
 	ctx       context.Context
 	cancel    context.CancelFunc
 	done      chan struct{}
+	// answered: a person's gate or card answer started the run, so its
+	// first step does not wait for a running slot (focuspipeline.SlotWaitSkip).
+	answered bool
 
 	mu        sync.Mutex
 	queue     []focuspipeline.Action
@@ -440,6 +443,17 @@ func (d *focusDriver) canRunTurns() bool {
 // one is going, else in a new run. role is the role of the person whose
 // action led here; the run's turns run as that role.
 func (d *focusDriver) start(sessionID string, act focuspipeline.Action, role string) {
+	d.startRun(sessionID, act, role, false)
+}
+
+// startAnswered is start for an action a gate or card answer led to; by is
+// where the answer came from. A new run started by a person's answer (not
+// goal mode's) lets its first step past the running-slot wait.
+func (d *focusDriver) startAnswered(sessionID string, act focuspipeline.Action, role, by string) {
+	d.startRun(sessionID, act, role, by == focuspipeline.AnswerDesk || by == focuspipeline.AnswerPhone)
+}
+
+func (d *focusDriver) startRun(sessionID string, act focuspipeline.Action, role string, answered bool) {
 	d.watchPR(sessionID)
 	if d == nil || act.Kind == focuspipeline.ActionNone || strings.TrimSpace(sessionID) == "" || d.runTurn == nil {
 		return
@@ -456,7 +470,7 @@ func (d *focusDriver) start(sessionID string, act focuspipeline.Action, role str
 		return
 	}
 	ctx, cancel := context.WithCancel(d.ctx)
-	run := &focusRun{sessionID: sessionID, role: role, cancel: cancel, done: make(chan struct{}), queue: []focuspipeline.Action{act}}
+	run := &focusRun{sessionID: sessionID, role: role, cancel: cancel, done: make(chan struct{}), answered: answered, queue: []focuspipeline.Action{act}}
 	run.ctx = context.WithValue(serverauth.WithRoleContext(ctx, role), focusRunKey{}, run)
 	d.runs[sessionID] = run
 	d.wg.Add(1)
@@ -529,13 +543,10 @@ func (d *focusDriver) loop(run *focusRun, after <-chan struct{}) {
 			return
 		}
 	}
-	// A task the queue started waits here for a running slot.
-	if !d.queue.take(run.ctx, run.sessionID) {
-		return
-	}
 	defer d.queue.give(run.sessionID)
 	log := d.logger.With().Str("session_id", run.sessionID).Logger()
 	busy := 0
+	holding, first := false, true
 	for {
 		act, ok := run.pop()
 		if !ok {
@@ -549,6 +560,15 @@ func (d *focusDriver) loop(run *focusRun, after <-chan struct{}) {
 			}
 			act = focuspipeline.Action{Kind: focuspipeline.ActionSendTurn}
 		}
+		if !holding {
+			// A task the queue started waits here for a running slot,
+			// unless its step is a short finishing one.
+			var proceed bool
+			if proceed, holding = d.slotFor(run, first && run.answered, log); !proceed {
+				return
+			}
+		}
+		first = false
 		if !d.waitIdle(run) {
 			return
 		}

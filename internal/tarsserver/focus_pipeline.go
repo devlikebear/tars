@@ -1211,7 +1211,7 @@ func focusApplyGate(ctx context.Context, sessions *session.Store, driver *focusD
 	}
 	// After the tasks are written: the build turn the approval starts
 	// reads them.
-	driver.start(id, act, role)
+	driver.startAnswered(id, act, role, req.By)
 	return p, act, warning, nil
 }
 
@@ -1297,7 +1297,7 @@ func focusDecideCard(sessions *session.Store, driver *focusDriver, clock func() 
 	if err != nil {
 		return p, act, err
 	}
-	driver.start(id, act, role)
+	driver.startAnswered(id, act, role, req.By)
 	return p, act, nil
 }
 
