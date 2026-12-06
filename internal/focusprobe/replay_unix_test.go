@@ -14,6 +14,19 @@ import (
 	"github.com/devlikebear/tars/internal/execsandbox"
 )
 
+// insideTempDir reports whether path is the temp folder or under it, with
+// symlinks resolved (/var is /private/var on macOS).
+func insideTempDir(path string) bool {
+	resolve := func(p string) string {
+		if r, err := filepath.EvalSymlinks(p); err == nil {
+			return r
+		}
+		return filepath.Clean(p)
+	}
+	rel, err := filepath.Rel(resolve(os.TempDir()), resolve(path))
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
 // shRunner runs a check with sh, unsandboxed: the replay's own logic under
 // test, not the sandbox.
 func shRunner(ctx context.Context, dir, command string) (ReplayRun, error) {
@@ -165,6 +178,11 @@ func TestSandboxRunner(t *testing.T) {
 	}
 	if realHome == "" {
 		t.Skip("no home")
+	}
+	// The sandbox lets a check write to the temp folder, so a home inside
+	// it (a run with HOME=$(mktemp -d)) proves nothing about the home.
+	if insideTempDir(realHome) {
+		t.Skip("home is inside the temp folder, which the sandbox may write")
 	}
 	outside := filepath.Join(realHome, ".tars-replay-sandbox-test")
 	t.Cleanup(func() { _ = os.Remove(outside) })

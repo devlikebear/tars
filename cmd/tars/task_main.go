@@ -10,8 +10,10 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/devlikebear/tars/internal/focuspipeline"
@@ -149,7 +151,26 @@ func newTaskCommand(stdout, stderr io.Writer) *cobra.Command {
 	}
 	listCmd.Flags().BoolVar(&listAll, "all", false, "include finished tasks")
 
-	cmd.AddCommand(startCmd, statusCmd, resultCmd, listCmd)
+	watch := defaultTaskWatchOptions()
+	watchCmd := &cobra.Command{
+		Use:   "watch",
+		Short: "Print one line per unfinished task (stage, goal mode, critical stop, PR, CI), then only what changes",
+		Long: "Print one line per unfinished task from the facts the server recorded, then read again " +
+			"whenever the server reports a change (and every 30 seconds) and print only the lines that changed. " +
+			"A fact the server does not have prints as -. Runs no gh and asks no model. Ctrl-C stops it.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+			opts := watch
+			opts.asJSON = asJSON
+			return runTaskWatch(ctx, stdout, stderr, newTaskAPI(clientOpts), opts)
+		},
+	}
+	watchCmd.Flags().BoolVar(&watch.all, "all", false, "include finished tasks")
+	watchCmd.Flags().BoolVar(&watch.once, "once", false, "print the current lines and exit")
+
+	cmd.AddCommand(startCmd, statusCmd, resultCmd, listCmd, watchCmd)
 	return cmd
 }
 
