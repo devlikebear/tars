@@ -75,7 +75,7 @@ func TestDelegatedFailBecomesAFinding(t *testing.T) {
 	if act.Kind != ActionSendTurn || stageOf(p, StageReview).Iteration != 2 {
 		t.Fatalf("after the fix: %+v", act)
 	}
-	last := p.Cards[len(p.Cards)-1]
+	last := p.Cards[len(p.Cards)-2] // the card after it says no script was left
 	if last.Title != NoticeE2EPassed || !strings.Contains(string(last.Payload), `"checker":"aside"`) || !strings.Contains(string(last.Payload), "clicked") {
 		t.Fatalf("passed notice = %+v %s", last, last.Payload)
 	}

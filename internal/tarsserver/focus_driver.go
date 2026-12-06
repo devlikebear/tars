@@ -760,7 +760,15 @@ func (d *focusDriver) runVerification(run *focusRun, log zerolog.Logger) (focusp
 	if err != nil || !found || !p.AwaitingVerification {
 		return none, true
 	}
-	verifyCmds, e2eGoals := focusVerifyCommands(p)
+	// After a script turn the server first decides which scripts count
+	// (focus_e2e_script.go); an accepted one stands for its goal in this
+	// very verification.
+	scriptAdds, scriptRefused := d.checkScripts(run.ctx, p, log)
+	planned := p
+	for _, s := range scriptAdds {
+		planned = focuspipeline.AppendCheckByServer(planned, 0, s.Goal, s.Command, s.Script, d.now())
+	}
+	verifyCmds, e2eGoals := focusVerifyCommands(planned)
 	setup, teardown := focusE2ESetup(p, e2eGoals)
 	total := len(verifyCmds) + len(setup) + len(e2eGoals)
 
@@ -771,7 +779,7 @@ func (d *focusDriver) runVerification(run *focusRun, log zerolog.Logger) (focusp
 	stream.feed = feed
 	stream.status("stream_open", "stream connected", "", "", "", "")
 
-	v := focuspipeline.Verification{Passed: true, Results: make([]focuspipeline.VerificationResult, 0, total)}
+	v := focuspipeline.Verification{Passed: true, Results: make([]focuspipeline.VerificationResult, 0, total), ScriptAdds: scriptAdds, ScriptRefused: scriptRefused}
 	i := 0
 	// runOne reports false on a cancelled run (verification stops there);
 	// true otherwise, whichever way the step itself came out.
@@ -892,7 +900,13 @@ func focusVerifyCommands(p focuspipeline.Pipeline) (verify, e2e []string) {
 	}
 	verify = cleanedCommands(p.Plan.Verify)
 	if p.E2E && p.CurrentKind() == focuspipeline.StageReview && !p.E2ESkippedHere() {
-		e2e = cleanedCommands(p.Plan.E2E)
+		// A goal a script stands for runs as that script (a verify
+		// command by now): the checker is asked only about new goals.
+		for _, goal := range cleanedCommands(p.Plan.E2E) {
+			if _, covered := p.ScriptFor(goal); !covered {
+				e2e = append(e2e, goal)
+			}
+		}
 	}
 	return verify, e2e
 }

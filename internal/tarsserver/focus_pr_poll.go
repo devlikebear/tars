@@ -306,6 +306,8 @@ func (d *focusDriver) pipelineFinished(sessionID string, prev, next focuspipelin
 	d.harnessAfterFinish(sessionID, next)
 	d.promotionAfterFinish(sessionID, next)
 	d.saveVersionAfterFinish(sessionID, next)
+	// Before the worktree is cleaned up: the scripts are read from it.
+	d.recordScriptsAfterFinish(sessionID, next)
 	if next.Plan == nil || !slices.Contains(next.Plan.Stages, focuspipeline.StageMerge) {
 		return
 	}

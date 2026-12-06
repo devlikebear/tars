@@ -108,6 +108,7 @@ const (
 	TemplateEvidenceEngineSwitch  = "engine_switched"     // goal mode switched engines for a stage that kept failing
 	TemplateEvidenceE2EFinding    = "e2e_finding"         // a delegated end-to-end check failed (e2e_delegated.go)
 	TemplateEvidenceE2ENoVerdict  = "e2e_no_verdict"      // no checker answered a delegated end-to-end check
+	TemplateEvidenceE2ENoScript   = "e2e_script_not_left" // a passed delegated check left no script (e2e_script.go)
 )
 
 // TemplateEvidenceItem is one fact about a pipeline, with the id a
@@ -361,6 +362,20 @@ func CollectTemplateEvidence(p Pipeline) (TemplateEvidence, bool) {
 				}
 				add(it)
 			}
+		}
+	}
+	// A passed delegated check that left no script, last for the same
+	// reason.
+	for _, c := range p.Cards {
+		if c.Kind != CardNotice || c.Title != NoticeE2EScriptNotLeft {
+			continue
+		}
+		var n struct {
+			Goal   string `json:"goal"`
+			Reason string `json:"reason"`
+		}
+		if decodePayload(c.Payload, &n) {
+			add(TemplateEvidenceItem{Kind: TemplateEvidenceE2ENoScript, Stage: c.Stage, CardID: c.ID, Title: clipRunes(strings.TrimSpace(n.Goal), 120), Reason: n.Reason})
 		}
 	}
 	return ev, true

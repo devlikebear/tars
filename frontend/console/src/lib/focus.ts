@@ -949,6 +949,28 @@ export function e2ePassedNotice(card: Pick<FocusCard, 'kind' | 'title' | 'payloa
   return { title: text.e2ePassed, checks }
 }
 
+// The notices the script step leaves (focuspipeline's NoticeE2EScriptAdded
+// and NoticeE2EScriptNotLeft), localized: the goal, and either the script and
+// the command that runs it, or why none was left. null for any other card.
+export function e2eScriptNotice(
+  card: Pick<FocusCard, 'kind' | 'title' | 'payload'>,
+  text: FocusTranslations['notice'] = focusEn.notice,
+): { title: string; goal: string; script: string; command: string; reason: string } | null {
+  if (card.kind !== 'notice') return null
+  const added = card.title === 'end-to-end script added'
+  if (!added && card.title !== 'end-to-end script not left') return null
+  const p = (card.payload ?? {}) as { goal?: unknown; script?: unknown; command?: unknown; reason?: unknown }
+  const str = (v: unknown) => (typeof v === 'string' ? v : '')
+  const reason = added ? '' : (text.e2eScriptReasons[str(p.reason)] ?? str(p.reason))
+  return {
+    title: added ? text.e2eScriptAdded : text.e2eScriptNotLeft,
+    goal: str(p.goal),
+    script: str(p.script),
+    command: str(p.command),
+    reason,
+  }
+}
+
 // How much a new task decides by itself (the new-task screen's choice).
 // 'auto' is the default: goal mode from the start, the plan gate included.
 // 'plan' keeps the plan gate for the developer and turns goal mode on when
