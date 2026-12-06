@@ -29,6 +29,20 @@ func isolateGitEnv(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(root, "xdg"))
 	t.Setenv("GIT_CONFIG_GLOBAL", global)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	// A test run from inside a focus turn inherits that turn's hook config
+	// (GIT_CONFIG_COUNT/KEY/VALUE → core.hooksPath) and TARS hook variables;
+	// git would read them as this repository's own settings.
+	for _, k := range inheritedGitEnv {
+		t.Setenv(k, "")
+		_ = os.Unsetenv(k)
+	}
+}
+
+// inheritedGitEnv are variables a parent process (a focus turn's git, a
+// hook) may pass down that change what git reads in a test repository.
+var inheritedGitEnv = []string{
+	"GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE",
+	"TARS_FOCUS_HOOK_BIN", "TARS_FOCUS_HOOK_CHAIN", "TARS_FOCUS_HOOK_MARKS", "TARS_FOCUS_HOOK_ALLOW",
 }
 
 func bashCall(command, result string, isError bool) ToolCallRecord {

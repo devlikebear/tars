@@ -14,6 +14,25 @@ import (
 	"github.com/devlikebear/tars/internal/execsandbox"
 )
 
+// underTempDir reports whether path sits in a temporary folder, after
+// resolving symlinks (/var → /private/var on macOS).
+func underTempDir(path string) bool {
+	resolve := func(p string) string {
+		if r, err := filepath.EvalSymlinks(p); err == nil {
+			return r
+		}
+		return filepath.Clean(p)
+	}
+	p := resolve(path)
+	for _, root := range []string{os.TempDir(), "/tmp", "/var/folders"} {
+		r := resolve(root)
+		if p == r || strings.HasPrefix(p, r+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
+}
+
 // shRunner runs a check with sh, unsandboxed: the replay's own logic under
 // test, not the sandbox.
 func shRunner(ctx context.Context, dir, command string) (ReplayRun, error) {
@@ -165,6 +184,12 @@ func TestSandboxRunner(t *testing.T) {
 	}
 	if realHome == "" {
 		t.Skip("no home")
+	}
+	// A run that already points HOME at a temporary folder (as the focus
+	// preflight does) has no protected home to write to: the sandbox lets
+	// temporary folders through on purpose.
+	if underTempDir(realHome) {
+		t.Skip("HOME is a temporary folder")
 	}
 	outside := filepath.Join(realHome, ".tars-replay-sandbox-test")
 	t.Cleanup(func() { _ = os.Remove(outside) })
