@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -189,6 +191,100 @@ func TestFocusQueueRunWaitsForASlot(t *testing.T) {
 	waitFor(t, "the third task waits", func() bool { return d.queue.slotOf(c) == focusSlotWaiting })
 	d.cancel(c)
 	waitFor(t, "the third task's run ends", func() bool { return d.queue.slotOf(c) != focusSlotWaiting })
+}
+
+// sawTurn reports whether a turn carrying prompt has started.
+func sawTurn(turns *fakeFocusTurns, prompt string) bool {
+	return slices.ContainsFunc(turns.seen(), func(p string) bool { return strings.Contains(p, prompt) })
+}
+
+// queueAtPRStage moves a started task's pipeline to its pr stage, owing
+// nothing: what is left is the short turn that pushes and opens the PR.
+func queueAtPRStage(t *testing.T, f *worktreeFixture, sessionID string) {
+	t.Helper()
+	if _, _, err := focusStoreFor(f.store).Update(sessionID, func(p focuspipeline.Pipeline) (focuspipeline.Pipeline, error) {
+		for i := range p.Stages {
+			switch p.Stages[i].ID {
+			case focuspipeline.StagePR:
+				p.Stages[i].Status = focuspipeline.StatusActive
+			case focuspipeline.StagePlan, focuspipeline.StageBuild, focuspipeline.StageReview:
+				p.Stages[i].Status = focuspipeline.StatusDone
+			}
+		}
+		p.Current = focuspipeline.StagePR
+		p.PendingTurn = ""
+		return p, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFocusQueueFinishingTurnSkipsTheSlotWait(t *testing.T) {
+	f := newWorktreeFixture(t)
+	d, turns, _ := queueDriver(t, f, 1)
+	defer close(turns.gate)
+	logs := &syncBuffer{}
+	d.logger = zerolog.New(logs)
+	a := queueStarted(t, f, d.queue)
+	b := queueStarted(t, f, d.queue)
+	c := queueStarted(t, f, d.queue)
+
+	// A is busy in a long build turn and holds the only slot.
+	d.start(a, sendTurn("build"), "")
+	waitFor(t, "the building task's turn", func() bool { return len(turns.seen()) == 1 })
+
+	// C's build turn still waits for a slot.
+	d.start(c, sendTurn("build too"), "")
+	waitFor(t, "the second building task waits", func() bool { return d.queue.slotOf(c) == focusSlotWaiting })
+
+	// B's PR turn starts at once.
+	queueAtPRStage(t, f, b)
+	d.start(b, sendTurn("push and open the PR"), "")
+	waitFor(t, "the PR turn", func() bool { return sawTurn(turns, "push and open the PR") })
+	if d.queue.slotOf(c) != focusSlotWaiting {
+		t.Fatalf("building task slot = %q", d.queue.slotOf(c))
+	}
+	if sawTurn(turns, "build too") {
+		t.Fatal("a build turn ran without a slot")
+	}
+	out := logs.String()
+	if !strings.Contains(out, "a turn skips the running-slot wait") || !strings.Contains(out, `"reason":"finishing_stage"`) || !strings.Contains(out, `"stage":"pr"`) {
+		t.Fatalf("log = %s", out)
+	}
+	d.cancel(b)
+	d.cancel(c)
+}
+
+func TestFocusQueuePersonAnswerLetsOneTurnThrough(t *testing.T) {
+	f := newWorktreeFixture(t)
+	d, turns, _ := queueDriver(t, f, 1)
+	defer close(turns.gate)
+	turns.block = func(n int) bool { return n == 1 }
+	logs := &syncBuffer{}
+	d.logger = zerolog.New(logs)
+	a := queueStarted(t, f, d.queue)
+	b := queueStarted(t, f, d.queue)
+	d.start(a, sendTurn("build"), "")
+	waitFor(t, "the building task's turn", func() bool { return len(turns.seen()) == 1 })
+
+	// Goal mode's answer is no person's: its turn waits.
+	d.startAnswered(b, sendTurn("goal answered"), "", focuspipeline.AnswerGoal)
+	waitFor(t, "goal mode's turn waits", func() bool { return d.queue.slotOf(b) == focusSlotWaiting })
+	d.cancel(b)
+
+	// A person's answer lets the first turn through; what the run does
+	// after it in the build stage waits for a slot again.
+	d.startAnswered(b, sendTurn("person answered"), "", focuspipeline.AnswerDesk)
+	d.start(b, sendTurn("build more"), "")
+	waitFor(t, "the answered turn", func() bool { return sawTurn(turns, "person answered") })
+	waitFor(t, "the next build step waits", func() bool { return d.queue.slotOf(b) == focusSlotWaiting })
+	if sawTurn(turns, "build more") || sawTurn(turns, "goal answered") {
+		t.Fatalf("a build turn ran without a slot: %v", turns.seen())
+	}
+	if out := logs.String(); !strings.Contains(out, `"reason":"person_answered"`) {
+		t.Fatalf("log = %s", out)
+	}
+	d.cancel(b)
 }
 
 func TestFocusQueueKeepsItsOrderAcrossARestart(t *testing.T) {

@@ -112,6 +112,37 @@ func NextToStart[E any](queued []E, used, capacity int) []E {
 	return queued[:free]
 }
 
+// Reasons a driver turn goes on without waiting for a running slot.
+const (
+	// SlotSkipFinishing: the pipeline is in its pr, pr_review or merge
+	// stage, whose turns are short (push, open the pull request, a CI fix,
+	// the merge).
+	SlotSkipFinishing = "finishing_stage"
+	// SlotSkipPersonAnswered: the first turn after a person answered a
+	// gate or card — someone is waiting for it.
+	SlotSkipPersonAnswered = "person_answered"
+)
+
+// SlotWaitSkip reports whether a queued task's next driver turn goes on
+// without waiting for a running slot, and why. The slot limit caps
+// concurrent long implementation work: plan, build and review turns wait
+// for one, the short finishing turns of the pr, pr_review and merge stages
+// do not, nor does the first turn after a person answered (personAnswered).
+// It decides only the wait: what counts as holding a slot is SlotOf's.
+func SlotWaitSkip(p Pipeline, personAnswered bool) (bool, string) {
+	if Finished(p) {
+		return false, ""
+	}
+	switch p.CurrentKind() {
+	case StagePR, StagePRReview, StageMerge:
+		return true, SlotSkipFinishing
+	}
+	if personAnswered {
+		return true, SlotSkipPersonAnswered
+	}
+	return false, ""
+}
+
 // MayTakeSlot reports whether a task that needs a slot gets one now:
 // holders are the other tasks holding slots, ahead the tasks that began
 // waiting before it.
