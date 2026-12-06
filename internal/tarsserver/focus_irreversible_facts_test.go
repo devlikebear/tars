@@ -167,3 +167,26 @@ func writeForeignMark(d *focusDriver, marks, foreign string) error {
 	return focusprobe.WritePushMarksFrom(marks, focusprobe.PushOrigin{Repo: foreign, URL: filepath.Join(os.TempDir(), "elsewhere.git")},
 		[]focusprobe.PushRefusal{{Kind: focuspipeline.PushDefaultBranch, Ref: "refs/heads/main"}}, nil, d.now())
 }
+
+// A push to the unmoved default branch is cleared, but it never hides a
+// later push or command in the same line that no fact clears.
+func TestFocusClearedPushDoesNotHideALaterOne(t *testing.T) {
+	cases := []struct {
+		command string
+		rule    string
+	}{
+		{"git push origin main; git push --force origin other", "Bash(*git push*--force *)"},
+		{"git push origin main && gh pr close 3", "Bash(*gh pr close*)"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.rule, func(t *testing.T) {
+			d, store, id, repo, _ := factsDriver(t)
+			d.irreversibleGuard(context.Background(), id, repo)
+			d.irreversibleAfterTurn(id, []ToolCallRecord{bashCall(tc.command, "Everything up-to-date", false)})
+			p := pipelineOf(t, store, id)
+			if !p.GoalHeld() || p.Critical.Reason != focuspipeline.IrreversibleRan || p.Critical.Detail != tc.rule {
+				t.Fatalf("critical = %+v", p.Critical)
+			}
+		})
+	}
+}

@@ -2,6 +2,7 @@ package focuspipeline
 
 import (
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -332,35 +333,52 @@ type PushHit struct {
 // the current branch). --force-with-lease alone is not one: rewriting the
 // task's own branch after a rebase is a normal flow.
 func IrreversiblePush(pushes []GitPush, ctx PushContext) (PushHit, bool) {
+	hits := IrreversiblePushes(pushes, ctx)
+	if len(hits) == 0 {
+		return PushHit{}, false
+	}
+	return hits[0], true
+}
+
+// IrreversiblePushes reports every push in pushes that is irreversible, in
+// order, one hit per push: a later push is never hidden by an earlier one
+// whose facts clear it.
+func IrreversiblePushes(pushes []GitPush, ctx PushContext) []PushHit {
 	defaults := ctx.Defaults
 	if len(defaults) == 0 {
 		defaults = []string{"main", "master"}
 	}
+	var hits []PushHit
 	for _, push := range pushes {
+		if hit, ok := irreversiblePush(push, ctx.Current, defaults); ok {
+			hits = append(hits, hit)
+		}
+	}
+	return hits
+}
+
+func irreversiblePush(push GitPush, current string, defaults []string) (PushHit, bool) {
+	switch {
+	case push.Mirror:
+		return PushHit{Push: push, Kind: PushKindMirror}, true
+	case push.Delete:
+		return PushHit{Push: push, Kind: PushKindDelete}, true
+	case push.Force:
+		return PushHit{Push: push, Kind: PushKindForce}, true
+	case push.NoVerify:
+		return PushHit{Push: push, Kind: PushKindNoVerify}, true
+	}
+	for _, spec := range push.Refspecs {
 		switch {
-		case push.Mirror:
-			return PushHit{Push: push, Kind: PushKindMirror}, true
-		case push.Delete:
+		case spec.Delete:
 			return PushHit{Push: push, Kind: PushKindDelete}, true
-		case push.Force:
+		case spec.Force:
 			return PushHit{Push: push, Kind: PushKindForce}, true
-		case push.NoVerify:
-			return PushHit{Push: push, Kind: PushKindNoVerify}, true
 		}
-		for _, spec := range push.Refspecs {
-			switch {
-			case spec.Delete:
-				return PushHit{Push: push, Kind: PushKindDelete}, true
-			case spec.Force:
-				return PushHit{Push: push, Kind: PushKindForce}, true
-			}
-		}
-		for _, branch := range pushDestinations(push, ctx.Current) {
-			for _, name := range defaults {
-				if branch == name {
-					return PushHit{Push: push, Kind: PushKindDefaultBranch, Branch: branch}, true
-				}
-			}
+	}
+	for _, branch := range pushDestinations(push, current) {
+		if slices.Contains(defaults, branch) {
+			return PushHit{Push: push, Kind: PushKindDefaultBranch, Branch: branch}, true
 		}
 	}
 	return PushHit{}, false

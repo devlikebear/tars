@@ -269,18 +269,11 @@ func (d *focusDriver) irreversibleAfterTurn(sessionID string, calls []ToolCallRe
 			reason = focuspipeline.IrreversibleRefused
 		}
 		fingerprint := ""
-		if reason == focuspipeline.IrreversibleRan && hit.Push != nil && hit.Push.Kind == focuspipeline.PushKindDefaultBranch {
-			facts, outcome := d.confirmDefaultPush(ctx, sessionID, armed, startHeads, *hit.Push)
-			switch outcome {
-			case pushUnmoved:
-				d.noteNotRaised(sessionID, facts, focuspipeline.NotRaisedDefaultUnmoved, command)
+		if reason == focuspipeline.IrreversibleRan && len(hit.Pushes) > 0 {
+			var stands bool
+			rule, fingerprint, stands = d.confirmPushes(ctx, sessionID, armed, startHeads, p, hit, command)
+			if !stands {
 				continue
-			case pushMoved:
-				fingerprint = focuspipeline.CriticalFingerprint(reason, facts)
-				if focuspipeline.CriticalFactsSeen(p, fingerprint) {
-					d.logger.Info().Str("session_id", sessionID).Msg("focus: irreversible stop for the same facts was already raised")
-					continue
-				}
 			}
 		}
 		if _, held := d.holdGoal(sessionID, focuspipeline.IrreversibleCritical(p, reason, command, rule)); held && fingerprint != "" {
@@ -288,6 +281,44 @@ func (d *focusDriver) irreversibleAfterTurn(sessionID string, calls []ToolCallRe
 		}
 		return
 	}
+}
+
+// confirmPushes checks every irreversible push of a command that ran,
+// in order, against the facts. The stop stands (with the rule it stands
+// on) at the first push the facts do not clear: a force, delete, mirror or
+// --no-verify push (no fact clears those), or a push to the default branch
+// whose remote head moved or could not be read. When every push is
+// cleared, each gets its `critical stop not raised` notice, and the stop
+// still stands on a non-push rule the command falls under. fingerprint is
+// set for a stop that stands on read facts, so the same facts raise it
+// once.
+func (d *focusDriver) confirmPushes(ctx context.Context, sessionID, armed string, start map[string]map[string]string, p focuspipeline.Pipeline, hit focuspipeline.IrreversibleHit, command string) (rule, fingerprint string, stands bool) {
+	var cleared []map[string]string
+	for _, push := range hit.Pushes {
+		if push.Kind != focuspipeline.PushKindDefaultBranch {
+			return focuspipeline.PushRule(push), "", true
+		}
+		facts, outcome := d.confirmDefaultPush(ctx, sessionID, armed, start, push)
+		switch outcome {
+		case pushUnmoved:
+			cleared = append(cleared, facts)
+			continue
+		case pushMoved:
+			fingerprint = focuspipeline.CriticalFingerprint(focuspipeline.IrreversibleRan, facts)
+			if focuspipeline.CriticalFactsSeen(p, fingerprint) {
+				d.logger.Info().Str("session_id", sessionID).Msg("focus: irreversible stop for the same facts was already raised")
+				return "", "", false
+			}
+		}
+		return focuspipeline.PushRule(push), fingerprint, true
+	}
+	for _, facts := range cleared {
+		d.noteNotRaised(sessionID, facts, focuspipeline.NotRaisedDefaultUnmoved, command)
+	}
+	if hit.Other != "" {
+		return hit.Other, "", true
+	}
+	return "", "", false
 }
 
 // pushContext builds, lazily, what a `git push` in a command is read

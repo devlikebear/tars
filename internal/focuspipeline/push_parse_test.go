@@ -160,3 +160,18 @@ func TestParsePushesWrappersAndShapes(t *testing.T) {
 		t.Fatalf("env words = %v", got)
 	}
 }
+
+func TestIrreversiblePushesReportsEveryPush(t *testing.T) {
+	pushes := ParsePushes("git push origin main; git push origin feat/x; git push --force origin other")
+	hits := IrreversiblePushes(pushes, PushContext{Current: "feat/x"})
+	if len(hits) != 2 || hits[0].Kind != PushKindDefaultBranch || hits[1].Kind != PushKindForce {
+		t.Fatalf("hits = %+v", hits)
+	}
+	hit, ok := IrreversibleMatchIn("git push origin main && gh pr close 3", nil, PushContext{Current: "feat/x"})
+	if !ok || len(hit.Pushes) != 1 || hit.Rule != PushRule(hit.Pushes[0]) || hit.Other != "Bash(*gh pr close*)" {
+		t.Fatalf("hit = %+v", hit)
+	}
+	if got := PushRule(PushHit{Push: GitPush{Segment: "git push origin HEAD"}, Kind: PushKindDefaultBranch}); got != "git push (default_branch)" {
+		t.Fatalf("rule = %q", got)
+	}
+}
