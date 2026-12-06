@@ -1,0 +1,23 @@
+== once
+planning  active   plan      gate=- goal=on critical=- pr=- ci=-  Task planning
+held  blocked  pr_review gate=blocked goal=on critical=repetition/exhausted pr=#42 open ci=passed:2 pending:2 failing:lint,test  Task held
+gate  blocked  merge     gate=merge goal=after-plan critical=- pr=#7 open ci=none  Task gate
+stopped  stopped  build     gate=- goal=off critical=- pr=#9 open ci=-  Task stopped
+== once --all
+planning  active   plan      gate=- goal=on critical=- pr=- ci=-  Task planning
+held  blocked  pr_review gate=blocked goal=on critical=repetition/exhausted pr=#42 open ci=passed:2 pending:2 failing:lint,test  Task held
+gate  blocked  merge     gate=merge goal=after-plan critical=- pr=#7 open ci=none  Task gate
+stopped  stopped  build     gate=- goal=off critical=- pr=#9 open ci=-  Task stopped
+merged  finished merge     gate=- goal=off critical=- pr=#5 merged ci=passed:1 pending:0 failing:0  Task merged
+== once --json
+{"id":"planning","title":"Task planning","phase":"active","stage":"plan","goal_mode":"on"}
+{"id":"held","title":"Task held","phase":"blocked","stage":"pr_review","gate":"blocked","goal_mode":"on","critical":{"kind":"repetition","reason":"exhausted"},"pr":{"number":42,"state":"OPEN"},"ci":{"passed":2,"pending":2,"failing":["lint","test"]}}
+{"id":"gate","title":"Task gate","phase":"blocked","stage":"merge","gate":"merge","goal_mode":"after-plan","pr":{"number":7,"state":"OPEN"},"ci":{"passed":0,"pending":0,"no_ci":true}}
+{"id":"stopped","title":"Task stopped","phase":"stopped","stage":"build","goal_mode":"off","pr":{"number":9,"state":"OPEN"}}
+== once, the held pipeline unreadable
+planning  active   plan      gate=- goal=on critical=- pr=- ci=-  Task planning
+held  blocked  pr_review gate=blocked goal=on critical=repetition/exhausted pr=#42 open ci=passed:2 pending:2 failing:2  Task held
+gate  blocked  merge     gate=merge goal=after-plan critical=- pr=#7 open ci=none  Task gate
+stopped  stopped  build     gate=- goal=off critical=- pr=#9 open ci=-  Task stopped
+== once, no tasks
+no tasks
