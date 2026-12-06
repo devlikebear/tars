@@ -26,8 +26,10 @@ type Scope struct {
 	token    string
 	interval time.Duration
 
-	mu        sync.Mutex
-	members   map[int]string
+	mu      sync.Mutex
+	members map[int]string
+	// expired are members that vouch for nothing any more (expire).
+	expired   map[int]bool
 	protected map[int]bool
 	watching  bool
 	closed    bool
@@ -37,6 +39,10 @@ type Scope struct {
 	// for.
 	listener *net.UnixListener
 	sockDir  string
+	// table reads the process table (psOutput with processTableArgs) and
+	// signal sends a signal (syscall.Kill); tests replace both.
+	table  func(context.Context) (string, error)
+	signal func(int, syscall.Signal) error
 }
 
 // New returns an open scope. prefix (letters, digits, '-') only makes its
@@ -46,8 +52,13 @@ func New(prefix string) *Scope {
 		token:    newToken(prefix),
 		interval: DefaultInterval,
 		members:  map[int]string{},
+		expired:  map[int]bool{},
 		stop:     make(chan struct{}),
 		done:     make(chan struct{}),
+		table: func(ctx context.Context) (string, error) {
+			return psOutput(ctx, processTableArgs...)
+		},
+		signal: syscall.Kill,
 	}
 }
 
@@ -92,6 +103,11 @@ func (s *Scope) Add(pid int) {
 	if _, ok := s.members[pid]; !ok {
 		s.members[pid] = start
 	}
+	s.startWatching()
+}
+
+// startWatching starts the watcher the first time. Called with s.mu held.
+func (s *Scope) startWatching() {
 	if !s.watching {
 		s.watching = true
 		go s.watch()
@@ -118,15 +134,17 @@ func (s *Scope) watch() {
 // terminal — every detached process.
 var processTableArgs = []string{"-A", "-o", "pid=,ppid=,pgid=,lstart="}
 
-// look takes one snapshot of the process table and grows the scope from it.
+// look takes one snapshot of the process table, expires the members whose
+// pid may have been reused, and grows the scope from it.
 func (s *Scope) look(ctx context.Context) map[int]proc {
-	out, err := psOutput(ctx, processTableArgs...)
+	out, err := s.table(ctx)
 	if err != nil {
 		return nil
 	}
 	table := parseTable(out)
 	s.mu.Lock()
-	grow(s.members, table, s.protected)
+	expire(s.members, s.expired, table)
+	grow(s.members, s.expired, table, s.protected)
 	s.mu.Unlock()
 	return table
 }
@@ -165,7 +183,7 @@ func (s *Scope) Close(ctx context.Context, grace time.Duration) int {
 		}
 		for pid := range targets {
 			signalled[pid] = true
-			_ = syscall.Kill(pid, syscall.SIGTERM)
+			_ = s.signal(pid, syscall.SIGTERM)
 		}
 		waitGone(ctx, grace, func() bool {
 			for pid := range targets {
@@ -178,7 +196,7 @@ func (s *Scope) Close(ctx context.Context, grace time.Duration) int {
 		if left := s.targets(ctx); len(left) > 0 {
 			for pid := range left {
 				if targets[pid] != "" && left[pid] == targets[pid] {
-					_ = syscall.Kill(pid, syscall.SIGKILL)
+					_ = s.signal(pid, syscall.SIGKILL)
 				}
 			}
 		}

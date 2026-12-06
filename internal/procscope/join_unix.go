@@ -122,7 +122,7 @@ func (s *Scope) admit(ctx context.Context, pid int) bool {
 	if pid <= 1 || pid == syscall.Getpgrp() {
 		return false
 	}
-	out, err := psOutput(ctx, processTableArgs...)
+	out, err := s.table(ctx)
 	if err != nil {
 		return false
 	}

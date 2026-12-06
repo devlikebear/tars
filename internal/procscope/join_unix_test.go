@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -277,6 +278,97 @@ func TestAdmitRefusesOwnGroup(t *testing.T) {
 	defer s.Close(t.Context(), time.Second)
 	if s.admit(t.Context(), syscall.Getpgrp()) || s.admit(t.Context(), 1) || s.admit(t.Context(), os.Getpid()) {
 		t.Fatal("admitted the caller, its group or pid 1")
+	}
+}
+
+// fakeTableScope is a scope over a process table the test sets, whose
+// signals are only recorded: nothing real is read or signalled. The pids are
+// above every system's pid range.
+func fakeTableScope(t *testing.T) (s *Scope, setTable func(string), signals func() map[int][]syscall.Signal) {
+	t.Helper()
+	var mu sync.Mutex
+	current := ""
+	looked := make(chan struct{}, 1)
+	sent := map[int][]syscall.Signal{}
+	s = New("test")
+	s.interval = time.Hour
+	s.table = func(context.Context) (string, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		select {
+		case looked <- struct{}{}:
+		default:
+		}
+		return current, nil
+	}
+	s.signal = func(pid int, sig syscall.Signal) error {
+		mu.Lock()
+		defer mu.Unlock()
+		sent[pid] = append(sent[pid], sig)
+		return nil
+	}
+	setTable = func(table string) {
+		mu.Lock()
+		current = table
+		mu.Unlock()
+	}
+	signals = func() map[int][]syscall.Signal {
+		mu.Lock()
+		defer mu.Unlock()
+		out := map[int][]syscall.Signal{}
+		for pid, sigs := range sent {
+			out[pid] = append([]syscall.Signal(nil), sigs...)
+		}
+		return out
+	}
+	t.Cleanup(func() { <-looked })
+	return s, setTable, signals
+}
+
+// The finding on #1512: a joined shell (member) exits, its group empties,
+// the system gives its pid to a user's terminal shell that leads its own
+// group, starts `nohup x &` and exits. x is in a group with the member's old
+// pid but was not started by the turn: Close must not signal it. While the
+// member's group was still alive, what was in it is the turn's.
+func TestCloseLeavesAProcessInAGroupThatReusedADeadMembersPID(t *testing.T) {
+	const (
+		shell = 3999100 // joined member, then its pid reused
+		left  = 3999101 // backgrounded by the shell while it lived
+		user  = 3999300 // the user's child in the reused group
+	)
+	line := func(pid, ppid, pgid int, start string) string {
+		return strconv.Itoa(pid) + " " + strconv.Itoa(ppid) + " " + strconv.Itoa(pgid) + " Sun Dec  6 21:00:" + start + " 2026\n"
+	}
+	s, setTable, signals := fakeTableScope(t)
+
+	// The member is alive and joined.
+	setTable(line(shell, 1, shell, "00"))
+	s.mu.Lock()
+	s.members[shell] = "Sun Dec 6 21:00:00 2026"
+	s.protected = map[int]bool{}
+	s.startWatching()
+	s.mu.Unlock()
+	// It exits; what it backgrounded is still in its group.
+	setTable(line(left, 1, shell, "01"))
+	s.look(t.Context())
+	// That ends too: the group is empty and the pid free.
+	setTable("")
+	s.look(t.Context())
+	// The pid comes back as a user's group leader, which starts a child and
+	// exits.
+	setTable(line(user, 1, shell, "09"))
+
+	s.Close(t.Context(), 10*time.Millisecond)
+	sent := signals()
+	if len(sent[user]) != 0 {
+		t.Fatalf("Close signalled %d, a process in a group that reused a dead member's pid: %v", user, sent)
+	}
+	s.mu.Lock()
+	_, took := s.members[user]
+	_, kept := s.members[left]
+	s.mu.Unlock()
+	if took || !kept {
+		t.Fatalf("members: user joined %v, left kept %v", took, kept)
 	}
 }
 

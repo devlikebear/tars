@@ -8,7 +8,13 @@
 // its pid and start time, which is exactly what killing the process group
 // misses. Close stops them all: SIGTERM, then SIGKILL after a grace period,
 // each pid checked again against the start time it was seen with, so a pid
-// the system reused is never signalled.
+// the system reused is never signalled. A member that has exited keeps
+// vouching for its group and children only while every look still finds
+// them (the kernel does not reuse a pid while a process group of that id
+// exists); the first look that finds them gone expires it (expire), so a
+// later group that got the pid — a user's shell running `nohup x &` — never
+// joins. What is left is one look interval: the group emptying and its pid
+// coming back as a new group's between two looks.
 //
 // Looking every DefaultInterval misses a process that starts and exits
 // between two looks. That is how Claude Code runs every Bash command: each in
@@ -138,15 +144,16 @@ func parseTable(out string) map[int]proc {
 // grow adds to members (pid → start) every process of table whose parent is
 // a member or whose process group is led by a member, until nothing changes.
 // A member whose pid now belongs to another process (a different start) is
-// not a parent of anything. protected pids never join.
-func grow(members map[int]string, table map[int]proc, protected map[int]bool) {
+// not a parent of anything, and neither is an expired one (expire). protected
+// pids never join.
+func grow(members map[int]string, expired map[int]bool, table map[int]proc, protected map[int]bool) {
 	for {
 		added := false
 		for pid, p := range table {
 			if _, ok := members[pid]; ok || protected[pid] || pid <= 1 {
 				continue
 			}
-			if isMember(members, table, p.ppid) || (p.pgid > 1 && isMember(members, table, p.pgid)) {
+			if isMember(members, expired, table, p.ppid) || (p.pgid > 1 && isMember(members, expired, table, p.pgid)) {
 				members[pid] = p.start
 				added = true
 			}
@@ -158,14 +165,14 @@ func grow(members map[int]string, table map[int]proc, protected map[int]bool) {
 }
 
 // isMember reports whether pid is a member that is still the same process,
-// or one that has exited (what it left in its group or as its children was
-// already in the scope). A running pid counts only when its start time is
-// the one recorded: an empty start means the member was already gone when it
-// was added, so a process running under that pid now is another one that
-// reused it, and neither it nor its children belong to the scope.
-func isMember(members map[int]string, table map[int]proc, pid int) bool {
+// or one that has exited and not expired (what it left in its group or as
+// its children is the scope's). A running pid counts only when its start
+// time is the one recorded: an empty start means the member was already gone
+// when it was added, so a process running under that pid now is another one
+// that reused it, and neither it nor its children belong to the scope.
+func isMember(members map[int]string, expired map[int]bool, table map[int]proc, pid int) bool {
 	start, ok := members[pid]
-	if !ok {
+	if !ok || expired[pid] {
 		return false
 	}
 	p, running := table[pid]
@@ -173,4 +180,37 @@ func isMember(members map[int]string, table map[int]proc, pid int) bool {
 		return true
 	}
 	return start != "" && p.start == start
+}
+
+// expire marks the members whose pid the system may have given to another
+// process since: a member that is not running (or runs with another start
+// time) and that no process in table has as its process group or parent. The
+// kernel does not reuse a pid while a process group of that id exists, so as
+// long as every look finds the dead member's group (or a child of it) still
+// there, what is in that group is the member's; the first look that finds it
+// empty ends that, and an expired member vouches for nothing again, so a
+// later process in a group that reused the pid — a user's shell that got the
+// pid, ran `nohup x &` and exited — never joins. Call it before grow with the
+// same table. The window left is one look interval: the group emptying and
+// its pid being reused by a new group leader between two looks.
+func expire(members map[int]string, expired map[int]bool, table map[int]proc) {
+	inUse := map[int]bool{}
+	for _, p := range table {
+		inUse[p.pgid] = true
+		inUse[p.ppid] = true
+	}
+	for pid, start := range members {
+		if expired[pid] {
+			continue
+		}
+		if p, running := table[pid]; running {
+			if start == "" || p.start != start {
+				expired[pid] = true // reused: the old group was empty
+			}
+			continue
+		}
+		if !inUse[pid] {
+			expired[pid] = true
+		}
+	}
 }
