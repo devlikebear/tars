@@ -78,6 +78,9 @@ type chatToolBridge struct {
 	// runner a turn left behind does not outlive the turn and hold its
 	// ports (procscope).
 	scope *procscope.Scope
+	// provider is the run's provider kind: only claude-code-cli runs its
+	// Bash commands through the shell prefix that joins the scope.
+	provider string
 }
 
 // turnLeftoverGrace is how long stopping a turn's leftovers waits between
@@ -106,6 +109,9 @@ func (b chatToolBridge) applyScope(env *[]string, onStart *func(int)) {
 		return
 	}
 	*env = append(*env, b.scope.Env())
+	if b.provider == "claude-code-cli" {
+		*env = append(*env, claudeCodeShellPrefixFor(b.scope)...)
+	}
 	*onStart = b.scope.Add
 }
 
@@ -219,6 +225,7 @@ type toolBridgeRun struct {
 func openToolBridge(ctx context.Context, run toolBridgeRun) chatToolBridge {
 	bridge := openToolBridgeServers(ctx, run)
 	bridge.scope = procscope.New("turn")
+	bridge.provider = run.provider
 	return bridge
 }
 

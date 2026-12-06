@@ -45,6 +45,27 @@ func TestClaudeHookIsHidden(t *testing.T) {
 	}
 }
 
+func TestClaudeHookShellHandsTheCommandOver(t *testing.T) {
+	var got []string
+	prev := runShellPrefix
+	runShellPrefix = func(args []string) error {
+		got = args
+		return errors.New("exec failed")
+	}
+	t.Cleanup(func() { runShellPrefix = prev })
+
+	var stdout, stderr bytes.Buffer
+	root := newRootCommand(strings.NewReader(""), &stdout, &stderr)
+	root.SetArgs([]string{"claude-hook", "shell", "-c --help && echo 'a b'"})
+	code := exitStatus(root.Execute(), &stderr)
+	if len(got) != 1 || got[0] != "-c --help && echo 'a b'" {
+		t.Fatalf("args = %q", got)
+	}
+	if code != 1 || !strings.Contains(stderr.String(), "exec failed") {
+		t.Fatalf("exit = %d, stderr %q", code, stderr.String())
+	}
+}
+
 func TestExitStatus(t *testing.T) {
 	var stderr bytes.Buffer
 	if got := exitStatus(nil, &stderr); got != 0 {

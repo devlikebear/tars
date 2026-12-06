@@ -5,6 +5,7 @@ package procscope
 import (
 	"context"
 	"errors"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,6 +33,10 @@ type Scope struct {
 	closed    bool
 	stop      chan struct{}
 	done      chan struct{}
+	// listener is the join socket (JoinEnv) in sockDir, nil until asked
+	// for.
+	listener *net.UnixListener
+	sockDir  string
 }
 
 // New returns an open scope. prefix (letters, digits, '-') only makes its
@@ -140,6 +145,7 @@ func (s *Scope) Close(ctx context.Context, grace time.Duration) int {
 	}
 	s.closed = true
 	watching := s.watching
+	s.closeJoin()
 	s.mu.Unlock()
 	close(s.stop)
 	if !watching {

@@ -10,18 +10,46 @@
 // each pid checked again against the start time it was seen with, so a pid
 // the system reused is never signalled.
 //
+// Looking every DefaultInterval misses a process that starts and exits
+// between two looks. That is how Claude Code runs every Bash command: each in
+// a shell that leads a session and process group of its own and often exits
+// within milliseconds, so what `cmd &`, `nohup cmd &` or `(cmd &)` leaves
+// behind is reparented to launchd, in the group of a shell the scope never
+// saw. For claude-code-cli runs the scope therefore also takes joins (JoinEnv,
+// SockEnvKey): CLAUDE_CODE_SHELL_PREFIX points at a script
+// (ShellPrefixScript) that execs `tars claude-hook shell` (RunShellPrefix),
+// which connects to the scope's private unix socket before the command runs.
+// The kernel names the connecting pid (LOCAL_PEERPID on macOS, SO_PEERCRED on
+// Linux); the scope admits it only when a fresh look shows it descends from a
+// running member with the start time it was recorded with (admitted), and
+// only then does the process become the command's shell (exec, same pid). So
+// the shell's group is in the scope before it can start anything, and grow
+// takes what it leaves. A process that is not the turn's — a user's own
+// shell, even one that knows the socket — is refused and never signalled.
+// Joining is best effort: no socket, no answer within two seconds or a
+// refusal, and the command runs as before.
+//
 // Every process the run starts also carries TARS_PROC_SCOPE=<token> in its
 // environment. Where another process's environment is readable (Linux
 // /proc/<pid>/environ), Close also stops what carries the marker but was
-// never seen in the tree. macOS no longer shows another process's
-// environment, so there the tree is the whole scope.
+// never seen in the tree. On macOS (measured on 27.2 with sysctl
+// KERN_PROCARGS2 and ps -E) a process reads the environment of itself and of
+// its ancestors only: the server, a parent of every process the run starts,
+// gets their arguments and no environment, so there the marker finds
+// nothing and the tree and the joins are the whole scope.
+//
+// Not covered: a process that leaves the group by itself (setsid, a double
+// fork) between two looks, without a member being its parent when the scope
+// looks; commands of CLIs other than claude-code-cli (codex-cli's shells
+// join nothing) beyond what the tree shows; a server whose environment
+// already sets CLAUDE_CODE_SHELL_PREFIX (it is left alone).
 //
 // No root, cgroups or launchd job of its own: it works for a server started
 // by launchd. On Windows Close does nothing.
 //
-// A guardrail, not a security boundary: a process that forks away between two
-// looks and clears its environment escapes it. It never signals the calling
-// process, its ancestors or its own process group.
+// A guardrail, not a security boundary: the run is the same user and can
+// change the prefix script or clear its environment. It never signals the
+// calling process, its ancestors or its own process group.
 package procscope
 
 import (

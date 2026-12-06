@@ -4,6 +4,7 @@ import (
 	"io"
 
 	"github.com/devlikebear/tars/internal/bashedithook"
+	"github.com/devlikebear/tars/internal/procscope"
 	"github.com/spf13/cobra"
 )
 
@@ -36,5 +37,20 @@ func newClaudeHookCommand(stderr io.Writer) *cobra.Command {
 			return nil
 		},
 	})
+	cmd.AddCommand(&cobra.Command{
+		Use:   "shell",
+		Short: "Join the turn's process scope, then run the command (CLAUDE_CODE_SHELL_PREFIX)",
+		// Claude Code passes the whole command as one argument; nothing in
+		// it is a flag of ours.
+		DisableFlagParsing: true,
+		SilenceUsage:       true,
+		RunE: func(_ *cobra.Command, args []string) error {
+			return runShellPrefix(args)
+		},
+	})
 	return cmd
 }
+
+// runShellPrefix joins the scope and becomes the command's shell; it returns
+// only when it could not. A variable so tests do not replace themselves.
+var runShellPrefix = procscope.RunShellPrefix
