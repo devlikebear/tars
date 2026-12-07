@@ -142,6 +142,48 @@ func TestReopenDismissedFindingWaitsForTheNextTriage(t *testing.T) {
 	}
 }
 
+// A finding goal mode dismissed in the review's last round can be taken
+// back like any other while the stage is current, and it can be raised
+// again as a developer finding.
+func TestReopenGoalDismissedFinding(t *testing.T) {
+	p := goalReviewRound(t, 0, 2, []Finding{{Severity: "low", Title: "pid reuse", File: "scope.go", Line: 40}})
+	step := NextGoalStep(p, t0)
+	if step.Kind != GoalCard || step.Decision != DecisionDismiss {
+		t.Fatalf("step = %+v", step)
+	}
+	dismissedID := step.CardID
+	p, _, err := SetCardStateBy(p, dismissedID, CardDecided, step.Decision, AnswerGoal, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := GoalDismissedFindings(p); len(got) != 1 || got[0].ID != dismissedID {
+		t.Fatalf("goal dismissed = %+v", got)
+	}
+	if ok, reason := CanReopen(p, dismissedID); !ok {
+		t.Fatalf("cannot reopen: %s", reason)
+	}
+	// The developer finding path accepts the same finding again.
+	if _, _, _, err := AddFinding(p, Finding{Title: "pid reuse", File: "scope.go", Line: 40}, DecisionFix, t0); err != nil {
+		t.Fatalf("add finding: %v", err)
+	}
+	got, _ := reopen(t, p, dismissedID, "")
+	if len(GoalDismissedFindings(got)) != 0 {
+		t.Fatalf("reversed card still listed")
+	}
+	if old := cardByID(t, got, dismissedID); !old.Reversed() || old.DecidedBy != AnswerGoal {
+		t.Fatalf("old card = %+v", old)
+	}
+	var copyCard Card
+	for _, c := range got.Cards {
+		if c.Reopens == dismissedID {
+			copyCard = c
+		}
+	}
+	if copyCard.ID == "" || copyCard.Decision != DecisionFix || copyCard.DecidedBy != AnswerDesk {
+		t.Fatalf("copy = %+v", copyCard)
+	}
+}
+
 func TestReopenFindingInAnOpenTriage(t *testing.T) {
 	p, _ := reviewTurn(t, inReview(t), twoFindings())
 	triage := p.Review.Triage

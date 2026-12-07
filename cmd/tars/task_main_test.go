@@ -581,6 +581,53 @@ func TestTaskFactsShowACriticalStopAndTheLimitWait(t *testing.T) {
 	}
 }
 
+// goalDismissedCard is a finding card goal mode (by) dismissed.
+func goalDismissedCard(t *testing.T, id, by string, f focuspipeline.Finding) focuspipeline.Card {
+	t.Helper()
+	raw, err := json.Marshal(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return focuspipeline.Card{
+		ID: id, Kind: focuspipeline.CardFinding, Stage: focuspipeline.StageReview, Title: f.Title, Payload: raw,
+		State: focuspipeline.CardDecided, Decision: focuspipeline.DecisionDismiss, DecidedBy: by,
+	}
+}
+
+func TestTaskFactsListFindingsGoalModeDismissed(t *testing.T) {
+	p := focuspipeline.Pipeline{SessionID: "s1", Goal: "g", Cards: []focuspipeline.Card{
+		goalDismissedCard(t, "c1", focuspipeline.AnswerGoal, focuspipeline.Finding{Severity: "Low", File: "a.go", Line: 12, Title: "pid reuse"}),
+		goalDismissedCard(t, "c2", focuspipeline.AnswerDesk, focuspipeline.Finding{Severity: "low", File: "b.go", Line: 1, Title: "a person's"}),
+		goalDismissedCard(t, "c3", focuspipeline.AnswerGoal, focuspipeline.Finding{Severity: "low", Title: "no place"}),
+	}}
+	f := taskFactsOf(p, "t", nil, false)
+	if len(f.GoalDismissed) != 2 || f.GoalDismissed[0].ID != "c1" || f.GoalDismissed[0].Severity != "low" || f.GoalDismissed[1].ID != "c3" {
+		t.Fatalf("goal dismissed = %+v", f.GoalDismissed)
+	}
+	var out bytes.Buffer
+	writeTaskFacts(&out, f, false)
+	for _, want := range []string{"dismissed by goal mode (2):\n", "  [low] a.go:12 — pid reuse\n", "  [low] no place\n"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output lacks %q:\n%s", want, out.String())
+		}
+	}
+	if strings.Contains(out.String(), "a person's") {
+		t.Errorf("a person's dismissal listed:\n%s", out.String())
+	}
+	raw, _ := json.Marshal(f)
+	if !strings.Contains(string(raw), `"goal_dismissed":[{"id":"c1","stage":"review","severity":"low","file":"a.go","line":12,"title":"pid reuse"}`) {
+		t.Fatalf("json = %s", raw)
+	}
+	// None: the output and the JSON say nothing about it.
+	none := taskFactsOf(focuspipeline.Pipeline{SessionID: "s1", Goal: "g"}, "t", nil, false)
+	out.Reset()
+	writeTaskFacts(&out, none, false)
+	raw, _ = json.Marshal(none)
+	if strings.Contains(out.String(), "dismissed") || strings.Contains(string(raw), "goal_dismissed") {
+		t.Fatalf("none shown: %s %s", out.String(), raw)
+	}
+}
+
 func TestTaskStartQueue(t *testing.T) {
 	withFakeGit(t, dirtyRepoGit())
 	api := &fakeTaskAPI{answers: map[string]string{

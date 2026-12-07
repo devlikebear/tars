@@ -37,6 +37,9 @@ type taskWatchLine struct {
 	Critical *taskWatchCritical `json:"critical,omitempty"`
 	PR       *taskWatchPR       `json:"pr,omitempty"`
 	CI       *taskWatchCI       `json:"ci,omitempty"`
+	// GoalDismissed counts the findings goal mode itself dismissed
+	// (focuspipeline.GoalDismissedFindings); shown only when there are any.
+	GoalDismissed int `json:"goal_dismissed,omitempty"`
 }
 
 type taskWatchCritical struct {
@@ -77,6 +80,8 @@ func taskWatchLineOf(p focuspipeline.Pipeline, title string) taskWatchLine {
 		Stage:    string(p.Current),
 		Gate:     p.OpenGate,
 		GoalMode: watchGoalModeOf(p),
+
+		GoalDismissed: len(focuspipeline.GoalDismissedFindings(p)),
 	}
 	if c := p.Critical; c != nil && p.GoalHeld() {
 		line.Critical = &taskWatchCritical{Kind: c.Kind, Reason: c.Reason}
@@ -156,6 +161,9 @@ func taskWatchText(l taskWatchLine) string {
 				ci += "0"
 			}
 		}
+	}
+	if l.GoalDismissed > 0 {
+		ci += fmt.Sprintf(" dismissed=%d", l.GoalDismissed)
 	}
 	return fmt.Sprintf("%s  %-8s %-9s gate=%s goal=%s critical=%s pr=%s ci=%s  %s",
 		l.ID, dash(l.Phase), dash(l.Stage), dash(l.Gate), dash(l.GoalMode), critical, pr, ci, dash(l.Title))

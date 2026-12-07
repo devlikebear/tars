@@ -294,6 +294,30 @@ func TestTaskWatchLineShowsDashForMissingFacts(t *testing.T) {
 	}
 }
 
+func TestTaskWatchCountsGoalDismissedFindings(t *testing.T) {
+	p := watchPipeline("w1", focuspipeline.StageReview, focuspipeline.StatusActive)
+	before := taskWatchLineOf(p, "")
+	if before.GoalDismissed != 0 || strings.Contains(taskWatchText(before), "dismissed") {
+		t.Fatalf("line without any = %q", taskWatchText(before))
+	}
+	p.Cards = append(p.Cards,
+		goalDismissedCard(t, "c1", focuspipeline.AnswerGoal, focuspipeline.Finding{Severity: "low", Title: "a"}),
+		goalDismissedCard(t, "c2", focuspipeline.AnswerGoal, focuspipeline.Finding{Severity: "low", Title: "b"}),
+		goalDismissedCard(t, "c3", focuspipeline.AnswerDesk, focuspipeline.Finding{Severity: "low", Title: "c"}),
+	)
+	after := taskWatchLineOf(p, "")
+	if after.GoalDismissed != 2 || !strings.Contains(taskWatchText(after), "ci=- dismissed=2  ") {
+		t.Fatalf("line = %q", taskWatchText(after))
+	}
+	if got := diffTaskWatch([]taskWatchLine{before}, []taskWatchLine{after}); len(got) != 1 || got[0].GoalDismissed != 2 {
+		t.Fatalf("diff = %+v", got)
+	}
+	raw, _ := json.Marshal(after)
+	if !strings.Contains(string(raw), `"goal_dismissed":2`) {
+		t.Fatalf("json = %s", raw)
+	}
+}
+
 func TestDiffTaskWatch(t *testing.T) {
 	a := taskWatchLine{ID: "a", Stage: "build"}
 	b := taskWatchLine{ID: "b", Stage: "plan"}

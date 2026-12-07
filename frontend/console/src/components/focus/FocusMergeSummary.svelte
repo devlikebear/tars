@@ -39,6 +39,9 @@
     {/if}
   </p>
   <p class="muted">{$t.focus.pr.findings(summary.fixed, summary.dismissed, summary.undecided)}</p>
+  {#if summary.goal_dismissed}
+    <p class="goal-dismissed" data-testid="focus-merge-goal-dismissed">{$t.focus.pr.goalDismissed(summary.goal_dismissed)}</p>
+  {/if}
   {#if isConflict}
     <p class="warning" data-testid="focus-merge-conflict">{$t.focus.pr.conflict}</p>
   {:else if summary.merge_state}
@@ -74,6 +77,12 @@
   .hint {
     font-size: var(--text-xs);
     color: var(--text-tertiary);
+  }
+
+  .goal-dismissed {
+    font-size: var(--text-xs);
+    font-weight: 600;
+    color: var(--warning);
   }
 
   .warning {

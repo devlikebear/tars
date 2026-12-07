@@ -83,11 +83,13 @@ test('a writing task in goal mode runs outline, draft and revise to the end with
   expect(p.finished_at).toBeTruthy()
   expect(p.goal_mode?.enabled).toBe(false)
   expect(p.goal_mode?.pushes).toBe(0)
-  // The plan was approved and the findings triaged by policy.
+  // The plan was approved and the findings triaged by policy: in the
+  // review's first round, with a fix round left, the low finding is fixed
+  // too — goal mode dismisses a low one only in the last allowed round.
   expect(p.cards.filter((c) => c.kind === 'gate').map((c) => c.decision)).toEqual(['approve'])
   expect(p.cards.filter((c) => c.kind === 'finding').map((c) => [c.stage, c.decision])).toEqual([
     ['revise', 'fix'],
-    ['revise', 'dismiss'],
+    ['revise', 'fix'],
   ])
   // The session has its own permission mode back.
   expect((await (await page.request.get(`/v1/admin/sessions/${encodeURIComponent(id)}/permission-mode`)).json()).mode ?? '').toBe('')

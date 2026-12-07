@@ -19,6 +19,7 @@
   import FocusCritical from './FocusCritical.svelte'
   import FocusDeck from './FocusDeck.svelte'
   import FocusDecided from './FocusDecided.svelte'
+  import FocusGoalDismissed from './FocusGoalDismissed.svelte'
   import FocusGraph from './FocusGraph.svelte'
   import FocusStepper from './FocusStepper.svelte'
   import { consoleMode } from '../../lib/stores/consoleMode.svelte'
@@ -431,6 +432,11 @@
     />
 
     {#if pipeline}
+      <FocusGoalDismissed
+        {pipeline}
+        busy={store.busy}
+        onReopen={store.canReopen ? (card) => void store.reopen(card.id) : undefined}
+      />
       <FocusDecided
         {pipeline}
         busy={store.busy}

@@ -20,6 +20,7 @@
   } from '../../lib/types'
   import { botName } from '../../lib/focusBots'
   import { decider } from '../../lib/focusCritical'
+  import { isGoalDismissed } from '../../lib/focusDecided'
   import { e2ePassedNotice, e2eScriptNotice, engineSwitchNotice, excerptLines, execTierNotice, findingReviewBadges, harnessNotice, promotionNotice, reportCardText, secondOpinionNotice, stageKindOf, stageLabel } from '../../lib/focus'
   import { mergeSummary, prDraftOf } from '../../lib/focusPR'
   import FocusChangeCard from './FocusChangeCard.svelte'
@@ -381,6 +382,7 @@
         {#if f?.source === 'e2e'}<span class="badge badge-accent" data-testid="focus-finding-e2e">{$t.focus.finding.fromE2E}</span>{/if}
         {#if findingReviewBadges(f).secondOpinion}<span class="badge badge-accent" data-testid="focus-finding-second-opinion">{$t.focus.finding.fromSecondOpinion}</span>{/if}
         {#if findingReviewBadges(f).confirmed}<span class="badge badge-accent" data-testid="focus-finding-confirmed">{$t.focus.finding.confirmedBySecondOpinion}</span>{/if}
+        {#if isGoalDismissed(card)}<span class="badge badge-warning" data-testid="focus-finding-goal-dismissed">{$t.focus.goalDismissed.label}</span>{/if}
       </p>
       {#if f?.scenario}
         <h4 class="label">{$t.focus.finding.scenario}</h4>
