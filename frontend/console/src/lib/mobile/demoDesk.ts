@@ -1068,7 +1068,11 @@ export function createDemoDesk(options: { now?: () => number; turnMs?: number } 
         if (rest[0] === 'cleanup') return act(() => cleanup(d, String(body.action ?? 'keep')))
         if (rest[0] === 'goal') {
           if (body.enabled) throw new Refused(403, 'goal mode is turned on at the desk')
-          return act(() => {})
+          // Off ends goal mode, as the desk's endGoal does: gates wait for the person again.
+          return act(() => {
+            const p = d.pipeline
+            if (p.goal_mode?.enabled) p.goal_mode = { ...p.goal_mode, enabled: false, ended_at: iso(), end_reason: 'disabled' }
+          })
         }
         if (rest[0] === 'advance') return act(() => {})
         // Focus-first phase 2: a phone answers a critical stop, sends an

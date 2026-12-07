@@ -221,6 +221,16 @@ test('a task sent from the phone in goal mode runs to the end without asking the
   assert.ok(p.cards.filter((c) => c.state === 'decided').every((c) => c.decided_by === 'goal'))
   assert.deepEqual([p.goal_mode?.enabled, p.goal_mode?.end_reason], [false, 'finished'])
 
+  // Turned off from the phone, goal mode ends and the next gate waits for the person.
+  const off = await createTask(taskAPI, d.target, newTaskRequest('Add XLSX export', [desk_.folders[0].path], '', true))
+  const offApi = d.api(off.session_id)
+  await offApi.goal(off.session_id, false)
+  let q = await offApi.getPipeline(off.session_id)
+  assert.deepEqual([q.goal_mode?.enabled, q.goal_mode?.end_reason], [false, 'disabled'])
+  d.pass()
+  q = await offApi.getPipeline(off.session_id)
+  assert.equal(q.open_gate, 'plan')
+
   // Without goal mode the same sheet's task still stops at its plan gate.
   const plain = await createTask(taskAPI, d.target, newTaskRequest('Add PDF export', [desk_.folders[0].path], '', false))
   assert.equal(plain.waitsForApproval, true)
