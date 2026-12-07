@@ -181,11 +181,14 @@
       <p class="hint" data-testid="phone-task-nodesk">{$t.mobileApp.newTask.noComputer}</p>
     {:else}
       <fieldset>
-        <legend>{$t.mobileApp.desktopLabel}</legend>
-        {#each online as d (d.id)}
+        <legend>{$t.mobileApp.newTask.computerLabel}</legend>
+        <!-- Each control is named by its own visible text (aria-labelledby):
+             iOS otherwise read the radio's value (a URL) and "on" for a
+             checkbox. -->
+        {#each online as d, i (d.id)}
           <label class="choice">
-            <input type="radio" name="desktop" value={d.id} checked={desktopID === d.id} onchange={() => void pick(d.id)} data-testid="phone-task-desktop" />
-            <span>{d.name}</span>
+            <input type="radio" id="phone-task-desk-{i}" name="desktop" aria-labelledby="phone-task-desk-{i}-name" checked={desktopID === d.id} onchange={() => void pick(d.id)} data-testid="phone-task-desktop" />
+            <span id="phone-task-desk-{i}-name">{d.name}</span>
           </label>
         {/each}
       </fieldset>
@@ -209,12 +212,12 @@
             <legend>{$t.mobileApp.folderLabel}</legend>
             <p class="hint">{$t.mobileApp.folderHint}</p>
             {#if folders.length === 0}<p class="hint" data-testid="phone-task-nofolder">{$t.mobileApp.noFolders}</p>{/if}
-            {#each folders as folder (folder.path)}
+            {#each folders as folder, i (folder.path)}
               {@const at = dirs.indexOf(folder.path)}
               <label class="choice">
-                <input type="checkbox" checked={at >= 0} disabled={at < 0 && dirs.length >= maxFolders} onchange={(e) => toggleDir(folder.path, (e.currentTarget as HTMLInputElement).checked)} data-testid="phone-task-folder" />
+                <input type="checkbox" id="phone-task-folder-{i}" aria-labelledby="phone-task-folder-{i}-name" checked={at >= 0} disabled={at < 0 && dirs.length >= maxFolders} onchange={(e) => toggleDir(folder.path, (e.currentTarget as HTMLInputElement).checked)} data-testid="phone-task-folder" />
                 <span class="folder">
-                  <strong>{folder.name}{#if at === 0} · {$t.mobileApp.folderPrimary}{/if}</strong>
+                  <strong id="phone-task-folder-{i}-name">{folder.name}{#if at === 0} · {$t.mobileApp.folderPrimary}{/if}</strong>
                   <small class="mono">{folder.path}</small>
                 </span>
               </label>
@@ -235,8 +238,8 @@
           {#if deskGoalMode}
             <div class="goal-mode">
               <label class="choice">
-                <input type="checkbox" role="switch" bind:checked={goalMode} disabled={sending} data-testid="phone-task-goal-mode" />
-                <span>{$t.mobileApp.newTask.goalMode}</span>
+                <input type="checkbox" role="switch" id="phone-task-goal-mode" aria-labelledby="phone-task-goal-mode-label" bind:checked={goalMode} disabled={sending} data-testid="phone-task-goal-mode" />
+                <span id="phone-task-goal-mode-label">{$t.mobileApp.newTask.goalMode}</span>
               </label>
               <p class="hint">{$t.mobileApp.newTask.goalModeHint}</p>
             </div>

@@ -108,7 +108,6 @@ export const mobileAppEn = {
   sendTitle: 'Send as a focus task',
   sendHint: 'The desktop drafts a plan and stops for your approval. Goal mode stays off.',
   goalLabel: 'Goal',
-  desktopLabel: 'Desktop',
   noDesktopOnline: 'No desktop answers right now. The idea stays here until one does.',
   loadingFolders: 'Reading its folders...',
   folderLabel: 'Folders',
@@ -161,6 +160,8 @@ export const mobileAppEn = {
     goalRequired: 'Write what should be done.',
     openTask: 'Open',
     folderRequired: 'Pick a folder.',
+    // The same word the other phone screens use for a desk (phone.computers).
+    computerLabel: 'Computer',
   },
 
   // The Chat tab (docs/decisions/mobile-remote.md §8): one plain chat
@@ -302,7 +303,6 @@ export const mobileAppKo: MobileAppTranslations = {
   sendTitle: '포커스 작업으로 보내기',
   sendHint: '데스크톱이 계획을 세우고 승인을 기다립니다. 목표 모드는 켜지지 않습니다.',
   goalLabel: '목표',
-  desktopLabel: '데스크톱',
   noDesktopOnline: '지금 응답하는 데스크톱이 없습니다. 응답할 때까지 아이디어는 여기에 남아 있습니다.',
   loadingFolders: '폴더를 읽는 중...',
   folderLabel: '폴더',
@@ -352,6 +352,7 @@ export const mobileAppKo: MobileAppTranslations = {
     goalRequired: '할 일을 적어 주세요.',
     openTask: '열기',
     folderRequired: '폴더를 고르세요.',
+    computerLabel: '컴퓨터',
   },
 
   chat: {
