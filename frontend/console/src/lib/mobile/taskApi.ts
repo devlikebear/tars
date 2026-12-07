@@ -1,7 +1,7 @@
 // The calls behind the phone's Tasks tab and its + New sheet, aimed at one
 // desktop with the phone's token. Every route here is in the desk's phone
 // table (serverauth focusEndpointRules).
-import { requestJSONAt, type APITarget } from '../api/client.ts'
+import { APIRequestError, requestJSONAt, type APITarget } from '../api/client.ts'
 import type { FocusCriticalAction, FocusListItem, FocusTemplate } from '../types.ts'
 import type { BoardActivity } from '../focusBoard.ts'
 
@@ -9,13 +9,57 @@ export type FocusBoardActivity = BoardActivity
 
 export type RegisteredFolder = { path: string; name: string; exists: boolean }
 
-export type NewTaskRequest = { goal: string; cwd: string; extra_dirs?: string[]; template?: string }
+// DeskFolders is the desk's answer to GET /v1/focus/folders: its folders
+// registered for phones, and whether it takes goal mode from a phone's
+// create (focus-first D10). An older desk does not say so, and refuses it.
+export type DeskFolders = { folders: RegisteredFolder[]; goalMode: boolean }
+
+// goal_mode asks the desk to finish the task by itself (D10). The desk
+// forces critical stops on for it; the phone sends nothing else.
+export type NewTaskRequest = { goal: string; cwd: string; extra_dirs?: string[]; template?: string; goal_mode?: boolean }
+
+// newTaskRequest is the body the + New sheet sends: the first folder is the
+// task's own, the rest are extra, an empty template is the desk's default,
+// and goal mode is sent only when asked for.
+export function newTaskRequest(goal: string, dirs: string[], template: string, goalMode: boolean): NewTaskRequest {
+  const [cwd = '', ...extra] = dirs
+  const request: NewTaskRequest = { goal: goal.trim(), cwd }
+  if (extra.length > 0) request.extra_dirs = extra
+  if (template) request.template = template
+  if (goalMode) request.goal_mode = true
+  return request
+}
+
+// refusesGoalMode says that err is a desk's refusal of goal mode itself, as
+// a desk from before D10 answers it ("goal mode needs the admin token"),
+// not of the folder or anything else.
+export function refusesGoalMode(err: unknown): boolean {
+  return err instanceof APIRequestError && err.status === 403 && /goal mode/i.test(err.message)
+}
+
+export type CreatedTask = { session_id: string; waitsForApproval: boolean }
+
+// createTask sends request; when it asks for goal mode and the desk refuses
+// goal mode, it sends the same task again without it, and says the task now
+// waits at the desk for approval of its plan. Any other failure is thrown.
+export async function createTask(api: Pick<TaskAPI, 'create'>, target: APITarget, request: NewTaskRequest): Promise<CreatedTask> {
+  try {
+    const created = await api.create(target, request)
+    return { session_id: created.session_id, waitsForApproval: !request.goal_mode }
+  } catch (err) {
+    if (!request.goal_mode || !refusesGoalMode(err)) throw err
+    const without: NewTaskRequest = { ...request }
+    delete without.goal_mode
+    const created = await api.create(target, without)
+    return { session_id: created.session_id, waitsForApproval: true }
+  }
+}
 
 export type TaskAPI = {
   pipelines(target: APITarget): Promise<FocusListItem[]>
   activity(target: APITarget): Promise<FocusBoardActivity>
   critical(target: APITarget, sessionID: string, action: FocusCriticalAction, note?: string): Promise<void>
-  folders(target: APITarget): Promise<RegisteredFolder[]>
+  folders(target: APITarget): Promise<DeskFolders>
   templates(target: APITarget): Promise<FocusTemplate[]>
   create(target: APITarget, request: NewTaskRequest): Promise<{ session_id: string }>
 }
@@ -33,8 +77,8 @@ export const taskAPI: TaskAPI = {
     await requestJSONAt(target, `/v1/focus/pipelines/${encodeURIComponent(sessionID)}/critical`, post(note ? { action, note } : { action }))
   },
   async folders(target) {
-    const answer = await requestJSONAt<{ folders?: RegisteredFolder[] }>(target, '/v1/focus/folders', { signal: AbortSignal.timeout(readTimeoutMs) })
-    return answer.folders ?? []
+    const answer = await requestJSONAt<{ folders?: RegisteredFolder[]; goal_mode?: boolean }>(target, '/v1/focus/folders', { signal: AbortSignal.timeout(readTimeoutMs) })
+    return { folders: answer.folders ?? [], goalMode: answer.goal_mode === true }
   },
   async templates(target) {
     const answer = await requestJSONAt<{ templates?: FocusTemplate[] }>(target, '/v1/focus/templates', { signal: AbortSignal.timeout(readTimeoutMs) })

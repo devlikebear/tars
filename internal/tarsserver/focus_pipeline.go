@@ -550,6 +550,10 @@ type focusCreateRequest struct {
 	// goalAfterPlan turns goal mode on when the plan is approved (an
 	// easy-mode project); never read from a request.
 	goalAfterPlan bool
+	// goalBy names who turned goal mode on when it is not the admin: "phone"
+	// for a paired phone's create (focus_device.go). It goes into the
+	// focus_goal_mode audit; never read from a request.
+	goalBy string
 	// stayInFolder turns the session's automatic worktree isolation off
 	// (an easy-mode project, whose folder is its own): a change pipeline
 	// opened while the last one still holds the folder's lease must work in
@@ -584,6 +588,12 @@ func (a *focusAPI) create(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		req.Start = true
+		if req.GoalMode {
+			// Nobody is at the desk (D10): such a task always holds at a
+			// critical stop instead of ending, whatever the phone sent.
+			req.CriticalStops = true
+			req.goalBy = focuspipeline.AnswerPhone
+		}
 	default:
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "starting a focus task in a folder needs the admin token"})
 		return
@@ -810,7 +820,7 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 	// with nothing running.
 	a.driver.start(sess.ID, first, role)
 	if req.GoalMode {
-		p = a.driver.goalStarted(sess.ID, p)
+		p = a.driver.goalStartedBy(sess.ID, p, req.goalBy)
 	}
 	resp := map[string]any{"session_id": sess.ID, "pipeline": focusView(p), "started": req.Start}
 	if secondOpinionWarning != "" {

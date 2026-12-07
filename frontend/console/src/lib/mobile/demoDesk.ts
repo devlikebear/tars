@@ -382,8 +382,43 @@ export function createDemoDesk(options: { now?: () => number; turnMs?: number } 
   // settle ends every turn whose time has passed, the device chat session's
   // included.
   function settle() {
-    for (const d of demos.values()) if (d.running && now() >= d.running.until) finish(d)
+    for (const d of demos.values()) {
+      if (d.running && now() >= d.running.until) {
+        finish(d)
+        goalStep(d)
+      }
+    }
     chatSettle()
+  }
+
+  // goalStep answers what a task in goal mode would otherwise wait on, by
+  // goal mode's fixed rule (focuspipeline.NextGoalStep): the plan, draft
+  // and merge gates are approved, a finding is fixed unless it is low, and
+  // each answer is the goal's, not the phone's. A finished task ends goal
+  // mode. Vibe projects keep their own flow.
+  function goalStep(d: Demo) {
+    const p = d.pipeline
+    if (d.web || !p.goal_mode?.enabled || d.running || p.critical) return
+    if (p.finished_at) {
+      p.goal_mode = { ...p.goal_mode, enabled: false, ended_at: iso(), end_reason: 'finished' }
+      return touch(d)
+    }
+    decider = 'goal'
+    try {
+      const open = p.open_gate
+      if (open === 'plan' || open === 'pr' || open === 'merge') {
+        gate(d, open, { action: 'approve' })
+      } else if (open === 'triage') {
+        for (const id of p.review?.triage ?? []) {
+          const c = p.cards.find((x) => x.id === id)
+          if (!c || c.state === 'decided') continue
+          const low = (c.payload as { severity?: string } | undefined)?.severity === 'low'
+          decideCard(d, id, { state: 'decided', decision: low ? 'dismiss' : 'fix' })
+        }
+      }
+    } finally {
+      decider = 'phone'
+    }
   }
 
   // --- Actions --------------------------------------------------------------
@@ -402,10 +437,14 @@ export function createDemoDesk(options: { now?: () => number; turnMs?: number } 
     return [...d.pipeline.cards].reverse().find((c) => c.kind === 'gate' && c.state !== 'decided')
   }
 
+  // decider is who the next answer is recorded as: the phone, or goal mode
+  // while goalStep answers (focusAnswerSource / AnswerGoal on the desk).
+  let decider: 'phone' | 'goal' = 'phone'
+
   function decide(c: FocusCard, decision: string) {
     c.state = 'decided'
     c.decision = decision
-    c.decided_by = 'phone'
+    c.decided_by = decider
     c.decided_at = iso()
   }
 
@@ -552,13 +591,18 @@ export function createDemoDesk(options: { now?: () => number; turnMs?: number } 
     return { qa_session_id: p.qa_session_id, turn }
   }
 
-  function create(body: { goal?: string; cwd?: string }): { session_id: string; pipeline: FocusPipeline; started: boolean } {
+  function create(body: { goal?: string; cwd?: string; goal_mode?: boolean }): { session_id: string; pipeline: FocusPipeline; started: boolean } {
     const goal = body.goal?.trim()
     if (!goal) throw new Refused(400, 'a task needs a goal')
     const folder = folders.find((f) => f.path === body.cwd)
     if (!folder) throw new Refused(403, 'this folder is not registered for phones')
     created++
     const d = add(`demo-task-${created}`, goal.split('\n', 1)[0].slice(0, 80), folder.name, contentFor(goal, 140 + created))
+    if (body.goal_mode) {
+      // As the desk does for a phone (D10): goal mode, critical stops on.
+      d.pipeline.goal_mode = { enabled: true, pushes: 0, max_pushes: 20, started_at: iso() }
+      d.pipeline.critical_stops = true
+    }
     start(d, 'planning', goal, ['Reading the code', 'Drafting the plan'])
     return { session_id: d.pipeline.session_id, pipeline: d.pipeline, started: true }
   }
@@ -952,7 +996,7 @@ export function createDemoDesk(options: { now?: () => number; turnMs?: number } 
     if (is('GET', 'v1', 'focus', 'readiness')) {
       return json({ checks: [{ id: 'model', state: 'ok' }, { id: 'gh', state: 'ok' }, { id: 'tailscale', state: 'ok' }] })
     }
-    if (is('GET', 'v1', 'focus', 'folders')) return json({ folders })
+    if (is('GET', 'v1', 'focus', 'folders')) return json({ folders, goal_mode: true })
     if (is('GET', 'v1', 'focus', 'templates')) return json({ templates, diagnostics: [] })
     if (is('GET', 'v1', 'chat', 'activity')) return json(activity())
     if (is('GET', 'v1', 'focus', 'pipelines')) return json([...demos.values()].map(listItem))
@@ -1024,7 +1068,11 @@ export function createDemoDesk(options: { now?: () => number; turnMs?: number } 
         if (rest[0] === 'cleanup') return act(() => cleanup(d, String(body.action ?? 'keep')))
         if (rest[0] === 'goal') {
           if (body.enabled) throw new Refused(403, 'goal mode is turned on at the desk')
-          return act(() => {})
+          // Off ends goal mode, as the desk's endGoal does: gates wait for the person again.
+          return act(() => {
+            const p = d.pipeline
+            if (p.goal_mode?.enabled) p.goal_mode = { ...p.goal_mode, enabled: false, ended_at: iso(), end_reason: 'disabled' }
+          })
         }
         if (rest[0] === 'advance') return act(() => {})
         // Focus-first phase 2: a phone answers a critical stop, sends an

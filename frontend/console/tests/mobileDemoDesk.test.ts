@@ -7,6 +7,7 @@ import { remoteChatAPI } from '../src/lib/mobile/remoteChat.ts'
 import { createDemoDesk, demoBaseURL, demoDesktop, isDemoDesktop } from '../src/lib/mobile/demoDesk.ts'
 import { targetOf } from '../src/lib/mobile/desktops.ts'
 import { remoteFocusApi } from '../src/lib/mobile/focusRemote.ts'
+import { createTask, newTaskRequest, taskAPI } from '../src/lib/mobile/taskApi.ts'
 import { inboxOf } from '../src/lib/mobile/inbox.ts'
 import { openGateCardId, pipelinePhase } from '../src/lib/focus.ts'
 import { mergeSummary, prDraftOf } from '../src/lib/focusPR.ts'
@@ -194,6 +195,47 @@ test('a focus task started on the desk drafts a plan and waits at its gate', asy
   const item = (await inboxAPI.pipelines(d.target)).find((i) => i.session_id === session_id)!
   assert.deepEqual([item.title, item.waiting?.gate], ['Add CSV export', 'plan'])
   assert.equal((await api.getSession(session_id)).current_dir, folders[0].path)
+})
+
+test('a task sent from the phone in goal mode runs to the end without asking the phone (D10)', async () => {
+  const d = desk()
+  const desk_ = await taskAPI.folders(d.target)
+  assert.equal(desk_.goalMode, true)
+  const created = await createTask(taskAPI, d.target, newTaskRequest('Add CSV export', [desk_.folders[0].path], '', true))
+  assert.equal(created.waitsForApproval, false)
+  const api = d.api(created.session_id)
+  let p = await api.getPipeline(created.session_id)
+  assert.deepEqual([p.goal_mode?.enabled, p.critical_stops], [true, true])
+
+  for (let i = 0; i < 20 && !p.finished_at; i++) {
+    d.pass()
+    p = await api.getPipeline(created.session_id)
+    const item = (await inboxAPI.pipelines(d.target)).find((x) => x.session_id === created.session_id)!
+    // Nothing ever waits on the phone.
+    assert.ok(!item.waiting?.gate, `waiting at ${item.waiting?.gate}`)
+  }
+  assert.ok(p.finished_at, 'the task finished')
+  assert.equal(p.pr?.state, 'MERGED')
+  const plan = p.cards.find((c) => c.kind === 'gate' && c.stage === 'plan')!
+  assert.deepEqual([plan.decision, plan.decided_by], ['approve', 'goal'])
+  assert.ok(p.cards.filter((c) => c.state === 'decided').every((c) => c.decided_by === 'goal'))
+  assert.deepEqual([p.goal_mode?.enabled, p.goal_mode?.end_reason], [false, 'finished'])
+
+  // Turned off from the phone, goal mode ends and the next gate waits for the person.
+  const off = await createTask(taskAPI, d.target, newTaskRequest('Add XLSX export', [desk_.folders[0].path], '', true))
+  const offApi = d.api(off.session_id)
+  await offApi.goal(off.session_id, false)
+  let q = await offApi.getPipeline(off.session_id)
+  assert.deepEqual([q.goal_mode?.enabled, q.goal_mode?.end_reason], [false, 'disabled'])
+  d.pass()
+  q = await offApi.getPipeline(off.session_id)
+  assert.equal(q.open_gate, 'plan')
+
+  // Without goal mode the same sheet's task still stops at its plan gate.
+  const plain = await createTask(taskAPI, d.target, newTaskRequest('Add PDF export', [desk_.folders[0].path], '', false))
+  assert.equal(plain.waitsForApproval, true)
+  d.pass()
+  assert.equal((await d.api(plain.session_id).getPipeline(plain.session_id)).open_gate, 'plan')
 })
 
 test('a running turn streams into the pipeline screen and ends with the turn', async () => {

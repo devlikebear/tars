@@ -105,8 +105,9 @@ test('a desk that cannot list its activity still lists its tasks; one that canno
 
 test('+ New reads the demo desk folders and templates and starts a task there', async () => {
   const d = demo()
-  const folders = await taskAPI.folders(d.target)
+  const { folders, goalMode } = await taskAPI.folders(d.target)
   assert.ok(folders.length > 0)
+  assert.equal(goalMode, true)
   const templates = await taskAPI.templates(d.target)
   assert.ok(templates.some((x) => x.id === 'dev'))
   const created = await taskAPI.create(d.target, { goal: 'Add a CSV export', cwd: folders[0].path })

@@ -279,6 +279,13 @@ func (d *focusDriver) goalWorkTree(p focuspipeline.Pipeline) string {
 // the auto permission mode (remembering what it had) and watches it. It
 // returns the pipeline as stored.
 func (d *focusDriver) goalStarted(sessionID string, p focuspipeline.Pipeline) focuspipeline.Pipeline {
+	return d.goalStartedBy(sessionID, p, "")
+}
+
+// goalStartedBy is goalStarted with who turned goal mode on, for the audit:
+// "phone" when a paired phone's create asked for it (D10), "" otherwise —
+// which writes exactly what goalStarted always wrote.
+func (d *focusDriver) goalStartedBy(sessionID string, p focuspipeline.Pipeline, by string) focuspipeline.Pipeline {
 	if d == nil || d.sessions == nil {
 		return p
 	}
@@ -293,7 +300,11 @@ func (d *focusDriver) goalStarted(sessionID string, p focuspipeline.Pipeline) fo
 			}
 		}
 	}
-	d.auditGoal(sessionID, "started", map[string]any{"max_pushes": p.GoalMode.MaxPushes})
+	details := map[string]any{"max_pushes": p.GoalMode.MaxPushes}
+	if by != "" {
+		details["by"] = by
+	}
+	d.auditGoal(sessionID, "started", details)
 	d.watchGoal(sessionID)
 	return p
 }
