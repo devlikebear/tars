@@ -389,6 +389,151 @@ func TestTaskWatchPollsWhenTheStreamFails(t *testing.T) {
 	}
 }
 
+// hangingAPI never answers the reads hang says to hang (by list request
+// number, hung ones included, or a pipeline id): they block until their
+// ctx ends.
+type hangingAPI struct {
+	*watchAPI
+	hangMu    sync.Mutex
+	hang      func(path string, listRequest int) bool
+	listTries int
+}
+
+func (a *hangingAPI) Do(ctx context.Context, method, path string, body any, out any) error {
+	a.hangMu.Lock()
+	hang := a.hang
+	if path == "/v1/focus/pipelines" {
+		a.listTries++
+	}
+	n := a.listTries
+	a.hangMu.Unlock()
+	if hang != nil && hang(path, n) {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	return a.watchAPI.Do(ctx, method, path, body, out)
+}
+
+func TestTaskWatchKeepsWatchingAfterAReadThatNeverAnswers(t *testing.T) {
+	api := &hangingAPI{watchAPI: &watchAPI{pipelines: watchStates()[:1]}}
+	// The first poll's list read hangs, as a request on a client with no
+	// timeout did in dogfooding.
+	api.hang = func(path string, n int) bool { return path == "/v1/focus/pipelines" && n == 2 }
+	opts := testWatchOptions()
+	opts.poll = 10 * time.Millisecond
+	opts.readTimeout = 30 * time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	out, errOut := &syncBuffer{}, &syncBuffer{}
+	done := make(chan error, 1)
+	go func() { done <- runTaskWatch(ctx, out, errOut, api, opts) }()
+
+	waitFor(t, "the timed-out read", func() bool { return strings.Contains(errOut.String(), "no answer within") })
+	ps := watchStates()[:1]
+	ps[0].OpenGate = focuspipeline.GatePlan
+	api.set(ps)
+	waitFor(t, "the change after the hung read", func() bool { return strings.Contains(out.String(), "07:00:00 planning ") })
+	if n := strings.Count(errOut.String(), "no answer within"); n != 1 {
+		t.Fatalf("timeout reported %d times:\n%s", n, errOut.String())
+	}
+
+	// A pipeline read that hangs fails the whole read rather than printing
+	// the list's shorter line as a change.
+	before := out.String()
+	api.hangMu.Lock()
+	api.hang = func(path string, _ int) bool { return path == "/v1/focus/pipelines/planning" }
+	api.hangMu.Unlock()
+	reads := api.readCount()
+	waitFor(t, "reads to go on", func() bool { return api.readCount() >= reads+3 })
+	if out.String() != before {
+		t.Fatalf("a hung pipeline read printed:\n%s", strings.TrimPrefix(out.String(), before))
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("watch ended with %v", err)
+	}
+}
+
+func TestTaskWatchFirstReadHasADeadline(t *testing.T) {
+	api := &hangingAPI{watchAPI: &watchAPI{pipelines: watchStates()[:1]}}
+	api.hang = func(string, int) bool { return true }
+	opts := testWatchOptions()
+	opts.once = true
+	opts.readTimeout = 10 * time.Millisecond
+	err := runTaskWatch(context.Background(), &bytes.Buffer{}, &bytes.Buffer{}, api, opts)
+	if err == nil || !strings.Contains(err.Error(), "no answer within") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// quietStream says connected on every open and then, when keepalive is
+// zero, sends nothing more without ending, like a connection that went
+// quiet; otherwise it sends a keepalive every keepalive.
+type quietStream struct {
+	*watchAPI
+	keepalive time.Duration
+	streamMu  sync.Mutex
+	opened    int
+}
+
+func (a *quietStream) StreamSSE(ctx context.Context, _, _ string, _ any, onData func([]byte) error) error {
+	a.streamMu.Lock()
+	a.opened++
+	a.streamMu.Unlock()
+	_ = onData([]byte(`{"type":"connected"}`))
+	if a.keepalive == 0 {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	tick := time.NewTicker(a.keepalive)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-tick.C:
+			_ = onData([]byte(`{"type":"keepalive"}`))
+		}
+	}
+}
+
+func (a *quietStream) opens() int {
+	a.streamMu.Lock()
+	defer a.streamMu.Unlock()
+	return a.opened
+}
+
+func TestTaskWatchReopensAStreamThatGoesQuiet(t *testing.T) {
+	api := &quietStream{watchAPI: &watchAPI{pipelines: watchStates()[:1]}}
+	opts := testWatchOptions()
+	opts.streamIdle = 20 * time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- runTaskWatch(ctx, &syncBuffer{}, &syncBuffer{}, api, opts) }()
+	waitFor(t, "the quiet stream to be reopened", func() bool { return api.opens() >= 3 })
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("watch ended with %v", err)
+	}
+}
+
+func TestTaskWatchKeepsAStreamThatSendsKeepalives(t *testing.T) {
+	api := &quietStream{watchAPI: &watchAPI{pipelines: watchStates()[:1]}, keepalive: 5 * time.Millisecond}
+	opts := testWatchOptions()
+	opts.streamIdle = 100 * time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- runTaskWatch(ctx, &syncBuffer{}, &syncBuffer{}, api, opts) }()
+	waitFor(t, "the stream to open", func() bool { return api.opens() >= 1 })
+	time.Sleep(300 * time.Millisecond)
+	if n := api.opens(); n != 1 {
+		t.Fatalf("a stream with keepalives was opened %d times", n)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("watch ended with %v", err)
+	}
+}
+
 func TestTaskWatchOnceFailsWhenTheListFails(t *testing.T) {
 	api := &watchAPI{listErr: errors.New("boom")}
 	opts := testWatchOptions()

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -196,11 +197,32 @@ func watchLineFromList(it taskWatchListItem) taskWatchLine {
 	return line
 }
 
+// taskWatchNoAnswer is a request that ran past its own deadline while the
+// watch itself was still running.
+type taskWatchNoAnswer struct{ after time.Duration }
+
+func (e taskWatchNoAnswer) Error() string { return fmt.Sprintf("no answer within %s", e.after) }
+
 // readTaskWatch reads the watched tasks' lines, in the server's list
-// order: unfinished ones, finished ones too with all.
-func readTaskWatch(ctx context.Context, api taskAPI, all bool) ([]taskWatchLine, error) {
+// order: unfinished ones, finished ones too with all. Each request ends
+// after timeout (none when zero). A pipeline that does not answer in time
+// fails the read rather than standing in with the list's shorter line,
+// which would print as a change.
+func readTaskWatch(ctx context.Context, api taskAPI, all bool, timeout time.Duration) ([]taskWatchLine, error) {
+	get := func(path string, out any) error {
+		rctx, cancel := ctx, context.CancelFunc(func() {})
+		if timeout > 0 {
+			rctx, cancel = context.WithTimeout(ctx, timeout)
+		}
+		defer cancel()
+		err := api.Do(rctx, http.MethodGet, path, nil, out)
+		if err != nil && ctx.Err() == nil && rctx.Err() != nil {
+			return taskWatchNoAnswer{timeout}
+		}
+		return err
+	}
 	var items []taskWatchListItem
-	if err := api.Do(ctx, http.MethodGet, "/v1/focus/pipelines", nil, &items); err != nil {
+	if err := get("/v1/focus/pipelines", &items); err != nil {
 		return nil, fmt.Errorf("list tasks: %w", err)
 	}
 	lines := []taskWatchLine{}
@@ -209,7 +231,12 @@ func readTaskWatch(ctx context.Context, api taskAPI, all bool) ([]taskWatchLine,
 			continue
 		}
 		var p focuspipeline.Pipeline
-		if err := api.Do(ctx, http.MethodGet, "/v1/focus/pipelines/"+url.PathEscape(it.SessionID), nil, &p); err != nil || p.SessionID == "" {
+		err := get("/v1/focus/pipelines/"+url.PathEscape(it.SessionID), &p)
+		var late taskWatchNoAnswer
+		if errors.As(err, &late) {
+			return nil, fmt.Errorf("read task %s: %w", it.SessionID, err)
+		}
+		if err != nil || p.SessionID == "" {
 			lines = append(lines, watchLineFromList(it))
 			continue
 		}
@@ -266,17 +293,24 @@ type taskWatchOptions struct {
 	// for the rest of the same change, backoffMax the longest wait before
 	// opening the stream again.
 	poll, settle, backoffMax time.Duration
-	now                      func() time.Time
+	// readTimeout bounds each request of a read: the client has no
+	// timeout of its own, and one request that never answered used to
+	// stop the watch for good. streamIdle is how long the event stream
+	// may send nothing — not even the server's 15s keepalive — before it
+	// is taken as dropped and opened again.
+	readTimeout, streamIdle time.Duration
+	now                     func() time.Time
 }
 
 func defaultTaskWatchOptions() taskWatchOptions {
-	return taskWatchOptions{poll: 30 * time.Second, settle: 300 * time.Millisecond, backoffMax: 30 * time.Second, now: time.Now}
+	return taskWatchOptions{poll: 30 * time.Second, settle: 300 * time.Millisecond, backoffMax: 30 * time.Second,
+		readTimeout: 20 * time.Second, streamIdle: 45 * time.Second, now: time.Now}
 }
 
 // runTaskWatch prints the lines, then, unless once, reads again on every
 // focus event and every poll and prints what changed, until ctx ends.
 func runTaskWatch(ctx context.Context, stdout, stderr io.Writer, api taskAPI, opts taskWatchOptions) error {
-	lines, err := readTaskWatch(ctx, api, opts.all)
+	lines, err := readTaskWatch(ctx, api, opts.all, opts.readTimeout)
 	if err != nil {
 		return err
 	}
@@ -300,7 +334,7 @@ func runTaskWatch(ctx context.Context, stdout, stderr io.Writer, api taskAPI, op
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			watchFocusEvents(ctx, s, opts.backoffMax, poke)
+			watchFocusEvents(ctx, s, opts.backoffMax, opts.streamIdle, poke)
 		}()
 	}
 	defer wg.Wait()
@@ -325,7 +359,7 @@ func runTaskWatch(ctx context.Context, stdout, stderr io.Writer, api taskAPI, op
 			default:
 			}
 		}
-		next, err := readTaskWatch(ctx, api, opts.all)
+		next, err := readTaskWatch(ctx, api, opts.all, opts.readTimeout)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil
@@ -347,13 +381,23 @@ func runTaskWatch(ctx context.Context, stdout, stderr io.Writer, api taskAPI, op
 // (a change may have been missed while it was down) and on every
 // "pipeline" event. A stream that fails or ends is opened again after a
 // wait that doubles from one second up to backoffMax and starts over once
-// a stream connects; the poll keeps reading meanwhile.
-func watchFocusEvents(ctx context.Context, s taskStreamer, backoffMax time.Duration, poke func()) {
+// a stream connects; the poll keeps reading meanwhile. A stream that
+// sends nothing for idle (when not zero) is closed and counts as ended: a
+// connection can go quiet without ever closing, and the server sends a
+// keepalive every 15s.
+func watchFocusEvents(ctx context.Context, s taskStreamer, backoffMax, idle time.Duration, poke func()) {
 	first := min(time.Second, backoffMax)
 	wait := first
 	for ctx.Err() == nil {
 		connected := false
-		_ = s.StreamSSE(ctx, http.MethodGet, "/v1/focus/events", nil, func(data []byte) error {
+		sctx, cancel := context.WithCancel(ctx)
+		heard, stopQuiet := func() {}, func() bool { return false }
+		if idle > 0 {
+			quiet := time.AfterFunc(idle, cancel)
+			heard, stopQuiet = func() { quiet.Reset(idle) }, quiet.Stop
+		}
+		_ = s.StreamSSE(sctx, http.MethodGet, "/v1/focus/events", nil, func(data []byte) error {
+			heard()
 			var evt struct {
 				Type string `json:"type"`
 			}
@@ -369,6 +413,8 @@ func watchFocusEvents(ctx context.Context, s taskStreamer, backoffMax time.Durat
 			}
 			return nil
 		})
+		stopQuiet()
+		cancel()
 		if connected {
 			wait = first
 		}
