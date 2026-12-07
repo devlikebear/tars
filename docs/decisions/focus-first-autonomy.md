@@ -231,7 +231,7 @@ The first four were open in the draft. The rest came up while reading the code.
 | D7 | Secret scan tool | gitleaks when installed, else the built-in patterns |
 | D8 | Spend limit per task | None by default, optional on the new-task screen. A subscription limit rests and resumes |
 | D9 | The "Show all screens" setting | The existing `console.expert_mode`, with its new meaning |
-| D10 | Tasks started from the phone | Goal mode allowed in registered folders |
+| D10 | Tasks started from the phone | Goal mode allowed in registered folders, with critical stops forced on. Built: the + New sheet's **Finish by itself** switch (`checkDeviceCreate`) |
 | D11 | Tasks touching the same files | Left to the conflict fix in the first version |
 | D12 | Who writes the script after a PASS | The implementing engine, from the checker's steps. Confirmed again when 5b starts |
 | D13 | Proposals for the built-in `dev` | The first one applied makes a copy that becomes the default |

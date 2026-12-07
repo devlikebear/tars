@@ -148,7 +148,11 @@ export const mobileAppEn = {
   // The + New tab as a task sender (focus-first phase 2, W10).
   newTask: {
     title: 'New task',
-    hint: 'The computer drafts a plan and waits for your approval there or here. Running to the end without asking is set at the desk.',
+    hint: 'The computer drafts a plan and waits for your approval there or here.',
+    hintGoalMode: 'The computer drafts a plan and finishes the task by itself.',
+    goalMode: 'Finish by itself (goal mode)',
+    goalModeHint: 'It goes on without asking, and stops and tells you only for a critical stop.',
+    waitsForApproval: 'This computer will wait for your approval of the plan.',
     goalPlaceholder: 'What should be done',
     saveForLater: 'Keep on this phone',
     saved: 'Kept on this phone. Send it once a computer is on.',
@@ -335,7 +339,11 @@ export const mobileAppKo: MobileAppTranslations = {
 
   newTask: {
     title: '새 작업',
-    hint: '컴퓨터가 계획을 쓰고, 데스크나 여기서 승인하기를 기다립니다. 묻지 않고 끝까지 가는 것은 데스크에서 정합니다.',
+    hint: '컴퓨터가 계획을 쓰고, 데스크나 여기서 승인하기를 기다립니다.',
+    hintGoalMode: '컴퓨터가 계획을 쓰고 작업을 혼자 끝냅니다.',
+    goalMode: '혼자 끝내기 (목표 모드)',
+    goalModeHint: '묻지 않고 계속하며, 꼭 멈춰야 할 때만 멈추고 알려 줍니다.',
+    waitsForApproval: '이 컴퓨터는 계획을 승인할 때까지 기다립니다.',
     goalPlaceholder: '할 일',
     saveForLater: '이 폰에 적어 두기',
     saved: '이 폰에 적어 뒀습니다. 컴퓨터가 켜지면 보내세요.',

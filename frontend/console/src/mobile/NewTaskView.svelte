@@ -1,17 +1,20 @@
 <script lang="ts">
   // The + New tab as a task sender (focus-first phase 2, W10): the goal, a
   // computer that answers, the folders its owner registered for phones, and
-  // a template. The desk drafts a plan and waits at its plan gate; a phone
-  // never turns goal mode on (the desk refuses it, checkDeviceCreate). With
-  // no computer that answers, the same goal is kept on this phone and sent
-  // from the list below once one does.
+  // a template, and — on a desk that takes it (focus-first D10) — whether
+  // the task finishes by itself in goal mode, on by default. The desk then
+  // stops only for a critical stop; otherwise it waits at its plan gate. A
+  // desk from before D10 refuses goal mode: the task is sent again without
+  // it and the person is told it waits for approval. With no computer that
+  // answers, the same goal is kept on this phone and sent from the list
+  // below once one does.
   import { t } from '../i18n'
   import { templateText } from '../lib/focus'
   import { blocksTasks, readinessLine, readinessProblems, targetOf, type PairedDesktop, type ReadinessCheck } from '../lib/mobile/desktops'
   import type { IdeaStore } from '../lib/mobile/ideaStore.svelte'
   import { ideaTitle, sortedIdeas, type Idea } from '../lib/mobile/ideas'
   import { APIRequestError } from '../lib/api/client'
-  import type { RegisteredFolder, TaskAPI } from '../lib/mobile/taskApi'
+  import { createTask, newTaskRequest, type RegisteredFolder, type TaskAPI } from '../lib/mobile/taskApi'
   import type { FocusTemplate } from '../lib/types'
   import ConfirmSheet from './ConfirmSheet.svelte'
 
@@ -42,6 +45,9 @@
   let optionsFailure = $state<Failure | null>(null)
   let dirs = $state<string[]>([])
   let template = $state('')
+  // Whether the picked desk takes goal mode from a phone, and the switch.
+  let deskGoalMode = $state(false)
+  let goalMode = $state(true)
   let sending = $state(false)
   let error = $state('')
   let readFor = ''
@@ -64,6 +70,8 @@
     dirs = []
     template = ''
     folders = null
+    deskGoalMode = false
+    goalMode = true
     optionsFailure = null
     const d = online.find((x) => x.id === id)
     if (!d) return
@@ -73,7 +81,8 @@
       const target = targetOf(d)
       const [f, tpl] = await Promise.all([api.folders(target), api.templates(target).catch(() => [] as FocusTemplate[])])
       if (readFor !== id) return
-      folders = f.filter((x) => x.exists)
+      folders = f.folders.filter((x) => x.exists)
+      deskGoalMode = f.goalMode
       templates = tpl
       if (folders.length === 1) dirs = [folders[0].path]
     } catch (err) {
@@ -126,20 +135,19 @@
       await keep()
       return
     }
-    const [cwd, ...extra] = dirs
-    if (!cwd) {
+    if (dirs.length === 0) {
       error = $t.mobileApp.newTask.folderRequired
       return
     }
     sending = true
     try {
-      const request: { goal: string; cwd: string; extra_dirs?: string[]; template?: string } = { goal: goal.trim(), cwd }
-      if (extra.length > 0) request.extra_dirs = extra
-      if (template) request.template = template
-      const created = await api.create(targetOf(desktop), request)
+      const askGoal = deskGoalMode && goalMode
+      const created = await createTask(api, targetOf(desktop), newTaskRequest(goal, dirs, template, askGoal))
       if (fromIdea) await ideas.markSent(fromIdea, desktop, created.session_id, goal)
       goal = ''
       fromIdea = ''
+      // Asked to finish by itself, but this desk is too old to take it.
+      if (askGoal && created.waitsForApproval) onNotice($t.mobileApp.newTask.waitsForApproval)
       onOpen(desktop.id, created.session_id)
     } catch (err) {
       error = $t.mobileApp.sendFailures[failureOf(err)]
@@ -165,7 +173,7 @@
 <section class="new" aria-labelledby="phone-new-task-title">
   <form onsubmit={submit}>
     <h1 id="phone-new-task-title">{$t.mobileApp.newTask.title}</h1>
-    <p class="hint">{$t.mobileApp.newTask.hint}</p>
+    <p class="hint">{deskGoalMode && goalMode ? $t.mobileApp.newTask.hintGoalMode : $t.mobileApp.newTask.hint}</p>
     <label class="sr-only" for="phone-task-goal">{$t.mobileApp.goalLabel}</label>
     <textarea id="phone-task-goal" rows="4" data-testid="phone-task-goal" placeholder={$t.mobileApp.newTask.goalPlaceholder} bind:value={goal} disabled={sending}></textarea>
 
@@ -223,6 +231,15 @@
                 {/each}
               </select>
             </label>
+          {/if}
+          {#if deskGoalMode}
+            <div class="goal-mode">
+              <label class="choice">
+                <input type="checkbox" role="switch" bind:checked={goalMode} disabled={sending} data-testid="phone-task-goal-mode" />
+                <span>{$t.mobileApp.newTask.goalMode}</span>
+              </label>
+              <p class="hint">{$t.mobileApp.newTask.goalModeHint}</p>
+            </div>
           {/if}
         {/if}
       {/if}
@@ -319,6 +336,11 @@
     align-items: center;
     gap: var(--space-3);
     min-height: 44px;
+  }
+  .goal-mode {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
   }
   .folder {
     display: flex;
