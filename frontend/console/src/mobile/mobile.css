@@ -19,6 +19,18 @@ textarea {
   user-select: text;
 }
 
+/* iOS WebKit zooms the page into any focused field whose computed font size
+   is below 16px, and the page stays wider than the screen after the keyboard
+   closes. Every field in the phone bundle is held at 16px or more here, once.
+   !important because each screen's scoped rules (`textarea.svelte-xyz`, often
+   `font: inherit` from 14px body text) are more specific than this one.
+   Pinch zoom stays on: mobile.html never sets maximum-scale or user-scalable. */
+input,
+textarea,
+select {
+  font-size: max(16px, 1em) !important;
+}
+
 /* The page runs under the status bar (viewport-fit=cover), so content that
    scrolls up would show behind the clock. A band the page's own colour
    covers that strip on every screen; screens still pad their top by the
