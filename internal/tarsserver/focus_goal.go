@@ -3,6 +3,7 @@ package tarsserver
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -355,10 +356,25 @@ func (d *focusDriver) announceGoalEnd(sessionID string, p focuspipeline.Pipeline
 	default:
 		return // the developer's own stop needs no announcement
 	}
-	evt := newNotificationEvent(focusNotifyCategory, severity, title, p.Goal)
+	message := p.Goal
+	if reason == focuspipeline.GoalEndFinished {
+		message += goalDismissedNote(p)
+	}
+	evt := newNotificationEvent(focusNotifyCategory, severity, title, message)
 	evt.SessionID = sessionID
 	evt.OpenPath = "/console/focus/" + sessionID
 	d.notify(d.ctx, evt)
+}
+
+// goalDismissedNote is what a finish notification adds when goal mode
+// dismissed findings on the task: their count, so a person who reads only
+// the end still sees what was not fixed. Empty when there are none.
+func goalDismissedNote(p focuspipeline.Pipeline) string {
+	n := len(focuspipeline.GoalDismissedFindings(p))
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" · %d finding(s) dismissed by goal mode", n)
 }
 
 // auditGoal records a goal-mode event in the ops automation audit: goal

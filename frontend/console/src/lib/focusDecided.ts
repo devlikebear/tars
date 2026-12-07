@@ -8,7 +8,8 @@ import type { FocusCard } from './types'
 
 // The rule goal mode applied to a card: gates are approved, a blocked gate
 // is retried, a finding is fixed unless its severity is low, and the
-// agent's questions are left to the agent.
+// agent's questions are left to the agent. A low finding is dismissed only
+// in the review's last allowed round (dismiss_low); it is fixed before.
 export type DecidedRule = 'gate' | 'retry' | 'fix' | 'dismiss_low' | 'self' | ''
 
 export type DecidedRow = {
@@ -44,6 +45,19 @@ export function decidedByTARS(cards: readonly FocusCard[] | null | undefined): D
   }
   // ISO times sort as text; equal times keep the deck's order, latest last.
   return rows.map((row, i) => ({ row, i })).sort((a, b) => (a.row.at === b.row.at ? b.i - a.i : a.row.at < b.row.at ? 1 : -1)).map(({ row }) => row)
+}
+
+// isGoalDismissed says goal mode itself dismissed this finding and nobody
+// took it back — the same rule as focuspipeline.GoalDismissedFindings.
+export function isGoalDismissed(card: Pick<FocusCard, 'kind' | 'state' | 'decided_by' | 'decision' | 'reversed_at'>): boolean {
+  return card.kind === 'finding' && card.state === 'decided' && card.decided_by === 'goal' && card.decision === 'dismiss' && !card.reversed_at
+}
+
+// goalDismissedFindings lists the findings goal mode dismissed, in deck
+// order: goal mode dismisses a low finding only in a review's last allowed
+// round, and never silently — the screen lists every one.
+export function goalDismissedFindings(cards: readonly FocusCard[] | null | undefined): FocusCard[] {
+  return (cards ?? []).filter(isGoalDismissed)
 }
 
 // The rows a narrow screen shows before "Show all".

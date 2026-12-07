@@ -460,6 +460,9 @@ func (d *focusDriver) announce(sessionID string, prev, next focuspipeline.Pipeli
 	if next.PR != nil && next.PR.Number > 0 {
 		message = fmt.Sprintf("#%d %s", next.PR.Number, next.Goal)
 	}
+	if title == "Pipeline finished" {
+		message += goalDismissedNote(next)
+	}
 	evt := newNotificationEvent(focusNotifyCategory, severity, title, message)
 	evt.SessionID = sessionID
 	evt.OpenPath = "/console/focus/" + sessionID

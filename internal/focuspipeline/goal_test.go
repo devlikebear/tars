@@ -1,6 +1,7 @@
 package focuspipeline
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -182,11 +183,173 @@ func TestNextGoalStepTriagesBySeverity(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if strings.Join(decisions, ",") != "fix,dismiss,fix" {
+	// Round 1 of 2: a low finding is fixed like the others.
+	if strings.Join(decisions, ",") != "fix,fix,fix" {
 		t.Fatalf("decisions = %v", decisions)
 	}
-	if act.Kind != ActionSendTurn || !strings.Contains(act.Prompt, "crash") || strings.Contains(act.Prompt, "nit") || p.OpenGate != GateNone {
+	if act.Kind != ActionSendTurn || !strings.Contains(act.Prompt, "crash") || !strings.Contains(act.Prompt, "nit") || p.OpenGate != GateNone {
 		t.Fatalf("after triage: %+v gate=%q", act, p.OpenGate)
+	}
+}
+
+// goalReviewRound is a goal-mode pipeline whose review stage (loop limit
+// limit, 0 = the default) has its round-th triage open over findings.
+func goalReviewRound(t *testing.T, limit, round int, findings []Finding) Pipeline {
+	t.Helper()
+	plan := testPlan(StagePlan, StageBuild, StageReview)
+	if limit > 0 {
+		plan.Limits["review"] = limit
+	}
+	p, _, err := Apply(New("s1", "goal", t0), Event{Kind: EventTurnCompleted, Turn: 1, Blocks: Blocks{Plan: plan}}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p = StartGoal(p, 0, t0)
+	p, _, _ = Apply(p, Event{Kind: EventGate, Gate: GatePlan, Action: GateApprove}, t0)
+	p, _ = turn(p, t, &Report{Summary: "done", TasksDone: true})
+	p, _ = verify(p, t, passed())
+	for r := 1; r < round; r++ {
+		p, _ = reviewTurn(t, p, []Finding{{Severity: "high", Title: fmt.Sprintf("round %d", r), File: "a.go", Line: r}})
+		p, _ = decide(t, p, p.Review.Triage[0], DecisionFix)
+		p, _ = turn(p, t, &Report{Summary: "fixed"})
+		p, _ = verify(p, t, passed())
+	}
+	p, _ = reviewTurn(t, p, findings)
+	if p.OpenGate != GateTriage {
+		t.Fatalf("gate = %q", p.OpenGate)
+	}
+	if s, _ := p.Stage(StageReview); s.Iteration != round {
+		t.Fatalf("iteration = %d, want %d", s.Iteration, round)
+	}
+	return p
+}
+
+// Goal mode fixes a low finding while the review has a fix round left and
+// dismisses it only in the last allowed round; other severities are fixed
+// in every round.
+func TestNextGoalStepLowFindingByRound(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		limit, round int
+		severity     string
+		want         string
+	}{
+		{"low round 1 of 2", 0, 1, "low", DecisionFix},
+		{"low round 2 of 2", 0, 2, "low", DecisionDismiss},
+		{"low round 1 of 1", 1, 1, "low", DecisionDismiss},
+		{"low round 2 of 3", 3, 2, "LOW", DecisionFix},
+		{"medium round 1", 0, 1, "medium", DecisionFix},
+		{"medium last round", 0, 2, "medium", DecisionFix},
+		{"high round 1", 0, 1, "high", DecisionFix},
+		{"high last round", 0, 2, "high", DecisionFix},
+		{"unlabelled last round", 0, 2, "", DecisionFix},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := goalReviewRound(t, tc.limit, tc.round, []Finding{{Severity: tc.severity, Title: "it", File: "b.go", Line: 9}})
+			step := NextGoalStep(p, t0)
+			if step.Kind != GoalCard || step.Decision != tc.want {
+				t.Fatalf("step = %+v, want %s", step, tc.want)
+			}
+		})
+	}
+}
+
+// In the last round a low finding is dismissed only when nothing else in
+// the triage is fixed: a fix turn that goes out anyway takes it along.
+func TestNextGoalStepLastRoundLowRidesAlongAFix(t *testing.T) {
+	decideAll := func(p Pipeline) []string {
+		t.Helper()
+		var got []string
+		for range len(p.Review.Triage) {
+			step := NextGoalStep(p, t0)
+			if step.Kind != GoalCard {
+				t.Fatalf("step = %+v", step)
+			}
+			got = append(got, step.Decision)
+			var err error
+			if p, _, err = SetCardStateBy(p, step.CardID, CardDecided, step.Decision, AnswerGoal, t0); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return got
+	}
+	for _, tc := range []struct {
+		name       string
+		severities []string
+		want       string
+	}{
+		{"high then low", []string{"high", "low"}, "fix,fix"},
+		{"low then high", []string{"low", "high"}, "fix,fix"},
+		{"low then unlabelled", []string{"low", ""}, "fix,fix"},
+		{"two lows", []string{"low", "low"}, "dismiss,dismiss"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var findings []Finding
+			for i, sev := range tc.severities {
+				findings = append(findings, Finding{Severity: sev, Title: fmt.Sprintf("f%d", i), File: "b.go", Line: i + 1})
+			}
+			p := goalReviewRound(t, 0, 2, findings)
+			if got := strings.Join(decideAll(p), ","); got != tc.want {
+				t.Fatalf("decisions = %s, want %s", got, tc.want)
+			}
+		})
+	}
+	// A low finding a person already decided to fix sends a fix turn too.
+	p := goalReviewRound(t, 0, 2, []Finding{{Severity: "low", Title: "a"}, {Severity: "low", Title: "b"}})
+	p, _, err := SetCardStateBy(p, p.Review.Triage[0], CardDecided, DecisionFix, AnswerDesk, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if step := NextGoalStep(p, t0); step.Kind != GoalCard || step.Decision != DecisionFix {
+		t.Fatalf("step = %+v", step)
+	}
+}
+
+// Every finding goal mode dismissed is listed; a desk dismissal and a
+// reversed one are not.
+func TestGoalDismissedFindings(t *testing.T) {
+	p := goalReviewRound(t, 0, 2, []Finding{
+		{Severity: "low", Title: "nit one", File: "b.go", Line: 1},
+		{Severity: "low", Title: "nit two", File: "b.go", Line: 2},
+		{Severity: "high", Title: "crash", File: "b.go", Line: 3},
+	})
+	if got := GoalDismissedFindings(p); len(got) != 0 {
+		t.Fatalf("before triage = %+v", got)
+	}
+	ids := append([]string(nil), p.Review.Triage...)
+	var err error
+	p, _, err = SetCardStateBy(p, ids[0], CardDecided, DecisionDismiss, AnswerGoal, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _, err = SetCardStateBy(p, ids[1], CardDecided, DecisionDismiss, AnswerDesk, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _, err = SetCardStateBy(p, ids[2], CardDecided, DecisionFix, AnswerGoal, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := GoalDismissedFindings(p)
+	if len(got) != 1 || got[0].ID != ids[0] {
+		t.Fatalf("goal dismissed = %+v", got)
+	}
+	// G4 counts them across stages: these were review findings.
+	if s := p.mergeSummary(); s.GoalDismissed != 1 || s.Dismissed != 0 {
+		t.Fatalf("merge summary = %+v", s)
+	}
+	if raw, _ := json.Marshal(planned(t, StagePlan).mergeSummary()); strings.Contains(string(raw), "goal_dismissed") {
+		t.Fatalf("summary without goal mode = %s", raw)
+	}
+	reversed := p
+	reversed.Cards = append([]Card(nil), p.Cards...)
+	for i := range reversed.Cards {
+		if reversed.Cards[i].ID == ids[0] {
+			reversed.Cards[i].ReversedBy, reversed.Cards[i].ReversedAt = AnswerDesk, &t0
+		}
+	}
+	if got := GoalDismissedFindings(reversed); len(got) != 0 {
+		t.Fatalf("reversed still listed: %+v", got)
 	}
 }
 

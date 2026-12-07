@@ -3014,6 +3014,8 @@ export type FocusMergeSummary = {
   dismissed: number
   undecided: number
   merge_state?: string
+  // Findings goal mode itself dismissed, in any stage; absent when none.
+  goal_dismissed?: number
 }
 
 // A note the developer sent while a turn ran (POST …/instruct): it rides on

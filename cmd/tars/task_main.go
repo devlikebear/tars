@@ -583,6 +583,12 @@ func writeTaskFacts(w io.Writer, f taskFacts, full bool) {
 			fprintf(w, "goal mode: ended (%s), pushes %d/%d\n", g.EndReason, g.Pushes, g.MaxPushes)
 		}
 	}
+	if len(f.GoalDismissed) > 0 {
+		fprintf(w, "dismissed by goal mode (%d):\n", len(f.GoalDismissed))
+		for _, d := range f.GoalDismissed {
+			fprintf(w, "  %s\n", taskFindingLine(d))
+		}
+	}
 	if c := f.Critical; c != nil {
 		fprintf(w, "critical stop (%s): %s\n", c.Kind, c.Why)
 		fprintf(w, "  answers: %s\n", strings.Join(c.Actions, ", "))
@@ -600,6 +606,24 @@ func writeTaskFacts(w io.Writer, f taskFacts, full bool) {
 			fprintf(w, "  [approval %s %s] %s\n", a.Kind, a.ID, a.Tool)
 		}
 	}
+}
+
+// taskFindingLine is one finding as "[low] a.go:12 — title": the place is
+// left out when the finding names no file, the severity when it has none.
+func taskFindingLine(d taskFinding) string {
+	var b strings.Builder
+	if d.Severity != "" {
+		b.WriteString("[" + d.Severity + "] ")
+	}
+	if d.File != "" {
+		b.WriteString(d.File)
+		if d.Line > 0 {
+			fmt.Fprintf(&b, ":%d", d.Line)
+		}
+		b.WriteString(" — ")
+	}
+	b.WriteString(d.Title)
+	return b.String()
 }
 
 // taskNowLine is the one-line reading of taskNow.

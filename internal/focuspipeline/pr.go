@@ -213,6 +213,10 @@ type MergeSummary struct {
 	Dismissed  int         `json:"dismissed"`
 	Undecided  int         `json:"undecided"`
 	MergeState string      `json:"merge_state,omitempty"`
+	// GoalDismissed counts the findings goal mode itself dismissed, in any
+	// stage (GoalDismissedFindings), so a person who reads only G4 sees
+	// what was not fixed. Zero, and absent, without goal mode.
+	GoalDismissed int `json:"goal_dismissed,omitempty"`
 }
 
 // CountChecks counts checks by state; skipped counts as passed.
@@ -1030,6 +1034,7 @@ func (p Pipeline) mergeSummary() MergeSummary {
 			s.Dismissed++
 		}
 	}
+	s.GoalDismissed = len(GoalDismissedFindings(p))
 	return s
 }
 
