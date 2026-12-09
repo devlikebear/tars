@@ -651,10 +651,27 @@
     gap: var(--space-2);
   }
 
+  /* `.btn` is one line (nowrap); an option is a sentence, so it wraps and
+     never gets wider than the card. The number badge stays at the top left
+     of the text. */
   .option {
     justify-content: flex-start;
+    align-items: flex-start;
     gap: var(--space-2);
+    max-width: 100%;
+    min-width: 0;
     text-align: left;
+    white-space: normal;
+  }
+
+  .option kbd {
+    flex: 0 0 auto;
+  }
+
+  .option > span {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   kbd {
@@ -672,6 +689,7 @@
   .answer input,
   textarea {
     flex: 1;
+    min-width: 0;
     padding: var(--space-2);
     background: var(--surface-inset);
     border: 1px solid var(--border-default);
@@ -697,6 +715,12 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
+  }
+
+  /* A label longer than the card's line wraps instead of running past it. */
+  .actions :global(.btn) {
+    max-width: 100%;
+    white-space: normal;
   }
 
   /* A finding's diff excerpt: one line per span, the finding line marked. */
