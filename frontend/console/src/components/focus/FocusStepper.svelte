@@ -33,20 +33,29 @@
     hiddenEnd = strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1
   }
 
+  // The stage last scrolled to. The screen reads the pipeline every few
+  // seconds and rebuilds `items`; only a new current stage scrolls, so a
+  // strip someone scrolled by hand stays where they left it.
+  let scrolledTo: string | null = null
+
+  $effect(() => {
+    if (!strip) return
+    const id = current
+    if (!id || id === scrolledTo) return
+    const step = strip.querySelector<HTMLElement>(`[data-testid="focus-step-${CSS.escape(id)}"]`)
+    if (!step) return
+    scrolledTo = id
+    // Scroll the strip only, never the page around it.
+    const s = strip.getBoundingClientRect()
+    const r = step.getBoundingClientRect()
+    if (r.left < s.left) strip.scrollLeft += r.left - s.left - 16
+    else if (r.right > s.right) strip.scrollLeft += r.right - s.right + 16
+    measure()
+  })
+
   $effect(() => {
     if (!strip) return
     void items // stages and chips change the strip's width
-    const id = current
-    if (id) {
-      const step = strip.querySelector<HTMLElement>(`[data-testid="focus-step-${CSS.escape(id)}"]`)
-      if (step) {
-        // Scroll the strip only, never the page around it.
-        const s = strip.getBoundingClientRect()
-        const r = step.getBoundingClientRect()
-        if (r.left < s.left) strip.scrollLeft += r.left - s.left - 16
-        else if (r.right > s.right) strip.scrollLeft += r.right - s.right + 16
-      }
-    }
     measure()
   })
 
@@ -138,15 +147,20 @@
     --fade: var(--space-6);
   }
 
+  /* -webkit- first: Safari before 15.4 (the phone app runs from iOS 15.0)
+     knows only the prefixed property. */
   .focus-stepper.hidden-end {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--fade)), transparent);
     mask-image: linear-gradient(to right, #000 calc(100% - var(--fade)), transparent);
   }
 
   .focus-stepper.hidden-start {
+    -webkit-mask-image: linear-gradient(to left, #000 calc(100% - var(--fade)), transparent);
     mask-image: linear-gradient(to left, #000 calc(100% - var(--fade)), transparent);
   }
 
   .focus-stepper.hidden-start.hidden-end {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent);
     mask-image: linear-gradient(to right, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent);
   }
 

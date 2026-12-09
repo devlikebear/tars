@@ -122,12 +122,16 @@ test('a focus card at phone width: long decision options wrap inside the card, a
     .toBe(true)
 
   // Lay a long option and an unbroken one over the decision's own.
+  // `changing` makes every read look like a newer pipeline (a turn running,
+  // CI counts arriving) without moving its current stage.
+  let changing = false
   await page.route((u) => u.pathname === path, async (route) => {
     if (route.request().method() !== 'GET') return route.continue()
-    const p = (await (await route.fetch()).json()) as { cards: Card[] }
+    const p = (await (await route.fetch()).json()) as { cards: Card[]; updated_at?: string }
     for (const c of p.cards) {
       if (c.kind === 'decision' && c.payload?.options) c.payload.options = [c.payload.options[0], longOption, unbrokenOption]
     }
+    if (changing) p.updated_at = new Date().toISOString()
     await route.fulfill({ json: p })
   })
   const decision = page.locator('[data-testid="focus-card"][data-kind="decision"]')
@@ -177,4 +181,21 @@ test('a focus card at phone width: long decision options wrap inside the card, a
   await expect(page.getByTestId('focus-view-advanced')).toHaveCount(0)
   await expectDecisionWraps()
   await expectNoPageOverflow(page)
+
+  // A strip scrolled by hand stays where it was left: the screen reads the
+  // pipeline every 3 seconds and takes each newer one, and only a new
+  // current stage scrolls the strip.
+  changing = true
+  const strip = page.getByTestId('focus-stepper')
+  const left = await strip.evaluate((el) => {
+    el.scrollLeft = el.scrollWidth
+    return el.scrollLeft
+  })
+  expect(left).toBeGreaterThan(0)
+  for (let i = 0; i < 2; i++) {
+    await page.waitForResponse((r) => new URL(r.url()).pathname === path && r.request().method() === 'GET', { timeout: 10_000 })
+  }
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  expect(await strip.evaluate((el) => el.scrollLeft)).toBe(left)
+  await expect(strip).toHaveClass(/hidden-start/)
 })
