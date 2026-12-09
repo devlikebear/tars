@@ -19,6 +19,44 @@
 
   let { items, selected, onSelect, chips = {} }: Props = $props()
 
+  // The strip scrolls sideways when the stages do not fit (phone width):
+  // the current stage is scrolled into view when it changes, and the side
+  // with hidden stages fades out.
+  let strip = $state<HTMLOListElement | null>(null)
+  let hiddenStart = $state(false)
+  let hiddenEnd = $state(false)
+  let current = $derived(items.find((item) => item.current)?.id ?? null)
+
+  function measure() {
+    if (!strip) return
+    hiddenStart = strip.scrollLeft > 1
+    hiddenEnd = strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1
+  }
+
+  $effect(() => {
+    if (!strip) return
+    void items // stages and chips change the strip's width
+    const id = current
+    if (id) {
+      const step = strip.querySelector<HTMLElement>(`[data-testid="focus-step-${CSS.escape(id)}"]`)
+      if (step) {
+        // Scroll the strip only, never the page around it.
+        const s = strip.getBoundingClientRect()
+        const r = step.getBoundingClientRect()
+        if (r.left < s.left) strip.scrollLeft += r.left - s.left - 16
+        else if (r.right > s.right) strip.scrollLeft += r.right - s.right + 16
+      }
+    }
+    measure()
+  })
+
+  $effect(() => {
+    if (!strip || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(strip)
+    return () => observer.disconnect()
+  })
+
   function mark(item: StepperItem): string {
     switch (item.status) {
       case 'done':
@@ -33,7 +71,15 @@
   }
 </script>
 
-<ol class="focus-stepper" aria-label={$t.focus.home.stage}>
+<ol
+  class="focus-stepper"
+  class:hidden-start={hiddenStart}
+  class:hidden-end={hiddenEnd}
+  aria-label={$t.focus.home.stage}
+  bind:this={strip}
+  onscroll={measure}
+  data-testid="focus-stepper"
+>
   {#each items as item, i (item.id)}
     <li class="step-wrap">
       {#if i > 0}<span class="step-line" class:done={item.status === 'done' || item.current} aria-hidden="true"></span>{/if}
@@ -84,6 +130,24 @@
     padding: 0;
     list-style: none;
     overflow-x: auto;
+    /* A flex item in the stage bar: without these it grows to its content
+       and is cut instead of scrolling. */
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    --fade: var(--space-6);
+  }
+
+  .focus-stepper.hidden-end {
+    mask-image: linear-gradient(to right, #000 calc(100% - var(--fade)), transparent);
+  }
+
+  .focus-stepper.hidden-start {
+    mask-image: linear-gradient(to left, #000 calc(100% - var(--fade)), transparent);
+  }
+
+  .focus-stepper.hidden-start.hidden-end {
+    mask-image: linear-gradient(to right, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent);
   }
 
   .step-wrap {

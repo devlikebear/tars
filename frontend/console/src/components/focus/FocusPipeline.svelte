@@ -564,9 +564,13 @@
     color: var(--text-tertiary);
   }
 
+  /* Shrinks to the screen's width so its buttons wrap at phone width
+     instead of running past the right edge. */
   .focus-header-actions {
     display: flex;
-    flex: 0 0 auto;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
