@@ -174,6 +174,18 @@ type chatTurnOrigin struct {
 	// write lease, so they never push the session holding it, or
 	// themselves, into a worktree.
 	readOnly bool
+	// personTyped marks an unattended turn whose message a person wrote
+	// (the first message of a focus chat, which the server sends for
+	// them): it is the person's activity, so it carries no Origin.
+	personTyped bool
+}
+
+// messageOrigin is the Origin the turn's user message is saved with.
+func (o chatTurnOrigin) messageOrigin() string {
+	if o.personTyped {
+		return ""
+	}
+	return strings.TrimSpace(o.unattended)
 }
 
 // errChatTurnRejected is a turn that never started: its error answer was

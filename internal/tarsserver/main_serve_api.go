@@ -587,6 +587,7 @@ func buildAPIMux(
 	attachSessionDeleteHooks(sessionStore,
 		checkpointCleanup(checkpointStore, sessionStore, logger),
 		focusPipelineCleanup(sessionStore, logger),
+		focusChatCleanup(sessionStore, logger),
 		workLedgerSessionCleanup(workLedger, logger),
 	)
 	retention := &sessionRetention{
@@ -1042,6 +1043,8 @@ func registerAPIRoutes(mux *http.ServeMux, handlers apiRouteHandlers) {
 		mux.Handle("/v1/focus/queue/", handlers.focus)
 		mux.Handle("/v1/focus/exec-report", handlers.focus)
 		mux.Handle("/v1/focus/answer-report", handlers.focus)
+		mux.Handle("/v1/focus/chats", handlers.focus)
+		mux.Handle("/v1/focus/chats/", handlers.focus)
 		mux.Handle("/v1/easy/projects", handlers.focus)
 		mux.Handle("/v1/easy/projects/", handlers.focus)
 	}

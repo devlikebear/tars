@@ -457,6 +457,7 @@ func newFocusPipelineHandler(sessions *session.Store, worktrees *chatWorktrees, 
 	mux.HandleFunc("GET /v1/focus/exec-report", api.execReport)
 	mux.HandleFunc("GET /v1/focus/answer-report", api.answerReport)
 	registerEasyProjects(mux, api, logger)
+	registerFocusChats(mux, api)
 	return mux
 }
 
