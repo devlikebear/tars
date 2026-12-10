@@ -72,6 +72,9 @@ type focusDriver struct {
 	activity    *chatActivity
 	cancels     *chatCancelRegistry
 	qaTurn      focusQATurnRunner
+	// chatTurn sends a focus chat's first message for the person who
+	// typed it (focus_chat.go).
+	chatTurn focusChatTurnRunner
 	// secondOpinionTurn runs a second opinion review turn
 	// (focus_second_opinion.go); secondOpinionTiers checks its tier against
 	// the configuration. Without both, pipelines cannot opt in.
@@ -377,6 +380,7 @@ func (d *focusDriver) bind(deps chatHandlerDeps) {
 		_, err = runServerChatTurnAs(ctx, deps, qaSessionID, question, consoleContext, chatTurnOrigin{unattended: focusQASource, readOnly: true})
 		return err
 	}
+	d.chatTurn = focusChatTurnFor(deps)
 	d.secondOpinionTurn = func(ctx context.Context, sessionID, prompt string) (string, error) {
 		owner, _ := ctx.Value(focusTurnOwnerKey{}).(string)
 		ctx, err := focusSideTurnContext(ctx, deps.store, owner, session.PrivateSecondOpinion)

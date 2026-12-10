@@ -81,6 +81,11 @@ var defaultEndpointPolicyRules = []EndpointPolicyRule{
 	userRule([]string{http.MethodPatch, http.MethodDelete}, "/v1/focus/queue/:id", "focus queued task move/cancel"),
 	userRule([]string{http.MethodPost}, "/v1/focus/queue/:id/start", "focus queued task start now"),
 	userRule([]string{http.MethodGet}, "/v1/focus/templates", "focus template list"),
+	// Focus chats: creating one in a folder is admin-only in the handler.
+	// Phones reach none of these yet (focusEndpointRules).
+	userRule([]string{http.MethodGet, http.MethodPost}, "/v1/focus/chats", "focus chat list/create"),
+	userRule([]string{http.MethodPatch, http.MethodDelete}, "/v1/focus/chats/:id", "focus chat rename/archive/edit/delete"),
+	userRule([]string{http.MethodPost}, "/v1/focus/chats/:id/seen", "focus chat seen"),
 	userRule([]string{http.MethodGet}, "/v1/focus/folders", "folders registered for phones"),
 	userRule([]string{http.MethodGet}, "/v1/focus/readiness", "whether a focus task can run here end to end"),
 	userRule([]string{http.MethodGet}, "/v1/focus/events", "which focus pipeline changed, as it changes"),

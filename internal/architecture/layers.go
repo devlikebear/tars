@@ -72,6 +72,9 @@ var AppPackages = []string{
 	"easyproject",
 	"embodiment",
 	"extensions",
+	// focuschat keeps the record of focus chats: board items with no stages,
+	// one plain chat session each.
+	"focuschat",
 	"focuspipeline",
 	"focusprobe",
 	"goal",

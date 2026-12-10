@@ -625,7 +625,7 @@ func prepareChatRunState(r *http.Request, req chatRequestPayload, deps chatHandl
 		// Origin marks a turn the server started on its own, not typed by a
 		// person (tars#1249) — the initiative observer's activity reader
 		// (readSessionActivity) excludes it from LastUserAt/Busy/RecentUser.
-		Origin: strings.TrimSpace(origin.unattended),
+		Origin: origin.messageOrigin(),
 	}
 	// Known before saving, so the turn's checkpoint and the console can
 	// refer to this message.
