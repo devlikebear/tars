@@ -16,6 +16,7 @@ import { easyView, type EasyProject, type EasyReadiness, type EasyVersion } from
 import { remoteEasyApi } from '../src/lib/mobile/easyRemote.ts'
 import { tryApp } from '../src/lib/mobile/tryApp.ts'
 import type { FocusTemplate } from '../src/lib/types.ts'
+import type { FocusChat, FocusChatCreated, FocusChatList } from '../src/lib/api/focusChats.ts'
 import { compileSvelteModule } from './helpers/compileSvelteModule.ts'
 import type * as EasyProjectStoreModule from '../src/lib/stores/easyProjectStore.svelte.ts'
 
@@ -315,6 +316,80 @@ test('a device chat turn can be cancelled mid-stream, with no reply recorded', a
   )
   // Cancelling again has nothing left to cancel.
   assert.equal(await remoteChatAPI.cancel(target, sessionId), false)
+})
+
+// Focus chats (docs/plans/focus-chat step 2): the demo desk answers the
+// routes a paired desk answers a phone — list, create in a registered
+// folder, read, rename/archive/edit, seen — and never delete.
+test('focus chats: a seeded unread chat, a new one from the phone, a turn, seen, patch, no delete', async () => {
+  const d = desk()
+  const at = <T>(path: string, init?: RequestInit) => requestJSONAt<T>(d.target, path, init)
+  const send = (body: unknown, method = 'POST'): RequestInit => ({ method, body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } })
+  const status = async (path: string, init?: RequestInit) => {
+    try {
+      await at(path, init)
+      return 200
+    } catch (err) {
+      return (err as { status: number }).status
+    }
+  }
+
+  let list = await at<FocusChatList>('/v1/focus/chats')
+  assert.deepEqual(list.chats.map((c) => [c.session_id, c.unread, c.created_by]), [['demo-focus-chat', true, 'desk']])
+  assert.match(list.chats[0].last_message, /fingerprint/)
+  // A focus chat is not a pipeline.
+  assert.ok(!(await inboxAPI.pipelines(d.target)).some((p) => p.session_id === 'demo-focus-chat'))
+
+  const seen = await at<{ chat: FocusChat }>('/v1/focus/chats/demo-focus-chat/seen', send({}))
+  assert.equal(seen.chat.unread, false)
+
+  // Creating needs a registered folder and never a tier.
+  const folder = (await taskAPI.folders(d.target)).folders[0].path
+  assert.equal(await status('/v1/focus/chats', send({ cwd: folder, message: 'hi', tier: 'heavy' })), 403)
+  assert.equal(await status('/v1/focus/chats', send({ cwd: '/somewhere/else', message: 'hi' })), 403)
+  assert.equal(await status('/v1/focus/chats', send({ cwd: folder, message: '  ' })), 400)
+
+  const created = await at<FocusChatCreated>('/v1/focus/chats', send({ cwd: folder, message: 'Where is the retry limit set?' }))
+  const id = created.session_id
+  assert.equal(created.chat.created_by, 'phone')
+  assert.equal(created.chat.permission_mode, 'plan')
+  assert.equal(created.chat.edit, false)
+  assert.deepEqual(await running(d), [id])
+
+  // The first turn ends in the fixed answer once the clock passes it.
+  d.pass()
+  assert.deepEqual(await running(d), [])
+  let chat = (await at<{ chat: FocusChat }>(`/v1/focus/chats/${id}`)).chat
+  assert.equal(chat.unread, true)
+  assert.match(chat.last_message, /demo desk/)
+
+  // A second turn goes through the ordinary chat route; a pinned tier is refused.
+  const events: ChatEvent[] = []
+  const sent = remoteChatAPI.send(d.target, id, 'and the backoff?', (e) => events.push(e))
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  d.pass()
+  await sent
+  assert.equal(events[0].type, 'turn_started')
+  assert.equal(events.at(-1)?.type, 'done')
+  assert.equal(
+    await status('/v1/chat', send({ session_id: id, message: 'x', tier_recommendation: { tier: 'heavy', pin: true } })),
+    403,
+  )
+
+  chat = (await at<{ chat: FocusChat }>(`/v1/focus/chats/${id}`, send({ title: 'Retry limit', edit: true }, 'PATCH'))).chat
+  assert.equal(chat.title, 'Retry limit')
+  assert.equal(chat.permission_mode, 'manual')
+  assert.equal(chat.edit, true)
+  assert.equal(await status(`/v1/focus/chats/${id}`, send({ title: ' ' }, 'PATCH')), 400)
+
+  await at(`/v1/focus/chats/${id}`, send({ archived: true }, 'PATCH'))
+  list = await at<FocusChatList>('/v1/focus/chats')
+  assert.ok(!list.chats.some((c) => c.session_id === id))
+  list = await at<FocusChatList>('/v1/focus/chats?archived=1')
+  assert.deepEqual(list.chats.map((c) => c.session_id), [id])
+
+  assert.equal(await status(`/v1/focus/chats/${id}`, { method: 'DELETE' }), 403)
+  assert.equal(await status('/v1/focus/chats/no-such-chat'), 404)
 })
 
 // Vibe redesign unit 6: the demo desk answers the vibe project routes a

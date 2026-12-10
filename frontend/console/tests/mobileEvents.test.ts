@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { APIRequestError, type APITarget } from '../src/lib/api/client.ts'
-import { DesktopEvents, pipelineChanges, touches, type DesktopChange, type EventsAPI, type FocusStreamEvent } from '../src/lib/mobile/desktopEvents.ts'
+import { DesktopEvents, pipelineChanges, touches, touchesChat, touchesPipelines, type DesktopChange, type EventsAPI, type FocusStreamEvent } from '../src/lib/mobile/desktopEvents.ts'
 import type { PairedDesktop } from '../src/lib/mobile/desktops.ts'
 
 // A stream the test drives: send events, end it, or break it.
@@ -152,14 +152,14 @@ test('a call back names the pipelines that changed, or all of them after a drop'
   streams[0].send({ type: 'pipeline', session_id: 's1' })
   streams[0].send({ type: 'pipeline', session_id: 's2' })
   await tick(15)
-  assert.deepEqual(changes, [{ desktopID: 'https://a.ts.net', sessions: ['s1', 's2'], all: false }])
+  assert.deepEqual(changes, [{ desktopID: 'https://a.ts.net', sessions: ['s1', 's2'], chats: [], all: false }])
 
   streams[0].fail(new TypeError('lost'))
   await tick(15)
   streams[1].send({ type: 'connected' })
   streams[1].send({ type: 'pipeline', session_id: 's3' })
   await tick(15)
-  assert.deepEqual(changes[1], { desktopID: 'https://a.ts.net', sessions: ['s3'], all: true })
+  assert.deepEqual(changes[1], { desktopID: 'https://a.ts.net', sessions: ['s3'], chats: [], all: true })
   events.close()
 })
 
@@ -182,7 +182,7 @@ test('a stream is live from "connected" until it ends', async () => {
 })
 
 test('a pipeline screen hears only its own pipeline, and everything after a drop', async () => {
-  const change = (sessions: string[], all = false): DesktopChange => ({ desktopID: 'https://a.ts.net', sessions, all })
+  const change = (sessions: string[], all = false): DesktopChange => ({ desktopID: 'https://a.ts.net', sessions, chats: [], all })
   assert.equal(touches(change(['s1']), 'https://a.ts.net', 's1'), true)
   assert.equal(touches(change(['s2']), 'https://a.ts.net', 's1'), false)
   assert.equal(touches(change([], true), 'https://a.ts.net', 's1'), true)
@@ -206,5 +206,28 @@ test('a pipeline screen hears only its own pipeline, and everything after a drop
   streams[0].send({ type: 'pipeline', session_id: 's1' })
   await tick(15)
   assert.equal(polls, 1, 'stopped')
+  events.close()
+})
+
+test('a chat event names the chat apart from the pipelines', async () => {
+  const { events, streams, changes } = setup()
+  events.watch([desk('https://a.ts.net')])
+  streams[0].send({ type: 'connected' })
+  streams[0].send({ type: 'chat', session_id: 'c2' })
+  streams[0].send({ type: 'chat', session_id: 'c1' })
+  streams[0].send({ type: 'chat' })
+  await tick(15)
+  assert.deepEqual(changes, [{ desktopID: 'https://a.ts.net', sessions: [], chats: ['c1', 'c2'], all: false }])
+  assert.equal(touchesPipelines(changes[0]), false, 'a chat-only change leaves the task lists')
+  assert.equal(touchesChat(changes[0], 'https://a.ts.net', 'c1'), true)
+  assert.equal(touchesChat(changes[0], 'https://a.ts.net', 'c3'), false)
+  assert.equal(touchesChat(changes[0], 'https://b.ts.net', 'c1'), false)
+
+  streams[0].send({ type: 'pipeline', session_id: 's1' })
+  streams[0].send({ type: 'chat', session_id: 'c1' })
+  await tick(15)
+  assert.deepEqual(changes[1], { desktopID: 'https://a.ts.net', sessions: ['s1'], chats: ['c1'], all: false })
+  assert.equal(touchesPipelines(changes[1]), true)
+  assert.equal(touchesChat({ ...changes[1], chats: [], all: true }, 'https://a.ts.net', 'c9'), true, 'everything after a drop')
   events.close()
 })

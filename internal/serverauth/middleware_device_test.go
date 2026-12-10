@@ -308,3 +308,38 @@ func TestFocusEndpointTableVibeRoutes(t *testing.T) {
 		}
 	}
 }
+
+func TestFocusEndpointTableChatRoutes(t *testing.T) {
+	allowed := []struct{ method, path string }{
+		{http.MethodGet, "/v1/focus/chats"},
+		{http.MethodGet, "/v1/focus/chats?archived=1"},
+		{http.MethodPost, "/v1/focus/chats"},
+		{http.MethodGet, "/v1/focus/chats/c1"},
+		{http.MethodPatch, "/v1/focus/chats/c1"},
+		{http.MethodPost, "/v1/focus/chats/c1/seen"},
+	}
+	for _, tc := range allowed {
+		if !EndpointAllowsRole(tc.method, tc.path, RoleFocus) {
+			t.Errorf("focus must reach %s %s", tc.method, tc.path)
+		}
+		if !EndpointAllowsRole(tc.method, tc.path, RoleUser) {
+			t.Errorf("user must reach %s %s", tc.method, tc.path)
+		}
+	}
+	denied := []struct{ method, path string }{
+		{http.MethodDelete, "/v1/focus/chats/c1"},
+		{http.MethodPut, "/v1/focus/chats/c1"},
+		{http.MethodPatch, "/v1/focus/chats"},
+		{http.MethodGet, "/v1/focus/chats/c1/seen"},
+		{http.MethodPost, "/v1/focus/chats/c1/draft-task"},
+		{http.MethodPost, "/v1/focus/chats/c1/other"},
+	}
+	for _, tc := range denied {
+		if EndpointAllowsRole(tc.method, tc.path, RoleFocus) {
+			t.Errorf("focus must not reach %s %s", tc.method, tc.path)
+		}
+	}
+	if !EndpointAllowsRole(http.MethodDelete, "/v1/focus/chats/c1", RoleUser) {
+		t.Error("the desk's user deletes a chat")
+	}
+}

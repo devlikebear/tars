@@ -168,3 +168,36 @@ func TestStoreWriteFailsWhereNoFolderCanBe(t *testing.T) {
 		t.Fatal("a chat was recorded where no folder can be")
 	}
 }
+
+func TestWatchChangesTellsEachWatcherUntilStopped(t *testing.T) {
+	dir := t.TempDir()
+	s := New(dir)
+	var mu sync.Mutex
+	a, b := 0, 0
+	stopA := WatchChanges(dir, func() { mu.Lock(); a++; mu.Unlock() })
+	stopB := WatchChanges(dir, func() { mu.Lock(); b++; mu.Unlock() })
+	other := WatchChanges(t.TempDir(), func() { t.Error("a watcher of another workspace was told") })
+	defer other()
+
+	if err := s.Add(Chat{SessionID: "a"}); err != nil {
+		t.Fatal(err)
+	}
+	s.Changed()
+	stopA()
+	if _, err := s.Remove("a"); err != nil {
+		t.Fatal(err)
+	}
+	stopB()
+	s.Changed()
+
+	mu.Lock()
+	defer mu.Unlock()
+	if a != 2 || b != 3 {
+		t.Fatalf("watchers told a=%d b=%d, want 2 and 3", a, b)
+	}
+	watchMu.Lock()
+	defer watchMu.Unlock()
+	if _, ok := watchers[s.path]; ok {
+		t.Fatal("stopped watchers are still registered")
+	}
+}
