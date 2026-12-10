@@ -55,6 +55,11 @@
   let taskDraft = $state<FocusTaskDraft | null>(null)
   let pipelines = $state<FocusListItem[]>([])
   let logEl: HTMLElement | undefined = $state()
+  // The part of the page the person sees. iOS does not shrink the page for
+  // the keyboard: it pans it, which pushed the header out of sight. The
+  // screen follows the visible part instead, so the header stays on top,
+  // only the messages scroll and the input sits just above the keyboard.
+  let view = $state<{ top: number; height: number; keyboard: boolean } | null>(null)
   const stops: Array<() => void> = []
 
   const lastAssistantId = $derived(chat.messages.findLast((m) => m.role === 'assistant')?.id ?? '')
@@ -143,8 +148,30 @@
     return s[card.status]
   }
 
+  let fullHeight = 0
+
+  function followViewport() {
+    const vv = window.visualViewport
+    if (!vv) return
+    // The tallest the visible part has been is the screen without the
+    // keyboard; the page's own height shrinks with it in WKWebView.
+    fullHeight = Math.max(fullHeight, vv.height)
+    view = { top: vv.offsetTop, height: vv.height, keyboard: vv.height < fullHeight - 120 }
+    void scrollToEnd()
+  }
+
   onMount(() => {
     void chat.open(desktop, sessionId)
+    const vv = window.visualViewport
+    if (vv) {
+      followViewport()
+      vv.addEventListener('resize', followViewport)
+      vv.addEventListener('scroll', followViewport)
+      stops.push(() => {
+        vv.removeEventListener('resize', followViewport)
+        vv.removeEventListener('scroll', followViewport)
+      })
+    }
     const onVisible = () => markSeen()
     document.addEventListener('visibilitychange', onVisible)
     stops.push(() => document.removeEventListener('visibilitychange', onVisible))
@@ -166,7 +193,14 @@
   })
 </script>
 
-<div class="mobile-chat" data-testid="phone-chat" data-session={sessionId} data-desktop={desktop.name}>
+<div
+  class="mobile-chat"
+  class:keyboard={view?.keyboard}
+  style={view ? `top: ${view.top}px; height: ${view.height}px` : undefined}
+  data-testid="phone-chat"
+  data-session={sessionId}
+  data-desktop={desktop.name}
+>
   <header class="head">
     <button type="button" class="btn btn-ghost btn-sm" onclick={onClose} data-testid="phone-chat-back">{$t.phone.chats.back}</button>
     {#if renaming}
@@ -282,7 +316,11 @@
 
 <style>
   .mobile-chat {
-    min-height: 100dvh;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 100dvh;
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
@@ -291,7 +329,11 @@
     max-width: 640px;
     margin: 0 auto;
   }
+  .mobile-chat.keyboard {
+    padding-bottom: var(--space-1);
+  }
   .head {
+    flex: none;
     display: flex;
     align-items: center;
     gap: var(--space-2);
@@ -346,6 +388,9 @@
   }
   .log {
     flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
@@ -431,8 +476,7 @@
     gap: var(--space-2);
   }
   .compose {
-    position: sticky;
-    bottom: 0;
+    flex: none;
     display: flex;
     flex-direction: column;
     gap: var(--space-1);

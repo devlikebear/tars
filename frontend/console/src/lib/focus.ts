@@ -634,10 +634,15 @@ export function focusOnlyRedirect(expert: boolean, route: { view: string; sessio
 }
 
 // chatLinkSession is the session a chat address names when the console has
-// to find its pipeline: only with focus mode only, on a server that is set
-// up. '' for every other address.
-export function chatLinkSession(expert: boolean, needsSetup: boolean, route: { view: string; sessionId?: string }): string {
-  return !expert && !needsSetup && route.view === 'chat' ? route.sessionId ?? '' : ''
+// to look it up: with focus mode only, every chat address on a server that
+// is set up; with every screen shown, only one that came from outside the
+// console (loaded, typed, a desktop link — `fromOutside`), since a focus
+// chat opens on its own screen in both modes. A session picked from the
+// workbench's own list stays in the workbench. '' for every other address.
+export function chatLinkSession(expert: boolean, needsSetup: boolean, route: { view: string; sessionId?: string }, fromOutside = false): string {
+  if (needsSetup || route.view !== 'chat') return ''
+  if (expert && !fromOutside) return ''
+  return route.sessionId ?? ''
 }
 
 // --- Deck cursor ---

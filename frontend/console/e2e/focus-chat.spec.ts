@@ -146,3 +146,12 @@ test('make a task from a chat with no usable draft: the last message is the goal
   await page.getByTestId('focus-new-cancel').click()
   await expect(page.getByTestId('focus-new-task')).toHaveCount(0)
 })
+
+test('with every screen shown, a chat address of a focus chat opens the chat screen', async ({ page }) => {
+  const dir = seedFolder()
+  await newChat(page, dir, 'Where is the nightly log?')
+  const sessionId = decodeURIComponent(page.url().split('/').pop() ?? '')
+  await page.goto(`/console/chat/${encodeURIComponent(sessionId)}`)
+  await expect(page).toHaveURL(new RegExp(`/console/focus/chat/${encodeURIComponent(sessionId)}$`))
+  await expect(page.getByTestId('focus-chat-title')).toContainText('Where is the nightly log?')
+})

@@ -18,6 +18,27 @@ export async function chatLinkAddress(
   timeoutMs = readTimeoutMs,
   readChat: (session: string) => Promise<unknown> = (id) => focusChatsAPI(null).get(id),
 ): Promise<string> {
+  return (await chatLinkTarget(session, read, timeoutMs, readChat)) ?? '/console/focus'
+}
+
+// focusChatAddress is where a chat address goes with every screen shown: the
+// focus chat screen when the session is a focus chat, so a focus chat opens
+// in one place; null (stay in the workbench) for anything else.
+export async function focusChatAddress(
+  session: string,
+  timeoutMs = readTimeoutMs,
+  readChat: (session: string) => Promise<unknown> = (id) => focusChatsAPI(null).get(id),
+): Promise<string | null> {
+  const target = await chatLinkTarget(session, async () => null, timeoutMs, readChat)
+  return target?.startsWith('/console/focus/chat/') ? target : null
+}
+
+async function chatLinkTarget(
+  session: string,
+  read: (session: string) => Promise<unknown>,
+  timeoutMs: number,
+  readChat: (session: string) => Promise<unknown>,
+): Promise<string | null> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const tooLong = new Promise<'none'>((resolve) => {
     timer = setTimeout(() => resolve('none'), timeoutMs)
@@ -33,5 +54,5 @@ export async function chatLinkAddress(
   const id = encodeURIComponent(session)
   if (found === 'pipeline') return `/console/focus/${id}`
   if (found === 'chat') return `/console/focus/chat/${id}`
-  return '/console/focus'
+  return null
 }

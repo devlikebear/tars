@@ -105,3 +105,22 @@ func (s *Store) saveDeviceChats(file deviceChatsFile) error {
 func (s *Store) deviceChatsPath() string {
 	return filepath.Join(s.authDir(), "device-chats.json")
 }
+
+// DeviceChatSessions returns every device id → chat session id recorded,
+// for the one-time move of device chats into focus chats.
+func (s *Store) DeviceChatSessions() (map[string]string, error) {
+	deviceChatsMu.Lock()
+	defer deviceChatsMu.Unlock()
+	file, err := s.loadDeviceChats()
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(file.Sessions))
+	for device, sessionID := range file.Sessions {
+		device, sessionID = strings.TrimSpace(device), strings.TrimSpace(sessionID)
+		if device != "" && sessionID != "" {
+			out[device] = sessionID
+		}
+	}
+	return out, nil
+}
