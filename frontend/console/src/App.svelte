@@ -673,7 +673,7 @@
           <div class="route-loading">Loading...</div>
         {:then module}
           {@const FocusRoute = module.default}
-          <FocusRoute sessionId={route.sessionId} release={route.release === true} templates={route.templates === true} settings={route.settings === true} {needsSetup} onNavigate={navigate} />
+          <FocusRoute sessionId={route.sessionId} chatId={route.chatId} release={route.release === true} templates={route.templates === true} settings={route.settings === true} {needsSetup} onNavigate={navigate} />
         {:catch}
           <div class="route-error">Could not load console page.</div>
         {/await}

@@ -317,6 +317,7 @@ func TestFocusEndpointTableChatRoutes(t *testing.T) {
 		{http.MethodGet, "/v1/focus/chats/c1"},
 		{http.MethodPatch, "/v1/focus/chats/c1"},
 		{http.MethodPost, "/v1/focus/chats/c1/seen"},
+		{http.MethodGet, "/v1/focus/chats/c1/history"},
 	}
 	for _, tc := range allowed {
 		if !EndpointAllowsRole(tc.method, tc.path, RoleFocus) {
@@ -333,6 +334,7 @@ func TestFocusEndpointTableChatRoutes(t *testing.T) {
 		{http.MethodGet, "/v1/focus/chats/c1/seen"},
 		{http.MethodPost, "/v1/focus/chats/c1/draft-task"},
 		{http.MethodPost, "/v1/focus/chats/c1/other"},
+		{http.MethodPost, "/v1/focus/chats/c1/history"},
 	}
 	for _, tc := range denied {
 		if EndpointAllowsRole(tc.method, tc.path, RoleFocus) {

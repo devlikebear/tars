@@ -68,6 +68,18 @@ func TestFocusChatFromAPhone(t *testing.T) {
 	if rec := phoneRequest(t, cf.h, http.MethodGet, "/v1/focus/chats", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), id) {
 		t.Fatalf("phone list = %d %s", rec.Code, rec.Body.String())
 	}
+	rec = phoneRequest(t, cf.h, http.MethodGet, "/v1/focus/chats/"+id+"/history", "")
+	var hist struct {
+		SessionID string            `json:"session_id"`
+		Messages  []session.Message `json:"messages"`
+	}
+	decodeInto(t, rec, &hist)
+	if rec.Code != http.StatusOK || hist.SessionID != id || len(hist.Messages) < 2 || hist.Messages[0].Content != "from the train" {
+		t.Fatalf("phone history = %d %+v", rec.Code, hist)
+	}
+	if rec := phoneRequest(t, cf.h, http.MethodGet, "/v1/focus/chats/no-such-chat/history", ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("history of a missing chat = %d", rec.Code)
+	}
 	if rec := phoneRequest(t, cf.h, http.MethodGet, "/v1/focus/chats/no-such-chat", ""); rec.Code != http.StatusNotFound {
 		t.Fatalf("phone read of a missing chat = %d", rec.Code)
 	}
@@ -249,5 +261,30 @@ func TestFocusEventHubChatFingerprintsEdges(t *testing.T) {
 	}
 	if _, _, ok := (&focusEventHub{}).fingerprints(); ok {
 		t.Fatal("fingerprints ok with no pipelines")
+	}
+}
+
+// A chat with no transcript yet reads as no messages; one that cannot be
+// read is a server error, never an empty chat.
+func TestFocusChatHistoryEdges(t *testing.T) {
+	cf := newFocusChatFixture(t)
+	sess, err := cf.f.store.Create("quiet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := focuschat.New(cf.f.store.WorkspaceDir()).Add(focuschat.Chat{SessionID: sess.ID}); err != nil {
+		t.Fatal(err)
+	}
+	path := cf.f.store.TranscriptPath(sess.ID)
+	_ = os.Remove(path)
+	rec := phoneRequest(t, cf.h, http.MethodGet, "/v1/focus/chats/"+sess.ID+"/history", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"messages":[]`) {
+		t.Fatalf("empty history = %d %s", rec.Code, rec.Body.String())
+	}
+	if err := os.MkdirAll(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if rec := phoneRequest(t, cf.h, http.MethodGet, "/v1/focus/chats/"+sess.ID+"/history", ""); rec.Code != http.StatusInternalServerError {
+		t.Fatalf("unreadable history = %d %s", rec.Code, rec.Body.String())
 	}
 }

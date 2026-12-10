@@ -83,6 +83,7 @@ func registerFocusChats(mux *http.ServeMux, focus *focusAPI) {
 	mux.HandleFunc("GET /v1/focus/chats", api.list)
 	mux.HandleFunc("POST /v1/focus/chats", api.create)
 	mux.HandleFunc("GET /v1/focus/chats/{id}", api.get)
+	mux.HandleFunc("GET /v1/focus/chats/{id}/history", api.history)
 	mux.HandleFunc("PATCH /v1/focus/chats/{id}", api.patch)
 	mux.HandleFunc("POST /v1/focus/chats/{id}/seen", api.seen)
 	mux.HandleFunc("DELETE /v1/focus/chats/{id}", api.remove)
@@ -305,6 +306,25 @@ func (a *focusChatAPI) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"chat": a.view(sess, rec)})
+}
+
+// history is the chat session's transcript: the one way the desk's chat
+// screen and a phone read a focus chat (a phone never reaches
+// /v1/admin/sessions). 404 for anything that is not a focus chat.
+func (a *focusChatAPI) history(w http.ResponseWriter, r *http.Request) {
+	sess, _, ok := a.load(w, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	messages, err := session.ReadMessages(a.sessions.TranscriptPath(sess.ID))
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "read chat history failed"})
+		return
+	}
+	if messages == nil {
+		messages = []session.Message{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"session_id": sess.ID, "messages": messages})
 }
 
 type focusChatPatchRequest struct {

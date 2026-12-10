@@ -586,10 +586,10 @@ export function defaultModeRedirect(mode: unknown, route: { view: string }): str
   return null
 }
 
-// focusHomeRoute: the focus board itself — not a pipeline, the release train,
+// focusHomeRoute: the focus board itself — not a pipeline, a chat, the release train,
 // the templates or the settings screen.
-function focusHomeRoute(route: { view: string; sessionId?: string; release?: boolean; templates?: boolean; settings?: boolean }): boolean {
-  return route.view === 'focus' && !route.sessionId && !route.release && !route.templates && !route.settings
+function focusHomeRoute(route: { view: string; sessionId?: string; chatId?: string; release?: boolean; templates?: boolean; settings?: boolean }): boolean {
+  return route.view === 'focus' && !route.sessionId && !route.chatId && !route.release && !route.templates && !route.settings
 }
 
 // setupRedirect is where a server that still needs setup sends the console.

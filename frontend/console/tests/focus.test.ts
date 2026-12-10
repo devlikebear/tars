@@ -296,6 +296,8 @@ test('routes: /console/focus is the focus home, /console/focus/<id> a pipeline',
   assert.deepEqual(resolveRoute('/console/focus/'), { view: 'focus' })
   assert.deepEqual(resolveRoute('/console/focus/abc%20d'), { view: 'focus', sessionId: 'abc d' })
   assert.deepEqual(resolveRoute('/console/focus/abc/x'), { view: 'focus', sessionId: 'abc' })
+  assert.deepEqual(resolveRoute('/console/focus/chat/s%201'), { view: 'focus', chatId: 's 1' })
+  assert.deepEqual(resolveRoute('/console/focus/chat'), { view: 'focus' })
 })
 
 test('defaultModeRedirect lands /console on the focus home only when focus is the default', async () => {
