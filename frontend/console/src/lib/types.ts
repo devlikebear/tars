@@ -3090,6 +3090,8 @@ export type FocusPipeline = {
   // The execution tier (tars#1293): build and fix turns run on it, and the
   // label the execution tier report groups by.
   exec_tier?: FocusExecTier
+  // The focus chat the task was made from (its session id).
+  from_chat?: string
   // A blueprint pipeline (webapp) and its checks' latest results.
   blueprint?: boolean
   check_results?: FocusCheckResult[]

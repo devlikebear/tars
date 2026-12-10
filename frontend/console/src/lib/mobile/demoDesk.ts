@@ -592,17 +592,24 @@ export function createDemoDesk(options: { now?: () => number; turnMs?: number } 
     return { qa_session_id: p.qa_session_id, turn }
   }
 
-  function create(body: { goal?: string; cwd?: string; goal_mode?: boolean }): { session_id: string; pipeline: FocusPipeline; started: boolean } {
+  function create(body: { goal?: string; cwd?: string; goal_mode?: boolean; from_chat?: string }): { session_id: string; pipeline: FocusPipeline; started: boolean } {
     const goal = body.goal?.trim()
     if (!goal) throw new Refused(400, 'a task needs a goal')
     const folder = folders.find((f) => f.path === body.cwd)
     if (!folder) throw new Refused(403, 'this folder is not registered for phones')
+    const fromChat = body.from_chat ? focusChats.get(body.from_chat) : undefined
+    if (body.from_chat && !fromChat) throw new Refused(400, 'from_chat is not a focus chat')
     created++
     const d = add(`demo-task-${created}`, goal.split('\n', 1)[0].slice(0, 80), folder.name, contentFor(goal, 140 + created))
     if (body.goal_mode) {
       // As the desk does for a phone (D10): goal mode, critical stops on.
       d.pipeline.goal_mode = { enabled: true, pushes: 0, max_pushes: 20, started_at: iso() }
       d.pipeline.critical_stops = true
+    }
+    if (fromChat) {
+      // The task links back to its chat, and the chat lists the task (C6).
+      d.pipeline.from_chat = fromChat.chat.session_id
+      fromChat.chat.tasks.push({ pipeline_session_id: d.pipeline.session_id, at: iso() })
     }
     start(d, 'planning', goal, ['Reading the code', 'Drafting the plan'])
     return { session_id: d.pipeline.session_id, pipeline: d.pipeline, started: true }
@@ -879,6 +886,16 @@ export function createDemoDesk(options: { now?: () => number; turnMs?: number } 
     }
     if (parts.length === 5 && parts[4] === 'history' && method === 'GET') {
       return json({ session_id: c.chat.session_id, messages: c.thread.history })
+    }
+    if (parts.length === 5 && parts[4] === 'draft-task' && method === 'POST') {
+      // "Make a task": the demo writes the draft at once, as the desk's
+      // draft turn would — its message and its block land in the chat.
+      if (c.thread.running) throw new Refused(409, 'a turn is running in this chat')
+      const goal = c.chat.title
+      const background = 'Drafted on the demo desk from this chat; a real desk writes it from the conversation.'
+      sayIn(c.thread, 'user', 'Turn what this conversation has settled into one task for a focus pipeline.')
+      sayIn(c.thread, 'assistant', `<focus-task-draft>${JSON.stringify({ goal, background })}</focus-task-draft>`)
+      return json({ goal, background, fallback: false })
     }
     if (parts.length === 5 && parts[4] === 'seen' && method === 'POST') {
       c.chat.seen_at = iso()

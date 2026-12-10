@@ -19,6 +19,7 @@
   import { freeSlots } from '../../lib/focusQueue'
   import type { FocusQueue as FocusQueueState, FocusTemplate } from '../../lib/types'
   import FolderPickerDialog from '../FolderPickerDialog.svelte'
+  import type { FocusTaskFromChat } from '../../lib/focusChat'
 
   interface Props {
     onCreated: (sessionId: string) => void
@@ -29,9 +30,13 @@
     // created at once, as before.
     queue?: FocusQueueState | null
     onQueued?: () => void
+    // "Make a task" from a focus chat (docs/plans/focus-chat W4): the
+    // chat's folder, the drafted goal and background, filled in for the
+    // person to edit before they start it.
+    fromChat?: FocusTaskFromChat | null
   }
 
-  let { onCreated, onCancel, queue = null, onQueued }: Props = $props()
+  let { onCreated, onCancel, queue = null, onQueued, fromChat = null }: Props = $props()
 
   let free = $derived(queue ? freeSlots(queue) : 0)
   let queueing = $derived(!!queue && free === 0)
@@ -45,6 +50,8 @@
   let recent = $state<SessionFolder[]>([])
   let path = $state('')
   let goal = $state('')
+  let background = $state('')
+  let backgroundOpen = $state(true)
   let isolate = $state(false)
   let templates = $state<FocusTemplate[]>([])
   let templatesSkipped = $state(0)
@@ -202,6 +209,15 @@
   }
 
   onMount(async () => {
+    if (fromChat) {
+      goal = fromChat.goal
+      background = fromChat.background
+      backgroundOpen = !!fromChat.background
+      if (fromChat.cwd) {
+        path = fromChat.cwd
+        void runCheck(fromChat.cwd)
+      }
+    }
     void listRecentSessionFolders().then((list) => { recent = list }).catch(() => { recent = [] })
     try {
       const listed = await listFocusTemplates()
@@ -397,6 +413,7 @@
         ...(harnessProposal ? { harness_proposal: true } : {}),
         ...(verifyPromotion ? { verify_promotion: true } : {}),
         ...(execTierOn && execChoice ? { exec_tier: execChoice.name } : {}),
+        ...(fromChat ? { from_chat: fromChat.sessionId, ...(background.trim() ? { from_chat_background: background.trim() } : {}) } : {}),
       }
       if (queue) {
         // The server decides: started now (this console sends the first
@@ -424,6 +441,14 @@
 
 <form class="new-task" aria-label={$t.focus.newTask.title} data-testid="focus-new-task" onsubmit={(e) => { e.preventDefault(); void start() }}>
   <h3>{$t.focus.newTask.title}</h3>
+  {#if fromChat}
+    <p class="from-chat">
+      <span class="badge badge-default" data-testid="focus-new-from-chat" data-content>{$t.focusChat.task.fromChat(fromChat.title)}</span>
+    </p>
+    {#if fromChat.fallback}
+      <p class="status" data-testid="focus-new-from-chat-fallback">{$t.focusChat.task.fallback}</p>
+    {/if}
+  {/if}
 
   {#if recent.length > 0}
     <div class="field">
@@ -508,6 +533,14 @@
       </div>
     {/if}
   </div>
+
+  {#if fromChat}
+    <details class="field background" bind:open={backgroundOpen}>
+      <summary class="label">{$t.focusChat.task.background}</summary>
+      <p class="status">{$t.focusChat.task.backgroundHint}</p>
+      <textarea rows="5" bind:value={background} maxlength="2000" aria-label={$t.focusChat.task.background} data-testid="focus-new-background"></textarea>
+    </details>
+  {/if}
 
   {#if templates.length > 1}
     <div class="field">
@@ -633,7 +666,7 @@
 
   <div class="actions">
     <button type="submit" class="btn btn-primary" disabled={!canStart} data-testid="focus-new-start">{busy ? $t.focus.newTask.starting : queueing ? $t.focus.newTask.queueAdd : $t.focus.newTask.start}</button>
-    <button type="button" class="btn btn-ghost" onclick={onCancel}>{$t.focus.newTask.cancel}</button>
+    <button type="button" class="btn btn-ghost" onclick={onCancel} data-testid="focus-new-cancel">{$t.focus.newTask.cancel}</button>
   </div>
 </form>
 

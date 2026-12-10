@@ -23,6 +23,7 @@
   import FocusGraph from './FocusGraph.svelte'
   import FocusStepper from './FocusStepper.svelte'
   import { consoleMode } from '../../lib/stores/consoleMode.svelte'
+  import { focusChatsAPI } from '../../lib/api/focusChats'
 
   interface Props {
     sessionId: string
@@ -111,6 +112,20 @@
   let showGraph = $state(false)
 
   let pipeline = $derived(store.pipeline)
+  // W6: a task made from a focus chat links back to it — on this desk only;
+  // a chat deleted since reads grey, without a link.
+  let fromChat = $derived(pipeline?.from_chat ?? '')
+  let fromChatState = $state<'unknown' | 'link' | 'deleted'>('unknown')
+  $effect(() => {
+    const id = fromChat
+    fromChatState = 'unknown'
+    if (!id || remote) return
+    let live = true
+    focusChatsAPI(null).get(id)
+      .then(() => { if (live) fromChatState = 'link' })
+      .catch((err) => { if (live && err instanceof api.APIRequestError && err.status === 404) fromChatState = 'deleted' })
+    return () => { live = false }
+  })
   let phase = $derived(pipeline ? pipelinePhase(pipeline) : 'active')
   let steps = $derived(pipeline ? stepperItems(pipeline, $t.focus.stages, $t.focus.templates, $t.focus.bots) : [])
   // A pipeline with bots: who works now, who a message goes to, and the
@@ -259,6 +274,13 @@
     <button type="button" class="btn btn-ghost btn-sm" onclick={() => onNavigate('/console/focus')}>← {$t.focus.screen.back}</button>
     <div class="focus-title">
       <h2 data-content>{store.session?.title || pipeline?.goal || sessionId}</h2>
+      {#if fromChat}
+        {#if fromChatState === 'link'}
+          <button type="button" class="badge badge-accent from-chat" onclick={() => onNavigate(`/console/focus/chat/${encodeURIComponent(fromChat)}`)} data-testid="focus-from-chat">{$t.focusChat.task.startedFromChat}</button>
+        {:else if fromChatState === 'deleted'}
+          <span class="badge badge-default from-chat deleted" data-testid="focus-from-chat-deleted">{$t.focusChat.task.chatDeleted}</span>
+        {/if}
+      {/if}
       {#if cwd || worktree}
         <span class="where">
           <!-- One line; a long path loses its start (rtl ellipsis), the full
@@ -529,6 +551,19 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
+  }
+
+  .from-chat {
+    align-self: flex-start;
+    border: none;
+    cursor: pointer;
+    font: inherit;
+    font-size: var(--text-xs);
+  }
+
+  .from-chat.deleted {
+    cursor: default;
+    opacity: 0.7;
   }
 
   .focus-title h2 {

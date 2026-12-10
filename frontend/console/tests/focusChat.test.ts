@@ -61,3 +61,42 @@ test('a refused send waits; queued messages go as one', () => {
   assert.equal(refusedBusy(new Error('x')), false)
   assert.deepEqual(takeQueued(['first', ' ', 'second ']), { message: 'first\n\nsecond', rest: [] })
 })
+
+test('foldTaskDrafts shows the draft turn as one line and its reply as the goal', async () => {
+  const { foldTaskDrafts, draftGoal, TASK_DRAFT_LEAD } = await import('../src/lib/focusChat.ts')
+  const labels = { asked: 'Make a task', drafted: (goal: string) => `Task drafted: ${goal}` }
+  const folded = foldTaskDrafts([
+    { id: 'u1', role: 'user', text: 'why twice?' },
+    { id: 'u2', role: 'user', text: `${TASK_DRAFT_LEAD} Answer with one block…` },
+    { id: 'a2', role: 'assistant', text: 'Sure.\n<focus-task-draft>{"goal":"Drop the counter","background":"x"}</focus-task-draft>' },
+    { id: 'a3', role: 'assistant', text: '<focus-task-draft>not json</focus-task-draft>' },
+  ], labels)
+  assert.deepEqual(folded.map((m) => m.text), ['why twice?', 'Make a task', 'Sure.\n\nTask drafted: Drop the counter', ''])
+  assert.equal(draftGoal('<focus-task-draft>\n```json\n{"goal":" a "}\n```\n</focus-task-draft>'), 'a')
+  assert.equal(draftGoal('none'), '')
+  const { foldDraftHistory } = await import('../src/lib/focusChat.ts')
+  const history = foldDraftHistory([
+    { id: 'x', role: 'user', content: `${TASK_DRAFT_LEAD} …`, timestamp: '' },
+    { id: 'y', role: 'assistant', content: '<focus-task-draft>{"goal":"G"}</focus-task-draft>', timestamp: '' },
+    { id: 'z', role: 'tool', content: 'kept', timestamp: '' },
+  ] as never, labels)
+  assert.deepEqual(history.map((m) => m.content), ['Make a task', 'Task drafted: G', 'kept'])
+})
+
+test('chatTaskCards draws each task from the pipeline list', async () => {
+  const { chatTaskCards } = await import('../src/lib/focusChat.ts')
+  const item = (over: Record<string, unknown>) => ({ session_id: 's', title: 'T', goal: 'G', current: 'build', open_gate: '', needs_input: 0, updated_at: '', ...over })
+  const tasks = ['run', 'wait', 'merged', 'done', 'stuck', 'stop', 'gone'].map((id) => ({ pipeline_session_id: id, at: '' }))
+  const cards = chatTaskCards({ tasks }, [
+    item({ session_id: 'run' }),
+    item({ session_id: 'wait', open_gate: 'plan' }),
+    item({ session_id: 'merged', phase: 'finished', pr: { number: 7, state: 'MERGED', checks: { passed: 1, failed: 0, pending: 0 } } }),
+    item({ session_id: 'done', phase: 'finished', title: '' }),
+    item({ session_id: 'stuck', phase: 'blocked' }),
+    item({ session_id: 'stop', phase: 'stopped' }),
+  ] as never)
+  assert.deepEqual(cards.map((c) => c.status), ['running', 'waiting', 'merged', 'finished', 'blocked', 'stopped', 'gone'])
+  assert.equal(cards[2].pr, 7)
+  assert.equal(cards[3].title, 'G')
+  assert.equal(cards[6].title, '')
+})

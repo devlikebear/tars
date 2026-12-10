@@ -471,6 +471,11 @@ type Pipeline struct {
 	// pipeline, which changes nothing.
 	HandedOff     *HandedOff  `json:"handed_off,omitempty"`
 	HandoffChecks *LastChecks `json:"handoff_checks,omitempty"`
+	// FromChat is the focus chat the task was made from ("Make a task",
+	// docs/plans/focus-chat W4/W6): the chat's session id. It stays when the
+	// chat is deleted; the screen then says so. Empty for every other
+	// pipeline, which changes nothing.
+	FromChat string `json:"from_chat,omitempty"`
 }
 
 // KindRelease marks a release pipeline, which the release train never lists.

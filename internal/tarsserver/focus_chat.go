@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/devlikebear/tars/internal/focuschat"
+	"github.com/devlikebear/tars/internal/focuspipeline"
 	"github.com/devlikebear/tars/internal/serverauth"
 	"github.com/devlikebear/tars/internal/session"
 	"github.com/rs/zerolog"
@@ -59,6 +60,22 @@ func focusChatTurnFor(deps chatHandlerDeps) focusChatTurnRunner {
 	}
 }
 
+// focusChatDraftSource names a focus chat's "Make a task" turn: a server
+// turn nobody typed (its message carries this Origin, so initiative never
+// reads it as the person's activity), read-only, refused any tool call its
+// mode would ask about.
+const focusChatDraftSource = "focus_chat_draft"
+
+// focusChatDraftRunner runs the draft turn and returns the reply's text.
+type focusChatDraftRunner func(ctx context.Context, sessionID, message string) (string, error)
+
+func focusChatDraftFor(deps chatHandlerDeps) focusChatDraftRunner {
+	return func(ctx context.Context, sessionID, message string) (string, error) {
+		resp, err := runServerChatTurnAs(ctx, deps, sessionID, message, "", chatTurnOrigin{unattended: focusChatDraftSource, readOnly: true})
+		return resp.Message.Content, err
+	}
+}
+
 var errFocusChatsUnavailable = errors.New("focus chats are unavailable")
 
 // focusChatModeOf is the session permission mode a chat starts with.
@@ -86,6 +103,7 @@ func registerFocusChats(mux *http.ServeMux, focus *focusAPI) {
 	mux.HandleFunc("GET /v1/focus/chats/{id}/history", api.history)
 	mux.HandleFunc("PATCH /v1/focus/chats/{id}", api.patch)
 	mux.HandleFunc("POST /v1/focus/chats/{id}/seen", api.seen)
+	mux.HandleFunc("POST /v1/focus/chats/{id}/draft-task", api.draftTask)
 	mux.HandleFunc("DELETE /v1/focus/chats/{id}", api.remove)
 }
 
@@ -386,6 +404,85 @@ func (a *focusChatAPI) seen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"chat": a.view(sess, rec)})
+}
+
+// draftTask is "Make a task" (docs/plans/focus-chat W4, C4): one turn in
+// the chat asks the engine to write the task it settled as a
+// <focus-task-draft> block, in plan mode for that turn only, and the server
+// parses and trims it. A reply without a usable block is not asked again:
+// the draft is the person's last message, with fallback true. Nothing
+// starts here — the person edits the draft on the New task sheet and starts
+// it (POST /v1/focus/pipelines with from_chat).
+func (a *focusChatAPI) draftTask(w http.ResponseWriter, r *http.Request) {
+	sess, _, ok := a.load(w, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	if a.driver == nil || a.driver.chatDraft == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "the server cannot run the draft turn"})
+		return
+	}
+	if a.driver.cancels != nil && a.driver.cancels.Running(sess.ID) {
+		writeError(w, http.StatusConflict, "turn_running", "a turn is running in this chat")
+		return
+	}
+	restore := a.draftInPlan(sess)
+	// The turn outlives a client that stops waiting: its reply stays in the
+	// chat either way.
+	reply, err := a.driver.chatDraft(context.WithoutCancel(r.Context()), sess.ID, focuspipeline.TaskDraftPrompt)
+	restore()
+	if err != nil {
+		var rejected *errChatTurnRejected
+		if errors.As(err, &rejected) && rejected.status == http.StatusConflict {
+			writeError(w, http.StatusConflict, "turn_running", "a turn is running in this chat")
+			return
+		}
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "the draft turn failed"})
+		return
+	}
+	draft, parsed := focuspipeline.ParseTaskDraft(reply)
+	if !parsed {
+		draft = focuspipeline.TaskDraftFallback(lastPersonMessage(a.sessions.TranscriptPath(sess.ID)))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"goal": draft.Goal, "background": draft.Background, "fallback": !parsed})
+}
+
+// draftInPlan puts a chat that may edit in plan mode for the draft turn and
+// returns what puts it back — unless the person changed the mode meanwhile.
+func (a *focusChatAPI) draftInPlan(sess session.Session) func() {
+	before := strings.TrimSpace(sess.PermissionMode)
+	if before == chatPermissionModePlan {
+		return func() {}
+	}
+	if err := a.sessions.SetPermissionMode(sess.ID, chatPermissionModePlan); err != nil {
+		return func() {}
+	}
+	return func() {
+		now, err := a.sessions.Get(sess.ID)
+		if err == nil && strings.TrimSpace(now.PermissionMode) == chatPermissionModePlan {
+			_ = a.sessions.SetPermissionMode(sess.ID, before)
+		}
+	}
+}
+
+// lastPersonMessage is the newest message a person wrote in a transcript:
+// role user, no server Origin, the hidden console context left out.
+func lastPersonMessage(path string) string {
+	messages, err := session.ReadMessages(path)
+	if err != nil {
+		return ""
+	}
+	for i := len(messages) - 1; i >= 0; i-- {
+		m := messages[i]
+		if m.Role != "user" || strings.TrimSpace(m.Origin) != "" {
+			continue
+		}
+		text, _, _ := strings.Cut(m.Content, "\n\n<console-context>")
+		if text = strings.TrimSpace(text); text != "" {
+			return text
+		}
+	}
+	return ""
 }
 
 // remove deletes the chat's session the way a session delete does: its

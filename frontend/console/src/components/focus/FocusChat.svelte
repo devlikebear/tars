@@ -3,14 +3,15 @@
   // focus board — no stages, gates or checks. The head carries the title
   // (click to rename), the folder, the engine, the permission menu (read
   // only = plan, asks before edits = manual; never auto) and "Make a task"
-  // (step 4). The feed is the turn feed the side session panel uses:
+  // (step 4: one turn drafts the task, the New task sheet opens filled in,
+  // the person starts it, and the task's card stays on the chat). The feed is the turn feed the side session panel uses:
   // history from GET /v1/focus/chats/{id}/history (the phone's way too),
   // the running turn through the chat stream, tool lines relative to the
   // chat's folder, permission cards answered once / for this chat / deny.
   // Typing while a turn runs queues the message for after it; Stop cancels.
   import { onDestroy, onMount, tick } from 'svelte'
   import { t } from '../../i18n'
-  import { APIRequestError, attachChatStream, cancelChat, streamChat } from '../../lib/api'
+  import { APIRequestError, attachChatStream, cancelChat, listFocusPipelines, streamChat } from '../../lib/api'
   import { focusChatsAPI, streamFocusEvents, type FocusChat } from '../../lib/api/focusChats'
   import type { ChatApproval } from '../../lib/chatApproval'
   import { withdrawPendingApprovals } from '../../lib/chatApproval'
@@ -18,8 +19,10 @@
   import { applySideEvent, historyMessages } from '../../lib/sideSession'
   import { formatToolInvocationPreview } from '../../lib/toolCalls'
   import { toolBaseDirs } from '../../lib/cliToolLabels'
-  import { stripFocusBlocks } from '../../lib/focus'
-  import { folderName, plainApprovals, refusedBusy, takeQueued } from '../../lib/focusChat'
+  import { stageLabel, stripFocusBlocks } from '../../lib/focus'
+  import { chatTaskCards, folderName, foldDraftHistory, foldTaskDrafts, plainApprovals, refusedBusy, takeQueued, type ChatTaskCard, type FocusTaskFromChat } from '../../lib/focusChat'
+  import type { FocusListItem } from '../../lib/types'
+  import FocusNewTask from './FocusNewTask.svelte'
   import ChatApprovalCard from '../ChatApprovalCard.svelte'
   import MarkdownContent from '../MarkdownContent.svelte'
 
@@ -42,6 +45,9 @@
   let error = $state('')
   let renaming = $state(false)
   let titleDraft = $state('')
+  let drafting = $state(false)
+  let taskSheet = $state<FocusTaskFromChat | null>(null)
+  let pipelines = $state<FocusListItem[]>([])
   let logEl: HTMLElement | undefined = $state()
   let controller: AbortController | null = null
   let events: AbortController | null = null
@@ -49,6 +55,9 @@
 
   let lastAssistantId = $derived(messages.findLast((m) => m.role === 'assistant')?.id ?? '')
   let baseDirs = $derived(toolBaseDirs(null, chat?.cwd))
+  const draftLabels = () => ({ asked: $t.focusChat.screen.draftAsked, drafted: $t.focusChat.screen.drafted })
+  let shown = $derived(foldTaskDrafts(messages, draftLabels()))
+  let cards = $derived(chat ? chatTaskCards(chat, pipelines) : [])
 
   async function scrollToEnd() {
     await tick()
@@ -66,9 +75,21 @@
     void api.seen(sessionId).then((next) => { chat = next }).catch(() => {})
   }
 
+  // reloadTasks reads the pipeline list once the chat has tasks: their
+  // cards come from it (C6), never from the transcript.
+  async function reloadTasks() {
+    if (!chat || chat.tasks.length === 0) return
+    try {
+      pipelines = await listFocusPipelines()
+    } catch {
+      // Cards keep their last state.
+    }
+  }
+
   async function reloadChat() {
     try {
       chat = await api.get(sessionId)
+      void reloadTasks()
       markSeen()
     } catch (err) {
       if (err instanceof APIRequestError && err.status === 404) missing = true
@@ -77,7 +98,7 @@
 
   async function reloadHistory() {
     try {
-      messages = plainApprovals(historyMessages(await api.history(sessionId)))
+      messages = plainApprovals(historyMessages(foldDraftHistory(await api.history(sessionId), draftLabels())))
       void scrollToEnd()
     } catch (err) {
       if (err instanceof APIRequestError && err.status === 404) missing = true
@@ -217,6 +238,40 @@
     }
   }
 
+  // makeTask asks the chat to write the task it settled (one turn, read
+  // only), then opens the New task sheet filled in with it.
+  async function makeTask() {
+    if (!chat || drafting) return
+    if (running) {
+      error = $t.focusChat.screen.draftBusy
+      return
+    }
+    error = ''
+    drafting = true
+    try {
+      const d = await api.draftTask(sessionId)
+      taskSheet = { sessionId, title: chat.title, cwd: chat.cwd, goal: d.goal, background: d.background, fallback: d.fallback }
+    } catch (err) {
+      error = refusedBusy(err) ? $t.focusChat.screen.draftBusy : $t.focusChat.screen.draftFailed(fail(err))
+    } finally {
+      drafting = false
+      await Promise.all([reloadHistory(), reloadChat()])
+    }
+  }
+
+  // A started task opens: its screen sends the first turn. Back on the
+  // chat, the task's card is there.
+  function taskCreated(id: string) {
+    taskSheet = null
+    onNavigate(`/console/focus/${encodeURIComponent(id)}`)
+  }
+
+  function cardStatus(card: ChatTaskCard): string {
+    const s = $t.focusChat.task.status
+    if (card.status === 'merged') return card.pr ? s.merged(card.pr) : s.mergedNoPR
+    return s[card.status]
+  }
+
   async function setArchived(archived: boolean) {
     try {
       chat = await api.patch(sessionId, { archived })
@@ -234,6 +289,10 @@
       try {
         await streamFocusEvents((event) => {
           wait = 1000
+          if (event.type === 'pipeline' && chat?.tasks.some((task) => task.pipeline_session_id === event.session_id)) {
+            void reloadTasks()
+            return
+          }
           if (event.type !== 'chat' || event.session_id !== sessionId || running) return
           void Promise.all([reloadHistory(), reloadChat()]).then(() => follow())
         }, ac.signal)
@@ -303,18 +362,24 @@
       </label>
       <span class="spacer"></span>
       <button type="button" class="btn btn-ghost btn-sm" onclick={() => void setArchived(!chat?.archived)} data-testid="focus-chat-archive">{chat.archived ? $t.focusChat.screen.unarchive : $t.focusChat.screen.archive}</button>
-      <button type="button" class="btn btn-secondary btn-sm" disabled title={$t.focusChat.screen.makeTaskSoon} data-testid="focus-chat-make-task">{$t.focusChat.screen.makeTask}</button>
+      <button type="button" class="btn btn-secondary btn-sm" disabled={drafting || !!taskSheet} title={$t.focusChat.screen.makeTaskHint} onclick={() => void makeTask()} data-testid="focus-chat-make-task">{drafting ? $t.focusChat.screen.drafting : $t.focusChat.screen.makeTask}</button>
     </div>
     {#if chat.archived}
       <p class="note" data-testid="focus-chat-archived">{$t.focusChat.screen.archived}</p>
     {/if}
   {/if}
 
+  {#if taskSheet}
+    <div class="task-sheet">
+      <FocusNewTask fromChat={taskSheet} onCreated={taskCreated} onCancel={() => { taskSheet = null }} />
+    </div>
+  {/if}
+
   {#if missing}
     <p class="note error" data-testid="focus-chat-missing">{$t.focusChat.screen.notFound}</p>
   {:else}
     <div class="chat-log" bind:this={logEl} data-testid="focus-chat-log">
-      {#each messages as message (message.id)}
+      {#each shown as message (message.id)}
         {#if message.role === 'approval' && message.approval}
           <ChatApprovalCard approval={message.approval} onChange={updateApproval} noModeChange />
         {:else if message.role === 'tool'}
@@ -334,11 +399,20 @@
       {#if running}
         <div class="chat-running" data-testid="focus-chat-running">{$t.focusChat.screen.running}</div>
       {/if}
-      {#if chat && chat.tasks.length > 0}
+      {#if cards.length > 0}
         <section class="chat-tasks" aria-label={$t.focusChat.screen.tasksHeading}>
           <h4>{$t.focusChat.screen.tasksHeading}</h4>
-          {#each chat.tasks as task (task.pipeline_session_id)}
-            <button type="button" class="btn btn-ghost btn-sm" onclick={() => onNavigate(`/console/focus/${encodeURIComponent(task.pipeline_session_id)}`)}>{task.pipeline_session_id}</button>
+          {#each cards as card (card.sessionId)}
+            <div class="task-card" data-testid="focus-chat-task" data-session={card.sessionId} data-status={card.status}>
+              <span class="task-title" data-content>{card.title || card.sessionId}</span>
+              {#if card.stage && card.status !== 'merged' && card.status !== 'finished'}
+                <span class="badge badge-default">{stageLabel({ template: card.template, stages: [{ id: card.stage, label: card.stageLabel }] }, card.stage, $t.focus)}</span>
+              {/if}
+              <span class="badge" class:badge-success={card.status === 'merged' || card.status === 'finished'} class:badge-warning={card.status === 'waiting' || card.status === 'blocked'} class:badge-default={card.status === 'running' || card.status === 'stopped' || card.status === 'gone'} data-testid="focus-chat-task-status">{cardStatus(card)}</span>
+              {#if card.status !== 'gone'}
+                <button type="button" class="btn btn-ghost btn-sm" onclick={() => onNavigate(`/console/focus/${encodeURIComponent(card.sessionId)}`)} data-testid="focus-chat-task-open">{$t.focusChat.task.open}</button>
+              {/if}
+            </div>
           {/each}
         </section>
       {/if}
@@ -495,6 +569,23 @@
   .chat-running {
     color: var(--text-tertiary);
     font-size: var(--text-xs);
+  }
+
+  .task-sheet {
+    max-height: 70vh;
+    overflow-y: auto;
+  }
+
+  .task-card {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex-wrap: wrap;
+  }
+
+  .task-title {
+    flex: 1 1 12rem;
+    min-width: 0;
   }
 
   .chat-tasks {

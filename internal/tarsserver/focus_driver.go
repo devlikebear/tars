@@ -75,6 +75,8 @@ type focusDriver struct {
 	// chatTurn sends a focus chat's first message for the person who
 	// typed it (focus_chat.go).
 	chatTurn focusChatTurnRunner
+	// chatDraft runs a focus chat's "Make a task" turn and returns its reply.
+	chatDraft focusChatDraftRunner
 	// secondOpinionTurn runs a second opinion review turn
 	// (focus_second_opinion.go); secondOpinionTiers checks its tier against
 	// the configuration. Without both, pipelines cannot opt in.
@@ -381,6 +383,7 @@ func (d *focusDriver) bind(deps chatHandlerDeps) {
 		return err
 	}
 	d.chatTurn = focusChatTurnFor(deps)
+	d.chatDraft = focusChatDraftFor(deps)
 	d.secondOpinionTurn = func(ctx context.Context, sessionID, prompt string) (string, error) {
 		owner, _ := ctx.Value(focusTurnOwnerKey{}).(string)
 		ctx, err := focusSideTurnContext(ctx, deps.store, owner, session.PrivateSecondOpinion)

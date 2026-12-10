@@ -46,6 +46,7 @@ func newFocusChatFixture(t *testing.T) *focusChatFixture {
 	d.sessions = f.store
 	d.cancels = deps.cancelRegistry
 	d.chatTurn = focusChatTurnFor(deps)
+	d.chatDraft = focusChatDraftFor(deps)
 	attachSessionDeleteHooks(f.store, focusChatCleanup(f.store, zerolog.Nop()))
 	return &focusChatFixture{f: f, h: newFocusPipelineHandler(f.store, f.c, d, zerolog.Nop()), d: d, client: client}
 }
