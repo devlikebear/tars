@@ -3,9 +3,9 @@ package tarsserver
 import (
 	"context"
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
-	"net/http"
 	"strings"
 	"testing"
 	"time"
