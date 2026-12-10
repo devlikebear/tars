@@ -19,9 +19,13 @@
   interface Props {
     approval: ChatApproval
     onChange: (next: ChatApproval) => void
+    // A focus chat (docs/plans/focus-chat C1): its mode stays read-only or
+    // asks-before-edits, so a plan card cannot move it to accept edits or
+    // auto; it can only keep planning.
+    noModeChange?: boolean
   }
 
-  let { approval, onChange }: Props = $props()
+  let { approval, onChange, noModeChange = false }: Props = $props()
 
   let card: HTMLElement | undefined = $state()
   let preview = $derived(approvalPreview(approval))
@@ -34,6 +38,7 @@
   // accept edits.
   async function answer(decision: ChatApprovalDecision, mode?: 'accept_edits' | 'auto') {
     if (approval.state !== 'pending') return
+    if (isPlan && noModeChange && decision !== 'deny') return
     if (isPlan && decision === 'allow_once' && !mode) mode = 'accept_edits'
     onChange({ ...approval, state: 'sending', error: undefined })
     try {
@@ -118,10 +123,12 @@
 
   {#if pending && isPlan}
     <div class="approval-actions">
-      <button type="button" class="btn btn-secondary btn-sm" title={$t.chatApproval.plan.approveEditsTitle} onclick={() => answer('allow_once', 'accept_edits')}>{$t.chatApproval.plan.approveEdits}</button>
-      <button type="button" class="btn btn-ghost btn-sm" title={$t.chatApproval.plan.approveAutoTitle} onclick={() => answer('allow_once', 'auto')}>{$t.chatApproval.plan.approveAuto}</button>
+      {#if !noModeChange}
+        <button type="button" class="btn btn-secondary btn-sm" title={$t.chatApproval.plan.approveEditsTitle} onclick={() => answer('allow_once', 'accept_edits')}>{$t.chatApproval.plan.approveEdits}</button>
+        <button type="button" class="btn btn-ghost btn-sm" title={$t.chatApproval.plan.approveAutoTitle} onclick={() => answer('allow_once', 'auto')}>{$t.chatApproval.plan.approveAuto}</button>
+      {/if}
       <button type="button" class="btn btn-ghost btn-sm" onclick={() => answer('deny')}>{$t.chatApproval.plan.keepPlanning}</button>
-      <span class="approval-keys" aria-hidden="true">{$t.chatApproval.plan.keysHint}</span>
+      {#if !noModeChange}<span class="approval-keys" aria-hidden="true">{$t.chatApproval.plan.keysHint}</span>{/if}
     </div>
     {#if approval.error}
       <p class="approval-error" role="alert">{approval.error}</p>
@@ -131,7 +138,7 @@
       <button type="button" class="btn btn-secondary btn-sm" onclick={() => answer('allow_once')}>{$t.chatApproval.allowOnce}</button>
       {#if approval.sessionRule}
         <button type="button" class="btn btn-ghost btn-sm" onclick={() => answer('allow_session')}>
-          {$t.chatApproval.allowSession(approval.sessionRule)}
+          {noModeChange ? $t.chatApproval.allowChat(approval.sessionRule) : $t.chatApproval.allowSession(approval.sessionRule)}
         </button>
       {/if}
       {#if approval.sessionRule && approval.alwaysDir}

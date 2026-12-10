@@ -9,7 +9,7 @@ export type Route =
   | { view: 'chat'; sessionId?: string }
   // Focus mode: the focus home, one session's pipeline, the release train,
   // the natural-language template editor, or focus mode's settings.
-  | { view: 'focus'; sessionId?: string; release?: boolean; templates?: boolean; settings?: boolean }
+  | { view: 'focus'; sessionId?: string; chatId?: string; release?: boolean; templates?: boolean; settings?: boolean }
   | { view: 'tasks' }
   | { view: 'agentruntime'; runId?: string; tab?: 'runs' | 'subagents' }
   | { view: 'memory' }
@@ -72,11 +72,16 @@ export function resolveRoute(pathname: string): Route {
 
   if (path === focusPrefix || path.startsWith(`${focusPrefix}/`)) {
     const sessionId = decodeURIComponent(path.slice(focusPrefix.length + 1).split('/')[0]?.trim() || '')
-    // Session ids never read "release", "templates" or "settings", so they
+    // Session ids never read "release", "templates", "settings" or "chat", so they
     // name the release train, the template editor and the settings screen.
     if (sessionId === 'release') return { view: 'focus', release: true }
     if (sessionId === 'templates') return { view: 'focus', templates: true }
     if (sessionId === 'settings') return { view: 'focus', settings: true }
+    // A focus chat (docs/plans/focus-chat W3): /console/focus/chat/<session>.
+    if (sessionId === 'chat') {
+      const chatId = decodeURIComponent(path.slice(focusPrefix.length + 1).split('/')[1]?.trim() || '')
+      return chatId ? { view: 'focus', chatId } : { view: 'focus' }
+    }
     return sessionId ? { view: 'focus', sessionId } : { view: 'focus' }
   }
 

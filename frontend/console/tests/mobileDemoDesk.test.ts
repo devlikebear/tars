@@ -16,7 +16,7 @@ import { easyView, type EasyProject, type EasyReadiness, type EasyVersion } from
 import { remoteEasyApi } from '../src/lib/mobile/easyRemote.ts'
 import { tryApp } from '../src/lib/mobile/tryApp.ts'
 import type { FocusTemplate } from '../src/lib/types.ts'
-import type { FocusChat, FocusChatCreated, FocusChatList } from '../src/lib/api/focusChats.ts'
+import { focusChatsAPI, type FocusChat, type FocusChatCreated, type FocusChatList } from '../src/lib/api/focusChats.ts'
 import { compileSvelteModule } from './helpers/compileSvelteModule.ts'
 import type * as EasyProjectStoreModule from '../src/lib/stores/easyProjectStore.svelte.ts'
 
@@ -388,6 +388,9 @@ test('focus chats: a seeded unread chat, a new one from the phone, a turn, seen,
   list = await at<FocusChatList>('/v1/focus/chats?archived=1')
   assert.deepEqual(list.chats.map((c) => c.session_id), [id])
 
+  const history = await focusChatsAPI(d.target).history(id)
+  assert.deepEqual(history.map((m) => m.role), ['user', 'assistant', 'user', 'assistant'])
+  assert.equal(history[0].content, 'Where is the retry limit set?')
   assert.equal(await status(`/v1/focus/chats/${id}`, { method: 'DELETE' }), 403)
   assert.equal(await status('/v1/focus/chats/no-such-chat'), 404)
 })

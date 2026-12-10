@@ -8,6 +8,7 @@ import { sessionConfigEn } from './sections/sessionConfig.ts'
 import { gitInspectorEn } from './sections/gitInspector.ts'
 import { changesEn } from './sections/changes.ts'
 import { sideSessionEn } from './sections/sideSession.ts'
+import { focusChatEn } from './sections/focusChat.ts'
 import { sessionWorktreeEn } from './sections/sessionWorktree.ts'
 import { newChatFolderEn } from './sections/newChatFolder.ts'
 import { providerTestEn } from './sections/providerTest.ts'
@@ -1525,6 +1526,7 @@ export const en = {
   gitInspector: gitInspectorEn,
   changes: changesEn,
   sideSession: sideSessionEn,
+  focusChat: focusChatEn,
   sessionWorktree: sessionWorktreeEn,
   newChatFolder: newChatFolderEn,
   setupDiscovery: setupDiscoveryEn,

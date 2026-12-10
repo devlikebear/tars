@@ -4,6 +4,7 @@
   // panel. Loaded lazily (lib/routeComponents.ts).
   import FocusHome from './FocusHome.svelte'
   import FocusPipeline from './FocusPipeline.svelte'
+  import FocusChat from './FocusChat.svelte'
   import FocusReleaseTrain from './FocusReleaseTrain.svelte'
   import FocusTemplates from './FocusTemplates.svelte'
   import FocusSetup from './FocusSetup.svelte'
@@ -11,6 +12,8 @@
 
   interface Props {
     sessionId?: string
+    // A focus chat's session (/console/focus/chat/<id>).
+    chatId?: string
     release?: boolean
     templates?: boolean
     settings?: boolean
@@ -19,7 +22,7 @@
     onNavigate: (path: string) => void
   }
 
-  let { sessionId, release = false, templates = false, settings = false, needsSetup = false, onNavigate }: Props = $props()
+  let { sessionId, chatId, release = false, templates = false, settings = false, needsSetup = false, onNavigate }: Props = $props()
 </script>
 
 {#if needsSetup}
@@ -30,6 +33,10 @@
   <EasySettings focus {onNavigate} />
 {:else if templates}
   <FocusTemplates {onNavigate} />
+{:else if chatId}
+  {#key chatId}
+    <FocusChat sessionId={chatId} {onNavigate} />
+  {/key}
 {:else if sessionId}
   {#key sessionId}
     <FocusPipeline {sessionId} {onNavigate} />

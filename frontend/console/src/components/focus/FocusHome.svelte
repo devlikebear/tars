@@ -13,6 +13,10 @@
   import type { FocusCriticalAction, FocusListItem, FocusQueue as FocusQueueState } from '../../lib/types'
   import FocusCritical from './FocusCritical.svelte'
   import FocusNewTask from './FocusNewTask.svelte'
+  import FocusNewChat from './FocusNewChat.svelte'
+  import { focusChatsAPI, modelMissing, streamFocusEvents, type FocusChat } from '../../lib/api/focusChats'
+  import { chatBadges, chatRows, unreadCount } from '../../lib/focusChat'
+  import { listAgentRuntimeSubagents } from '../../lib/api'
   import FocusQueue from './FocusQueue.svelte'
   import { consoleMode } from '../../lib/stores/consoleMode.svelte'
 
@@ -34,6 +38,69 @@
   let showEarlier = $state(false)
   let vibeHidden = $state(false)
   let timer: ReturnType<typeof setInterval> | null = null
+  // Focus chats (docs/plans/focus-chat W1): a group of their own after the
+  // tasks, never counted in the task groups or the running slots.
+  const chatsApi = focusChatsAPI(null)
+  let chats = $state<FocusChat[]>([])
+  let archivedChats = $state<FocusChat[]>([])
+  let showArchivedChats = $state(false)
+  let chatting = $state(false)
+  let noModel = $state(false)
+  let chatTier = $state('')
+  let events: AbortController | null = null
+
+  async function refreshChats() {
+    try {
+      const [active, archived] = await Promise.all([chatsApi.list(false), chatsApi.list(true)])
+      chats = active
+      archivedChats = archived
+    } catch {
+      // An older desk has no focus chats: the group stays away.
+      chats = []
+      archivedChats = []
+    }
+  }
+
+  // The focus event stream says which chat changed: read the chats again.
+  // Pipelines keep their 15-second timer.
+  async function followEvents() {
+    let wait = 1000
+    while (events && !events.signal.aborted) {
+      const ac = events
+      try {
+        await streamFocusEvents((event) => {
+          wait = 1000
+          if (event.type === 'chat') void refreshChats()
+          else if (event.type === 'pipeline') void refresh()
+        }, ac.signal)
+      } catch {
+        // Dropped or refused; try again a little later.
+      }
+      if (ac.signal.aborted) return
+      await new Promise((resolve) => setTimeout(resolve, wait))
+      wait = Math.min(wait * 2, 30_000)
+      void refreshChats()
+    }
+  }
+
+  function openNewChat() {
+    creating = false
+    chatting = true
+    void modelMissing().then((missing) => { noModel = missing })
+  }
+
+  // C opens a new chat, as long as nothing is being typed.
+  function onKeydown(e: KeyboardEvent) {
+    if (e.key !== 'c' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || chatting || creating) return
+    const el = e.target as HTMLElement | null
+    if (el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))) return
+    e.preventDefault()
+    openNewChat()
+  }
+
+  function openChat(id: string) {
+    onNavigate(`/console/focus/chat/${encodeURIComponent(id)}`)
+  }
 
   async function refresh() {
     try {
@@ -80,12 +147,18 @@
 
   onMount(() => {
     void refresh()
+    void refreshChats()
     void checkVibeProjects()
-    timer = setInterval(() => void refresh(), 15_000)
+    void listAgentRuntimeSubagents().then((resp) => { chatTier = resp.default_tier ?? '' }).catch(() => {})
+    timer = setInterval(() => { void refresh(); void refreshChats() }, 15_000)
+    events = new AbortController()
+    void followEvents()
   })
 
   onDestroy(() => {
     if (timer) clearInterval(timer)
+    events?.abort()
+    events = null
   })
 
   let board = $derived(focusBoard(items, activity, now))
@@ -97,6 +170,8 @@
   // finished ones.
   let queueShown = $derived(showQueue(queue))
   let queueBefore = $derived(shown.find((g) => g === 'done' || g === 'earlier') ?? '')
+  let chatList = $derived(chatRows(chats))
+  let chatUnread = $derived(unreadCount(chatList))
 
   let answering = $state('')
   let answerError = $state<Record<string, string>>({})
@@ -119,6 +194,41 @@
   }
 </script>
 
+{#snippet chatGroup()}
+  {#if chatList.length > 0 || archivedChats.length > 0}
+    <section class="group" data-testid="focus-group-chats">
+      <h3>{$t.focusChat.group} <span class="count mono">{chatList.length}</span>{#if chatUnread > 0}{' '}<span class="unread-count" data-testid="focus-chats-unread">{$t.focusChat.unread(chatUnread)}</span>{/if}</h3>
+      <ul class="task-list">
+        {#each showArchivedChats ? [...chatList, ...archivedChats] : chatList as chat (chat.session_id)}
+          {@const badges = chatBadges(chat, chatTier)}
+          <li>
+            <button type="button" class="task-row chat-row" class:archived={chat.archived} onclick={() => openChat(chat.session_id)} data-testid="focus-chat" data-session={chat.session_id} data-unread={chat.unread ? 'true' : 'false'}>
+              <span class="dot" class:on={chat.unread} aria-label={chat.unread ? $t.focusChat.unreadDot : undefined} data-testid={chat.unread ? 'focus-chat-unread' : undefined}></span>
+              <span class="task-main">
+                <span class="task-title" data-content>{chat.title}</span>
+                <span class="task-goal" data-content>{chat.last_message || $t.focusChat.noMessage}</span>
+              </span>
+              <span class="task-facts">
+                <span class="badge badge-default mono" title={chat.cwd} data-content>{badges.folder}</span>
+                <span class="badge badge-default" data-testid="focus-chat-permission">{badges.edit ? $t.focusChat.askToEdit : $t.focusChat.readOnly}</span>
+                {#if badges.engine}<span class="badge badge-accent mono" data-testid="focus-chat-engine">{badges.engine}</span>{/if}
+                {#if badges.tasks > 0}<span class="badge badge-default">{$t.focusChat.tasks(badges.tasks)}</span>{/if}
+              </span>
+            </button>
+          </li>
+        {/each}
+      </ul>
+      {#if archivedChats.length > 0}
+        <button type="button" class="btn btn-ghost btn-sm earlier-toggle" onclick={() => { showArchivedChats = !showArchivedChats }} data-testid="focus-chats-show-archived">
+          {showArchivedChats ? $t.focusChat.hideArchived : $t.focusChat.showArchived(archivedChats.length)}
+        </button>
+      {/if}
+    </section>
+  {/if}
+{/snippet}
+
+<svelte:window onkeydown={onKeydown} />
+
 <div class="focus-home" data-testid="focus-home">
   <header class="home-header">
     <div>
@@ -136,8 +246,11 @@
       <button type="button" class="btn btn-ghost btn-sm" onclick={() => onNavigate('/console/focus/release')} data-testid="focus-release-open">{$t.focus.release.open}</button>
       <button type="button" class="btn btn-ghost btn-sm" onclick={() => onNavigate('/console/focus/templates')} data-testid="focus-templates-open">{$t.focus.templateEditor.open}</button>
       <button type="button" class="btn btn-ghost btn-sm" onclick={() => onNavigate('/console/focus/settings')} data-testid="focus-settings-open">{$t.focus.home.settings}</button>
+      {#if !chatting}
+        <button type="button" class="btn btn-secondary" title={$t.focusChat.newChatTitle} onclick={openNewChat} data-testid="focus-new-chat-open">{$t.focusChat.newChat}</button>
+      {/if}
       {#if !creating}
-        <button type="button" class="btn btn-primary" onclick={() => { creating = true }} data-testid="focus-new-task-open">{$t.focus.home.newTask}</button>
+        <button type="button" class="btn btn-primary" onclick={() => { creating = true; chatting = false }} data-testid="focus-new-task-open">{$t.focus.home.newTask}</button>
       {/if}
     </div>
   </header>
@@ -147,6 +260,10 @@
       <span>{$t.focus.home.vibeHidden}</span>
       <button type="button" class="btn btn-ghost btn-sm" onclick={dismissVibe}>{$t.focus.home.vibeHiddenDismiss}</button>
     </p>
+  {/if}
+
+  {#if chatting}
+    <FocusNewChat {noModel} onCreated={openChat} onCancel={() => { chatting = false }} />
   {/if}
 
   {#if creating}
@@ -176,8 +293,10 @@
 
   {#if loaded && items.length === 0 && !error && !queueShown}
     <p class="empty">{$t.focus.home.empty}</p>
+    {@render chatGroup()}
   {:else}
     {#each shown as group (group)}
+      {#if group === 'earlier'}{@render chatGroup()}{/if}
       {#if queueShown && queue && group === queueBefore}
         <FocusQueue {queue} onChanged={() => void refresh()} onStarted={open} />
       {/if}
@@ -218,6 +337,7 @@
     {#if queueShown && queue && !queueBefore}
       <FocusQueue {queue} onChanged={() => void refresh()} onStarted={open} />
     {/if}
+    {#if !shown.includes('earlier')}{@render chatGroup()}{/if}
     {#if board.earlier.length > 0}
       <button type="button" class="btn btn-ghost btn-sm earlier-toggle" onclick={() => { showEarlier = !showEarlier }} data-testid="focus-show-earlier">
         {showEarlier ? $t.focus.home.hideEarlier : $t.focus.home.showEarlier(board.earlier.length)}
@@ -361,6 +481,27 @@
   .needs {
     font-size: var(--text-xs);
     color: var(--warning);
+  }
+
+  .chat-row.archived {
+    opacity: 0.7;
+  }
+
+  .dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: transparent;
+  }
+
+  .dot.on {
+    background: var(--primary);
+  }
+
+  .unread-count {
+    color: var(--primary);
+    font-weight: 400;
   }
 
   .earlier-toggle {

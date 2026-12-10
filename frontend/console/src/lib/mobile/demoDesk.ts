@@ -877,6 +877,9 @@ export function createDemoDesk(options: { now?: () => number; turnMs?: number } 
       if (method === 'DELETE') throw new Refused(403, 'a paired device cannot delete a chat')
       return null
     }
+    if (parts.length === 5 && parts[4] === 'history' && method === 'GET') {
+      return json({ session_id: c.chat.session_id, messages: c.thread.history })
+    }
     if (parts.length === 5 && parts[4] === 'seen' && method === 'POST') {
       c.chat.seen_at = iso()
       return json({ chat: chatView(c) })
