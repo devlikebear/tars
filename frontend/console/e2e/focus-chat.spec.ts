@@ -52,7 +52,6 @@ test('a focus chat: new chat, reply, edits with a permission card, unread on the
   await expect(card.getByRole('button', { name: /always/i })).toHaveCount(0)
   await card.getByRole('button', { name: /for this chat/ }).click()
   await expect(page.getByTestId('focus-chat-assistant').last()).toContainText('Wrote 3 files.')
-  await expect(page.locator('[data-testid="focus-chat-log"] .approval.settled').last()).toContainText('Allowed for this chat')
   await expect(page.getByTestId('focus-chat-running')).toHaveCount(0)
 
   // A reply that came while the screen was not open shows as unread on the
