@@ -23,9 +23,12 @@
     // asks-before-edits, so a plan card cannot move it to accept edits or
     // auto; it can only keep planning.
     noModeChange?: boolean
+    // Where the answer goes; by default this console's own server. The phone
+    // passes its desk's call (a bearer token), and never allow_always.
+    answerWith?: (approval: ChatApproval, decision: ChatApprovalDecision, mode?: 'accept_edits' | 'auto') => Promise<unknown>
   }
 
-  let { approval, onChange, noModeChange = false }: Props = $props()
+  let { approval, onChange, noModeChange = false, answerWith }: Props = $props()
 
   let card: HTMLElement | undefined = $state()
   let preview = $derived(approvalPreview(approval))
@@ -42,7 +45,8 @@
     if (isPlan && decision === 'allow_once' && !mode) mode = 'accept_edits'
     onChange({ ...approval, state: 'sending', error: undefined })
     try {
-      await answerChatPermission(approval.requestId, approval.sessionId, decision, mode)
+      if (answerWith) await answerWith(approval, decision, mode)
+      else await answerChatPermission(approval.requestId, approval.sessionId, decision, mode)
     } catch {
       onChange({ ...approval, state: 'pending', error: $t.chatApproval.sendFailed })
     }
@@ -152,13 +156,13 @@
         </button>
       {/if}
       <button type="button" class="btn btn-danger btn-sm" onclick={() => answer('deny')}>{$t.chatApproval.deny}</button>
-      <span class="approval-keys" aria-hidden="true">
+      {#if !answerWith}<span class="approval-keys" aria-hidden="true">
         {approval.alwaysDir
           ? $t.chatApproval.keysHintAlways
           : approval.sessionRule
             ? $t.chatApproval.keysHint
             : $t.chatApproval.keysHintNoSession}
-      </span>
+      </span>{/if}
     </div>
     {#if approval.error}
       <p class="approval-error" role="alert">{approval.error}</p>

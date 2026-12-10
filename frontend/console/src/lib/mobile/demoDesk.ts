@@ -720,7 +720,11 @@ export function createDemoDesk(options: { now?: () => number; turnMs?: number } 
   // never touches a stage, a card or a gate. A turn runs a few seconds and
   // ends in a fixed answer.
 
-  type Thread = { sessionID: string; history: SessionMessage[]; running: Running | null; seq: number; reply: string }
+  // ask is a permission question the turn waits on (a focus chat that may
+  // change files asks before its demo change): sent once, answered through
+  // POST /v1/chat/permissions/{id}.
+  type ThreadAsk = { requestID: string; sent: boolean; answer: string }
+  type Thread = { sessionID: string; history: SessionMessage[]; running: Running | null; seq: number; reply: string; ask?: ThreadAsk }
 
   const demoReply =
     'This is the demo desk, so no real model answered — nothing typed here leaves this phone. Pair a real desktop to chat with TARS for real.'
@@ -734,15 +738,43 @@ export function createDemoDesk(options: { now?: () => number; turnMs?: number } 
     t.history.push({ id: `${t.sessionID}-m${t.seq}`, role, content, timestamp: iso() })
   }
 
-  function startThreadTurn(t: Thread, message: string) {
+  let asks = 0
+
+  function startThreadTurn(t: Thread, message: string, mayEdit = false) {
     sayIn(t, 'user', message)
     t.running = { turn: 'typed', startedAt: now(), until: now() + turnMs, lines: ['Reading the message'] }
+    t.ask = mayEdit ? { requestID: `demo-ask-${++asks}`, sent: false, answer: '' } : undefined
+  }
+
+  // waiting says the turn holds for a permission answer nobody gave yet.
+  function waiting(t: Thread): boolean {
+    return !!t.ask && !t.ask.answer
   }
 
   function settleThread(t: Thread) {
-    if (!t.running || now() < t.running.until) return
+    if (!t.running || now() < t.running.until || waiting(t)) return
     t.running = null
-    sayIn(t, 'assistant', t.reply)
+    const ask = t.ask
+    t.ask = undefined
+    if (!ask) {
+      sayIn(t, 'assistant', t.reply)
+      return
+    }
+    sayIn(t, 'assistant', ask.answer === 'deny'
+      ? 'You said no, so nothing was changed. This is the demo desk.'
+      : 'Changed notes.md as asked — on the demo desk nothing is really written.')
+  }
+
+  function answerAsk(requestID: string, decision: string): boolean {
+    for (const t of threads()) {
+      if (t.ask?.requestID === requestID && !t.ask.answer && t.running) {
+        t.ask.answer = decision
+        // The rest of the turn runs on after the answer.
+        t.running.until = now() + Math.round(turnMs / 2)
+        return true
+      }
+    }
+    return false
   }
 
   function threadFeed(t: Thread): Response {
@@ -755,12 +787,26 @@ export function createDemoDesk(options: { now?: () => number; turnMs?: number } 
       start(controller) {
         controller.enqueue(event({ type: 'turn_started', session_id: t.sessionID }))
         let sent = 0
+        let resolved = false
         const pump = () => {
           while (sent < running.lines.length && now() >= running.startedAt + step * (sent + 1)) {
             controller.enqueue(event({ type: 'delta', session_id: t.sessionID, text: `${running.lines[sent]}.\n` }))
             sent++
           }
-          if (now() >= running.until || t.running !== running) {
+          const ask = t.ask
+          if (ask && t.running === running && sent >= running.lines.length && !ask.sent) {
+            ask.sent = true
+            controller.enqueue(event({
+              type: 'permission_request', session_id: t.sessionID, request_id: ask.requestID, tool_name: 'Edit',
+              input: { file_path: 'notes.md', old_string: 'retry: 3', new_string: 'retry: 5' },
+              session_rule: 'Edit',
+            }))
+          }
+          if (ask?.sent && ask.answer && !resolved) {
+            resolved = true
+            controller.enqueue(event({ type: 'permission_resolved', session_id: t.sessionID, request_id: ask.requestID, outcome: ask.answer === 'deny' ? 'denied' : ask.answer === 'allow_session' ? 'allowed_session' : 'allowed' }))
+          }
+          if (t.running !== running || (now() >= running.until && !waiting(t))) {
             settleThread(t)
             controller.enqueue(event({ type: 'done', session_id: t.sessionID }))
             controller.close()
@@ -1170,7 +1216,7 @@ export function createDemoDesk(options: { now?: () => number; turnMs?: number } 
         if (body.tier_recommendation && (body.tier_recommendation as { pin?: boolean }).pin) {
           throw new Refused(403, 'a paired device cannot pin a session\'s tier')
         }
-        startThreadTurn(t, String(body.message ?? ''))
+        startThreadTurn(t, String(body.message ?? ''), focusChats.get(sessionID)?.chat.edit === true)
         return threadFeed(t)
       }
       const d = demos.get(sessionID)
@@ -1179,12 +1225,19 @@ export function createDemoDesk(options: { now?: () => number; turnMs?: number } 
       start(d, 'typed', String(body.message ?? ''), ['Reading the instruction'])
       return feed(d)
     }
+    if (is('POST', 'v1', 'chat', 'permissions', '*')) {
+      const decision = String(body.decision ?? '')
+      if (decision === 'allow_always' || body.mode) throw new Refused(403, 'a paired device answers once, for this chat, or no')
+      if (!answerAsk(parts[3], decision)) throw new Refused(409, 'already answered')
+      return json({ ok: true })
+    }
     if (is('POST', 'v1', 'chat', 'cancel')) {
       const sessionID = url.searchParams.get('session_id') ?? ''
       const t = threadOf(sessionID)
       if (t) {
         const had = !!t.running
         t.running = null
+        t.ask = undefined
         return json({ cancelled: had, ended: true })
       }
       const d = demos.get(sessionID)

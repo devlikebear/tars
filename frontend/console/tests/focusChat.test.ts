@@ -100,3 +100,23 @@ test('chatTaskCards draws each task from the pipeline list', async () => {
   assert.equal(cards[3].title, 'G')
   assert.equal(cards[6].title, '')
 })
+
+test('phoneChats merges every desk\'s chats newest first and folds the archived', async () => {
+  const { phoneChats, chatFailureOf, phoneChatKey, unsentKey } = await import('../src/lib/mobile/phoneChats.ts')
+  const { APIRequestError } = await import('../src/lib/api/client.ts')
+  const chat = (id: string, updated: string, archived = false) => ({ session_id: id, updated_at: updated, archived } as never)
+  const merged = phoneChats([
+    { desktopID: 'a', desktopName: 'mac', chats: [chat('a1', '2026-12-01'), chat('a2', '2026-12-03')], archived: [chat('a3', '2026-11-01', true)] },
+    { desktopID: 'b', desktopName: 'mini', chats: [chat('b1', '2026-12-02')], archived: [] },
+  ])
+  assert.deepEqual(merged.active.map((c) => [c.session_id, c.desktopName]), [['a2', 'mac'], ['b1', 'mini'], ['a1', 'mac']])
+  assert.deepEqual(merged.archived.map((c) => c.session_id), ['a3'])
+  assert.equal(phoneChatKey({ desktopID: 'a', session_id: 'x' }), 'a\nx')
+  assert.equal(unsentKey('a', 'x'), 'chat-unsent:a:x')
+  const is = (err: unknown): err is InstanceType<typeof APIRequestError> => err instanceof APIRequestError
+  assert.deepEqual(
+    [401, 403, 503, 500].map((status) => chatFailureOf(new APIRequestError('x', status), is)),
+    ['unpaired', 'folder', 'unavailable', 'failed'],
+  )
+  assert.equal(chatFailureOf(new TypeError('Load failed'), is), 'unreachable')
+})

@@ -16,7 +16,9 @@ export type DeskFolders = { folders: RegisteredFolder[]; goalMode: boolean }
 
 // goal_mode asks the desk to finish the task by itself (D10). The desk
 // forces critical stops on for it; the phone sends nothing else.
-export type NewTaskRequest = { goal: string; cwd: string; extra_dirs?: string[]; template?: string; goal_mode?: boolean }
+// from_chat names the focus chat a task is made from, and
+// from_chat_background what it settled (sent once with the first turn).
+export type NewTaskRequest = { goal: string; cwd: string; extra_dirs?: string[]; template?: string; goal_mode?: boolean; from_chat?: string; from_chat_background?: string }
 
 // newTaskRequest is the body the + New sheet sends: the first folder is the
 // task's own, the rest are extra, an empty template is the desk's default,

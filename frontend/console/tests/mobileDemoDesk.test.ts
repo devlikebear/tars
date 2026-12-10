@@ -20,7 +20,13 @@ import { focusChatsAPI, type FocusChat, type FocusChatCreated, type FocusChatLis
 import { compileSvelteModule } from './helpers/compileSvelteModule.ts'
 import type * as EasyProjectStoreModule from '../src/lib/stores/easyProjectStore.svelte.ts'
 
+import type * as PhoneChatStoreModule from '../src/lib/mobile/phoneChatStore.svelte.ts'
+import type * as ChatListStoreModule from '../src/lib/mobile/chatListStore.svelte.ts'
+import { inMemoryStore } from '../src/lib/mobile/secureStore.ts'
+
 const { EasyProjectStore } = await compileSvelteModule<typeof EasyProjectStoreModule>('src/lib/stores/easyProjectStore.svelte.ts')
+const { PhoneChatStore } = await compileSvelteModule<typeof PhoneChatStoreModule>('src/lib/mobile/phoneChatStore.svelte.ts')
+const { ChatListStore } = await compileSvelteModule<typeof ChatListStoreModule>('src/lib/mobile/chatListStore.svelte.ts')
 
 // A desk on a clock the test moves: a turn ends when the clock passes it.
 function desk(turnMs = 1000) {
@@ -571,4 +577,86 @@ test('vibe projects: Try it on the demo desk answers in place and never leaves t
   assert.deepEqual(await tryApp(easy, 'demo-family-todo'), { kind: 'failed', reason: 'not_ready' })
   await assert.rejects(requestJSONAt(d.target, '/v1/easy/projects/demo-recipe-box/preview', { method: 'DELETE' }), /cannot stop/)
   assert.deepEqual(await tryApp(easy, 'nope'), { kind: 'failed', reason: 'not_ready' })
+})
+
+// Focus chat step 5: the phone's whole chat flow runs on the demo desk —
+// the list, a new chat that may change files, its reply, a permission card
+// answered for this chat, and a task made from the chat.
+test('focus chats on the phone: list, new chat, reply, permission, make a task', async () => {
+  const d = desk()
+  const list = new ChatListStore({ api: focusChatsAPI })
+  await list.refresh([d.desktop])
+  assert.deepEqual(list.active.map((c) => [c.session_id, c.desktopName, c.unread]), [['demo-focus-chat', d.desktop.name, true]])
+
+  const folder = (await taskAPI.folders(d.target)).folders[0].path
+  const created = await focusChatsAPI(d.target).create({ cwd: folder, message: 'Raise the retry limit', edit: true })
+  d.pass()
+
+  const chat = new PhoneChatStore({
+    chats: focusChatsAPI,
+    turns: remoteChatAPI,
+    storage: inMemoryStore(),
+    labels: () => ({ asked: 'Make a task', drafted: (goal: string) => `Task written: ${goal}` }),
+  })
+  await chat.open(d.desktop, created.session_id)
+  assert.equal(chat.chat?.edit, true)
+  assert.deepEqual(chat.messages.map((m) => m.role), ['user', 'assistant'])
+
+  // The next turn asks before its change; the answer is for this chat.
+  const sending = chat.send('Now change it')
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  d.pass()
+  let card: ReturnType<typeof chat.messages.find>
+  for (let i = 0; i < 100 && !card; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    card = chat.messages.find((m) => m.role === 'approval')
+  }
+  assert.ok(card?.approval, 'a permission card')
+  await assert.rejects(chat.answerPermission(card.approval, 'allow_always'))
+  await chat.answerPermission(card.approval, 'allow_session')
+  d.pass()
+  await sending
+  assert.equal(chat.running, false)
+  assert.match(chat.messages.at(-1)?.text ?? '', /Changed notes\.md/)
+
+  // Make a task: the draft shows as one line, the task links back.
+  const drafted = await chat.draftTask()
+  assert.ok('draft' in drafted)
+  assert.ok(chat.messages.some((m) => m.role === 'user' && m.text === 'Make a task'))
+  assert.ok(chat.messages.some((m) => m.role === 'assistant' && m.text.startsWith('Task written: ')))
+  const request = newTaskRequest(drafted.draft.goal, [folder], '', true)
+  request.from_chat = created.session_id
+  request.from_chat_background = drafted.draft.background
+  const task = await createTask(taskAPI, d.target, request)
+  await chat.reloadChat()
+  assert.deepEqual(chat.chat?.tasks.map((t) => t.pipeline_session_id), [task.session_id])
+  const pipeline = await requestJSONAt<FocusPipeline>(d.target, `/v1/focus/pipelines/${task.session_id}`)
+  assert.equal((pipeline as FocusPipeline & { from_chat?: string }).from_chat, created.session_id)
+
+  // Seen clears the dot; the list reads it.
+  await chat.seen()
+  await list.refresh([d.desktop])
+  assert.equal(list.active.find((c) => c.session_id === created.session_id)?.task_count, 1)
+  chat.close()
+})
+
+test('a message the desk does not take stays on the phone until sent again', async () => {
+  const d = desk()
+  const storage = inMemoryStore()
+  const folder = (await taskAPI.folders(d.target)).folders[0].path
+  const created = await focusChatsAPI(d.target).create({ cwd: folder, message: 'hello' })
+  d.pass()
+  const turns = { ...remoteChatAPI, send: async () => { throw new TypeError('Load failed') } }
+  const chat = new PhoneChatStore({ chats: focusChatsAPI, turns, storage, labels: () => ({ asked: 'a', drafted: (g: string) => g }) })
+  await chat.open(d.desktop, created.session_id)
+  await chat.send('lost words')
+  assert.equal(chat.unsent, 'lost words')
+  assert.equal(chat.failure, 'unreachable')
+  assert.equal(await storage.get(`chat-unsent:${d.desktop.id}:${created.session_id}`), 'lost words')
+  // Opening again finds it; dropping it forgets it.
+  const again = new PhoneChatStore({ chats: focusChatsAPI, turns, storage, labels: () => ({ asked: 'a', drafted: (g: string) => g }) })
+  await again.open(d.desktop, created.session_id)
+  assert.equal(again.unsent, 'lost words')
+  await again.dropUnsent()
+  assert.equal(await storage.get(`chat-unsent:${d.desktop.id}:${created.session_id}`), null)
 })

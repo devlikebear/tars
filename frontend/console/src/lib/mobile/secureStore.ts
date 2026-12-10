@@ -41,6 +41,21 @@ export function memoryStore(backing: Pick<Storage, 'getItem' | 'setItem' | 'remo
   }
 }
 
+// inMemoryStore keeps values for this run only: for screens built without
+// the app's own store.
+export function inMemoryStore(): SecureStore {
+  const values = new Map<string, string>()
+  return {
+    get: async (key) => values.get(key) ?? null,
+    set: async (key, value) => {
+      values.set(key, value)
+    },
+    remove: async (key) => {
+      values.delete(key)
+    },
+  }
+}
+
 export function appSecureStore(): SecureStore {
   if (Capacitor.isNativePlatform()) return keychainStore(registerPlugin<KeychainPlugin>('TarsKeychain'))
   if (import.meta.env.DEV) return memoryStore(window.localStorage)
