@@ -22,6 +22,7 @@ import (
 // the tasks made from it and when it was last seen.
 //
 //	GET    /v1/focus/chats[?archived=1]        → 200 {chats: [focusChatView]}, most recently updated first
+//	GET    /v1/focus/chats/{id}                 → 200 {chat}
 //	POST   /v1/focus/chats {cwd, tier?, edit?, message} → 201 {chat, session_id}; the server sends message as the first turn
 //	PATCH  /v1/focus/chats/{id} {title?, archived?, edit?} → 200 {chat}
 //	POST   /v1/focus/chats/{id}/seen            → 200 {chat}
@@ -33,6 +34,12 @@ import (
 // session's permission mode is plan — and edit makes it manual (Ask); auto
 // is never set (C1). It takes no task-queue slot (C3), and the ordinary
 // session retention applies to it (C10).
+//
+// A paired phone (role focus) reaches every route but DELETE, for every
+// focus chat whoever started it (C7). It starts a chat only in a folder its
+// owner registered (the same exact match as a task), never with a tier, and
+// its chat records created_by phone and its device id. Its turns, feed,
+// cancel and permission answers reach the chat through focusDeviceScope.
 
 // focusChatSource names the server-sent first turn of a focus chat in the
 // ops approval queue and the automation audit.
@@ -75,6 +82,7 @@ func registerFocusChats(mux *http.ServeMux, focus *focusAPI) {
 	api := &focusChatAPI{sessions: focus.sessions, worktrees: focus.worktrees, driver: focus.driver, logger: focus.logger, now: focus.now}
 	mux.HandleFunc("GET /v1/focus/chats", api.list)
 	mux.HandleFunc("POST /v1/focus/chats", api.create)
+	mux.HandleFunc("GET /v1/focus/chats/{id}", api.get)
 	mux.HandleFunc("PATCH /v1/focus/chats/{id}", api.patch)
 	mux.HandleFunc("POST /v1/focus/chats/{id}/seen", api.seen)
 	mux.HandleFunc("DELETE /v1/focus/chats/{id}", api.remove)
@@ -200,13 +208,28 @@ func (a *focusChatAPI) create(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "message is required"})
 		return
 	}
-	// Choosing a folder is what a new chat in a folder needs the admin
-	// token for (chat_new_session.go); a phone's route is a later step.
-	if serverauth.RoleFromRequest(r) != serverauth.RoleAdmin {
+	rec := focuschat.Chat{CreatedBy: focuschat.CreatedByDesk}
+	switch serverauth.RoleFromRequest(r) {
+	case serverauth.RoleAdmin:
+		if refuseFocusTier(w, r, focusCreateRequest{Tier: req.Tier}) {
+			return
+		}
+	case serverauth.RoleFocus:
+		// A paired phone: a folder its owner registered, and no tier (a
+		// tier spends the owner's money on every later turn).
+		if strings.TrimSpace(req.Tier) != "" {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "a paired device cannot pin a session's tier"})
+			return
+		}
+		if status, msg := checkDeviceCreate(focusDeviceStore(a.sessions), focusCreateRequest{Cwd: req.Cwd}); status != 0 {
+			writeJSON(w, status, map[string]string{"error": msg})
+			return
+		}
+		rec = focuschat.Chat{CreatedBy: focuschat.CreatedByPhone, DeviceID: serverauth.DeviceIDFromRequest(r)}
+	default:
+		// Choosing a folder is what a new chat in a folder needs the admin
+		// token for (chat_new_session.go).
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "starting a chat in a folder needs the admin token"})
-		return
-	}
-	if refuseFocusTier(w, r, focusCreateRequest{Tier: req.Tier}) {
 		return
 	}
 	if a.sessions == nil || a.worktrees == nil || a.driver == nil || a.driver.chatTurn == nil {
@@ -238,7 +261,7 @@ func (a *focusChatAPI) create(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	now := a.now().UTC()
-	rec := focuschat.Chat{SessionID: sess.ID, CreatedBy: focuschat.CreatedByDesk, SeenAt: &now}
+	rec.SessionID, rec.SeenAt = sess.ID, &now
 	if err := a.store().Add(rec); err != nil {
 		undo("the chat could not be recorded")
 		return
@@ -274,6 +297,14 @@ func (a *focusChatAPI) load(w http.ResponseWriter, id string) (session.Session, 
 		return session.Session{}, focuschat.Chat{}, false
 	}
 	return sess, rec, true
+}
+
+func (a *focusChatAPI) get(w http.ResponseWriter, r *http.Request) {
+	sess, rec, ok := a.load(w, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"chat": a.view(sess, rec)})
 }
 
 type focusChatPatchRequest struct {
@@ -314,6 +345,8 @@ func (a *focusChatAPI) patch(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// The record did not change, its session did: tell the event stream.
+	a.store().Changed()
 	sess, err := a.sessions.Get(sess.ID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
@@ -338,8 +371,13 @@ func (a *focusChatAPI) seen(w http.ResponseWriter, r *http.Request) {
 // remove deletes the chat's session the way a session delete does: its
 // worktree (if the lease moved it into one) keeps its work on its branch,
 // and the delete hooks take what is kept beside it, this record included.
-// Only the desk reaches it: it is never in the phone's table.
+// Only the desk reaches it: it is never in the phone's table, and the
+// handler refuses a phone too.
 func (a *focusChatAPI) remove(w http.ResponseWriter, r *http.Request) {
+	if isFocusDevice(r) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "a paired device cannot delete a chat"})
+		return
+	}
 	sess, _, ok := a.load(w, r.PathValue("id"))
 	if !ok {
 		return

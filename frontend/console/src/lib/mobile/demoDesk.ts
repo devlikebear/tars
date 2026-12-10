@@ -17,6 +17,7 @@
 // started. Time comes in through `now`, so tests run it without waiting.
 import type { EasyPreview, EasyProject, EasyReadiness, EasyVersion } from '../easy.ts'
 import type { EasyBoard, EasyBoardState, EasyListed } from '../easyBoard.ts'
+import type { FocusChat, FocusChatCreated } from '../api/focusChats.ts'
 import type { QueuedApproval } from '../sessionBoard.ts'
 import type {
   FocusCard,
@@ -388,7 +389,7 @@ export function createDemoDesk(options: { now?: () => number; turnMs?: number } 
         goalStep(d)
       }
     }
-    chatSettle()
+    for (const t of threads()) settleThread(t)
   }
 
   // goalStep answers what a task in goal mode would otherwise wait on, by
@@ -662,6 +663,11 @@ export function createDemoDesk(options: { now?: () => number; turnMs?: number } 
     const running = [...demos.values()]
       .filter((d) => d.running)
       .map((d) => ({ session_id: d.pipeline.session_id, session_title: d.title, started_at: new Date(d.running!.startedAt).toISOString() }))
+    for (const c of focusChats.values()) {
+      if (c.thread.running) {
+        running.push({ session_id: c.chat.session_id, session_title: c.chat.title, started_at: new Date(c.thread.running.startedAt).toISOString() })
+      }
+    }
     return { running, pending_approvals: [], queued_approvals: approvals }
   }
 
@@ -700,58 +706,56 @@ export function createDemoDesk(options: { now?: () => number; turnMs?: number } 
     return new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
   }
 
-  // --- The device's own chat session (§8) -----------------------------------
+  // --- Chat threads ------------------------------------------------------------
   //
+  // A plain chat session: the device's own chat (§8) and every focus chat.
   // Not a pipeline: it never appears in /v1/focus/pipelines and its turn
-  // never touches a stage, a card or a gate. There is exactly one — the
-  // phone never names a session id for it, so neither does the demo.
+  // never touches a stage, a card or a gate. A turn runs a few seconds and
+  // ends in a fixed answer.
 
-  const chatSessionID = 'demo-chat'
-  let chatHistory: SessionMessage[] = []
-  let chatRunning: Running | null = null
-  let chatSeq = 0
+  type Thread = { sessionID: string; history: SessionMessage[]; running: Running | null; seq: number; reply: string }
 
-  function chatSay(role: 'user' | 'assistant', content: string) {
-    chatSeq++
-    chatHistory.push({ id: `${chatSessionID}-m${chatSeq}`, role, content, timestamp: iso() })
+  const demoReply =
+    'This is the demo desk, so no real model answered — nothing typed here leaves this phone. Pair a real desktop to chat with TARS for real.'
+
+  function thread(sessionID: string): Thread {
+    return { sessionID, history: [], running: null, seq: 0, reply: demoReply }
   }
 
-  function startChatTurn(message: string) {
-    chatSay('user', message)
-    chatRunning = { turn: 'typed', startedAt: now(), until: now() + turnMs, lines: ['Reading the message'] }
+  function sayIn(t: Thread, role: 'user' | 'assistant', content: string) {
+    t.seq++
+    t.history.push({ id: `${t.sessionID}-m${t.seq}`, role, content, timestamp: iso() })
   }
 
-  function finishChatTurn() {
-    if (!chatRunning) return
-    chatRunning = null
-    chatSay(
-      'assistant',
-      'This is the demo desk, so no real model answered — nothing typed here leaves this phone. Pair a real desktop to chat with TARS for real.',
-    )
+  function startThreadTurn(t: Thread, message: string) {
+    sayIn(t, 'user', message)
+    t.running = { turn: 'typed', startedAt: now(), until: now() + turnMs, lines: ['Reading the message'] }
   }
 
-  function chatSettle() {
-    if (chatRunning && now() >= chatRunning.until) finishChatTurn()
+  function settleThread(t: Thread) {
+    if (!t.running || now() < t.running.until) return
+    t.running = null
+    sayIn(t, 'assistant', t.reply)
   }
 
-  function chatFeed(): Response {
-    const running = chatRunning!
+  function threadFeed(t: Thread): Response {
+    const running = t.running!
     const encoder = new TextEncoder()
     const event = (data: unknown) => encoder.encode(`data: ${JSON.stringify(data)}\n\n`)
     const step = (running.until - running.startedAt) / (running.lines.length + 1)
     let timer: ReturnType<typeof setTimeout> | undefined
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
-        controller.enqueue(event({ type: 'turn_started', session_id: chatSessionID }))
+        controller.enqueue(event({ type: 'turn_started', session_id: t.sessionID }))
         let sent = 0
         const pump = () => {
           while (sent < running.lines.length && now() >= running.startedAt + step * (sent + 1)) {
-            controller.enqueue(event({ type: 'delta', session_id: chatSessionID, text: `${running.lines[sent]}.\n` }))
+            controller.enqueue(event({ type: 'delta', session_id: t.sessionID, text: `${running.lines[sent]}.\n` }))
             sent++
           }
-          if (now() >= running.until || chatRunning !== running) {
-            chatSettle()
-            controller.enqueue(event({ type: 'done', session_id: chatSessionID }))
+          if (now() >= running.until || t.running !== running) {
+            settleThread(t)
+            controller.enqueue(event({ type: 'done', session_id: t.sessionID }))
             controller.close()
             return
           }
@@ -764,6 +768,120 @@ export function createDemoDesk(options: { now?: () => number; turnMs?: number } 
       },
     })
     return new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+  }
+
+  // The device's own chat session (§8): there is exactly one — the phone
+  // never names a session id for it, so neither does the demo.
+  const chatSessionID = 'demo-chat'
+  const deviceChat = thread(chatSessionID)
+
+  // --- Focus chats ----------------------------------------------------------
+  //
+  // GET/POST /v1/focus/chats, GET/PATCH /v1/focus/chats/{id} and …/seen, as
+  // the desk answers them for a phone: every chat, a new one only in a
+  // registered folder and never with a tier, and no DELETE.
+
+  type DemoChat = { chat: FocusChat; thread: Thread }
+  const focusChats = new Map<string, DemoChat>()
+  let focusChatsCreated = 0
+
+  function threads(): Thread[] {
+    return [deviceChat, ...[...focusChats.values()].map((c) => c.thread)]
+  }
+
+  function threadOf(sessionID: string): Thread | undefined {
+    return sessionID === chatSessionID ? deviceChat : focusChats.get(sessionID)?.thread
+  }
+
+  // chatView is the chat as the desk reports it now: its last message,
+  // whether a reply came after it was seen, when it last changed.
+  function chatView(c: DemoChat): FocusChat {
+    const history = c.thread.history
+    const last = [...history].reverse().find((m) => m.role === 'user' || m.role === 'assistant')
+    const reply = [...history].reverse().find((m) => m.role === 'assistant')
+    const preview = (last?.content ?? '').replace(/\s+/g, ' ').trim()
+    const updated = last && last.timestamp > c.chat.updated_at ? last.timestamp : c.chat.updated_at
+    return {
+      ...c.chat,
+      last_message: preview.length > 200 ? `${preview.slice(0, 199)}…` : preview,
+      unread: !!reply && (!c.chat.seen_at || reply.timestamp > c.chat.seen_at),
+      task_count: c.chat.tasks.length,
+      updated_at: updated,
+    }
+  }
+
+  function addFocusChat(sessionID: string, title: string, cwd: string, createdBy: 'desk' | 'phone'): DemoChat {
+    const at = iso()
+    const c: DemoChat = {
+      chat: {
+        session_id: sessionID, title, cwd, permission_mode: 'plan', edit: false, created_by: createdBy,
+        last_message: '', unread: false, task_count: 0, tasks: [], seen_at: at, created_at: at, updated_at: at, archived: false,
+      },
+      thread: thread(sessionID),
+    }
+    focusChats.set(sessionID, c)
+    return c
+  }
+
+  function createFocusChat(body: Record<string, unknown>): FocusChatCreated {
+    if (String(body.tier ?? '').trim()) throw new Refused(403, 'a paired device cannot pin a session\'s tier')
+    const message = String(body.message ?? '').trim()
+    if (!message) throw new Refused(400, 'message is required')
+    const folder = folders.find((f) => f.path === body.cwd)
+    if (!folder) throw new Refused(403, 'folder is not registered for phones')
+    focusChatsCreated++
+    const title = message.length > 60 ? `${message.slice(0, 59)}…` : message
+    const c = addFocusChat(`demo-focus-chat-new-${focusChatsCreated}`, title, folder.path, 'phone')
+    c.chat.device_id = 'demo-phone'
+    if (body.edit) Object.assign(c.chat, { permission_mode: 'manual', edit: true })
+    startThreadTurn(c.thread, message)
+    return { chat: chatView(c), session_id: c.chat.session_id }
+  }
+
+  function patchFocusChat(c: DemoChat, body: Record<string, unknown>) {
+    if (typeof body.title === 'string') {
+      const title = body.title.trim()
+      if (!title) throw new Refused(400, 'title is empty')
+      c.chat.title = title
+    }
+    if (typeof body.edit === 'boolean') Object.assign(c.chat, { permission_mode: body.edit ? 'manual' : 'plan', edit: body.edit })
+    if (typeof body.archived === 'boolean') {
+      c.chat.archived = body.archived
+      c.chat.archived_at = body.archived ? iso() : undefined
+    }
+    c.chat.updated_at = iso()
+  }
+
+  function focusChatRoute(method: string, parts: string[], url: URL, body: Record<string, unknown>): Response | null {
+    if (parts[0] !== 'v1' || parts[1] !== 'focus' || parts[2] !== 'chats') return null
+    if (parts.length === 3) {
+      if (method === 'GET') {
+        const archived = url.searchParams.get('archived') === '1'
+        const chats = [...focusChats.values()]
+          .filter((c) => c.chat.archived === archived)
+          .map(chatView)
+          .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+        return json({ chats })
+      }
+      if (method === 'POST') return json(createFocusChat(body), 201)
+      return null
+    }
+    const c = focusChats.get(parts[3])
+    if (!c) throw new Refused(404, 'not a focus chat')
+    if (parts.length === 4) {
+      if (method === 'GET') return json({ chat: chatView(c) })
+      if (method === 'PATCH') {
+        patchFocusChat(c, body)
+        return json({ chat: chatView(c) })
+      }
+      if (method === 'DELETE') throw new Refused(403, 'a paired device cannot delete a chat')
+      return null
+    }
+    if (parts.length === 5 && parts[4] === 'seen' && method === 'POST') {
+      c.chat.seen_at = iso()
+      return json({ chat: chatView(c) })
+    }
+    return null
   }
 
   // --- Vibe projects ----------------------------------------------------------
@@ -1005,8 +1123,11 @@ export function createDemoDesk(options: { now?: () => number; turnMs?: number } 
     const easy = easyRoute(url, method, parts, body)
     if (easy) return easy
 
+    const chats = focusChatRoute(method, parts, url, body)
+    if (chats) return chats
+
     if (is('POST', 'v1', 'remote', 'chat', 'session')) return json({ session_id: chatSessionID })
-    if (is('GET', 'v1', 'remote', 'chat', 'history')) return json({ session_id: chatSessionID, messages: chatHistory })
+    if (is('GET', 'v1', 'remote', 'chat', 'history')) return json({ session_id: chatSessionID, messages: deviceChat.history })
 
     if (is('POST', 'v1', 'ops', 'approvals', '*', '*')) {
       if (!approvals.some((a) => a.approval_id === parts[3])) throw new Refused(409, 'already answered')
@@ -1016,16 +1137,21 @@ export function createDemoDesk(options: { now?: () => number; turnMs?: number } 
 
     if (is('GET', 'v1', 'chat', 'stream')) {
       const sessionID = url.searchParams.get('session_id') ?? ''
-      if (sessionID === chatSessionID) return chatRunning ? chatFeed() : new Response(null, { status: 204 })
+      const t = threadOf(sessionID)
+      if (t) return t.running ? threadFeed(t) : new Response(null, { status: 204 })
       const d = demos.get(sessionID)
       return d?.running ? feed(d) : new Response(null, { status: 204 })
     }
     if (is('POST', 'v1', 'chat')) {
       const sessionID = String(body.session_id ?? '')
-      if (sessionID === chatSessionID) {
-        if (chatRunning) throw new Refused(409, 'a turn is already running')
-        startChatTurn(String(body.message ?? ''))
-        return chatFeed()
+      const t = threadOf(sessionID)
+      if (t) {
+        if (t.running) throw new Refused(409, 'a turn is already running')
+        if (body.tier_recommendation && (body.tier_recommendation as { pin?: boolean }).pin) {
+          throw new Refused(403, 'a paired device cannot pin a session\'s tier')
+        }
+        startThreadTurn(t, String(body.message ?? ''))
+        return threadFeed(t)
       }
       const d = demos.get(sessionID)
       if (!d) throw new Refused(404, 'no such session')
@@ -1035,9 +1161,10 @@ export function createDemoDesk(options: { now?: () => number; turnMs?: number } 
     }
     if (is('POST', 'v1', 'chat', 'cancel')) {
       const sessionID = url.searchParams.get('session_id') ?? ''
-      if (sessionID === chatSessionID) {
-        const had = !!chatRunning
-        chatRunning = null
+      const t = threadOf(sessionID)
+      if (t) {
+        const had = !!t.running
+        t.running = null
         return json({ cancelled: had, ended: true })
       }
       const d = demos.get(sessionID)
@@ -1107,6 +1234,12 @@ export function createDemoDesk(options: { now?: () => number; turnMs?: number } 
   // to approve, findings to triage with a tool call waiting, a pull request
   // to merge.
   function seed() {
+    // A focus chat the desk started, answered and not yet seen.
+    const pulse = addFocusChat('demo-focus-chat', 'Why does pulse warn twice every night?', folders[0].path, 'desk')
+    sayIn(pulse.thread, 'user', 'Why does pulse send the same warning twice every night?')
+    sayIn(pulse.thread, 'assistant', 'Its fingerprint keeps a counter, so the same signal reads as new on the next tick. Leaving numbers out of the fingerprint would send it once.')
+    pulse.chat.seen_at = new Date(now() - 60_000).toISOString()
+
     // Vibe projects, one at each place the phone shows: finished with its
     // versions, paused on the usage limit, and stuck on a check.
     const recipe = seedProject('demo-recipe-box', 'Recipe box', 'A recipe box where I save recipes and tick off what I need to buy')

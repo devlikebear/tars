@@ -42,12 +42,26 @@ type Watched = {
   // What changed since the last call back: pipeline sessions, or every
   // pipeline (a reconnect after a drop, when changes may have been missed).
   changedSessions: Set<string>
+  // The focus chats the stream named since the last call back.
+  changedChats: Set<string>
   changedAll: boolean
 }
 
-// What a call back says changed on a desktop: the pipeline sessions the
-// stream named, or all of them ("all": changes may have been missed).
-export type DesktopChange = { desktopID: string; sessions: string[]; all: boolean }
+// What a call back says changed on a desktop: the pipeline sessions and the
+// focus chats the stream named, or all of them ("all": changes may have
+// been missed).
+export type DesktopChange = { desktopID: string; sessions: string[]; chats: string[]; all: boolean }
+
+// touchesPipelines reports whether change may concern any pipeline: a call
+// back that names only chats leaves the task lists as they are.
+export function touchesPipelines(change: DesktopChange): boolean {
+  return change.all || change.sessions.length > 0
+}
+
+// touchesChat reports whether change may concern the focus chat sessionID.
+export function touchesChat(change: DesktopChange, desktopID: string, sessionID: string): boolean {
+  return change.desktopID === desktopID && (change.all || change.chats.includes(sessionID))
+}
 
 // touches reports whether change may concern the pipeline sessionID.
 export function touches(change: DesktopChange, desktopID: string, sessionID: string): boolean {
@@ -112,7 +126,7 @@ export class DesktopEvents {
       if (current) this.#stop(current)
       const w: Watched = {
         desktop, key, controller: null, retry: null, settle: null, attempt: 0, dropped: false, refused: false,
-        live: false, changedSessions: new Set(), changedAll: false,
+        live: false, changedSessions: new Set(), changedChats: new Set(), changedAll: false,
       }
       this.#watched.set(desktop.id, w)
       this.#open(w)
@@ -158,6 +172,8 @@ export class DesktopEvents {
         }
       } else if (event.type === 'pipeline') {
         this.#changed(w, event.session_id ?? null)
+      } else if (event.type === 'chat' && event.session_id) {
+        this.#changed(w, event.session_id, 'chat')
       }
     }
     this.#api.open(targetOf(w.desktop), onEvent, controller.signal).then(
@@ -185,17 +201,24 @@ export class DesktopEvents {
     }, delay)
   }
 
-  // #changed notes what changed — a session, or null for everything — and
-  // calls back once the burst settles.
-  #changed(w: Watched, sessionID: string | null): void {
-    if (sessionID) w.changedSessions.add(sessionID)
-    else w.changedAll = true
+  // #changed notes what changed — a pipeline session or a chat, or null for
+  // everything — and calls back once the burst settles.
+  #changed(w: Watched, sessionID: string | null, kind: 'pipeline' | 'chat' = 'pipeline'): void {
+    if (!sessionID) w.changedAll = true
+    else if (kind === 'chat') w.changedChats.add(sessionID)
+    else w.changedSessions.add(sessionID)
     if (w.settle) return
     w.settle = setTimeout(() => {
       w.settle = null
       if (this.#watched.get(w.desktop.id) !== w) return
-      const change: DesktopChange = { desktopID: w.desktop.id, sessions: [...w.changedSessions].sort(), all: w.changedAll }
+      const change: DesktopChange = {
+        desktopID: w.desktop.id,
+        sessions: [...w.changedSessions].sort(),
+        chats: [...w.changedChats].sort(),
+        all: w.changedAll,
+      }
       w.changedSessions.clear()
+      w.changedChats.clear()
       w.changedAll = false
       for (const listener of this.#listeners) listener(change)
     }, this.#settleMs)
@@ -206,6 +229,7 @@ export class DesktopEvents {
     w.controller = null
     w.live = false
     w.changedSessions.clear()
+    w.changedChats.clear()
     w.changedAll = false
     if (w.retry) clearTimeout(w.retry)
     if (w.settle) clearTimeout(w.settle)

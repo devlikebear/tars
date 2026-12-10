@@ -22,7 +22,7 @@
   import { tasksWaiting } from '../lib/mobile/tasks'
   import { isDemoDesktop } from '../lib/mobile/demoDesk'
   import type { AppLinks } from '../lib/mobile/appLinks'
-  import type { DesktopChange, DesktopEvents } from '../lib/mobile/desktopEvents'
+  import { touchesPipelines, type DesktopChange, type DesktopEvents } from '../lib/mobile/desktopEvents'
   import type { PairedDesktop } from '../lib/mobile/desktops'
   import MobileProject from './MobileProject.svelte'
   import MobilePipeline from './MobilePipeline.svelte'
@@ -144,7 +144,8 @@
   // A desktop's stream said something changed: read that desktop's
   // projects again. A project on screen reads its own state.
   function onDesktopChanged(change: DesktopChange) {
-    if (opened) return
+    // A change only to focus chats leaves the task lists as they are.
+    if (opened || !touchesPipelines(change)) return
     const desktop = store.desktops.find((d) => d.id === change.desktopID)
     if (desktop) void tasks.refreshDesktop(desktop)
   }

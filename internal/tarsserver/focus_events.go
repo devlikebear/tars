@@ -1,16 +1,19 @@
 package tarsserver
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"hash/fnv"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/devlikebear/tars/internal/focuschat"
 	"github.com/devlikebear/tars/internal/focuspipeline"
 	"github.com/devlikebear/tars/internal/session"
 )
@@ -35,6 +38,12 @@ import (
 // moment for more, then compares one fingerprint per pipeline with the last
 // and sends an event for each that differs. Nothing is read while no client
 // is connected.
+//
+// Focus chats (docs/plans/focus-chat) ride on the same stream as
+// {"type":"chat","session_id":…}: a chat's fingerprint is its record, its
+// session's title, mode and archive, how many messages its transcript holds,
+// and its running turn, questions and queued tool calls. A record saved
+// (focuschat.WatchChanges) or a turn starting or ending pokes the hub.
 
 const (
 	// focusEventsSettle gathers the pokes of one change (a turn ends: the
@@ -60,6 +69,10 @@ type focusEvent struct {
 
 type focusEventHub struct {
 	pipelines *focuspipeline.Store
+	// sessions and chats are read for the focus chats' fingerprints; nil
+	// sends no chat events.
+	sessions *session.Store
+	chats    *focuschat.Store
 	// queued lists unattended turns' tool calls waiting in the ops queue.
 	queued func() ([]chatQueuedApproval, error)
 	settle time.Duration
@@ -74,6 +87,9 @@ type focusEventHub struct {
 	// last is each pipeline's fingerprint at the last read; nil until a
 	// read happens with a client connected.
 	last map[string]string
+	// lastChats is each focus chat's fingerprint at the last read, read
+	// together with last.
+	lastChats map[string]string
 
 	wake chan struct{}
 }
@@ -81,10 +97,14 @@ type focusEventHub struct {
 func newFocusEventHub(sessions *session.Store, unattended *unattendedPermissions) *focusEventHub {
 	h := &focusEventHub{
 		pipelines: focusStoreFor(sessions),
+		sessions:  sessions,
 		settle:    focusEventsSettle,
 		safety:    focusEventsSafety,
 		subs:      map[int]chan focusEvent{},
 		wake:      make(chan struct{}, 1),
+	}
+	if sessions != nil {
+		h.chats = focuschat.New(sessions.WorkspaceDir())
 	}
 	if unattended != nil {
 		h.queued = unattended.queuedApprovals
@@ -124,8 +144,15 @@ func (h *focusEventHub) start(ctx context.Context) {
 		return
 	}
 	stop := focuspipeline.WatchChanges(h.pipelines.Dir(), func(string) { h.poke() })
+	stopChats := func() {
+		// No chats to watch.
+	}
+	if h.sessions != nil {
+		stopChats = focuschat.WatchChanges(h.sessions.WorkspaceDir(), h.poke)
+	}
 	go func() {
 		defer stop()
+		defer stopChats()
 		safety := time.NewTicker(h.safety)
 		defer safety.Stop()
 		for {
@@ -154,13 +181,13 @@ func (h *focusEventHub) start(ctx context.Context) {
 func (h *focusEventHub) read() {
 	h.mu.Lock()
 	if len(h.subs) == 0 {
-		h.last = nil
+		h.last, h.lastChats = nil, nil
 		h.mu.Unlock()
 		return
 	}
 	h.mu.Unlock()
 
-	next, ok := h.fingerprints()
+	next, chats, ok := h.fingerprints()
 	if !ok {
 		return
 	}
@@ -170,19 +197,22 @@ func (h *focusEventHub) read() {
 		for _, id := range focusEventChanges(h.last, next) {
 			h.sendLocked(focusEvent{Type: "pipeline", SessionID: id})
 		}
+		for _, id := range focusEventChanges(h.lastChats, chats) {
+			h.sendLocked(focusEvent{Type: "chat", SessionID: id})
+		}
 	}
-	h.last = next
+	h.last, h.lastChats = next, chats
 }
 
-// fingerprints reads every pipeline's fingerprint now; ok is false when
-// the pipelines cannot be read.
-func (h *focusEventHub) fingerprints() (map[string]string, bool) {
+// fingerprints reads every pipeline's and every focus chat's fingerprint
+// now; ok is false when the pipelines or the chats cannot be read.
+func (h *focusEventHub) fingerprints() (map[string]string, map[string]string, bool) {
 	if h.pipelines == nil {
-		return nil, false
+		return nil, nil, false
 	}
 	pipelines, err := h.pipelines.List()
 	if err != nil {
-		return nil, false
+		return nil, nil, false
 	}
 	h.mu.Lock()
 	activity := h.activity
@@ -195,7 +225,80 @@ func (h *focusEventHub) fingerprints() (map[string]string, bool) {
 	if h.queued != nil {
 		queued, _ = h.queued()
 	}
-	return focusEventFingerprints(pipelines, snap, queued), true
+	chats, ok := h.chatFingerprints(snap, queued)
+	if !ok {
+		return nil, nil, false
+	}
+	return focusEventFingerprints(pipelines, snap, queued), chats, true
+}
+
+// chatFingerprints reads every focus chat's fingerprint.
+func (h *focusEventHub) chatFingerprints(snap chatActivitySnapshot, queued []chatQueuedApproval) (map[string]string, bool) {
+	out := map[string]string{}
+	if h.chats == nil || h.sessions == nil {
+		return out, true
+	}
+	records, err := h.chats.List()
+	if err != nil {
+		return nil, false
+	}
+	facts := make([]focusChatFacts, 0, len(records))
+	for _, rec := range records {
+		sess, err := h.sessions.Get(rec.SessionID)
+		if err != nil {
+			continue
+		}
+		facts = append(facts, focusChatFacts{record: rec, session: sess, messages: transcriptLines(h.sessions.TranscriptPath(rec.SessionID))})
+	}
+	return focusChatEventFingerprints(facts, snap, queued), true
+}
+
+// focusChatFacts is what a focus chat's fingerprint is made of.
+type focusChatFacts struct {
+	record   focuschat.Chat
+	session  session.Session
+	messages int
+}
+
+// transcriptLines counts a transcript's lines (one message each) without
+// decoding them; a missing transcript has none.
+func transcriptLines(path string) int {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return 0
+	}
+	return bytes.Count(raw, []byte{'\n'})
+}
+
+// focusChatEventFingerprints is one fingerprint per focus chat: its record,
+// its session's title, permission mode and archive, its message count, and
+// its running turn, questions and queued tool calls. No text goes out: only
+// which chat changed.
+func focusChatEventFingerprints(chats []focusChatFacts, snap chatActivitySnapshot, queued []chatQueuedApproval) map[string]string {
+	running := map[string]bool{}
+	for _, r := range snap.Running {
+		running[r.SessionID] = true
+	}
+	asks := map[string][]string{}
+	for _, p := range snap.Pending {
+		asks[p.SessionID] = append(asks[p.SessionID], "ask:"+p.RequestID)
+	}
+	for _, q := range queued {
+		asks[q.SessionID] = append(asks[q.SessionID], "queued:"+q.ApprovalID)
+	}
+	out := make(map[string]string, len(chats))
+	for _, c := range chats {
+		id := c.record.SessionID
+		hash := fnv.New64a()
+		raw, _ := json.Marshal(c.record)
+		_, _ = hash.Write(raw)
+		list := slices.Clone(asks[id])
+		slices.Sort(list)
+		_, _ = fmt.Fprintf(hash, "\n%s\x00%s\x00archived=%t\x00messages=%d\x00running=%t\x00%s",
+			c.session.Title, c.session.PermissionMode, c.session.ArchivedAt != nil, c.messages, running[id], strings.Join(list, ","))
+		out[id] = fmt.Sprintf("%016x", hash.Sum64())
+	}
+	return out
 }
 
 // subscribe adds a client. The returned func removes it. With no client
@@ -211,11 +314,11 @@ func (h *focusEventHub) subscribe() (<-chan focusEvent, func()) {
 	needBaseline := h.last == nil
 	h.mu.Unlock()
 	if needBaseline {
-		if base, ok := h.fingerprints(); ok {
+		if base, chats, ok := h.fingerprints(); ok {
 			h.mu.Lock()
 			// A read that finished meanwhile is newer: keep it.
 			if h.last == nil {
-				h.last = base
+				h.last, h.lastChats = base, chats
 			}
 			h.mu.Unlock()
 		}

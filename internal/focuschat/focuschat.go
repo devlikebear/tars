@@ -244,7 +244,12 @@ func (s *Store) update(apply func(*file) error) error {
 		}
 		return err
 	}
-	return s.write(f)
+	if err := s.write(f); err != nil {
+		return err
+	}
+	// Outside the file lock would be nicer, but watchers only poke.
+	s.Changed()
+	return nil
 }
 
 func index(f file, sessionID string) int {
@@ -315,4 +320,48 @@ func previewOf(content string) string {
 		return string(runes[:PreviewMax-1]) + "…"
 	}
 	return text
+}
+
+// watchers are the change callbacks of each chats.json, by path.
+var (
+	watchMu  sync.Mutex
+	watchers = map[string]map[int]func(){}
+	watchSeq int
+)
+
+// WatchChanges calls fn after every change to the workspace's chats: a
+// record written, or Changed called for an edit to a chat's session. fn
+// must not block. The returned func stops it.
+func WatchChanges(workspaceDir string, fn func()) func() {
+	path := New(workspaceDir).path
+	watchMu.Lock()
+	defer watchMu.Unlock()
+	watchSeq++
+	id := watchSeq
+	if watchers[path] == nil {
+		watchers[path] = map[int]func(){}
+	}
+	watchers[path][id] = fn
+	return func() {
+		watchMu.Lock()
+		defer watchMu.Unlock()
+		delete(watchers[path], id)
+		if len(watchers[path]) == 0 {
+			delete(watchers, path)
+		}
+	}
+}
+
+// Changed tells the watchers that a chat changed outside its record (its
+// session's title, mode or archive).
+func (s *Store) Changed() {
+	watchMu.Lock()
+	fns := make([]func(), 0, len(watchers[s.path]))
+	for _, fn := range watchers[s.path] {
+		fns = append(fns, fn)
+	}
+	watchMu.Unlock()
+	for _, fn := range fns {
+		fn()
+	}
 }

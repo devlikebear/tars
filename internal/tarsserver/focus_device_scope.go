@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/devlikebear/tars/internal/consoleauth"
+	"github.com/devlikebear/tars/internal/focuschat"
 	"github.com/devlikebear/tars/internal/focuspipeline"
 	"github.com/devlikebear/tars/internal/ops"
 	"github.com/devlikebear/tars/internal/serverauth"
@@ -27,18 +28,22 @@ import (
 //     POST /v1/focus/pipelines/{id}/qa, never by sending a chat turn there;
 //   - the device's own chat session (§8), for everything a pipeline's own
 //     session reaches — it is not an "extra" session the way Q&A is, so
-//     pipelineOnly never excludes it.
+//     pipelineOnly never excludes it;
+//   - every focus chat (docs/plans/focus-chat, decision C7), whoever started
+//     it, the same way: a chat started at the desk goes on from the phone.
 
 // focusDeviceScope answers which sessions a phone may reach.
 type focusDeviceScope struct {
 	pipelines *focuspipeline.Store
 	auth      *consoleauth.Store
+	chats     *focuschat.Store
 }
 
 func newFocusDeviceScope(sessions *session.Store) focusDeviceScope {
 	scope := focusDeviceScope{pipelines: focusStoreFor(sessions)}
 	if sessions != nil {
 		scope.auth = consoleauth.NewStore(sessions.WorkspaceDir())
+		scope.chats = focuschat.New(sessions.WorkspaceDir())
 	}
 	return scope
 }
@@ -61,10 +66,28 @@ func isFocusDevice(r *http.Request) bool {
 	return serverauth.RoleFromRequest(r) == serverauth.RoleFocus
 }
 
+// isChat reports whether sessionID is a focus chat.
+func (s focusDeviceScope) isChat(sessionID string) (bool, error) {
+	if s.chats == nil {
+		return false, nil
+	}
+	_, ok, err := s.chats.Get(sessionID)
+	return ok, err
+}
+
 // sessions lists every session a phone may reach: each pipeline's session
-// and its Q&A session.
+// and its Q&A session, and every focus chat.
 func (s focusDeviceScope) sessions() (map[string]bool, error) {
 	out := map[string]bool{}
+	if s.chats != nil {
+		chats, err := s.chats.List()
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range chats {
+			out[c.SessionID] = true
+		}
+	}
 	if s.pipelines == nil {
 		return out, nil
 	}
@@ -106,6 +129,9 @@ func (s focusDeviceScope) allows(r *http.Request, sessionID string, pipelineOnly
 	} else if ok && chatID == id {
 		return true, nil
 	}
+	if ok, err := s.isChat(id); err != nil || ok {
+		return ok, err
+	}
 	if pipelineOnly {
 		return false, nil
 	}
@@ -128,7 +154,7 @@ func (s focusDeviceScope) refuse(w http.ResponseWriter, r *http.Request, session
 		return true
 	}
 	if !ok {
-		writeError(w, http.StatusForbidden, "forbidden", "a paired device reaches only focus pipeline sessions or its own chat session")
+		writeError(w, http.StatusForbidden, "forbidden", "a paired device reaches only focus pipeline sessions, focus chats or its own chat session")
 		return true
 	}
 	return false
