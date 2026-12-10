@@ -3,7 +3,10 @@
   // paired desktop that answers, in the desk board's groups (lib/mobile/
   // tasks over lib/focusBoard). A task held at a critical stop is answered
   // in place with the desk's own three lines and buttons; a row opens the
-  // pipeline screen (MobilePipeline).
+  // pipeline screen (MobilePipeline). Focus chats sit in a group of their
+  // own under the tasks (docs/plans/focus-chat W1): a dot for a reply not
+  // yet read (C9: no notification), the last message, the desk; archived
+  // chats fold.
   import { t } from '../i18n'
   import FocusCritical from '../components/focus/FocusCritical.svelte'
   import { stageLabel } from '../lib/focus'
@@ -11,6 +14,8 @@
   import type { TaskStore } from '../lib/mobile/taskStore.svelte'
   import { phoneTaskKey, taskSections, type PhoneTask } from '../lib/mobile/tasks'
   import type { FocusCriticalAction } from '../lib/types'
+  import type { ChatListStore } from '../lib/mobile/chatListStore.svelte'
+  import { phoneChatKey, type PhoneChat } from '../lib/mobile/phoneChats'
 
   interface Props {
     tasks: TaskStore
@@ -18,9 +23,14 @@
     // Desktops whose tasks cannot be shown now (asleep, or no answer).
     missing: string[]
     onOpen: (desktopID: string, sessionID: string) => void
+    // The focus chats; optional so a screen built without them still lists tasks.
+    chats?: ChatListStore
+    onOpenChat?: (desktopID: string, sessionID: string) => void
   }
 
-  let { tasks, desktops, missing, onOpen }: Props = $props()
+  let { tasks, desktops, missing, onOpen, chats, onOpenChat }: Props = $props()
+
+  let withArchived = $state(false)
 
   let withEarlier = $state(false)
   const sections = $derived(taskSections(tasks.tasks, withEarlier))
@@ -92,6 +102,20 @@
       </div>
     {/each}
 
+    {#if chats && (chats.active.length > 0 || chats.archived.length > 0)}
+      <div class="section" data-testid="phone-chats">
+        <h2>{$t.phone.chats.group(chats.active.length)}</h2>
+        {#each withArchived ? [...chats.active, ...chats.archived] : chats.active as chat (phoneChatKey(chat))}
+          {@render chatRow(chat)}
+        {/each}
+        {#if chats.archived.length > 0}
+          <button type="button" class="btn btn-ghost btn-sm more" onclick={() => (withArchived = !withArchived)} data-testid="phone-chats-archived">
+            {withArchived ? $t.phone.chats.hideArchived : $t.phone.chats.showArchived(chats.archived.length)}
+          </button>
+        {/if}
+      </div>
+    {/if}
+
     {#if earlier > 0}
       <button type="button" class="btn btn-ghost btn-sm more" onclick={() => (withEarlier = !withEarlier)} data-testid="phone-tasks-earlier">
         {withEarlier ? $t.focus.home.hideEarlier : $t.focus.home.showEarlier(earlier)}
@@ -104,7 +128,42 @@
   {/if}
 </section>
 
+{#snippet chatRow(chat: PhoneChat)}
+  <button type="button" class="row" class:archived={chat.archived} onclick={() => onOpenChat?.(chat.desktopID, chat.session_id)} data-testid="phone-chat-row" data-session={chat.session_id} data-unread={chat.unread} data-desktop={chat.desktopName}>
+    <span class="title" data-content>
+      {#if chat.unread}<span class="dot" aria-label={$t.phone.chats.unread} data-testid="phone-chat-unread"></span>{/if}
+      {chat.title}
+    </span>
+    <span class="last" data-content>{chat.last_message || $t.phone.chats.noMessage}</span>
+    <span class="facts">
+      <span class="badge badge-default">{$t.phone.chats.kind.chat}</span>
+      {#if chat.edit}<span class="small">{$t.phone.chats.askToEdit}</span>{/if}
+      {#if chat.task_count > 0}<span class="small">{$t.phone.chats.kind.task} {chat.task_count}</span>{/if}
+      {#if manyDesks}<span class="small">{chat.desktopName}</span>{/if}
+    </span>
+  </button>
+{/snippet}
+
 <style>
+  .dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: var(--space-1);
+    border-radius: 50%;
+    background: var(--primary);
+    vertical-align: middle;
+  }
+  .last {
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .row.archived {
+    opacity: 0.7;
+  }
   .tasks,
   .section,
   .critical {

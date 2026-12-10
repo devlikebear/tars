@@ -38,9 +38,12 @@
     // A change reads at once; while the stream is open the timer reads
     // only every pollLiveEvery-th tick.
     changes?: PipelineChanges
+    // Reads the focus chat a task was made from, on the desk that holds it
+    // (the phone passes its desk's call); without it the desk's own.
+    readChat?: (id: string) => Promise<unknown>
   }
 
-  let { sessionId, onNavigate, remoteApi, remote = false, changes }: Props = $props()
+  let { sessionId, onNavigate, remoteApi, remote = false, changes, readChat }: Props = $props()
 
   // One API for the screen's life: the mobile app remounts the screen
   // ({#key}) to open another pipeline or desktop.
@@ -119,9 +122,11 @@
   $effect(() => {
     const id = fromChat
     fromChatState = 'unknown'
-    if (!id || remote) return
+    // The phone reads the chat on its own desk (readChat); the desk here.
+    const read = readChat ?? (remote ? null : (chat: string) => focusChatsAPI(null).get(chat))
+    if (!id || !read) return
     let live = true
-    focusChatsAPI(null).get(id)
+    read(id)
       .then(() => { if (live) fromChatState = 'link' })
       .catch((err) => { if (live && err instanceof api.APIRequestError && err.status === 404) fromChatState = 'deleted' })
     return () => { live = false }
