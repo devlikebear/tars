@@ -393,6 +393,17 @@ test('focus chats: a seeded unread chat, a new one from the phone, a turn, seen,
   assert.equal(history[0].content, 'Where is the retry limit set?')
   assert.equal(await status(`/v1/focus/chats/${id}`, { method: 'DELETE' }), 403)
   assert.equal(await status('/v1/focus/chats/no-such-chat'), 404)
+
+  // "Make a task": a draft at once, then a task that links back and is listed.
+  const draft = await focusChatsAPI(d.target).draftTask(id)
+  assert.equal(draft.goal, 'Retry limit')
+  assert.equal(draft.fallback, false)
+  assert.equal(await status('/v1/focus/pipelines', send({ goal: 'x', cwd: folder, from_chat: 'no-such-chat' })), 400)
+  const task = await at<{ session_id: string; pipeline: { from_chat?: string } }>('/v1/focus/pipelines', send({ goal: draft.goal, cwd: folder, from_chat: id }))
+  assert.equal(task.pipeline.from_chat, id)
+  chat = (await at<{ chat: FocusChat }>(`/v1/focus/chats/${id}`)).chat
+  assert.deepEqual(chat.tasks.map((t) => t.pipeline_session_id), [task.session_id])
+  assert.equal(chat.task_count, 1)
 })
 
 // Vibe redesign unit 6: the demo desk answers the vibe project routes a

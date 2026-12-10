@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/devlikebear/tars/internal/bots"
+	"github.com/devlikebear/tars/internal/focuschat"
 	"github.com/devlikebear/tars/internal/focuspipeline"
 	"github.com/devlikebear/tars/internal/focusprobe"
 	"github.com/devlikebear/tars/internal/ops"
@@ -501,6 +502,12 @@ type focusCreateRequest struct {
 	// HandedOff marks a task another agent handed off (`tars task start`):
 	// the pipeline then keeps each check's exit code for it to read back.
 	HandedOff *focuspipeline.HandedOff `json:"handed_off,omitempty"`
+	// FromChat is the focus chat the task was made from (docs/plans/
+	// focus-chat W4): it must be one, the pipeline keeps its id and the
+	// chat's record lists the task. FromChatBackground rides once on the
+	// first turn as a <from-chat> block (C5).
+	FromChat           string `json:"from_chat,omitempty"`
+	FromChatBackground string `json:"from_chat_background,omitempty"`
 	// E2ERaw is the request's "e2e": true opts the pipeline in to
 	// end-to-end goals run through computer_use (focus_e2e.go); "auto"
 	// turns on delegated checks (focus_e2e_delegated.go) when the template
@@ -670,6 +677,10 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 	if !ok {
 		return http.StatusBadRequest, map[string]any{"error": "unknown handed_off.from"}
 	}
+	fromChat, err := a.checkFromChat(req)
+	if err != nil {
+		return http.StatusBadRequest, map[string]any{"error": err.Error()}
+	}
 	secondOpinion, secondOpinionWarning, status, err := a.driver.checkSecondOpinion(req.SecondOpinion)
 	if err != nil {
 		return status, map[string]any{"error": err.Error()}
@@ -796,6 +807,12 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 	}
 	p.Kind = kind
 	p.Kickoff = strings.TrimSpace(req.Kickoff)
+	if fromChat != "" {
+		p.FromChat = fromChat
+		if background := strings.TrimSpace(req.FromChatBackground); background != "" {
+			p.Kickoff = focuspipeline.FromChatKickoff(p.FirstTurn(), background)
+		}
+	}
 	if kind == focuspipeline.KindRelease {
 		p.ReleaseItems = releaseItemsOf(req.ReleaseItems)
 		if req.ReleaseSince != nil {
@@ -817,6 +834,13 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 		_ = a.sessions.Delete(sess.ID)
 		return http.StatusInternalServerError, map[string]any{"error": "save pipeline failed"}
 	}
+	if fromChat != "" {
+		// The chat lists the task (C6); a record that cannot be written
+		// leaves the task running and the chat without its card.
+		if _, err := focuschat.New(a.sessions.WorkspaceDir()).AddTask(fromChat, sess.ID, a.now()); err != nil {
+			a.logger.Warn().Err(err).Str("chat", fromChat).Msg("focus: list the task on its chat")
+		}
+	}
 	// Before the goal watcher looks: it must find the run, not a turn owed
 	// with nothing running.
 	a.driver.start(sess.ID, first, role)
@@ -834,6 +858,29 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 		resp["worktree_base"] = worktreeNoticeResult.Base
 	}
 	return http.StatusCreated, resp
+}
+
+// checkFromChat says which focus chat a task is made from: none, or one
+// whose record and session exist. A phone reaches every focus chat (C7), so
+// no other rule applies to it here.
+func (a *focusAPI) checkFromChat(req focusCreateRequest) (string, error) {
+	id := strings.TrimSpace(req.FromChat)
+	if id == "" {
+		if strings.TrimSpace(req.FromChatBackground) != "" {
+			return "", errors.New("from_chat_background needs from_chat")
+		}
+		return "", nil
+	}
+	if a.sessions == nil {
+		return "", errors.New("from_chat is not a focus chat")
+	}
+	if _, ok, err := focuschat.New(a.sessions.WorkspaceDir()).Get(id); err != nil || !ok {
+		return "", errors.New("from_chat is not a focus chat")
+	}
+	if _, err := a.sessions.Get(id); err != nil {
+		return "", errors.New("from_chat is not a focus chat")
+	}
+	return id, nil
 }
 
 var focusCarryShape = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)

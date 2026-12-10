@@ -1,7 +1,12 @@
 // Focus chats on the desk (docs/plans/focus-chat W1–W3): a new chat from
 // the board, the server's first turn answered (the mock LLM echoes), edits
 // turned on, a permission card from [e2e:write3] answered for the chat (no
-// "always allow" in a chat), the board's unread dot, and archiving.
+// "always allow" in a chat), the board's unread dot, and archiving. Then
+// "Make a task" (step 4): the chat drafts the task ([e2e:focus-chat-draft]
+// makes the mock answer with a <focus-task-draft> block), the New task sheet
+// opens filled in, the task starts and carries a "Started from a chat" badge,
+// and the chat shows the task's card; a chat with no draft falls back to the
+// person's last message.
 
 import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -35,7 +40,7 @@ test('a focus chat: new chat, reply, edits with a permission card, unread on the
   await expect(page.getByTestId('focus-chat-user').first()).toHaveText('Why does pulse warn twice?')
   await expect(page.getByTestId('focus-chat-assistant').last()).toContainText('Echo: Why does pulse warn twice?')
   await expect(page.getByTestId('focus-chat-permission-menu')).toHaveValue('read')
-  await expect(page.getByTestId('focus-chat-make-task')).toBeDisabled()
+  await expect(page.getByTestId('focus-chat-make-task')).toBeEnabled()
 
   // Edits on: a write asks, once / this chat / deny — never always.
   await page.getByTestId('focus-chat-permission-menu').selectOption('edit')
@@ -74,4 +79,70 @@ test('a focus chat: new chat, reply, edits with a permission card, unread on the
   await expect(row).toHaveCount(0)
   await page.getByTestId('focus-chats-show-archived').click()
   await expect(row).toBeVisible()
+})
+
+async function newChat(page: import('@playwright/test').Page, dir: string, message: string): Promise<string> {
+  await page.goto('/console/focus')
+  await expect(page.getByTestId('focus-home')).toBeVisible()
+  await page.keyboard.press('c')
+  await page.getByTestId('focus-new-chat-folder').fill(dir)
+  await page.getByTestId('focus-new-chat-message').fill(message)
+  await expect(page.getByTestId('focus-new-chat-send')).toBeEnabled()
+  await page.getByTestId('focus-new-chat-send').click()
+  await expect(page).toHaveURL(/\/console\/focus\/chat\/[^/]+$/)
+  await expect(page.getByTestId('focus-chat-assistant').last()).toContainText('Echo:')
+  await expect(page.getByTestId('focus-chat-running')).toHaveCount(0)
+  return decodeURIComponent(page.url().split('/').pop() ?? '')
+}
+
+test('make a task from a focus chat: the draft fills the sheet, the task links back, the chat shows its card', async ({ page }) => {
+  const dir = seedFolder()
+  const chatId = await newChat(page, dir, 'Pulse warns twice every night [e2e:focus-chat-draft]')
+
+  await page.getByTestId('focus-chat-make-task').click()
+  const sheet = page.getByTestId('focus-new-task')
+  await expect(sheet).toBeVisible()
+  await expect(page.getByTestId('focus-new-goal')).toHaveValue('Drop the counter from the pulse fingerprint')
+  await expect(page.getByTestId('focus-new-background')).toHaveValue(/every tick looks new/)
+  await expect(page.getByTestId('focus-new-from-chat')).toContainText('From the chat:')
+  await expect(page.getByTestId('focus-new-from-chat-fallback')).toHaveCount(0)
+  await expect(page.getByTestId('focus-new-folder')).toHaveValue(dir)
+  // The draft turn reads as one line, its reply as the drafted goal.
+  await expect(page.getByTestId('focus-chat-user').last()).toHaveText('Make a task')
+  await expect(page.getByTestId('focus-chat-assistant').last()).toContainText('Task drafted: Drop the counter from the pulse fingerprint')
+  await expect(page.getByTestId('focus-chat-log')).not.toContainText('focus-task-draft')
+
+  await page.getByTestId('focus-new-autonomy-ask').check()
+  await expect(page.getByTestId('focus-new-start')).toBeEnabled()
+  await page.getByTestId('focus-new-start').click()
+
+  // The task opens; its head links back to the chat, and its first message
+  // shows the goal without the <from-chat> block.
+  await expect(page.getByTestId('focus-pipeline')).toBeVisible()
+  const taskId = decodeURIComponent(page.url().split('/').pop() ?? '')
+  expect(taskId).not.toBe(chatId)
+  await expect(page.getByTestId('focus-from-chat')).toBeVisible()
+  const pipeline = await (await page.request.get(`/v1/focus/pipelines/${encodeURIComponent(taskId)}`)).json()
+  expect(pipeline.pipeline?.from_chat ?? pipeline.from_chat).toBe(chatId)
+  await expect(page.getByTestId('focus-pipeline')).not.toContainText('<from-chat>')
+
+  await page.getByTestId('focus-from-chat').click()
+  await expect(page).toHaveURL(new RegExp(`/console/focus/chat/${encodeURIComponent(chatId)}$`))
+  const card = page.locator(`[data-testid="focus-chat-task"][data-session="${taskId}"]`)
+  await expect(card).toBeVisible()
+  await expect(card).toContainText('Drop the counter from the pulse fingerprint')
+  await card.getByTestId('focus-chat-task-open').click()
+  await expect(page.getByTestId('focus-pipeline')).toBeVisible()
+})
+
+test('make a task from a chat with no usable draft: the last message is the goal', async ({ page }) => {
+  const dir = seedFolder()
+  await newChat(page, dir, 'Rename the nightly job')
+  await page.getByTestId('focus-chat-make-task').click()
+  await expect(page.getByTestId('focus-new-task')).toBeVisible()
+  await expect(page.getByTestId('focus-new-from-chat-fallback')).toBeVisible()
+  await expect(page.getByTestId('focus-new-goal')).toHaveValue('Rename the nightly job')
+  await expect(page.getByTestId('focus-new-background')).toHaveValue('')
+  await page.getByTestId('focus-new-cancel').click()
+  await expect(page.getByTestId('focus-new-task')).toHaveCount(0)
 })

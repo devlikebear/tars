@@ -382,11 +382,13 @@ test('chatLinkSession names a chat address\'s session only with focus mode only,
   assert.equal(chatLinkSession(false, false, { view: 'focus', sessionId: 's1' }), '')
 })
 
-test('chatLinkAddress opens the session\'s pipeline, or the board when it has none', async () => {
+test('chatLinkAddress opens the session\'s pipeline, its focus chat, or the board when it is neither', async () => {
   const { chatLinkAddress } = await import('../src/lib/focusChatLink.ts')
-  assert.equal(await chatLinkAddress('a b', async () => ({ session_id: 'a b' })), '/console/focus/a%20b')
-  assert.equal(await chatLinkAddress('s1', async () => { throw new Error('404') }), '/console/focus')
-  assert.equal(await chatLinkAddress('s1', () => new Promise(() => {}), 5), '/console/focus')
+  const noChat = async () => { throw new Error('404') }
+  assert.equal(await chatLinkAddress('a b', async () => ({ session_id: 'a b' }), 8000, noChat), '/console/focus/a%20b')
+  assert.equal(await chatLinkAddress('s1', async () => { throw new Error('404') }, 8000, noChat), '/console/focus')
+  assert.equal(await chatLinkAddress('s1', () => new Promise(() => {}), 5, noChat), '/console/focus')
+  assert.equal(await chatLinkAddress('c 1', async () => { throw new Error('404') }, 8000, async () => ({ session_id: 'c 1' })), '/console/focus/chat/c%201')
 })
 
 test('deckCursor keeps the card being read; only a new card that outranks it takes the screen', async () => {
@@ -864,4 +866,13 @@ test('e2eScriptNotice: the script added and why one was not left', () => {
   assert.equal(e2eScriptNotice({ ...left, payload: null })?.goal, '')
   assert.equal(e2eScriptNotice({ kind: 'notice', title: 'plan edited', payload: {} }), null)
   assert.equal(e2eScriptNotice({ kind: 'report', title: 'end-to-end script added', payload: {} }), null)
+})
+
+test('userVisibleText hides the <from-chat> block of a task made from a chat', async () => {
+  const { userVisibleText, splitFromChat } = await import('../src/lib/consoleContext.ts')
+  const first = 'Drop the counter\n\n<from-chat>\nThe fingerprint has a count.\n</from-chat>'
+  assert.equal(userVisibleText(first), 'Drop the counter')
+  assert.deepEqual(splitFromChat(first), { text: 'Drop the counter', context: 'The fingerprint has a count.' })
+  assert.equal(userVisibleText(`${first}\n\n<console-context>\nx\n</console-context>`), 'Drop the counter')
+  assert.equal(splitFromChat('plain').text, 'plain')
 })

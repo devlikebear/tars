@@ -86,6 +86,7 @@ var defaultEndpointPolicyRules = []EndpointPolicyRule{
 	userRule([]string{http.MethodGet, http.MethodPatch, http.MethodDelete}, "/v1/focus/chats/:id", "focus chat read/rename/archive/edit/delete"),
 	userRule([]string{http.MethodPost}, "/v1/focus/chats/:id/seen", "focus chat seen"),
 	userRule([]string{http.MethodGet}, "/v1/focus/chats/:id/history", "focus chat transcript"),
+	userRule([]string{http.MethodPost}, "/v1/focus/chats/:id/draft-task", "focus chat task draft"),
 	userRule([]string{http.MethodGet}, "/v1/focus/folders", "folders registered for phones"),
 	userRule([]string{http.MethodGet}, "/v1/focus/readiness", "whether a focus task can run here end to end"),
 	userRule([]string{http.MethodGet}, "/v1/focus/events", "which focus pipeline changed, as it changes"),
@@ -193,6 +194,7 @@ var focusEndpointRules = []EndpointPolicyRule{
 	focusRule([]string{http.MethodGet, http.MethodPatch}, "/v1/focus/chats/:id", "focus chat read, rename, archive, edit"),
 	focusRule([]string{http.MethodPost}, "/v1/focus/chats/:id/seen", "focus chat seen"),
 	focusRule([]string{http.MethodGet}, "/v1/focus/chats/:id/history", "focus chat transcript"),
+	focusRule([]string{http.MethodPost}, "/v1/focus/chats/:id/draft-task", "focus chat task draft"),
 	// The device's one chat session for a plain question outside a focus
 	// task (docs/decisions/mobile-remote.md §8). Neither route takes a
 	// session id — the handler resolves "my session" from the device id on

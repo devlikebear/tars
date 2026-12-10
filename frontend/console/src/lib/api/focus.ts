@@ -102,6 +102,10 @@ export type FocusCreateRequest = {
   verify_promotion?: boolean
   // Opt in to running build and fix turns on heavy|standard|light; off when absent.
   exec_tier?: string
+  // The focus chat the task is made from ("Make a task"), and what the chat
+  // settled, carried once on the first turn as a <from-chat> block.
+  from_chat?: string
+  from_chat_background?: string
   // A release's list and the cut-off it started from (the group's since).
   release_items?: string[]
   release_since?: string

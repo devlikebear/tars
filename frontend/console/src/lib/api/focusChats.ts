@@ -45,6 +45,11 @@ export type FocusChatPatch = { title?: string; archived?: boolean; edit?: boolea
 // desk's chat screen and a phone read it.
 export type FocusChatHistory = { session_id: string; messages: SessionMessage[] }
 
+// POST /v1/focus/chats/{id}/draft-task ("Make a task"): the task the chat
+// settled, written by one turn in the chat. fallback says the reply had no
+// usable draft, so goal is the person's last message.
+export type FocusTaskDraft = { goal: string; background: string; fallback: boolean }
+
 // focusChatsAPI calls the focus chat routes on one desk: target null is this
 // console's own server (its cookie), else a paired desk (bearer token). The
 // desk's screens and the phone's (step 5) share it.
@@ -70,6 +75,9 @@ export function focusChatsAPI(target: APITarget | null) {
     },
     history(id: string): Promise<SessionMessage[]> {
       return call<FocusChatHistory>(`${one(id)}/history`).then((r) => (Array.isArray(r.messages) ? r.messages : []))
+    },
+    draftTask(id: string): Promise<FocusTaskDraft> {
+      return call<FocusTaskDraft>(`${one(id)}/draft-task`, { method: 'POST' })
     },
     remove(id: string): Promise<void> {
       return call<unknown>(one(id), { method: 'DELETE' }).then(() => undefined)
