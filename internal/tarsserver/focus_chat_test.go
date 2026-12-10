@@ -2,6 +2,9 @@ package tarsserver
 
 import (
 	"context"
+	"errors"
+	"os"
+	"path/filepath"
 	"net/http"
 	"strings"
 	"testing"
@@ -288,4 +291,99 @@ func TestChatTurnOriginOfAPersonTypedServerTurn(t *testing.T) {
 	if got := (chatTurnOrigin{unattended: " focus "}).messageOrigin(); got != "focus" {
 		t.Fatalf("server origin = %q", got)
 	}
+}
+
+// A chat record that cannot be read is an error, never an empty board, and a
+// create that cannot record its chat leaves no session behind.
+func TestFocusChatBrokenRecord(t *testing.T) {
+	cf := newFocusChatFixture(t)
+	sess := cf.f.session(t, "chat")
+	path := focuschat.New(cf.f.store.WorkspaceDir()).Path()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := cf.f.store.List()
+	for _, c := range []struct{ method, path, body string }{
+		{http.MethodGet, "/v1/focus/chats", ""},
+		{http.MethodPost, "/v1/focus/chats/" + sess.ID + "/seen", ""},
+		{http.MethodPatch, "/v1/focus/chats/" + sess.ID, `{"edit":true}`},
+		{http.MethodDelete, "/v1/focus/chats/" + sess.ID, ""},
+		{http.MethodPost, "/v1/focus/chats", `{"cwd":` + jsonString(cf.f.repo) + `,"message":"hi"}`},
+	} {
+		if rec := focusRequest(t, cf.h, c.method, c.path, c.body, true); rec.Code != http.StatusInternalServerError {
+			t.Fatalf("%s %s = %d %s", c.method, c.path, rec.Code, rec.Body.String())
+		}
+	}
+	if after, _ := cf.f.store.List(); len(after) != len(before) {
+		t.Fatalf("a create that could not record its chat left a session: %d → %d", len(before), len(after))
+	}
+	// The delete hook only logs a record it cannot drop.
+	focusChatCleanup(cf.f.store, zerolog.Nop())(sess.ID)
+	if focusChatCleanup(nil, zerolog.Nop()) != nil {
+		t.Fatal("a cleanup without sessions")
+	}
+}
+
+func TestFocusChatBadRequests(t *testing.T) {
+	cf := newFocusChatFixture(t)
+	sess := cf.f.session(t, "chat")
+	if err := focuschat.New(cf.f.store.WorkspaceDir()).Add(focuschat.Chat{SessionID: sess.ID}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		method, path, body string
+		want               int
+	}{
+		{http.MethodPatch, "/v1/focus/chats/" + sess.ID, `{"title":"  "}`, http.StatusBadRequest},
+		{http.MethodPatch, "/v1/focus/chats/" + sess.ID, `{`, http.StatusBadRequest},
+		{http.MethodPost, "/v1/focus/chats", `{`, http.StatusBadRequest},
+		{http.MethodPatch, "/v1/focus/chats/" + sess.ID, `{"archived":true,"edit":false}`, http.StatusOK},
+	} {
+		if rec := focusRequest(t, cf.h, c.method, c.path, c.body, true); rec.Code != c.want {
+			t.Fatalf("%s %s %s = %d %s", c.method, c.path, c.body, rec.Code, rec.Body.String())
+		}
+	}
+	if got, _ := cf.f.store.Get(sess.ID); got.ArchivedAt == nil || got.PermissionMode != chatPermissionModePlan {
+		t.Fatalf("patched session = %+v", got)
+	}
+
+	// Without a session store there is nothing to serve.
+	bare := &focusChatAPI{logger: zerolog.Nop(), now: time.Now}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/focus/chats", bare.list)
+	mux.HandleFunc("POST /v1/focus/chats/{id}/seen", bare.seen)
+	mux.HandleFunc("POST /v1/focus/chats", bare.create)
+	for _, c := range []struct{ method, path, body string }{
+		{http.MethodGet, "/v1/focus/chats", ""},
+		{http.MethodPost, "/v1/focus/chats/x/seen", ""},
+		{http.MethodPost, "/v1/focus/chats", `{"cwd":"/","message":"hi"}`},
+	} {
+		if rec := focusRequest(t, mux, c.method, c.path, c.body, true); rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("bare %s %s = %d", c.method, c.path, rec.Code)
+		}
+	}
+}
+
+func TestFocusChatSendAfterClose(t *testing.T) {
+	d := newFocusDriver(zerolog.Nop())
+	ran := false
+	d.chatTurn = func(context.Context, string, string, bool) error { ran = true; return nil }
+	d.Close(context.Background())
+	d.sendChat("s", "hi", serverauth.RoleAdmin, true)
+	var nilDriver *focusDriver
+	nilDriver.sendChat("s", "hi", serverauth.RoleAdmin, true)
+	if ran {
+		t.Fatal("a closed driver ran a chat turn")
+	}
+
+	// A failed first turn is only logged.
+	d = newFocusDriver(zerolog.Nop())
+	done := make(chan struct{})
+	d.chatTurn = func(context.Context, string, string, bool) error { close(done); return errors.New("provider down") }
+	d.sendChat("s", "hi", serverauth.RoleAdmin, true)
+	<-done
+	d.Close(context.Background())
 }

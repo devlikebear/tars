@@ -154,3 +154,17 @@ func TestSummarize(t *testing.T) {
 		t.Fatalf("long preview = %d runes", n)
 	}
 }
+
+func TestStoreWriteFailsWhereNoFolderCanBe(t *testing.T) {
+	dir := t.TempDir()
+	// _shared/focus is a file: the record's folder cannot be made.
+	if err := os.MkdirAll(dir+"/_shared", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir+"/_shared/focus", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := New(dir).Add(Chat{SessionID: "a"}); err == nil {
+		t.Fatal("a chat was recorded where no folder can be")
+	}
+}
