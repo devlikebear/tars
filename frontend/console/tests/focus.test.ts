@@ -380,6 +380,17 @@ test('chatLinkSession names a chat address\'s session only with focus mode only,
   assert.equal(chatLinkSession(false, true, { view: 'chat', sessionId: 's1' }), '')
   assert.equal(chatLinkSession(false, false, { view: 'chat' }), '')
   assert.equal(chatLinkSession(false, false, { view: 'focus', sessionId: 's1' }), '')
+  // Every screen shown: only an address from outside the console is checked.
+  assert.equal(chatLinkSession(true, false, { view: 'chat', sessionId: 's1' }, true), 's1')
+  assert.equal(chatLinkSession(true, false, { view: 'chat', sessionId: 's1' }, false), '')
+  assert.equal(chatLinkSession(true, true, { view: 'chat', sessionId: 's1' }, true), '')
+})
+
+test('focusChatAddress moves only a focus chat to its own screen with every screen shown', async () => {
+  const { focusChatAddress } = await import('../src/lib/focusChatLink.ts')
+  assert.equal(await focusChatAddress('c 1', 8000, async () => ({ session_id: 'c 1' })), '/console/focus/chat/c%201')
+  assert.equal(await focusChatAddress('s1', 8000, async () => { throw new Error('404') }), null)
+  assert.equal(await focusChatAddress('s1', 5, () => new Promise(() => {})), null)
 })
 
 test('chatLinkAddress opens the session\'s pipeline, its focus chat, or the board when it is neither', async () => {

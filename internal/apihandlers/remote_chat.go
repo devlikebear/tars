@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/devlikebear/tars/internal/consoleauth"
+	"github.com/devlikebear/tars/internal/focuschat"
 	"github.com/devlikebear/tars/internal/httpapi"
 	"github.com/devlikebear/tars/internal/serverauth"
 	"github.com/devlikebear/tars/internal/session"
@@ -140,6 +141,11 @@ func (h *remoteChatHandler) create(deviceID string) (session.Session, error) {
 	}
 	created.PermissionMode = deviceChatPermissionMode
 	if err := h.auth.SetDeviceChatSession(deviceID, created.ID); err != nil {
+		return session.Session{}, err
+	}
+	// Since focus chats (docs/plans/focus-chat C11) a device chat is a focus
+	// chat too, so one an older app makes shows in the list beside the rest.
+	if err := focuschat.New(h.sessions.WorkspaceDir()).Add(focuschat.Chat{SessionID: created.ID, CreatedBy: focuschat.CreatedByPhone, DeviceID: deviceID}); err != nil {
 		return session.Session{}, err
 	}
 	return created, nil

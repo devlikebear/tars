@@ -15,7 +15,7 @@
   import { canSignOut, loginRequiredFor } from './lib/authGate'
   import { APIRequestError, getAuthWhoami, getConfigSchema, getEventsHistory, getHealthz, logoutAuth, patchConfigValues, streamEvents } from './lib/api'
   import { chatLinkSession, defaultModeRedirect, expertModeFromHealth, focusChromeHidden, focusOnlyRedirect, focusOwnsShortcut, onboardingModeUpdate, setupRedirect } from './lib/focus'
-  import { chatLinkAddress } from './lib/focusChatLink'
+  import { chatLinkAddress, focusChatAddress } from './lib/focusChatLink'
   import { consoleMode } from './lib/stores/consoleMode.svelte'
   import { getOwnConsoleBuild, shouldShowUpdateNotice } from './lib/consoleUpdate'
   import type { AuthWhoamiResponse } from './lib/types'
@@ -103,7 +103,11 @@
   let authRole = $derived(authInfo?.auth_role ?? '')
   let zenActive = $derived(zenMode.active && route.view === 'chat' && !needsSetup && !loginRequired)
   // A chat address whose pipeline is still to be found (focus mode only).
-  let pendingChat = $derived(chatLinkSession(consoleMode.expert, needsSetup, route))
+  // A chat address that came from outside the console (loaded, typed, a
+  // desktop link) rather than from a click in it: with every screen shown,
+  // only such an address is checked for a focus chat (chatLinkSession).
+  let chatFromOutside = $state(true)
+  let pendingChat = $derived(chatLinkSession(consoleMode.expert, needsSetup, route, chatFromOutside))
   let focusChrome = $derived(focusChromeHidden(route, consoleMode.expert))
   // CASE shows on focus routes too (tars#1247) — only the sidebar stays
   // hidden there (hideNav, below). Settings off, onboarding, login and zen
@@ -133,6 +137,7 @@
 
   function navigate(path: string) {
     landing = false
+    chatFromOutside = false
     // With focus mode only, a workbench or system address opens the board.
     const focusOnly = modeKnown ? focusOnlyRedirect(consoleMode.expert, resolveRoute(path)) : null
     if (focusOnly) path = focusOnly
@@ -172,8 +177,13 @@
     const session = pendingChat
     if (!session || authLoading || loginRequired) return
     let left = false
-    void chatLinkAddress(session).then((address) => {
+    // With every screen shown only a focus chat moves (to its own screen);
+    // any other session stays in the workbench, and is looked up once.
+    const lookup = consoleMode.expert ? focusChatAddress(session) : chatLinkAddress(session)
+    void lookup.then((address) => {
       if (left) return
+      chatFromOutside = false
+      if (!address) return
       window.history.replaceState(null, '', address)
       syncFromBrowser()
     })

@@ -52,6 +52,7 @@ test('a focus chat: new chat, reply, edits with a permission card, unread on the
   await expect(card.getByRole('button', { name: /always/i })).toHaveCount(0)
   await card.getByRole('button', { name: /for this chat/ }).click()
   await expect(page.getByTestId('focus-chat-assistant').last()).toContainText('Wrote 3 files.')
+  await expect(page.locator('[data-testid="focus-chat-log"] .approval.settled').last()).toContainText('Allowed for this chat')
   await expect(page.getByTestId('focus-chat-running')).toHaveCount(0)
 
   // A reply that came while the screen was not open shows as unread on the
@@ -145,4 +146,13 @@ test('make a task from a chat with no usable draft: the last message is the goal
   await expect(page.getByTestId('focus-new-background')).toHaveValue('')
   await page.getByTestId('focus-new-cancel').click()
   await expect(page.getByTestId('focus-new-task')).toHaveCount(0)
+})
+
+test('with every screen shown, a chat address of a focus chat opens the chat screen', async ({ page }) => {
+  const dir = seedFolder()
+  await newChat(page, dir, 'Where is the nightly log?')
+  const sessionId = decodeURIComponent(page.url().split('/').pop() ?? '')
+  await page.goto(`/console/chat/${encodeURIComponent(sessionId)}`)
+  await expect(page).toHaveURL(new RegExp(`/console/focus/chat/${encodeURIComponent(sessionId)}$`))
+  await expect(page.getByTestId('focus-chat-title')).toContainText('Where is the nightly log?')
 })

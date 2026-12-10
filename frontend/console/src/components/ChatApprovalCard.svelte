@@ -74,7 +74,10 @@
       case 'allowed':
         return $t.chatApproval.state.allowed
       case 'allowed_session':
-        return $t.chatApproval.state.allowedSession(approval.sessionRule ?? approval.toolName)
+        // A chat screen (focus chat, the phone) says "this chat".
+        return noModeChange
+          ? $t.chatApproval.state.allowedChat(approval.sessionRule ?? approval.toolName)
+          : $t.chatApproval.state.allowedSession(approval.sessionRule ?? approval.toolName)
       case 'allowed_always':
         return $t.chatApproval.state.allowedAlways(approval.sessionRule ?? approval.toolName)
       case 'denied':

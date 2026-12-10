@@ -766,6 +766,7 @@ func buildAPIMux(
 	consoleAuthStore := consoleauth.NewStore(cfg.WorkspaceDir)
 	devicesHandler := apihandlers.NewDevicesHandler(consoleAuthStore, logger, apihandlers.WithKeepAwake(keepAwake))
 	remoteChatHandler := apihandlers.NewRemoteChatHandler(sessionStore, consoleAuthStore, logger)
+	migrateDeviceChats(sessionStore, consoleAuthStore, logger)
 	resolvedConfigPath := config.ResolveConfigPath(opts.ConfigPath)
 	remoteAccessHandler := apihandlers.NewRemoteAccessHandler(apihandlers.RemoteAccessOptions{
 		Config:         cfg,
