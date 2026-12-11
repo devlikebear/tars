@@ -1,10 +1,12 @@
 <script lang="ts">
-  // "New chat" on the focus board (docs/plans/focus-chat W2): a folder
-  // (recent ones, or a path the server checks — the same picker as New
-  // task), an engine (a tier, the chat tier by default; a pinned tier stays
-  // on the chat's session), whether files may be changed (off = plan, on =
-  // manual/Ask — never auto) and the first message. The server sends that
-  // message as the first turn; the chat screen then follows it.
+  // "New chat" on the focus board (docs/plans/focus-chat W2): the first
+  // message comes first and is all a plain question needs. The rest is
+  // folded under one line: a folder (none by default; recent ones, or a
+  // path the server checks — the same picker as New task), an engine (a
+  // tier, the chat tier by default; a pinned tier stays on the chat's
+  // session) and whether files may be changed (off = plan, on = manual/Ask
+  // — never auto; only with a folder). The server sends the message as the
+  // first turn; the chat screen then follows it.
   import { onDestroy, onMount, tick } from 'svelte'
   import { t } from '../../i18n'
   import { APIRequestError, checkSessionFolder, listAgentRuntimeSubagents, listRecentSessionFolders, type SessionFolder } from '../../lib/api'
@@ -36,6 +38,7 @@
   let busy = $state(false)
   let error = $state('')
   let browsing = $state(false)
+  let optionsOpen = $state(false)
   let browseOpener: HTMLElement | null = null
   let browserModalEl: HTMLDivElement | undefined = $state()
   let messageEl: HTMLTextAreaElement | undefined = $state()
@@ -43,9 +46,17 @@
   let checkSeq = 0
 
   let folder = $derived(check.state === 'ok' ? check.folder : null)
-  let canSend = $derived(!!folder && !!message.trim() && !busy && !noModel)
+  // No folder is fine; a folder typed in must check out before sending.
+  let folderReady = $derived(path.trim() === '' || !!folder)
+  let canSend = $derived(folderReady && !!message.trim() && !busy && !noModel)
+  let tierLabel = $derived(tier === chatTier || !tier ? $t.focusChat.sheet.engineDefault(tier || chatTier) : tier)
+
+  $effect(() => {
+    if (!folder && edit) edit = false
+  })
 
   onMount(() => {
+    void tick().then(() => messageEl?.focus())
     void listRecentSessionFolders().then((list) => { recent = list }).catch(() => { recent = [] })
     void listAgentRuntimeSubagents()
       .then((resp) => {
@@ -129,17 +140,18 @@
   })
 
   function onMessageKeydown(e: KeyboardEvent) {
-    if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey)) return
+    // Enter sends, as in the chat itself; Shift+Enter is a new line.
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return
     e.preventDefault()
     if (canSend) void send()
   }
 
   async function send() {
-    if (!canSend || !folder) return
+    if (!canSend) return
     busy = true
     error = ''
     try {
-      const created = await api.create({ cwd: folder.path, tier: createTier(tier, chatTier), edit, message: message.trim() })
+      const created = await api.create({ cwd: folder?.path ?? '', tier: createTier(tier, chatTier), edit: !!folder && edit, message: message.trim() })
       onCreated(created.session_id)
     } catch (err) {
       error = $t.focusChat.sheet.failed(err instanceof Error ? err.message : String(err))
@@ -157,50 +169,59 @@
     <button type="button" class="btn btn-ghost btn-sm" onclick={onCancel} data-testid="focus-new-chat-close">{$t.focusChat.sheet.close}</button>
   </header>
 
-  {#if recent.length > 0}
-    <div class="recent">
-      {#each recent as item (item.path)}
-        <button type="button" class="folder" class:selected={folder?.path === item.path} title={item.path} onclick={() => pick(item)} data-testid="focus-new-chat-recent">
-          <span class="mono" data-content>{shortCwdLabel(item.path)}</span>
-        </button>
-      {/each}
+  <div class="field">
+    <textarea id="focus-new-chat-message" rows="3" aria-label={$t.focusChat.sheet.message} bind:this={messageEl} bind:value={message} onkeydown={onMessageKeydown} placeholder={$t.focusChat.sheet.messagePlaceholder} data-testid="focus-new-chat-message"></textarea>
+  </div>
+
+  <button type="button" class="options-toggle" aria-expanded={optionsOpen} onclick={() => { optionsOpen = !optionsOpen }} data-testid="focus-new-chat-options">
+    <span aria-hidden="true">{optionsOpen ? '▾' : '▸'}</span>
+    <span class="mono" data-content>{folder ? shortCwdLabel(folder.path) : $t.focusChat.sheet.noFolder}</span>
+    <span>· {tierLabel} · {folder && edit ? $t.focusChat.askToEdit : $t.focusChat.readOnly}</span>
+  </button>
+
+  {#if optionsOpen}
+    <div class="options">
+      {#if recent.length > 0}
+        <div class="recent">
+          {#each recent as item (item.path)}
+            <button type="button" class="folder" class:selected={folder?.path === item.path} title={item.path} onclick={() => pick(item)} data-testid="focus-new-chat-recent">
+              <span class="mono" data-content>{shortCwdLabel(item.path)}</span>
+            </button>
+          {/each}
+        </div>
+      {/if}
+
+      <div class="field">
+        <label class="label" for="focus-new-chat-folder">{$t.focusChat.sheet.folder}</label>
+        <div class="folder-row">
+          <input id="focus-new-chat-folder" class="mono" type="text" bind:value={path} oninput={onPathInput} placeholder={$t.focusChat.sheet.folderPlaceholder} data-testid="focus-new-chat-folder" autocomplete="off" />
+          <button type="button" class="btn btn-ghost btn-sm" onclick={openBrowser}>{$t.focusChat.sheet.browse}</button>
+        </div>
+        <p class="status" class:error={check.state === 'error'} data-testid="focus-new-chat-folder-status">
+          {#if check.state === 'checking'}{$t.focusChat.sheet.checking}{:else if check.state === 'error'}{check.message}{/if}
+        </p>
+      </div>
+
+      {#if tiers.length > 1}
+        <div class="field">
+          <label class="label" for="focus-new-chat-tier">{$t.focusChat.sheet.engine}</label>
+          <select id="focus-new-chat-tier" bind:value={tier} data-testid="focus-new-chat-tier">
+            {#each tiers as option (option.name)}
+              <option value={option.name}>{option.name === chatTier ? $t.focusChat.sheet.engineDefault(option.name) : option.name}{option.provider_alias ? ` · ${option.provider_alias}` : ''}</option>
+            {/each}
+          </select>
+        </div>
+      {/if}
+
+      <div class="field">
+        <label class="check">
+          <input type="checkbox" bind:checked={edit} disabled={!folder} data-testid="focus-new-chat-edit" />
+          {$t.focusChat.sheet.edit}
+        </label>
+        <p class="status">{folder ? $t.focusChat.sheet.editHint : $t.focusChat.sheet.editNeedsFolder}</p>
+      </div>
     </div>
   {/if}
-
-  <div class="field">
-    <label class="label" for="focus-new-chat-folder">{$t.focusChat.sheet.folder}</label>
-    <div class="folder-row">
-      <input id="focus-new-chat-folder" class="mono" type="text" bind:value={path} oninput={onPathInput} placeholder={$t.focusChat.sheet.folderPlaceholder} data-testid="focus-new-chat-folder" autocomplete="off" />
-      <button type="button" class="btn btn-ghost btn-sm" onclick={openBrowser}>{$t.focusChat.sheet.browse}</button>
-    </div>
-    <p class="status" class:error={check.state === 'error'} data-testid="focus-new-chat-folder-status">
-      {#if check.state === 'checking'}{$t.focusChat.sheet.checking}{:else if check.state === 'error'}{check.message}{/if}
-    </p>
-  </div>
-
-  {#if tiers.length > 1}
-    <div class="field">
-      <label class="label" for="focus-new-chat-tier">{$t.focusChat.sheet.engine}</label>
-      <select id="focus-new-chat-tier" bind:value={tier} data-testid="focus-new-chat-tier">
-        {#each tiers as option (option.name)}
-          <option value={option.name}>{option.name === chatTier ? $t.focusChat.sheet.engineDefault(option.name) : option.name}{option.provider_alias ? ` · ${option.provider_alias}` : ''}</option>
-        {/each}
-      </select>
-    </div>
-  {/if}
-
-  <div class="field">
-    <label class="check">
-      <input type="checkbox" bind:checked={edit} data-testid="focus-new-chat-edit" />
-      {$t.focusChat.sheet.edit}
-    </label>
-    <p class="status">{$t.focusChat.sheet.editHint}</p>
-  </div>
-
-  <div class="field">
-    <label class="label" for="focus-new-chat-message">{$t.focusChat.sheet.message}</label>
-    <textarea id="focus-new-chat-message" rows="4" bind:this={messageEl} bind:value={message} onkeydown={onMessageKeydown} placeholder={$t.focusChat.sheet.messagePlaceholder} data-testid="focus-new-chat-message"></textarea>
-  </div>
 
   {#if noModel}
     <p class="status error" data-testid="focus-new-chat-no-model">{$t.focusChat.sheet.noModel}</p>
@@ -210,7 +231,6 @@
   {/if}
 
   <div class="foot">
-    <span class="status">{$t.focusChat.sheet.noSlot}</span>
     <button type="submit" class="btn btn-primary" disabled={!canSend} data-testid="focus-new-chat-send">{busy ? $t.focusChat.sheet.sending : $t.focusChat.sheet.send}</button>
   </div>
 </form>
@@ -249,6 +269,31 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
+  }
+
+  .options-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    align-self: flex-start;
+    padding: 0;
+    background: none;
+    border: none;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+
+  .options-toggle:hover {
+    color: var(--text-primary);
+  }
+
+  .options {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding-left: var(--space-4);
+    border-left: 1px solid var(--border-subtle);
   }
 
   .folder-row {
@@ -326,7 +371,7 @@
   .foot {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     gap: var(--space-3);
   }
 

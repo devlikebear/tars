@@ -47,7 +47,6 @@
       const answer = await api.folders(targetOf(d))
       if (readFor !== id) return
       folders = answer.folders.filter((x) => x.exists)
-      if (folders.length === 1) folder = folders[0].path
     } catch (err) {
       if (readFor === id) failure = chatFailureOf(err, isAPIError)
     } finally {
@@ -65,17 +64,13 @@
     if (sending || !desktop) return
     error = ''
     failure = ''
-    if (!folder) {
-      error = $t.phone.chats.folderRequired
-      return
-    }
     if (!message.trim()) {
       error = $t.phone.chats.messageRequired
       return
     }
     sending = true
     try {
-      const created = await focusChatsAPI(targetOf(desktop)).create({ cwd: folder, message: message.trim(), ...(edit ? { edit: true } : {}) })
+      const created = await focusChatsAPI(targetOf(desktop)).create({ cwd: folder, message: message.trim(), ...(folder && edit ? { edit: true } : {}) })
       message = ''
       onOpen(desktop.id, created.session_id)
     } catch (err) {
@@ -110,7 +105,10 @@
         {:else if folders}
           <fieldset>
             <legend>{$t.mobileApp.folderLabel}</legend>
-            {#if folders.length === 0}<p class="hint" data-testid="phone-chat-nofolder">{$t.mobileApp.noFolders}</p>{/if}
+            <label class="choice">
+              <input type="radio" name="chat-folder" aria-labelledby="phone-chat-folder-none-name" checked={folder === ''} onchange={() => { folder = ''; edit = false }} data-testid="phone-chat-folder-none" />
+              <span class="folder"><strong id="phone-chat-folder-none-name">{$t.phone.chats.noFolder}</strong></span>
+            </label>
             {#each folders as f, i (f.path)}
               <label class="choice">
                 <input type="radio" name="chat-folder" aria-labelledby="phone-chat-folder-{i}-name" checked={folder === f.path} onchange={() => (folder = f.path)} data-testid="phone-chat-folder" />
@@ -124,7 +122,7 @@
         {/if}
 
         <label class="choice">
-          <input type="checkbox" bind:checked={edit} aria-labelledby="phone-chat-edit-name" data-testid="phone-chat-edit" />
+          <input type="checkbox" bind:checked={edit} disabled={!folder} aria-labelledby="phone-chat-edit-name" data-testid="phone-chat-edit" />
           <span class="folder">
             <strong id="phone-chat-edit-name">{$t.phone.chats.edit}</strong>
             <small>{$t.phone.chats.editHint}</small>

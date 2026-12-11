@@ -2,13 +2,14 @@
   // "Make a task" on the phone (docs/plans/focus-chat W4 on the phone): the
   // task the chat drafted, in a sheet — the goal, the background folded, the
   // kind of work and, on a desk that takes it (D10), "Finish by itself". It
-  // starts in the chat's own folder, which must be registered for phones.
+  // starts in the chat's own folder, which must be registered for phones;
+  // a chat started in no folder picks one of those here.
   // Nothing starts until the person presses Start.
   import { t } from '../i18n'
   import { templateText } from '../lib/focus'
   import { APIRequestError } from '../lib/api/client'
   import type { FocusTaskDraft } from '../lib/api/focusChats'
-  import { createTask, newTaskRequest, type TaskAPI } from '../lib/mobile/taskApi'
+  import { createTask, newTaskRequest, type RegisteredFolder, type TaskAPI } from '../lib/mobile/taskApi'
   import { chatFailureOf, type ChatFailure } from '../lib/mobile/phoneChats'
   import { targetOf, type PairedDesktop } from '../lib/mobile/desktops'
   import type { FocusTemplate } from '../lib/types'
@@ -36,6 +37,9 @@
   let deskGoalMode = $state(false)
   let goalMode = $state(true)
   let folderOpen = $state<boolean | null>(null)
+  let choices = $state<RegisteredFolder[]>([])
+  // svelte-ignore state_referenced_locally
+  let folder = $state(cwd)
   let sending = $state(false)
   let failure = $state<ChatFailure | ''>('')
 
@@ -45,7 +49,9 @@
     const target = targetOf(desktop)
     try {
       const [f, tpl] = await Promise.all([api.folders(target), api.templates(target).catch(() => [] as FocusTemplate[])])
-      folderOpen = f.folders.some((x) => x.exists && x.path === cwd)
+      choices = f.folders.filter((x) => x.exists)
+      folderOpen = cwd ? choices.some((x) => x.path === cwd) : choices.length > 0
+      if (!cwd && choices.length === 1) folder = choices[0].path
       deskGoalMode = f.goalMode
       templates = tpl
     } catch (err) {
@@ -60,11 +66,11 @@
 
   async function start(event: SubmitEvent) {
     event.preventDefault()
-    if (sending || !folderOpen || !goal.trim()) return
+    if (sending || !folderOpen || !folder || !goal.trim()) return
     sending = true
     failure = ''
     try {
-      const request = newTaskRequest(goal, [cwd], template, deskGoalMode && goalMode)
+      const request = newTaskRequest(goal, [folder], template, deskGoalMode && goalMode)
       request.from_chat = chatID
       if (background.trim()) request.from_chat_background = background.trim()
       const created = await createTask(api, targetOf(desktop), request)
@@ -93,6 +99,17 @@
       <p class="hint">{$t.phone.chats.task.backgroundHint}</p>
       <textarea rows="4" maxlength="2000" bind:value={background} aria-label={$t.phone.chats.task.background} disabled={sending} data-testid="phone-chat-task-background"></textarea>
     </details>
+    {#if !cwd && choices.length > 0}
+      <label class="field">
+        <span>{$t.phone.chats.task.folder}</span>
+        <select bind:value={folder} disabled={sending} data-testid="phone-chat-task-folder">
+          {#if choices.length > 1}<option value="" disabled>{$t.phone.chats.task.pickFolder}</option>{/if}
+          {#each choices as f (f.path)}
+            <option value={f.path}>{f.name}</option>
+          {/each}
+        </select>
+      </label>
+    {/if}
     {#if templates.length > 0}
       <label class="field">
         <span>{$t.phone.chats.task.template}</span>
@@ -118,7 +135,7 @@
     {/if}
     <div class="actions">
       <button type="button" class="btn btn-ghost" onclick={onCancel} disabled={sending} data-testid="phone-chat-task-cancel">{$t.phone.chats.task.cancel}</button>
-      <button type="submit" class="btn btn-primary" disabled={sending || !folderOpen || !goal.trim()} data-testid="phone-chat-task-start">
+      <button type="submit" class="btn btn-primary" disabled={sending || !folderOpen || !folder || !goal.trim()} data-testid="phone-chat-task-start">
         {sending ? $t.phone.chats.task.starting : $t.phone.chats.task.start}
       </button>
     </div>

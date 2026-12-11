@@ -660,3 +660,15 @@ test('a message the desk does not take stays on the phone until sent again', asy
   await again.dropUnsent()
   assert.equal(await storage.get(`chat-unsent:${d.desktop.id}:${created.session_id}`), null)
 })
+
+// A quick question needs no folder: such a chat only reads, and editing it
+// is refused until there is a folder.
+test('a focus chat with no folder on the demo desk', async () => {
+  const d = desk()
+  const chats = focusChatsAPI(d.target)
+  await assert.rejects(chats.create({ cwd: '', message: 'hi', edit: true }), /needs a folder/)
+  const created = await chats.create({ cwd: '', message: 'What is the weather like?' })
+  assert.equal(created.chat.cwd, '')
+  assert.equal(created.chat.edit, false)
+  await assert.rejects(chats.patch(created.session_id, { edit: true }), /needs a folder/)
+})

@@ -209,7 +209,7 @@
                 <span class="task-goal" data-content>{chat.last_message || $t.focusChat.noMessage}</span>
               </span>
               <span class="task-facts">
-                <span class="badge badge-default mono" title={chat.cwd} data-content>{badges.folder}</span>
+                {#if badges.folder}<span class="badge badge-default mono" title={chat.cwd} data-content>{badges.folder}</span>{/if}
                 <span class="badge badge-default" data-testid="focus-chat-permission">{badges.edit ? $t.focusChat.askToEdit : $t.focusChat.readOnly}</span>
                 {#if badges.engine}<span class="badge badge-accent mono" data-testid="focus-chat-engine">{badges.engine}</span>{/if}
                 {#if badges.tasks > 0}<span class="badge badge-default">{$t.focusChat.tasks(badges.tasks)}</span>{/if}

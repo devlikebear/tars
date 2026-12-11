@@ -2,6 +2,7 @@ package tarsserver
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
@@ -387,4 +388,49 @@ func TestFocusChatSendAfterClose(t *testing.T) {
 	d.sendChat("s", "hi", serverauth.RoleAdmin, true)
 	<-done
 	d.Close(context.Background())
+}
+
+// A plain question needs no folder: the chat starts in no folder and only
+// reads; asking it to edit files with no folder is refused.
+func TestFocusChatWithoutAFolder(t *testing.T) {
+	cf := newFocusChatFixture(t)
+	if rec := focusRequest(t, cf.h, http.MethodPost, "/v1/focus/chats", `{"edit":true,"message":"hi"}`, true); rec.Code != http.StatusBadRequest {
+		t.Fatalf("edit with no folder = %d", rec.Code)
+	}
+	cases := []struct {
+		who  string
+		send func() (int, string)
+	}{
+		{"desk", func() (int, string) {
+			rec := focusRequest(t, cf.h, http.MethodPost, "/v1/focus/chats", `{"message":"what's the weather?"}`, true)
+			return rec.Code, rec.Body.String()
+		}},
+		{"phone", func() (int, string) {
+			rec := phoneRequest(t, cf.h, http.MethodPost, "/v1/focus/chats", `{"cwd":"  ","message":"what's the weather?"}`)
+			return rec.Code, rec.Body.String()
+		}},
+	}
+	for _, tc := range cases {
+		code, body := tc.send()
+		if code != http.StatusCreated {
+			t.Fatalf("%s create with no folder = %d %s", tc.who, code, body)
+		}
+		var created struct {
+			SessionID string        `json:"session_id"`
+			Chat      focusChatView `json:"chat"`
+		}
+		if err := json.Unmarshal([]byte(body), &created); err != nil {
+			t.Fatal(err)
+		}
+		if created.Chat.Cwd != "" || created.Chat.PermissionMode != chatPermissionModePlan || created.Chat.Edit {
+			t.Fatalf("%s chat with no folder = %+v", tc.who, created.Chat)
+		}
+		cf.waitReply(t, created.SessionID)
+		if rec := focusRequest(t, cf.h, http.MethodPatch, "/v1/focus/chats/"+created.SessionID, `{"edit":true}`, true); rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s: edit on a chat with no folder = %d", tc.who, rec.Code)
+		}
+	}
+	if chats := cf.list(t, ""); len(chats) != 2 {
+		t.Fatalf("chats = %+v", chats)
+	}
 }
