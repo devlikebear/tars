@@ -146,6 +146,17 @@ type focusChatView struct {
 	ArchivedAt     *time.Time       `json:"archived_at,omitempty"`
 }
 
+// chosenFolder is the folder the chat was started in, or "" for a chat
+// started in no folder (its session's own artifacts folder is not one the
+// person chose).
+func (a *focusChatAPI) chosenFolder(sess session.Session) string {
+	cwd := sessionSourceFolder(sess)
+	if sess.Worktree == nil && sessionArtifactFolder(a.sessions, sess, cwd) {
+		return ""
+	}
+	return cwd
+}
+
 func (a *focusChatAPI) view(sess session.Session, rec focuschat.Chat) focusChatView {
 	messages, err := session.ReadMessages(a.sessions.TranscriptPath(sess.ID))
 	if err != nil {
@@ -157,10 +168,11 @@ func (a *focusChatAPI) view(sess session.Session, rec focuschat.Chat) focusChatV
 		tasks = []focuschat.Task{}
 	}
 	mode := strings.TrimSpace(sess.PermissionMode)
+	cwd := a.chosenFolder(sess)
 	return focusChatView{
 		SessionID:      sess.ID,
 		Title:          sess.Title,
-		Cwd:            sessionSourceFolder(sess),
+		Cwd:            cwd,
 		Tier:           sess.TierPin,
 		PermissionMode: mode,
 		Edit:           mode == chatPermissionModeManual,
@@ -227,6 +239,14 @@ func (a *focusChatAPI) create(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "message is required"})
 		return
 	}
+	// A chat may start in no folder at all — a plain question needs none.
+	// Such a chat only reads: with no folder there is nothing for "may edit
+	// files" to mean.
+	noFolder := strings.TrimSpace(req.Cwd) == ""
+	if noFolder && req.Edit {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "editing files needs a folder"})
+		return
+	}
 	rec := focuschat.Chat{CreatedBy: focuschat.CreatedByDesk}
 	switch serverauth.RoleFromRequest(r) {
 	case serverauth.RoleAdmin:
@@ -240,9 +260,11 @@ func (a *focusChatAPI) create(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "a paired device cannot pin a session's tier"})
 			return
 		}
-		if status, msg := checkDeviceCreate(focusDeviceStore(a.sessions), focusCreateRequest{Cwd: req.Cwd}); status != 0 {
-			writeJSON(w, status, map[string]string{"error": msg})
-			return
+		if !noFolder {
+			if status, msg := checkDeviceCreate(focusDeviceStore(a.sessions), focusCreateRequest{Cwd: req.Cwd}); status != 0 {
+				writeJSON(w, status, map[string]string{"error": msg})
+				return
+			}
 		}
 		rec = focuschat.Chat{CreatedBy: focuschat.CreatedByPhone, DeviceID: serverauth.DeviceIDFromRequest(r)}
 	default:
@@ -260,7 +282,12 @@ func (a *focusChatAPI) create(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, status, map[string]string{"error": err.Error()})
 		return
 	}
-	sess, _, err := a.worktrees.createIn(r.Context(), newSessionRequest{Title: focusTitleFromGoal(message), Cwd: req.Cwd})
+	var sess session.Session
+	if noFolder {
+		sess, err = a.sessions.Create(focusTitleFromGoal(message))
+	} else {
+		sess, _, err = a.worktrees.createIn(r.Context(), newSessionRequest{Title: focusTitleFromGoal(message), Cwd: req.Cwd})
+	}
 	if err != nil {
 		writeJSON(w, folderErrorStatus(err), map[string]string{"error": err.Error()})
 		return
@@ -358,6 +385,10 @@ func (a *focusChatAPI) patch(w http.ResponseWriter, r *http.Request) {
 	}
 	sess, rec, ok := a.load(w, r.PathValue("id"))
 	if !ok {
+		return
+	}
+	if req.Edit != nil && *req.Edit && a.chosenFolder(sess) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "editing files needs a folder"})
 		return
 	}
 	if req.Title != nil {

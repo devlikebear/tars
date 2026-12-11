@@ -3,7 +3,7 @@
 // content and never go through here.
 export const focusChatEn = {
   newChat: 'New chat',
-  newChatTitle: 'Ask an engine about a folder (C)',
+  newChatTitle: 'Ask a quick question (C)',
   group: 'Chats',
   unread: (n: number) => `${n} new`,
   unreadDot: 'New reply',
@@ -17,6 +17,8 @@ export const focusChatEn = {
     title: 'New chat',
     close: 'Close',
     folder: 'Folder',
+    noFolder: 'No folder',
+    editNeedsFolder: 'Pick a folder to let it change files.',
     folderPlaceholder: '~/path/to/folder',
     browse: 'Browse…',
     checking: 'Checking…',
@@ -28,7 +30,6 @@ export const focusChatEn = {
     editHint: 'Off: it only reads and answers. On: it asks before each edit or command.',
     message: 'First message',
     messagePlaceholder: 'What do you want to ask?',
-    noSlot: 'A chat does not take a running slot.',
     send: 'Send',
     sending: 'Sending…',
     noModel: 'No engine is set up on this computer yet, so a chat cannot start.',
@@ -92,7 +93,7 @@ export type FocusChatTranslations = typeof focusChatEn
 
 export const focusChatKo: FocusChatTranslations = {
   newChat: '새 대화',
-  newChatTitle: '폴더를 두고 엔진에게 묻기 (C)',
+  newChatTitle: '가볍게 묻기 (C)',
   group: '대화',
   unread: (n: number) => `새로 ${n}`,
   unreadDot: '새 답',
@@ -106,6 +107,8 @@ export const focusChatKo: FocusChatTranslations = {
     title: '새 대화',
     close: '닫기',
     folder: '폴더',
+    noFolder: '폴더 없음',
+    editNeedsFolder: '파일을 고치게 하려면 폴더를 고르세요.',
     folderPlaceholder: '~/폴더/경로',
     browse: '찾아보기…',
     checking: '확인 중…',
@@ -117,7 +120,6 @@ export const focusChatKo: FocusChatTranslations = {
     editHint: '끄면 읽기 전용이에요. 켜면 고치거나 명령을 돌릴 때마다 물어요.',
     message: '첫 메시지',
     messagePlaceholder: '무엇을 물어볼까요?',
-    noSlot: '대화는 실행 자리를 쓰지 않아요.',
     send: '보내기',
     sending: '보내는 중…',
     noModel: '이 컴퓨터에 아직 엔진이 설정되지 않아 대화를 시작할 수 없어요.',

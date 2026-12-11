@@ -880,11 +880,14 @@ export function createDemoDesk(options: { now?: () => number; turnMs?: number } 
     if (String(body.tier ?? '').trim()) throw new Refused(403, 'a paired device cannot pin a session\'s tier')
     const message = String(body.message ?? '').trim()
     if (!message) throw new Refused(400, 'message is required')
-    const folder = folders.find((f) => f.path === body.cwd)
-    if (!folder) throw new Refused(403, 'folder is not registered for phones')
+    // No folder is fine for a plain question; such a chat only reads.
+    const cwd = String(body.cwd ?? '').trim()
+    if (!cwd && body.edit) throw new Refused(400, 'editing files needs a folder')
+    const folder = cwd ? folders.find((f) => f.path === cwd) : undefined
+    if (cwd && !folder) throw new Refused(403, 'folder is not registered for phones')
     focusChatsCreated++
     const title = message.length > 60 ? `${message.slice(0, 59)}…` : message
-    const c = addFocusChat(`demo-focus-chat-new-${focusChatsCreated}`, title, folder.path, 'phone')
+    const c = addFocusChat(`demo-focus-chat-new-${focusChatsCreated}`, title, folder?.path ?? '', 'phone')
     c.chat.device_id = 'demo-phone'
     if (body.edit) Object.assign(c.chat, { permission_mode: 'manual', edit: true })
     startThreadTurn(c.thread, message)
@@ -897,6 +900,7 @@ export function createDemoDesk(options: { now?: () => number; turnMs?: number } 
       if (!title) throw new Refused(400, 'title is empty')
       c.chat.title = title
     }
+    if (body.edit === true && !c.chat.cwd) throw new Refused(400, 'editing files needs a folder')
     if (typeof body.edit === 'boolean') Object.assign(c.chat, { permission_mode: body.edit ? 'manual' : 'plan', edit: body.edit })
     if (typeof body.archived === 'boolean') {
       c.chat.archived = body.archived

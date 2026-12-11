@@ -345,7 +345,7 @@
 
   {#if chat}
     <div class="chat-facts">
-      <span class="badge badge-default mono" title={chat.cwd} data-content>{folderName(chat.cwd)}</span>
+      {#if chat.cwd}<span class="badge badge-default mono" title={chat.cwd} data-content>{folderName(chat.cwd)}</span>{/if}
       {#if chat.tier}<span class="badge badge-default mono" data-testid="focus-chat-tier">{chat.tier}</span>{/if}
       <label class="perm">
         <span class="sr-only">{$t.focusChat.screen.permission}</span>
@@ -356,7 +356,7 @@
           title={chat.edit ? $t.focusChat.screen.askToEditHint : $t.focusChat.screen.readOnlyHint}
         >
           <option value="read">{$t.focusChat.readOnly}</option>
-          <option value="edit">{$t.focusChat.askToEdit}</option>
+          <option value="edit" disabled={!chat.cwd}>{$t.focusChat.askToEdit}</option>
           <option value="auto" disabled title={$t.focusChat.screen.autoHint}>{$t.focusChat.screen.auto}</option>
         </select>
       </label>

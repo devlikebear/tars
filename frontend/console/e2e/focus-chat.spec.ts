@@ -24,10 +24,13 @@ test('a focus chat: new chat, reply, edits with a permission card, unread on the
   await page.goto('/console/focus')
   await expect(page.getByTestId('focus-home')).toBeVisible()
 
-  // C opens the sheet; the folder and the first message start it.
+  // C opens the sheet with the message box focused; the folder sits
+  // under the folded options line.
   await page.keyboard.press('c')
   await expect(page.getByTestId('focus-new-chat')).toBeVisible()
+  await expect(page.getByTestId('focus-new-chat-message')).toBeFocused()
   await expect(page.getByTestId('focus-new-chat-send')).toBeDisabled()
+  await page.getByTestId('focus-new-chat-options').click()
   await page.getByTestId('focus-new-chat-folder').fill(dir)
   await page.getByTestId('focus-new-chat-message').fill('Why does pulse warn twice?')
   await expect(page.getByTestId('focus-new-chat-send')).toBeEnabled()
@@ -85,6 +88,7 @@ async function newChat(page: import('@playwright/test').Page, dir: string, messa
   await page.goto('/console/focus')
   await expect(page.getByTestId('focus-home')).toBeVisible()
   await page.keyboard.press('c')
+  await page.getByTestId('focus-new-chat-options').click()
   await page.getByTestId('focus-new-chat-folder').fill(dir)
   await page.getByTestId('focus-new-chat-message').fill(message)
   await expect(page.getByTestId('focus-new-chat-send')).toBeEnabled()
@@ -154,4 +158,20 @@ test('with every screen shown, a chat address of a focus chat opens the chat scr
   await page.goto(`/console/chat/${encodeURIComponent(sessionId)}`)
   await expect(page).toHaveURL(new RegExp(`/console/focus/chat/${encodeURIComponent(sessionId)}$`))
   await expect(page.getByTestId('focus-chat-title')).toContainText('Where is the nightly log?')
+})
+
+test('a quick question needs no folder: type, press Enter, read the answer', async ({ page }) => {
+  await page.goto('/console/focus')
+  await expect(page.getByTestId('focus-home')).toBeVisible()
+  await page.keyboard.press('c')
+  const box = page.getByTestId('focus-new-chat-message')
+  await expect(box).toBeFocused()
+  await box.fill('What is the weather like today?')
+  await expect(page.getByTestId('focus-new-chat-send')).toBeEnabled()
+  await box.press('Enter')
+  await expect(page).toHaveURL(/\/console\/focus\/chat\/[^/]+$/)
+  await expect(page.getByTestId('focus-chat-assistant').last()).toContainText('Echo:')
+  // No folder: it only reads, and editing cannot be turned on.
+  await expect(page.getByTestId('focus-chat-permission-menu')).toHaveValue('read')
+  await expect(page.getByTestId('focus-chat-permission-menu').locator('option[value="edit"]')).toHaveJSProperty('disabled', true)
 })

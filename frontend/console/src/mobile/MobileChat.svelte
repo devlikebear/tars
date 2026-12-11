@@ -212,7 +212,7 @@
     {:else}
       <div class="title">
         <strong data-content data-testid="phone-chat-title">{chat.chat?.title ?? ''}</strong>
-        <small>{$t.phone.chats.on(desktop.name)}{#if chat.chat} · {folderName(chat.chat.cwd)} · {chat.chat.edit ? $t.phone.chats.askToEdit : $t.phone.chats.readOnly}{/if}</small>
+        <small>{$t.phone.chats.on(desktop.name)}{#if chat.chat}{#if chat.chat.cwd} · {folderName(chat.chat.cwd)}{/if} · {chat.chat.edit ? $t.phone.chats.askToEdit : $t.phone.chats.readOnly}{/if}</small>
       </div>
       <button type="button" class="btn btn-ghost btn-sm menu" aria-label={$t.phone.chats.menu} aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)} disabled={!chat.chat} data-testid="phone-chat-menu">⋯</button>
     {/if}
@@ -224,7 +224,7 @@
       {#if chat.chat.edit}
         <button type="button" role="menuitem" onclick={() => void setEdit(false)} data-testid="phone-chat-read-only">{$t.phone.chats.readOnly}</button>
       {:else}
-        <button type="button" role="menuitem" onclick={() => void setEdit(true)} data-testid="phone-chat-ask-to-edit">{$t.phone.chats.askToEdit}</button>
+        <button type="button" role="menuitem" disabled={!chat.chat?.cwd} onclick={() => void setEdit(true)} data-testid="phone-chat-ask-to-edit">{$t.phone.chats.askToEdit}</button>
       {/if}
       <button type="button" role="menuitem" onclick={startRename} data-testid="phone-chat-rename">{$t.phone.chats.rename}</button>
       <button type="button" role="menuitem" onclick={() => void setArchived(!chat.chat?.archived)} data-testid="phone-chat-archive">{chat.chat.archived ? $t.phone.chats.unarchive : $t.phone.chats.archive}</button>
