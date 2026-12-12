@@ -127,3 +127,64 @@ func TestToolBridgeOwnLeavesOutRenamedMCPTools(t *testing.T) {
 		t.Fatalf("own = %v", bridge.own)
 	}
 }
+
+// Every read action in the table goes through a plan-mode focus chat's
+// server-sent turn without a queue entry; every other action of the same
+// tools, and an action no tool has, is still asked about.
+func TestFocusChatPlanModeReadActionsTable(t *testing.T) {
+	reads := map[string][]string{
+		"memory":    {"search", "get"},
+		"cron":      {"list", "get", "runs"},
+		"tasks":     {"plan_get", "list"},
+		"workspace": {"list", "get"},
+		"session":   {"status", "agents"},
+	}
+	writes := map[string][]string{
+		"memory":    {"save"},
+		"cron":      {"create", "update", "delete", "run"},
+		"tasks":     {"plan_set", "contract_update", "contract_approve", "add", "update", "remove", "evidence_add", "evidence_remove", "clear", "plan_propose", "plan_approve", "plan_pause", "plan_resume", "plan_abort"},
+		"workspace": {"set"},
+		"session":   {"send", "spawn", "runs", "list", "history"},
+	}
+	f := newUnattendedFixture(t, chatPermissionModePlan)
+	deps := bridgeTestDeps(t)
+	state := bridgeTestState("claude-code-cli", "memory", "cron", "tasks", "workspace", "session")
+	bridge := openChatToolBridge(context.Background(), deps, state, state.injectedSchemas, nil)
+	defer bridge.close()
+	runOptions := agent.RunOptions{ClaudeCodeMCPServers: bridge.servers}
+	f.perms.focusOptions(f.session, f.dir, focusChatSource).apply(&runOptions)
+	bridge.allowReadOnlyCalls(&runOptions)
+	handler := runOptions.ClaudeCodePermissionHandler
+	call := func(name, action string) llm.ClaudeCodePermissionRequest {
+		return llm.ClaudeCodePermissionRequest{ToolName: "mcp__tars__" + name, Input: json.RawMessage(`{"action":"` + action + `"}`)}
+	}
+
+	for name, actions := range reads {
+		for _, action := range actions {
+			if d, err := handler(context.Background(), call(name, action)); err != nil || !d.Allow {
+				t.Fatalf("%s %s: %+v %v", name, action, d, err)
+			}
+		}
+	}
+	if n := len(mustApprovals(t, f)); n != 0 {
+		t.Fatalf("a read call was queued: %d approvals", n)
+	}
+
+	asked := func(req llm.ClaudeCodePermissionRequest) {
+		t.Helper()
+		before := len(mustApprovals(t, f))
+		f.answerNext(t, false)
+		if d, err := handler(context.Background(), req); err != nil || d.Allow {
+			t.Fatalf("%s %s: %+v %v", req.ToolName, req.Input, d, err)
+		}
+		if after := len(mustApprovals(t, f)); after != before+1 {
+			t.Fatalf("%s %s was not asked about", req.ToolName, req.Input)
+		}
+	}
+	for name, actions := range writes {
+		for _, action := range actions {
+			asked(call(name, action))
+		}
+	}
+	asked(call("cron", "export"))
+}

@@ -10,8 +10,26 @@ import (
 // be marked read-only as a whole (RecoveryPolicyForTool keeps it unsafe); a
 // single call can, by its action. Only actions that change nothing belong
 // here.
+//
+// Each entry was checked against the tool's own dispatch code:
+//   - memory search/get: read the memory files and the index.
+//   - cron list/get/runs: read the jobs file and a job's run log (the store
+//     creates its empty folder if missing; no record is written).
+//   - tasks plan_get/list: read the session's tasks file.
+//   - workspace list/get: stat and read the system-prompt files.
+//   - session status/agents: in-memory values (the turn's session id and
+//     message count; the runtime's executor list).
+//
+// Left out on purpose: session list and history (session.Store.List and Get
+// rewrite the session index when they normalize a record and create the
+// session's artifact folder), and session runs (its own "action" also
+// cancels a run).
 var readOnlyActions = map[string]map[string]bool{
-	"memory": {"search": true, "get": true},
+	"memory":    {"search": true, "get": true},
+	"cron":      {"list": true, "get": true, "runs": true},
+	"tasks":     {"plan_get": true, "list": true},
+	"workspace": {"list": true, "get": true},
+	"session":   {"status": true, "agents": true},
 }
 
 // ReadOnlyActionCall reports whether a call of the tool named name with args
