@@ -12,7 +12,7 @@
   import { t } from '../../i18n'
   import { botRefusal, templateTeam } from '../../lib/focusBots'
   import { APIRequestError, addFocusQueue, checkSessionFolder, createFocusPipeline, listAgentRuntimeSubagents, listFocusTemplates, listRecentSessionFolders, type SessionFolder } from '../../lib/api'
-  import { autonomyRequest, FOCUS_AUTONOMY_LEVELS, defaultExecTier, defaultSecondOpinionTier, execTierChoices, secondOpinionTierChoices, stageLabel, templateText, type ExecTierChoice, type FocusAutonomy, type SecondOpinionTierChoice } from '../../lib/focus'
+  import { autonomyRequest, defaultVisualPlan, visualPlanAutonomy, FOCUS_AUTONOMY_LEVELS, FOCUS_VISUAL_PLANS, defaultExecTier, defaultSecondOpinionTier, execTierChoices, secondOpinionTierChoices, stageLabel, templateText, type ExecTierChoice, type FocusAutonomy, type FocusVisualPlan, type SecondOpinionTierChoice } from '../../lib/focus'
   import { shortCwdLabel } from '../../lib/sessionLabels'
   import { clipboardImageFiles, filesToAttachments } from '../../lib/chatAttachments'
   import { stashKickoffAttachments } from '../../lib/focusKickoff'
@@ -60,6 +60,13 @@
   // (focus-first-autonomy.md, A8): goal mode from the plan gate on, calling
   // the developer only for a critical stop.
   let autonomy = $state<FocusAutonomy>('auto')
+  // The visual plan is opt-in per task: the plan carries screen sketches
+  // or a diagram, shown at the plan gate. Its kind follows the template
+  // until the developer picks one; turning it on moves "run to the end"
+  // to "I approve the plan" (autonomyMoved), so the picture is seen first.
+  let visualPlan = $state(false)
+  let visualPlanPicked = $state<FocusVisualPlan | null>(null)
+  let autonomyMoved = $state(false)
   // End-to-end goals (computer_use or @Browser) are opt-in per task.
   let e2e = $state(false)
   // Delegated web screen checks: on by default. The server turns them on only
@@ -188,6 +195,14 @@
       })
   })
   let template = $derived(templates.find((item) => item.id === templateId) ?? null)
+  let visualPlanKind = $derived(visualPlanPicked ?? defaultVisualPlan(template))
+
+  function toggleVisualPlan() {
+    const next = visualPlanAutonomy(visualPlan, autonomy, autonomyMoved)
+    autonomy = next.level
+    autonomyMoved = next.moved
+  }
+
   // A template that names bots: its team, and images its first message
   // cannot take yet (they stay in the form).
   let team = $derived(template ? templateTeam(template, (id) => stageLabel({ template: template!.builtin ? template!.id : undefined, stages: template!.stages }, id, $t.focus), $t.focus.bots) : [])
@@ -408,6 +423,7 @@
         // the task from that one, not from the template shown here.
         ...(template ? { template: template.id } : {}),
         ...autonomyRequest(autonomy),
+        ...(visualPlan ? { visual_plan: visualPlanKind } : {}),
         ...(e2e ? { e2e: true } : screenChecks ? { e2e: 'auto' as const } : {}),
         ...(secondOpinion && secondOpinionChoice ? { second_opinion: { tier: secondOpinionChoice.name } } : {}),
         ...(harnessProposal ? { harness_proposal: true } : {}),
@@ -576,11 +592,34 @@
     <span class="label">{$t.focus.newTask.autonomy.label}</span>
     {#each FOCUS_AUTONOMY_LEVELS as level (level)}
       <label class="check">
-        <input type="radio" name="focus-new-autonomy" value={level} bind:group={autonomy} data-testid={`focus-new-autonomy-${level}`} />
+        <input type="radio" name="focus-new-autonomy" value={level} bind:group={autonomy} onchange={() => { autonomyMoved = false }} data-testid={`focus-new-autonomy-${level}`} />
         {$t.focus.newTask.autonomy[level]}
       </label>
     {/each}
     <p class="status" data-testid="focus-new-autonomy-hint">{$t.focus.newTask.autonomy.hint[autonomy]}</p>
+  </div>
+
+  <div class="field">
+    <label class="check">
+      <input type="checkbox" bind:checked={visualPlan} onchange={toggleVisualPlan} data-testid="focus-new-visual-plan" />
+      {$t.focus.newTask.visualPlan}
+    </label>
+    {#if visualPlan}
+      <div class="sub" role="radiogroup" aria-label={$t.focus.newTask.visualPlan}>
+        {#each FOCUS_VISUAL_PLANS as kind (kind)}
+          <label class="check">
+            <input type="radio" name="focus-new-visual-plan-kind" value={kind} checked={visualPlanKind === kind} onchange={() => { visualPlanPicked = kind }} data-testid={`focus-new-visual-plan-${kind}`} />
+            {$t.focus.newTask.visualPlanKind[kind]}
+          </label>
+        {/each}
+      </div>
+      <p class="status" data-testid="focus-new-visual-plan-hint">{$t.focus.newTask.visualPlanHint}</p>
+      {#if autonomyMoved}
+        <p class="status" data-testid="focus-new-visual-plan-moved">{$t.focus.newTask.visualPlanMoved}</p>
+      {:else if autonomy === 'auto'}
+        <p class="status warn" data-testid="focus-new-visual-plan-auto">{$t.focus.newTask.visualPlanAuto}</p>
+      {/if}
+    {/if}
   </div>
 
   <div class="field">
@@ -917,6 +956,13 @@
   .image-remove:hover {
     color: var(--error);
     border-color: var(--error);
+  }
+
+  .sub {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    padding-left: var(--space-5);
   }
 
   .check {

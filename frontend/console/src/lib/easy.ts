@@ -309,16 +309,23 @@ function isPartKind(kind: string): kind is EasyScreenPartKind {
   return (EASY_SCREEN_PARTS as readonly string[]).includes(kind)
 }
 
+// planScreens are a plan's screen sketches as EasySketch draws them: only
+// parts of the fixed vocabulary. Used by the blueprint and by a focus
+// plan's wireframe (the visual plan).
+export function planScreens(plan: Pick<FocusPlan, 'screens'>): EasyScreen[] {
+  return (plan.screens ?? []).map((s) => ({
+    name: s.name,
+    line: s.line ?? '',
+    parts: (s.parts ?? []).filter((p) => isPartKind(p.kind)).map((p) => ({ kind: p.kind as EasyScreenPartKind, text: p.text ?? '' })),
+  }))
+}
+
 function blueprintOf(plan: FocusPlan): EasyBlueprint {
   const words = (list: string[] | undefined) => (list ?? []).filter((w) => typeof w === 'string' && w.trim() !== '')
   return {
     goal: plan.goal,
     tasks: (plan.tasks ?? []).map((t) => t.title),
-    screens: (plan.screens ?? []).map((s) => ({
-      name: s.name,
-      line: s.line ?? '',
-      parts: (s.parts ?? []).filter((p) => isPartKind(p.kind)).map((p) => ({ kind: p.kind as EasyScreenPartKind, text: p.text ?? '' })),
-    })),
+    screens: planScreens(plan),
     checks: (plan.checks ?? []).map((c) => c.label),
     saved: words(plan.saved),
     notNow: words(plan.not_now),

@@ -5,7 +5,10 @@
   // edited plan as `edits`.
   import { untrack } from 'svelte'
   import { t } from '../../i18n'
-  import { planEdits, stageLabel } from '../../lib/focus'
+  import { planDiagramMarkdown, planEdits, stageLabel } from '../../lib/focus'
+  import { planScreens } from '../../lib/easy'
+  import EasySketch from '../easy/EasySketch.svelte'
+  import MarkdownContent from '../MarkdownContent.svelte'
   import type { FocusPipeline, FocusPlan, FocusStageId } from '../../lib/types'
 
   interface Props {
@@ -27,6 +30,11 @@
 
   const devStages: FocusStageId[] = ['build', 'review', 'pr', 'pr_review', 'merge']
   let optionalStages = $derived(pipeline ? pipeline.stages.map((s) => s.id).filter((id) => id !== 'plan') : devStages)
+
+  // The visual plan, when the task asked for one: screen sketches, a
+  // Mermaid diagram, or (a wireframe of work with no screen) the diagram.
+  let screens = $derived(plan && pipeline?.visual_plan ? planScreens(plan) : [])
+  let diagram = $derived(pipeline?.visual_plan ? planDiagramMarkdown(plan) : '')
 
   let skipped = $state(new Set<string>())
   let verify = $state('')
@@ -83,6 +91,24 @@
         {/each}
       </ol>
     </section>
+
+    {#if screens.length > 0}
+      <section data-testid="focus-plan-wireframe">
+        <h4 class="label">{$t.focus.gate.wireframe}</h4>
+        <div class="plan-screens">
+          {#each screens as screen, i (i)}
+            <EasySketch {screen} />
+          {/each}
+        </div>
+      </section>
+    {/if}
+
+    {#if diagram}
+      <section data-testid="focus-plan-diagram">
+        <h4 class="label">{$t.focus.gate.diagram}</h4>
+        <div class="plan-diagram" data-content><MarkdownContent text={diagram} /></div>
+      </section>
+    {/if}
 
     <section>
       <h4 class="label">{$t.focus.gate.stages}</h4>
@@ -155,6 +181,24 @@
 
   h4 {
     margin: 0;
+  }
+
+  .plan-screens {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: var(--space-3);
+  }
+
+  .plan-diagram {
+    overflow-x: auto;
+  }
+
+  /* Mermaid marks node text with its own "label" class: keep the words
+     as the plan wrote them, not as the console's uppercase field label. */
+  .plan-diagram :global(svg .label) {
+    text-transform: none;
+    letter-spacing: normal;
+    font-family: inherit;
   }
 
   .plan-tasks {
