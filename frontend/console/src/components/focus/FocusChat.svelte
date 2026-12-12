@@ -24,6 +24,7 @@
   import type { FocusListItem } from '../../lib/types'
   import FocusNewTask from './FocusNewTask.svelte'
   import ChatApprovalCard from '../ChatApprovalCard.svelte'
+  import ChatUnattendedApprovals from '../ChatUnattendedApprovals.svelte'
   import MarkdownContent from '../MarkdownContent.svelte'
 
   interface Props {
@@ -418,6 +419,9 @@
       {/if}
     </div>
 
+    <!-- The first turn is sent by the server, so a tool call its mode asks
+         about waits in the ops queue, not on a card in the feed. -->
+    <ChatUnattendedApprovals {sessionId} title={$t.focusChat.screen.needsInput} />
     {#if busyNote}
       <p class="note" data-testid="focus-chat-busy">{$t.focusChat.screen.busy}</p>
     {/if}
