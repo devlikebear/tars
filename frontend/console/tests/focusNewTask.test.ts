@@ -79,3 +79,65 @@ test('createFocusPipeline sends second_opinion when the task opts in', async () 
   assert.deepEqual(bodies[0], { goal: 'g', cwd: '/repo', second_opinion: { tier: 'heavy' } })
   assert.equal(created.second_opinion_warning, 'same_model_as_chat')
 })
+
+import { changedOptions, optionsMustOpen, readOptionsOpen, writeOptionsOpen, NEW_TASK_OPTIONS_KEY, type NewTaskOptionsState } from '../src/lib/focusNewTaskOptions.ts'
+
+const untouched: NewTaskOptionsState = {
+  defaultTemplateId: 'dev',
+  templateId: 'dev',
+  autonomy: 'auto',
+  extraDirs: 0,
+  isolate: false,
+  visualPlan: false,
+  screenChecks: true,
+  e2e: false,
+  secondOpinion: false,
+  execTier: false,
+  harnessProposal: false,
+  verifyPromotion: false,
+}
+
+test('the options section stays folded while every option holds its default', () => {
+  assert.equal(changedOptions(untouched), 0)
+  assert.equal(optionsMustOpen(untouched, false), false)
+  // The server's default template is the default, not a change.
+  assert.equal(optionsMustOpen({ ...untouched, defaultTemplateId: 'dev-custom', templateId: 'dev-custom' }, false), false)
+})
+
+test('any option off its default, or a problem inside, opens the section', () => {
+  const changes: Array<Partial<NewTaskOptionsState>> = [
+    { templateId: 'writing' },
+    { autonomy: 'ask' },
+    { autonomy: 'plan' },
+    { extraDirs: 1 },
+    { isolate: true },
+    { visualPlan: true },
+    { screenChecks: false },
+    { e2e: true },
+    { secondOpinion: true },
+    { execTier: true },
+    { harnessProposal: true },
+    { verifyPromotion: true },
+  ]
+  for (const change of changes) {
+    assert.equal(changedOptions({ ...untouched, ...change }), 1, JSON.stringify(change))
+    assert.equal(optionsMustOpen({ ...untouched, ...change }, false), true, JSON.stringify(change))
+  }
+  assert.equal(changedOptions({ ...untouched, autonomy: 'ask', e2e: true }), 2)
+  assert.equal(optionsMustOpen(untouched, true), true)
+})
+
+test('the open/closed choice is remembered per browser and survives a broken storage', () => {
+  const store = new Map<string, string>()
+  const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) } }
+  assert.equal(readOptionsOpen(storage), false)
+  writeOptionsOpen(storage, true)
+  assert.equal(store.get(NEW_TASK_OPTIONS_KEY), 'open')
+  assert.equal(readOptionsOpen(storage), true)
+  writeOptionsOpen(storage, false)
+  assert.equal(readOptionsOpen(storage), false)
+  const broken = { getItem: () => { throw new Error('denied') }, setItem: () => { throw new Error('denied') } }
+  assert.equal(readOptionsOpen(broken), false)
+  writeOptionsOpen(broken, true)
+  assert.equal(readOptionsOpen(null), false)
+})

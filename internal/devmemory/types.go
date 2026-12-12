@@ -2,13 +2,14 @@
 // (Claude Code, Codex) for development memory
 // (docs/decisions/focus-first-autonomy.md §8).
 //
-// Phase 1 is the reading side only: it parses the logs from a saved byte
-// position into plain sessions, drops what TARS itself ran, keeps only the
-// repositories on the target list, and reduces and redacts what is left. It
-// calls no model, writes no notes and is off by default
-// (dev_memory.enabled). The only file it writes is the read positions in
-// <workspace>/_shared/dev-memory/cursors.json, and only on a real scan —
-// never a copy of a log.
+// Reading (phase 1) parses the logs from a saved byte position into plain
+// sessions, drops what TARS itself ran, keeps only the repositories on the
+// target list, and reduces and redacts what is left. Extraction (phase 2,
+// Run) sends each kept session once to a same-vendor model (PickModel) and
+// keeps only the notes Go can check against the sent text (Verify). It is
+// off by default (dev_memory.enabled). It writes read positions, notes,
+// counts and its own state under <workspace>/_shared/dev-memory — never a
+// copy of a log.
 package devmemory
 
 import "time"

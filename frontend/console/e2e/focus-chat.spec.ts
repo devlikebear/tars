@@ -12,6 +12,7 @@ import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
+import { openNewTaskOptions } from './focusNewTask'
 
 function seedFolder(): string {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'tars-e2e-focus-chat-')))
@@ -116,6 +117,7 @@ test('make a task from a focus chat: the draft fills the sheet, the task links b
   await expect(page.getByTestId('focus-chat-assistant').last()).toContainText('Task drafted: Drop the counter from the pulse fingerprint')
   await expect(page.getByTestId('focus-chat-log')).not.toContainText('focus-task-draft')
 
+  await openNewTaskOptions(page)
   await page.getByTestId('focus-new-autonomy-ask').check()
   await expect(page.getByTestId('focus-new-start')).toBeEnabled()
   await page.getByTestId('focus-new-start').click()

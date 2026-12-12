@@ -10,10 +10,10 @@ Where the console shows each field of `/console/config` (#1240). The schema
 |---|---|---|
 | basic | Most people touch it at least once; shown up front | 33 |
 | advanced | Inside a collapsed Advanced group | 98 |
-| file | Not in the console; YAML and `config/tars.config.example.yaml` only | 71 |
+| file | Not in the console; YAML and `config/tars.config.example.yaml` only | 72 |
 | remove | Nothing reads it or it was replaced; to be removed, hidden until then | 0 |
 
-Total: 202 fields in 19 sections.
+Total: 203 fields in 19 sections.
 
 `show_when` lists conditions on other fields; the field shows when any one holds
 and the field it names is itself shown.
@@ -77,11 +77,12 @@ and the field it names is itself shown.
 | `memory_embed_api_key` | `memory.embed.api_key` | basic | `memory.semantic.enabled` = true |  |
 | `memory_embed_model` | `memory.embed.model` | advanced | `memory.semantic.enabled` = true |  |
 | `memory_embed_dimensions` | `memory.embed.dimensions` | advanced | `memory.semantic.enabled` = true |  |
-| `dev_memory_enabled` | `dev_memory.enabled` | file |  | development memory only reads so far; set it in the config file |
-| `dev_memory_sources_claude_code` | `dev_memory.sources.claude_code` | file |  | development memory only reads so far; set it in the config file |
-| `dev_memory_sources_codex` | `dev_memory.sources.codex` | file |  | development memory only reads so far; set it in the config file |
-| `dev_memory_repos_json` | `dev_memory.repos` | file |  | development memory only reads so far; set it in the config file |
-| `dev_memory_backfill_days` | `dev_memory.backfill_days` | file |  | development memory only reads so far; set it in the config file |
+| `dev_memory_enabled` | `dev_memory.enabled` | file |  | development memory has no console screen yet; set it in the config file |
+| `dev_memory_sources_claude_code` | `dev_memory.sources.claude_code` | file |  | development memory has no console screen yet; set it in the config file |
+| `dev_memory_sources_codex` | `dev_memory.sources.codex` | file |  | development memory has no console screen yet; set it in the config file |
+| `dev_memory_repos_json` | `dev_memory.repos` | file |  | development memory has no console screen yet; set it in the config file |
+| `dev_memory_backfill_days` | `dev_memory.backfill_days` | file |  | development memory has no console screen yet; set it in the config file |
+| `dev_memory_daily_calls` | `dev_memory.daily_calls` | file |  | development memory has no console screen yet; set it in the config file |
 
 ## Usage
 

@@ -340,11 +340,17 @@ focus:
 dev_memory:
   # Development memory (docs/decisions/focus-first-autonomy.md §8): read your
   # own Claude Code and Codex session logs for the repositories TARS works
-  # on. Off by default. This release only reads and counts —
-  # `tars memory dev scan --dry-run` shows what would be read; nothing is
-  # sent to a model and no log text is copied into the workspace.
-  # Sessions TARS ran itself (`claude -p`, `codex exec`, session worktrees,
-  # temporary folders) are never read.
+  # on. Off by default. When on, the nightly reflection run (and
+  # `tars memory dev run --once`) sends each new session, reduced and
+  # redacted, once to the dev_memory role's model — only to a model of the
+  # vendor the session already went to (Claude Code → anthropic or
+  # claude-code-cli; Codex → openai-codex or openai with no custom base
+  # URL), else the chat tier, else the source is skipped. Only note
+  # candidates whose quote is really in the session are kept, under
+  # <workspace>/_shared/dev-memory/<repo>/notes.jsonl; no log text is
+  # copied into the workspace. `tars memory dev scan --dry-run` shows what
+  # would be read. Sessions TARS ran itself (`claude -p`, `codex exec`,
+  # session worktrees, temporary folders) are never read.
   enabled: false
   sources:
     # ~/.claude/projects (or $CLAUDE_CONFIG_DIR/projects)
@@ -358,6 +364,8 @@ dev_memory:
   # On the first read of a log, only sessions whose last entry is within
   # this many days are read.
   backfill_days: 14
+  # Most extraction calls a day; the rest waits for the next night.
+  daily_calls: 40
 
 companion:
   # Shows CASE, the always-floating Console companion: it badges and opens
