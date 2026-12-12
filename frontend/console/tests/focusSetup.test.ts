@@ -3,11 +3,15 @@ import test from 'node:test'
 
 import type { EasyReadiness } from '../src/lib/easy.ts'
 import {
+  CLAUDE_INSTALL,
   SETUP_KEYS,
+  claudeInstallCommand,
   ghInstallCommand,
   ghStateOf,
   restartForEngine,
+  serverOS,
   setSetupFlag,
+  setupShell,
   setupFlag,
   setupSteps,
   setupView,
@@ -74,10 +78,44 @@ test('gh is read from the readiness checks', () => {
   assert.equal(ghStateOf(undefined), 'unknown')
 })
 
-test('the gh install command fits the computer', () => {
-  assert.equal(ghInstallCommand('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'), 'brew install gh')
-  assert.equal(ghInstallCommand('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), 'winget install --id GitHub.cli')
-  assert.equal(ghInstallCommand('Mozilla/5.0 (X11; Linux x86_64)'), '')
+const macUA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'
+const winUA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
+
+test("the server's OS decides, not the browser's", () => {
+  // A Windows server shown in a browser on a Mac still gets Windows commands.
+  assert.equal(serverOS({ os: 'windows' }, macUA), 'windows')
+  assert.equal(serverOS({ os: 'darwin' }, winUA), 'darwin')
+  assert.equal(serverOS({ os: ' Linux ' }, winUA), 'linux')
+  // An OS this screen has no commands for: none, never a guess.
+  assert.equal(serverOS({ os: 'freebsd' }, winUA), '')
+  // A server too old to say: the browser is the fallback.
+  assert.equal(serverOS({}, winUA), 'windows')
+  assert.equal(serverOS(null, macUA), 'darwin')
+  assert.equal(serverOS(undefined, 'Mozilla/5.0 (X11; Linux x86_64)'), 'linux')
+  assert.equal(serverOS(null, ''), '')
+})
+
+test('commands and their shell fit the server', () => {
+  assert.equal(setupShell('windows'), 'powershell')
+  for (const os of ['darwin', 'linux', ''] as const) assert.equal(setupShell(os), 'terminal')
+  assert.equal(claudeInstallCommand('windows'), 'irm https://claude.ai/install.ps1 | iex')
+  assert.equal(claudeInstallCommand('darwin'), 'curl -fsSL https://claude.ai/install.sh | bash')
+  assert.equal(claudeInstallCommand('linux'), CLAUDE_INSTALL.terminal)
+  assert.equal(claudeInstallCommand(''), CLAUDE_INSTALL.terminal)
+  assert.equal(ghInstallCommand('darwin'), 'brew install gh')
+  assert.equal(ghInstallCommand('windows'), 'winget install --id GitHub.cli --source winget')
+  assert.equal(ghInstallCommand('linux'), '')
+  assert.equal(ghInstallCommand(''), '')
+})
+
+test('the setup strings name the shell', () => {
+  for (const strings of [focusEn, focusKo]) {
+    const s = strings.setup
+    assert.ok(s.install.body(s.shells.powershell).includes('PowerShell'))
+    assert.ok(s.install.body(s.shells.terminal).includes(s.shells.terminal))
+    assert.ok(s.signIn.bodyByHand(s.shells.powershell).includes('PowerShell'))
+    assert.ok(s.signIn.failed(s.shells.terminal).includes(s.shells.terminal))
+  }
 })
 
 test('restarting waits for a server that has its engine', async () => {

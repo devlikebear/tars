@@ -62,6 +62,13 @@ type TerminalWindow struct {
 	openPath string
 }
 
+// Ready is ErrSignInUnsupported everywhere but macOS, so readiness never
+// offers the button there and the screen shows the command to run by hand.
+// On Windows a window could be a new console (CREATE_NEW_CONSOLE) running
+// claude.exe with a rebuilt environment, but which variables Claude Code
+// needs there to find its sign-in, and what the window shows when it ends,
+// cannot be checked without a Windows computer, and a window that opens
+// and closes at once is worse than a line to paste into PowerShell.
 func (w TerminalWindow) Ready() error {
 	if w.GOOS != "darwin" {
 		return ErrSignInUnsupported
