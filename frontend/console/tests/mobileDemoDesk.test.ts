@@ -204,6 +204,33 @@ test('a focus task started on the desk drafts a plan and waits at its gate', asy
   assert.equal((await api.getSession(session_id)).current_dir, folders[0].path)
 })
 
+test('a task sent with a visual plan waits at its plan gate with the picture', async () => {
+  const d = desk()
+  const desk_ = await taskAPI.folders(d.target)
+  assert.equal(desk_.visualPlan, true)
+  const folder = desk_.folders[0].path
+
+  const wire = await createTask(taskAPI, d.target, newTaskRequest('Add CSV export', [folder], '', false, 'wireframe'))
+  let p = await d.api(wire.session_id).getPipeline(wire.session_id)
+  for (let i = 0; i < 20 && p.open_gate !== 'plan'; i++) {
+    d.pass()
+    p = await d.api(wire.session_id).getPipeline(wire.session_id)
+  }
+  assert.deepEqual([p.visual_plan, p.open_gate, p.plan?.screens?.length, p.plan?.diagram], ['wireframe', 'plan', 1, undefined])
+
+  const dia = await createTask(taskAPI, d.target, newTaskRequest('Write the release notes', [folder], '', false, 'diagram'))
+  p = await d.api(dia.session_id).getPipeline(dia.session_id)
+  for (let i = 0; i < 20 && p.open_gate !== 'plan'; i++) {
+    d.pass()
+    p = await d.api(dia.session_id).getPipeline(dia.session_id)
+  }
+  assert.equal(p.visual_plan, 'diagram')
+  assert.match(p.plan?.diagram ?? '', /^flowchart TD/)
+  assert.equal(p.plan?.screens, undefined)
+
+  await assert.rejects(taskAPI.create(d.target, { goal: 'g', cwd: folder, visual_plan: 'mockup' as never }), /visual_plan/)
+})
+
 test('a task sent from the phone in goal mode runs to the end without asking the phone (D10)', async () => {
   const d = desk()
   const desk_ = await taskAPI.folders(d.target)

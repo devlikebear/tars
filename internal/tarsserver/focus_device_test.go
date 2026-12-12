@@ -213,8 +213,9 @@ func TestFocusFoldersList(t *testing.T) {
 	h := newFocusPipelineHandler(f.store, f.c, nil, zerolog.Nop())
 
 	rec := focusRequestAs(t, h, http.MethodGet, "/v1/focus/folders", "", serverauth.RoleFocus)
-	// goal_mode tells the phone this desk takes goal mode from it (D10).
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"folders":[]`) || !strings.Contains(rec.Body.String(), `"goal_mode":true`) {
+	// goal_mode tells the phone this desk takes goal mode from it (D10),
+	// visual_plan that it draws a visual plan when asked.
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"folders":[]`) || !strings.Contains(rec.Body.String(), `"goal_mode":true`) || !strings.Contains(rec.Body.String(), `"visual_plan":true`) {
 		t.Fatalf("empty: %d %s", rec.Code, rec.Body.String())
 	}
 

@@ -79,6 +79,7 @@ func (a *focusAPI) folders(w http.ResponseWriter, _ *http.Request) {
 	}
 	// goal_mode says this desk takes goal mode from a phone's create (D10):
 	// a phone shows its switch only when the field is there, since an older
-	// desk refuses it.
-	writeJSON(w, http.StatusOK, map[string]any{"folders": views, "goal_mode": true})
+	// desk refuses it. visual_plan says the same for a visual plan: an older
+	// desk would take the task and draw nothing.
+	writeJSON(w, http.StatusOK, map[string]any{"folders": views, "goal_mode": true, "visual_plan": true})
 }

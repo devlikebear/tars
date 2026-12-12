@@ -592,15 +592,37 @@ export function createDemoDesk(options: { now?: () => number; turnMs?: number } 
     return { qa_session_id: p.qa_session_id, turn }
   }
 
-  function create(body: { goal?: string; cwd?: string; goal_mode?: boolean; from_chat?: string }): { session_id: string; pipeline: FocusPipeline; started: boolean } {
+  function create(body: { goal?: string; cwd?: string; goal_mode?: boolean; visual_plan?: string; from_chat?: string }): { session_id: string; pipeline: FocusPipeline; started: boolean } {
     const goal = body.goal?.trim()
     if (!goal) throw new Refused(400, 'a task needs a goal')
     const folder = folders.find((f) => f.path === body.cwd)
     if (!folder) throw new Refused(403, 'this folder is not registered for phones')
     const fromChat = body.from_chat ? focusChats.get(body.from_chat) : undefined
     if (body.from_chat && !fromChat) throw new Refused(400, 'from_chat is not a focus chat')
+    const visual = body.visual_plan ?? ''
+    if (visual !== '' && visual !== 'wireframe' && visual !== 'diagram') throw new Refused(400, 'unknown visual_plan (wireframe or diagram)')
     created++
-    const d = add(`demo-task-${created}`, goal.split('\n', 1)[0].slice(0, 80), folder.name, contentFor(goal, 140 + created))
+    const content = contentFor(goal, 140 + created)
+    // The picture a desk's plan carries when asked: screens for a wireframe,
+    // a diagram otherwise. Fixed, like everything the demo desk says.
+    if (visual === 'wireframe') {
+      content.plan.screens = [
+        {
+          name: 'Where the change shows',
+          line: 'What the screen looks like once the task is done',
+          parts: [
+            { kind: 'heading', text: goal.split('\n', 1)[0].slice(0, 40) },
+            { kind: 'text', text: 'What is there today stays as it is' },
+            { kind: 'button', text: 'The new action' },
+            { kind: 'list', text: 'What the action changes' },
+          ],
+        },
+      ]
+    } else if (visual === 'diagram') {
+      content.plan.diagram = 'flowchart TD\n  A[Read the code] --> B[Make the change]\n  B --> C[Add tests]\n  C --> D[Checks pass]'
+    }
+    const d = add(`demo-task-${created}`, goal.split('\n', 1)[0].slice(0, 80), folder.name, content)
+    if (visual) d.pipeline.visual_plan = visual
     if (body.goal_mode) {
       // As the desk does for a phone (D10): goal mode, critical stops on.
       d.pipeline.goal_mode = { enabled: true, pushes: 0, max_pushes: 20, started_at: iso() }
@@ -1184,7 +1206,7 @@ export function createDemoDesk(options: { now?: () => number; turnMs?: number } 
     if (is('GET', 'v1', 'focus', 'readiness')) {
       return json({ checks: [{ id: 'model', state: 'ok' }, { id: 'gh', state: 'ok' }, { id: 'tailscale', state: 'ok' }] })
     }
-    if (is('GET', 'v1', 'focus', 'folders')) return json({ folders, goal_mode: true })
+    if (is('GET', 'v1', 'focus', 'folders')) return json({ folders, goal_mode: true, visual_plan: true })
     if (is('GET', 'v1', 'focus', 'templates')) return json({ templates, diagnostics: [] })
     if (is('GET', 'v1', 'chat', 'activity')) return json(activity())
     if (is('GET', 'v1', 'focus', 'pipelines')) return json([...demos.values()].map(listItem))
