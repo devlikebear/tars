@@ -8,6 +8,7 @@ import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
+import { openNewTaskOptions } from './focusNewTask'
 
 const goal = '[e2e:focus-plan] Add a greeting'
 
@@ -38,6 +39,7 @@ test('a task that asks for a visual plan shows the picture at the plan gate', as
 
   // Off by default; on, development work gets a wireframe and the plan
   // gate is kept for the developer.
+  await openNewTaskOptions(page)
   await expect(page.getByTestId('focus-new-visual-plan')).not.toBeChecked()
   await expect(page.getByTestId('focus-new-autonomy-auto')).toBeChecked()
   await page.getByTestId('focus-new-visual-plan').check()
@@ -75,6 +77,7 @@ test('a task that asks for a visual plan shows the picture at the plan gate', as
 test('a diagram plan carries no screens, and a task that did not ask carries no picture', async ({ page }) => {
   const repo = newRepo('tars-e2e-focus-visual-diagram-')
   await openNewTask(page, repo)
+  await openNewTaskOptions(page)
   await page.getByTestId('focus-new-visual-plan').check()
   await page.getByTestId('focus-new-visual-plan-diagram').check()
   await page.getByTestId('focus-new-autonomy-ask').check()
@@ -88,6 +91,7 @@ test('a diagram plan carries no screens, and a task that did not ask carries no 
   expect(withDiagram.plan.screens).toBeUndefined()
 
   await openNewTask(page, newRepo('tars-e2e-focus-visual-none-'))
+  await openNewTaskOptions(page)
   await page.getByTestId('focus-new-autonomy-ask').check()
   await page.getByTestId('focus-new-start').click()
   await expect(page).toHaveURL(/\/console\/focus\/[^/]+$/)

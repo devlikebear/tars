@@ -9,6 +9,7 @@ import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
+import { openNewTaskOptions } from './focusNewTask'
 
 function git(dir: string, ...args: string[]) {
   execFileSync('git', ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.com', '-c', 'commit.gpgSign=false', ...args], { cwd: dir }) // NOSONAR: the machine's own git from PATH
@@ -77,6 +78,7 @@ test('a task with bots: started at the desk with its team, every stage in its bo
     await page.getByTestId('focus-new-folder').fill(repo)
     await expect(page.getByTestId('focus-new-folder-status')).toHaveText('Git repository')
     await page.getByTestId('focus-new-goal').fill('[e2e:focus-plan] [e2e:focus-loop] [e2e:focus-pr] Add a greeting')
+    await openNewTaskOptions(page)
     await page.getByTestId('focus-new-template').selectOption(id)
     const team = page.getByTestId('focus-new-team')
     await expect(team).toContainText('leader')

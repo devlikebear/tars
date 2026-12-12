@@ -100,6 +100,7 @@ var (
 	NewWriteTool                       = pkgtools.NewWriteTool
 	NormalizeToolGroupName             = pkgtools.NormalizeToolGroupName
 	ParseBlockedToolError              = pkgtools.ParseBlockedToolError
+	ReadOnlyActionCall                 = pkgtools.ReadOnlyActionCall
 	RecoveryPolicyForTool              = pkgtools.RecoveryPolicyForTool
 	SingleDirPolicy                    = pkgtools.SingleDirPolicy
 	ToolGroupForName                   = pkgtools.ToolGroupForName

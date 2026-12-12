@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"testing"
 	"time"
 
@@ -73,10 +74,13 @@ func TestEasyReadinessRoute(t *testing.T) {
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/easy/readiness", nil))
 	var body struct {
-		Readiness easyproject.Readiness `json:"readiness"`
+		Readiness struct {
+			easyproject.Readiness
+			OS string `json:"os"`
+		} `json:"readiness"`
 	}
 	decodeInto(t, rec, &body)
-	if rec.Code != http.StatusOK || body.Readiness.Tools != easyproject.CheckMissing {
+	if rec.Code != http.StatusOK || body.Readiness.Tools != easyproject.CheckMissing || body.Readiness.OS != runtime.GOOS {
 		t.Fatalf("%d %+v", rec.Code, body.Readiness)
 	}
 }
@@ -88,6 +92,33 @@ func TestParseClaudeAuthStatus(t *testing.T) {
 	for _, out := range []string{"", "error: unknown command 'auth'", `{"other": 1}`} {
 		if in, _ := parseClaudeAuthStatus([]byte(out)); in != nil {
 			t.Fatalf("%q = %v", out, *in)
+		}
+	}
+}
+
+// The answer names the server's operating system, so a page shown on
+// another computer still gives the commands for this one.
+func TestEasyReadinessNamesTheServersOS(t *testing.T) {
+	for _, goos := range []string{"darwin", "windows", "linux"} {
+		h := &easyReadiness{
+			kind:       func() string { return "" },
+			findCLI:    func(string) (string, error) { return "", errors.New("not found") },
+			runCLI:     func(context.Context, string, ...string) ([]byte, error) { panic("nothing to run") },
+			toolsReady: func() error { return nil },
+			now:        time.Now,
+			goos:       goos,
+			window:     &fakeSignInWindow{},
+		}
+		rec := httptest.NewRecorder()
+		h.serve(rec, httptest.NewRequest(http.MethodGet, "/v1/easy/readiness", nil))
+		var body struct {
+			Readiness struct {
+				OS string `json:"os"`
+			} `json:"readiness"`
+		}
+		decodeInto(t, rec, &body)
+		if body.Readiness.OS != goos {
+			t.Fatalf("os = %q, want %q", body.Readiness.OS, goos)
 		}
 	}
 }

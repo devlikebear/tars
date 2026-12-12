@@ -18,6 +18,8 @@ type Desk = {
   signedIn: boolean
   gh: 'ok' | 'missing' | 'signed_out'
   calls: string[]
+  // The server's operating system, as the readiness answer says it.
+  os?: 'darwin' | 'windows'
 }
 
 async function newInstall(page: Page, desk: Desk) {
@@ -51,7 +53,8 @@ async function newInstall(page: Page, desk: Desk) {
     const engine = !desk.installed ? 'missing' : desk.signedIn ? 'ok' : 'signed_out'
     const next = engine === 'missing' ? 'install_engine' : engine === 'signed_out' ? 'sign_in' : undefined
     return route.fulfill({
-      json: { readiness: { ready: engine === 'ok', next, engine, engine_kind: 'claude-code-cli', tools: 'ok', sign_in_window: engine === 'signed_out' } },
+      // The server opens a sign-in window only on macOS.
+      json: { readiness: { ready: engine === 'ok', next, engine, engine_kind: 'claude-code-cli', tools: 'ok', os: desk.os ?? 'darwin', sign_in_window: engine === 'signed_out' && desk.os !== 'windows' } },
     })
   })
   await page.route('**/v1/easy/sign-in-window', (route) => {
@@ -87,6 +90,7 @@ test('a new install goes from choosing an AI to its first task, one step at a ti
   await setup.getByTestId('focus-setup-claude').click()
   await expect(setup).toHaveAttribute('data-view', 'install', { timeout: 20_000 })
   await expect(setup.getByTestId('focus-setup-command')).toHaveText('curl -fsSL https://claude.ai/install.sh | bash')
+  await expect(setup.getByTestId('focus-setup-shell')).toHaveText('Terminal')
   expect(await stepStates(page)).toBe('choose:done install:now signIn:next github:next')
   expect(desk.calls).toEqual(['setup'])
 
@@ -167,4 +171,42 @@ test('a computer that already has everything goes straight to the board', async 
   await page.getByTestId('focus-setup-claude').click()
   await expect(page.getByTestId('focus-first-run')).toBeVisible({ timeout: 20_000 })
   await expect(page.getByTestId('focus-setup')).toHaveCount(0)
+})
+
+// A Windows server: every command is for PowerShell on that computer, and
+// the sign-in is a command to run by hand, since no window opens there.
+async function windowsSetup(page: Page, words: { shell: string; newWindow: RegExp }) {
+  test.setTimeout(120_000)
+  const desk: Desk = { chosen: true, installed: false, restarted: false, signedIn: false, gh: 'missing', calls: [], os: 'windows' }
+  await newInstall(page, desk)
+
+  await page.goto('/console/focus')
+  const setup = page.getByTestId('focus-setup')
+  await expect(setup).toHaveAttribute('data-view', 'install', { timeout: 20_000 })
+  await expect(setup.getByTestId('focus-setup-command')).toHaveText('irm https://claude.ai/install.ps1 | iex')
+  await expect(setup.getByTestId('focus-setup-shell')).toHaveText(words.shell)
+  await expect(setup).toContainText('PowerShell')
+
+  desk.installed = true
+  await expect(setup).toHaveAttribute('data-view', 'signIn', { timeout: 30_000 })
+  await expect(setup.getByTestId('focus-setup-sign-in')).toHaveCount(0)
+  await expect(setup.getByTestId('focus-setup-command')).toHaveText('claude')
+  await expect(setup.getByTestId('focus-setup-shell')).toHaveText(words.shell)
+
+  desk.signedIn = true
+  await expect(setup).toHaveAttribute('data-view', 'github', { timeout: 30_000 })
+  await expect(setup.getByTestId('focus-setup-command')).toHaveText(['winget install --id GitHub.cli --source winget', 'gh auth login'])
+  await expect(setup).toContainText(words.newWindow)
+  expect(desk.calls).toEqual(['restart'])
+}
+
+test('a Windows server gets PowerShell commands and signs in by hand', async ({ page }) => {
+  await windowsSetup(page, { shell: 'PowerShell', newWindow: /open a new PowerShell window/ })
+})
+
+test.describe('in Korean', () => {
+  test.use({ locale: 'ko-KR' })
+  test('a Windows server gets PowerShell commands and signs in by hand', async ({ page }) => {
+    await windowsSetup(page, { shell: 'PowerShell', newWindow: /새 PowerShell 창/ })
+  })
 })

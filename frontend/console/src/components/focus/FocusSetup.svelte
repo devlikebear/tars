@@ -23,10 +23,13 @@
     GH_SIGN_IN_COMMAND,
     SETUP_KEYS,
     SETUP_STEPS,
+    claudeInstallCommand,
     ghInstallCommand,
     ghStateOf,
     restartForEngine,
+    serverOS,
     setSetupFlag,
+    setupShell,
     setupFlag,
     setupSteps,
     setupView,
@@ -151,7 +154,12 @@
     ghLater = true
   }
 
-  let ghInstall = $derived(ghInstallCommand(typeof navigator === 'undefined' ? '' : navigator.userAgent))
+  // The commands are for the computer TARS runs on (the readiness answer's
+  // os), which may not be the one showing this page.
+  let os = $derived(serverOS(readiness, typeof navigator === 'undefined' ? '' : navigator.userAgent))
+  let shell = $derived(setupShell(os))
+  let shellName = $derived($t.focus.setup.shells[shell])
+  let ghInstall = $derived(ghInstallCommand(os))
 
   let copied = $state('')
   async function copy(text: string) {
@@ -171,6 +179,7 @@
 
 {#snippet command(text: string)}
   <div class="command">
+    <span class="shell" data-testid="focus-setup-shell" data-shell={shell}>{shellName}</span>
     <code data-testid="focus-setup-command">{text}</code>
     <button type="button" class="btn btn-secondary btn-sm" onclick={() => copy(text)}>
       {copied === text ? $t.focus.setup.copied : $t.focus.setup.copy}
@@ -223,8 +232,9 @@
     {:else if view === 'install'}
       <h1>{$t.focus.setup.install.title(name)}</h1>
       {#if claude}
-        <p class="muted">{$t.focus.setup.install.body}</p>
-        {@render command(START_COMMANDS.installClaude)}
+        <p class="muted">{$t.focus.setup.install.body(shellName)}</p>
+        {#if shell === 'powershell'}<p class="muted small">{$t.focus.setup.install.powershellHint}</p>{/if}
+        {@render command(claudeInstallCommand(os))}
         <p class="muted small">
           {$t.focus.setup.install.plan}
           <a href={plansURL} target="_blank" rel="noopener noreferrer">{$t.focus.setup.install.planLink}</a>
@@ -248,11 +258,11 @@
         </div>
         {#if signIn === 'opened'}<p class="muted" data-testid="focus-setup-sign-in-opened">{$t.focus.setup.signIn.opened}</p>{/if}
         {#if signIn === 'failed'}
-          <p class="error" role="alert">{$t.focus.setup.signIn.failed}</p>
+          <p class="error" role="alert">{$t.focus.setup.signIn.failed(shellName)}</p>
           {@render command(START_COMMANDS.signIn)}
         {/if}
       {:else}
-        <p class="muted">{$t.focus.setup.signIn.bodyByHand}</p>
+        <p class="muted">{$t.focus.setup.signIn.bodyByHand(shellName)}</p>
         {@render command(START_COMMANDS.signIn)}
         <div class="actions">
           <button type="button" class="btn btn-secondary" onclick={wizard} data-testid="focus-setup-wizard">{$t.focus.setup.byHand}</button>
@@ -287,6 +297,7 @@
         {:else}
           <a href={GH_INSTALL_URL} target="_blank" rel="noopener noreferrer">{$t.focus.setup.github.installLink}</a>
         {/if}
+        {#if shell === 'powershell'}<p class="muted small">{$t.focus.setup.github.newWindow}</p>{/if}
         <p class="muted small">{$t.focus.setup.github.thenSignIn}</p>
       {/if}
       {@render command(GH_SIGN_IN_COMMAND)}
@@ -412,6 +423,15 @@
     border: 1px solid var(--border-default);
     border-radius: var(--radius-lg);
     background: var(--surface-inset);
+  }
+  .command .shell {
+    flex: none;
+    padding: 2px var(--space-2);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-sm);
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+    white-space: nowrap;
   }
   .command code {
     flex: 1;

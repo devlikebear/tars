@@ -607,6 +607,9 @@ export type EasyReadiness = {
   // The server can open Claude Code's sign-in window for this screen: the
   // person is at the computer and signing in is next (lib/easySignIn.ts).
   sign_in_window?: boolean
+  // The server's operating system (darwin, windows, linux): which commands
+  // the setup screens show. Missing from servers before it was added.
+  os?: string
 }
 
 // The Start screen's three steps (screens/D-Start): installing the AI,

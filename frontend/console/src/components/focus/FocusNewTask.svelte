@@ -7,8 +7,12 @@
   // End-to-end goals and the second opinion review (another tier reviews
   // the first round of each review stage) are opt-in, off by default.
   // Creating it starts a session with a pipeline; the pipeline screen then
-  // sends the goal as the first turn.
-  import { onDestroy, onMount, tick } from 'svelte'
+  // sends the goal as the first turn. Only the folder, the goal and Start
+  // are always shown: everything else folds under "More options", whose
+  // header says what Start does with the defaults. It opens by itself when
+  // an option holds another value or keeps Start disabled, and remembers
+  // the person's own choice per browser.
+  import { onDestroy, onMount, tick, untrack } from 'svelte'
   import { t } from '../../i18n'
   import { botRefusal, templateTeam } from '../../lib/focusBots'
   import { APIRequestError, addFocusQueue, checkSessionFolder, createFocusPipeline, listAgentRuntimeSubagents, listFocusTemplates, listRecentSessionFolders, type SessionFolder } from '../../lib/api'
@@ -17,6 +21,7 @@
   import { clipboardImageFiles, filesToAttachments } from '../../lib/chatAttachments'
   import { stashKickoffAttachments } from '../../lib/focusKickoff'
   import { freeSlots } from '../../lib/focusQueue'
+  import { changedOptions, optionsMustOpen, readOptionsOpen, writeOptionsOpen } from '../../lib/focusNewTaskOptions'
   import type { FocusQueue as FocusQueueState, FocusTemplate } from '../../lib/types'
   import FolderPickerDialog from '../FolderPickerDialog.svelte'
   import type { FocusTaskFromChat } from '../../lib/focusChat'
@@ -209,6 +214,42 @@
   let botImages = $derived(team.length > 0 && images.length > 0)
   let canStart = $derived(!!folder && !!goal.trim() && extraDirsValid && !busy && !botImages && (!secondOpinion || !!secondOpinionChoice) && (!execTierOn || !!execChoice))
 
+  const storage = typeof localStorage === 'undefined' ? null : localStorage
+  // The template preselected on mount (the server's default for new tasks).
+  let defaultTemplateId = $state('dev')
+  let optionsOpen = $state(readOptionsOpen(storage))
+  let optionsState = $derived({
+    defaultTemplateId,
+    templateId,
+    autonomy,
+    extraDirs: extraDirs.length,
+    isolate,
+    visualPlan,
+    screenChecks,
+    e2e,
+    secondOpinion,
+    execTier: execTierOn,
+    harnessProposal,
+    verifyPromotion,
+  })
+  let optionsChanged = $derived(changedOptions(optionsState))
+  // Something inside the section that keeps Start disabled.
+  let optionsProblem = $derived(
+    botImages ||
+      extraDirs.some((row) => row.check.state === 'error') ||
+      (secondOpinionLoaded && ((secondOpinion && !secondOpinionChoice) || (execTierOn && !execChoice))),
+  )
+  let optionsForced = $derived(optionsMustOpen(optionsState, optionsProblem))
+  $effect(() => {
+    if (optionsForced) untrack(() => { optionsOpen = true })
+  })
+  let summaryTemplate = $derived(template ? templateName(template) : (templateText(templateId, $t.focus.templates)?.name ?? templateId))
+
+  function toggleOptions() {
+    optionsOpen = !optionsOpen
+    writeOptionsOpen(storage, optionsOpen)
+  }
+
   // A built-in template is shown in the console's language; a workspace
   // one as written.
   function templateName(item: FocusTemplate): string {
@@ -240,7 +281,10 @@
       templatesSkipped = listed.diagnostics.length
       // Preselect the template chosen for new tasks (a built-in's copy,
       // focus-first 3b), when it is listed.
-      if (listed.default && listed.templates.some((item) => item.id === listed.default)) templateId = listed.default
+      if (listed.default && listed.templates.some((item) => item.id === listed.default)) {
+        templateId = listed.default
+        defaultTemplateId = listed.default
+      }
     } catch {
       // An older server: only the development pipeline.
       templates = []
@@ -506,36 +550,6 @@
   </div>
 
   <div class="field">
-    <span class="label">{$t.focus.newTask.extraFolders}</span>
-    <p class="status">{$t.focus.newTask.extraFoldersHint}</p>
-    {#each extraDirs as row (row.id)}
-      <div class="extra-row">
-        <input
-          class="mono"
-          type="text"
-          bind:value={row.path}
-          oninput={() => onExtraPathInput(row.id, row.path)}
-          placeholder={$t.focus.newTask.folderPlaceholder}
-          data-testid="focus-new-extra-folder"
-          autocomplete="off"
-        />
-        <button type="button" class="btn btn-ghost btn-sm" title={$t.focus.newTask.browseTitle} onclick={(e) => openBrowser({ kind: 'extra', id: row.id }, e)} data-testid="focus-new-extra-browse">{$t.focus.newTask.browse}</button>
-        <button type="button" class="btn btn-ghost icon" aria-label={$t.focus.newTask.removeFolder} title={$t.focus.newTask.removeFolder} onclick={() => removeExtraRow(row.id)} data-testid="focus-new-extra-remove">&times;</button>
-      </div>
-      <p class="status" class:error={row.check.state === 'error'} data-testid="focus-new-extra-status">
-        {#if row.check.state === 'checking'}{$t.focus.newTask.checking}
-        {:else if row.check.state === 'error'}{row.check.message}
-        {:else if row.check.state === 'ok'}{row.check.folder.repo_root ? $t.focus.newTask.inRepo : $t.focus.newTask.notRepo}
-        {/if}
-      </p>
-    {/each}
-    <div class="actions">
-      <button type="button" class="btn btn-ghost" disabled={extraDirs.length >= maxExtraDirs} onclick={() => addExtraRow()} data-testid="focus-new-extra-add">{$t.focus.newTask.addFolder}</button>
-      {#if extraDirs.length >= maxExtraDirs}<span class="status" data-testid="focus-new-extra-limit">{$t.focus.newTask.tooManyFolders}</span>{/if}
-    </div>
-  </div>
-
-  <div class="field">
     <label class="label" for="focus-new-goal">{$t.focus.newTask.goal}</label>
     <textarea id="focus-new-goal" rows="4" bind:value={goal} onpaste={onGoalPaste} onkeydown={onGoalKeydown} placeholder={$t.focus.newTask.goalPlaceholder} data-testid="focus-new-goal"></textarea>
     {#if images.length > 0}
@@ -558,143 +572,183 @@
     </details>
   {/if}
 
-  {#if templates.length > 1}
-    <div class="field">
-      <label class="label" for="focus-new-template">{$t.focus.newTask.template}</label>
-      <select id="focus-new-template" bind:value={templateId} data-testid="focus-new-template">
-        {#each templates as item (item.id)}
-          <option value={item.id}>{templateName(item)}{item.builtin ? '' : ` · ${$t.focus.newTask.templateCustom}`}</option>
+  <button type="button" class="options-toggle" aria-expanded={optionsOpen} aria-controls="focus-new-options" onclick={toggleOptions} data-testid="focus-new-options-toggle">
+    <span aria-hidden="true">{optionsOpen ? '▾' : '▸'}</span>
+    <span>{$t.focus.newTask.options}</span>
+    <span class="options-summary" data-testid="focus-new-options-summary">{$t.focus.newTask.optionsSummary(summaryTemplate, $t.focus.newTask.autonomy[autonomy], optionsChanged)}</span>
+  </button>
+
+  {#if optionsOpen}
+    <div class="options" id="focus-new-options" data-testid="focus-new-options">
+      <div class="field">
+        <span class="label">{$t.focus.newTask.extraFolders}</span>
+        <p class="status">{$t.focus.newTask.extraFoldersHint}</p>
+        {#each extraDirs as row (row.id)}
+          <div class="extra-row">
+            <input
+              class="mono"
+              type="text"
+              bind:value={row.path}
+              oninput={() => onExtraPathInput(row.id, row.path)}
+              placeholder={$t.focus.newTask.folderPlaceholder}
+              data-testid="focus-new-extra-folder"
+              autocomplete="off"
+            />
+            <button type="button" class="btn btn-ghost btn-sm" title={$t.focus.newTask.browseTitle} onclick={(e) => openBrowser({ kind: 'extra', id: row.id }, e)} data-testid="focus-new-extra-browse">{$t.focus.newTask.browse}</button>
+            <button type="button" class="btn btn-ghost icon" aria-label={$t.focus.newTask.removeFolder} title={$t.focus.newTask.removeFolder} onclick={() => removeExtraRow(row.id)} data-testid="focus-new-extra-remove">&times;</button>
+          </div>
+          <p class="status" class:error={row.check.state === 'error'} data-testid="focus-new-extra-status">
+            {#if row.check.state === 'checking'}{$t.focus.newTask.checking}
+            {:else if row.check.state === 'error'}{row.check.message}
+            {:else if row.check.state === 'ok'}{row.check.folder.repo_root ? $t.focus.newTask.inRepo : $t.focus.newTask.notRepo}
+            {/if}
+          </p>
         {/each}
-      </select>
-      {#if template}
-        <p class="status" data-testid="focus-new-template-stages">
-          {#if templateDescription(template)}<span data-content>{templateDescription(template)}</span> · {/if}{$t.focus.newTask.templateStages(templateStages(template))}
-        </p>
-      {/if}
-      {#if team.length > 0}
-        <p class="status" data-testid="focus-new-team">{$t.focus.bots.team(team.join(' · '))}</p>
-      {/if}
-      {#if botImages}
-        <p class="status error" data-testid="focus-new-bot-images">{$t.focus.bots.noImages}</p>
-      {/if}
-      {#if templatesSkipped > 0}<p class="status error">{$t.focus.newTask.templateSkipped(templatesSkipped)}</p>{/if}
-    </div>
-  {/if}
+        <div class="actions">
+          <button type="button" class="btn btn-ghost" disabled={extraDirs.length >= maxExtraDirs} onclick={() => addExtraRow()} data-testid="focus-new-extra-add">{$t.focus.newTask.addFolder}</button>
+          {#if extraDirs.length >= maxExtraDirs}<span class="status" data-testid="focus-new-extra-limit">{$t.focus.newTask.tooManyFolders}</span>{/if}
+        </div>
+      </div>
 
-  {#if folder?.repo_root}
-    <label class="check">
-      <input type="checkbox" bind:checked={isolate} data-testid="focus-new-isolate" />
-      {$t.focus.newTask.isolate}
-    </label>
-  {/if}
+      {#if templates.length > 1}
+        <div class="field">
+          <label class="label" for="focus-new-template">{$t.focus.newTask.template}</label>
+          <select id="focus-new-template" bind:value={templateId} data-testid="focus-new-template">
+            {#each templates as item (item.id)}
+              <option value={item.id}>{templateName(item)}{item.builtin ? '' : ` · ${$t.focus.newTask.templateCustom}`}</option>
+            {/each}
+          </select>
+          {#if template}
+            <p class="status" data-testid="focus-new-template-stages">
+              {#if templateDescription(template)}<span data-content>{templateDescription(template)}</span> · {/if}{$t.focus.newTask.templateStages(templateStages(template))}
+            </p>
+          {/if}
+          {#if team.length > 0}
+            <p class="status" data-testid="focus-new-team">{$t.focus.bots.team(team.join(' · '))}</p>
+          {/if}
+          {#if botImages}
+            <p class="status error" data-testid="focus-new-bot-images">{$t.focus.bots.noImages}</p>
+          {/if}
+          {#if templatesSkipped > 0}<p class="status error">{$t.focus.newTask.templateSkipped(templatesSkipped)}</p>{/if}
+        </div>
+      {/if}
 
-  <div class="field" role="radiogroup" aria-label={$t.focus.newTask.autonomy.label}>
-    <span class="label">{$t.focus.newTask.autonomy.label}</span>
-    {#each FOCUS_AUTONOMY_LEVELS as level (level)}
-      <label class="check">
-        <input type="radio" name="focus-new-autonomy" value={level} bind:group={autonomy} onchange={() => { autonomyMoved = false }} data-testid={`focus-new-autonomy-${level}`} />
-        {$t.focus.newTask.autonomy[level]}
-      </label>
-    {/each}
-    <p class="status" data-testid="focus-new-autonomy-hint">{$t.focus.newTask.autonomy.hint[autonomy]}</p>
-  </div>
+      {#if folder?.repo_root}
+        <label class="check">
+          <input type="checkbox" bind:checked={isolate} data-testid="focus-new-isolate" />
+          {$t.focus.newTask.isolate}
+        </label>
+      {/if}
 
-  <div class="field">
-    <label class="check">
-      <input type="checkbox" bind:checked={visualPlan} onchange={toggleVisualPlan} data-testid="focus-new-visual-plan" />
-      {$t.focus.newTask.visualPlan}
-    </label>
-    {#if visualPlan}
-      <div class="sub" role="radiogroup" aria-label={$t.focus.newTask.visualPlan}>
-        {#each FOCUS_VISUAL_PLANS as kind (kind)}
+      <div class="field" role="radiogroup" aria-label={$t.focus.newTask.autonomy.label}>
+        <span class="label">{$t.focus.newTask.autonomy.label}</span>
+        {#each FOCUS_AUTONOMY_LEVELS as level (level)}
           <label class="check">
-            <input type="radio" name="focus-new-visual-plan-kind" value={kind} checked={visualPlanKind === kind} onchange={() => { visualPlanPicked = kind }} data-testid={`focus-new-visual-plan-${kind}`} />
-            {$t.focus.newTask.visualPlanKind[kind]}
+            <input type="radio" name="focus-new-autonomy" value={level} bind:group={autonomy} onchange={() => { autonomyMoved = false }} data-testid={`focus-new-autonomy-${level}`} />
+            {$t.focus.newTask.autonomy[level]}
           </label>
         {/each}
+        <p class="status" data-testid="focus-new-autonomy-hint">{$t.focus.newTask.autonomy.hint[autonomy]}</p>
       </div>
-      <p class="status" data-testid="focus-new-visual-plan-hint">{$t.focus.newTask.visualPlanHint}</p>
-      {#if autonomyMoved}
-        <p class="status" data-testid="focus-new-visual-plan-moved">{$t.focus.newTask.visualPlanMoved}</p>
-      {:else if autonomy === 'auto'}
-        <p class="status warn" data-testid="focus-new-visual-plan-auto">{$t.focus.newTask.visualPlanAuto}</p>
-      {/if}
-    {/if}
-  </div>
 
-  <div class="field">
-    <label class="check">
-      <input type="checkbox" bind:checked={screenChecks} disabled={e2e} data-testid="focus-new-screen-checks" />
-      {$t.focus.newTask.screenChecks}
-    </label>
-    {#if screenChecks && !e2e}<p class="status" data-testid="focus-new-screen-checks-hint">{$t.focus.newTask.screenChecksHint}</p>{/if}
-  </div>
+      <div class="field">
+        <label class="check">
+          <input type="checkbox" bind:checked={visualPlan} onchange={toggleVisualPlan} data-testid="focus-new-visual-plan" />
+          {$t.focus.newTask.visualPlan}
+        </label>
+        {#if visualPlan}
+          <div class="sub" role="radiogroup" aria-label={$t.focus.newTask.visualPlan}>
+            {#each FOCUS_VISUAL_PLANS as kind (kind)}
+              <label class="check">
+                <input type="radio" name="focus-new-visual-plan-kind" value={kind} checked={visualPlanKind === kind} onchange={() => { visualPlanPicked = kind }} data-testid={`focus-new-visual-plan-${kind}`} />
+                {$t.focus.newTask.visualPlanKind[kind]}
+              </label>
+            {/each}
+          </div>
+          <p class="status" data-testid="focus-new-visual-plan-hint">{$t.focus.newTask.visualPlanHint}</p>
+          {#if autonomyMoved}
+            <p class="status" data-testid="focus-new-visual-plan-moved">{$t.focus.newTask.visualPlanMoved}</p>
+          {:else if autonomy === 'auto'}
+            <p class="status warn" data-testid="focus-new-visual-plan-auto">{$t.focus.newTask.visualPlanAuto}</p>
+          {/if}
+        {/if}
+      </div>
 
-  <div class="field">
-    <label class="check">
-      <input type="checkbox" bind:checked={e2e} data-testid="focus-new-e2e" />
-      {$t.focus.newTask.e2e}
-    </label>
-    {#if e2e}<p class="status" data-testid="focus-new-e2e-hint">{$t.focus.newTask.e2eHint}</p>{/if}
-  </div>
+      <div class="field">
+        <label class="check">
+          <input type="checkbox" bind:checked={screenChecks} disabled={e2e} data-testid="focus-new-screen-checks" />
+          {$t.focus.newTask.screenChecks}
+        </label>
+        {#if screenChecks && !e2e}<p class="status" data-testid="focus-new-screen-checks-hint">{$t.focus.newTask.screenChecksHint}</p>{/if}
+      </div>
 
-  <div class="field">
-    <label class="check">
-      <input type="checkbox" bind:checked={secondOpinion} data-testid="focus-new-second-opinion" />
-      {$t.focus.newTask.secondOpinion}
-    </label>
-    {#if secondOpinion}
-      <p class="status" data-testid="focus-new-second-opinion-hint">{$t.focus.newTask.secondOpinionHint}</p>
-      {#if secondOpinionChoices.length > 0}
-        <label class="label" for="focus-new-second-opinion-tier">{$t.focus.newTask.secondOpinionTier}</label>
-        <select id="focus-new-second-opinion-tier" bind:value={secondOpinionTier} data-testid="focus-new-second-opinion-tier">
-          {#each secondOpinionChoices as choice (choice.name)}
-            <option value={choice.name}>{$t.focus.newTask.secondOpinionTierOption(choice.name, choice.provider, choice.model)}</option>
-          {/each}
-        </select>
-        {#if secondOpinionChoice?.sameAsChat}<p class="status warn" data-testid="focus-new-second-opinion-same">{$t.focus.newTask.secondOpinionSameModel}</p>{/if}
-      {:else if secondOpinionLoaded}
-        <p class="status error" data-testid="focus-new-second-opinion-none">{$t.focus.newTask.secondOpinionNoTiers}</p>
-      {/if}
-    {/if}
-  </div>
+      <div class="field">
+        <label class="check">
+          <input type="checkbox" bind:checked={e2e} data-testid="focus-new-e2e" />
+          {$t.focus.newTask.e2e}
+        </label>
+        {#if e2e}<p class="status" data-testid="focus-new-e2e-hint">{$t.focus.newTask.e2eHint}</p>{/if}
+      </div>
 
-  <div class="field">
-    <label class="check">
-      <input type="checkbox" bind:checked={execTierOn} data-testid="focus-new-exec-tier" />
-      {$t.focus.newTask.execTier}
-    </label>
-    {#if execTierOn}
-      <p class="status" data-testid="focus-new-exec-tier-hint">{$t.focus.newTask.execTierHint}</p>
-      {#if execChoices.length > 0}
-        <label class="label" for="focus-new-exec-tier-select">{$t.focus.newTask.execTierLabel}</label>
-        <select id="focus-new-exec-tier-select" bind:value={execTier} data-testid="focus-new-exec-tier-select">
-          {#each execChoices as choice (choice.name)}
-            <option value={choice.name}>{$t.focus.newTask.secondOpinionTierOption(choice.name, choice.provider, choice.model)}</option>
-          {/each}
-        </select>
-        {#if execChoice?.resumeRisk}<p class="status warn" data-testid="focus-new-exec-tier-risk">{$t.focus.newTask.execTierResumeRisk}</p>{/if}
-      {:else if secondOpinionLoaded}
-        <p class="status error" data-testid="focus-new-exec-tier-none">{$t.focus.newTask.execTierNoTiers}</p>
-      {/if}
-    {/if}
-  </div>
+      <div class="field">
+        <label class="check">
+          <input type="checkbox" bind:checked={secondOpinion} data-testid="focus-new-second-opinion" />
+          {$t.focus.newTask.secondOpinion}
+        </label>
+        {#if secondOpinion}
+          <p class="status" data-testid="focus-new-second-opinion-hint">{$t.focus.newTask.secondOpinionHint}</p>
+          {#if secondOpinionChoices.length > 0}
+            <label class="label" for="focus-new-second-opinion-tier">{$t.focus.newTask.secondOpinionTier}</label>
+            <select id="focus-new-second-opinion-tier" bind:value={secondOpinionTier} data-testid="focus-new-second-opinion-tier">
+              {#each secondOpinionChoices as choice (choice.name)}
+                <option value={choice.name}>{$t.focus.newTask.secondOpinionTierOption(choice.name, choice.provider, choice.model)}</option>
+              {/each}
+            </select>
+            {#if secondOpinionChoice?.sameAsChat}<p class="status warn" data-testid="focus-new-second-opinion-same">{$t.focus.newTask.secondOpinionSameModel}</p>{/if}
+          {:else if secondOpinionLoaded}
+            <p class="status error" data-testid="focus-new-second-opinion-none">{$t.focus.newTask.secondOpinionNoTiers}</p>
+          {/if}
+        {/if}
+      </div>
 
-  <div class="field">
-    <label class="check">
-      <input type="checkbox" bind:checked={harnessProposal} data-testid="focus-new-harness" />
-      {$t.focus.newTask.harnessProposal}
-    </label>
-    {#if harnessProposal}<p class="status" data-testid="focus-new-harness-hint">{$t.focus.newTask.harnessProposalHint}</p>{/if}
-  </div>
+      <div class="field">
+        <label class="check">
+          <input type="checkbox" bind:checked={execTierOn} data-testid="focus-new-exec-tier" />
+          {$t.focus.newTask.execTier}
+        </label>
+        {#if execTierOn}
+          <p class="status" data-testid="focus-new-exec-tier-hint">{$t.focus.newTask.execTierHint}</p>
+          {#if execChoices.length > 0}
+            <label class="label" for="focus-new-exec-tier-select">{$t.focus.newTask.execTierLabel}</label>
+            <select id="focus-new-exec-tier-select" bind:value={execTier} data-testid="focus-new-exec-tier-select">
+              {#each execChoices as choice (choice.name)}
+                <option value={choice.name}>{$t.focus.newTask.secondOpinionTierOption(choice.name, choice.provider, choice.model)}</option>
+              {/each}
+            </select>
+            {#if execChoice?.resumeRisk}<p class="status warn" data-testid="focus-new-exec-tier-risk">{$t.focus.newTask.execTierResumeRisk}</p>{/if}
+          {:else if secondOpinionLoaded}
+            <p class="status error" data-testid="focus-new-exec-tier-none">{$t.focus.newTask.execTierNoTiers}</p>
+          {/if}
+        {/if}
+      </div>
 
-  <div class="field">
-    <label class="check">
-      <input type="checkbox" bind:checked={verifyPromotion} data-testid="focus-new-promotion" />
-      {$t.focus.newTask.verifyPromotion}
-    </label>
-    {#if verifyPromotion}<p class="status" data-testid="focus-new-promotion-hint">{$t.focus.newTask.verifyPromotionHint}</p>{/if}
-  </div>
+      <div class="field">
+        <label class="check">
+          <input type="checkbox" bind:checked={harnessProposal} data-testid="focus-new-harness" />
+          {$t.focus.newTask.harnessProposal}
+        </label>
+        {#if harnessProposal}<p class="status" data-testid="focus-new-harness-hint">{$t.focus.newTask.harnessProposalHint}</p>{/if}
+      </div>
+
+      <div class="field">
+        <label class="check">
+          <input type="checkbox" bind:checked={verifyPromotion} data-testid="focus-new-promotion" />
+          {$t.focus.newTask.verifyPromotion}
+        </label>
+        {#if verifyPromotion}<p class="status" data-testid="focus-new-promotion-hint">{$t.focus.newTask.verifyPromotionHint}</p>{/if}
+      </div>
+    </div>
+  {/if}
 
   {#if error}<p class="status error">{error}</p>{/if}
 
@@ -956,6 +1010,37 @@
   .image-remove:hover {
     color: var(--error);
     border-color: var(--error);
+  }
+
+  .options-toggle {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-2);
+    align-self: flex-start;
+    padding: 0;
+    background: none;
+    border: none;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .options-toggle:hover {
+    color: var(--text-primary);
+  }
+
+  .options-summary {
+    color: var(--text-tertiary);
+  }
+
+  .options {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding-left: var(--space-4);
+    border-left: 1px solid var(--border-subtle);
   }
 
   .sub {
