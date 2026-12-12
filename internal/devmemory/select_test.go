@@ -107,6 +107,31 @@ func TestSelectMemory(t *testing.T) {
 	}
 }
 
+// A developer memory is ranked on the distinct sessions behind it, like
+// every other line, never on its count of repositories (which only its
+// line shows).
+func TestSelectMemoryRanksDeveloperBySessions(t *testing.T) {
+	dev := developerMem("d_many_repos", "convention", "Small commits.", "a", "b", "c")
+	dev.Sources = []MemorySource{{NoteID: "dn1", Tool: ToolClaudeCode, SessionID: "ds1"}}
+	sel := SelectMemory("app", "app-1",
+		MemoryFile{Memories: []Memory{confirmed("m_two", "convention", "Run make fmt.", 2, 0)}},
+		MemoryFile{Memories: []Memory{dev}})
+	if want := []string{"m_two", "d_many_repos"}; !reflect.DeepEqual(sel.IDs, want) {
+		t.Fatalf("ids %v, want %v", sel.IDs, want)
+	}
+	if !strings.Contains(sel.Block, "- [convention] Small commits. (repos 3)") {
+		t.Fatalf("developer line:\n%s", sel.Block)
+	}
+	// More sessions behind the developer memory put it first.
+	dev.Sources = append(dev.Sources, MemorySource{NoteID: "dn2", Tool: ToolCodex, SessionID: "ds2"}, MemorySource{NoteID: "dn3", Tool: ToolClaudeCode, SessionID: "ds3"})
+	sel = SelectMemory("app", "app-1",
+		MemoryFile{Memories: []Memory{confirmed("m_two", "convention", "Run make fmt.", 2, 0)}},
+		MemoryFile{Memories: []Memory{dev}})
+	if want := []string{"d_many_repos", "m_two"}; !reflect.DeepEqual(sel.IDs, want) {
+		t.Fatalf("ids %v, want %v", sel.IDs, want)
+	}
+}
+
 func TestSelectMemoryBlockFormat(t *testing.T) {
 	sel := SelectMemory("app", "app-1",
 		MemoryFile{Memories: []Memory{confirmed("m_a", "pitfall", "Run   make\ntest first.", 2, 0)}},

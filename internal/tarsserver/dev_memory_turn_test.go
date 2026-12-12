@@ -227,6 +227,45 @@ func TestDevMemoryOnABotsFirstTurn(t *testing.T) {
 	}
 }
 
+// A transcript whose newest message alone is over the history budget
+// loads as empty history; it is still not a first turn, so the block is
+// not given again.
+func TestDevMemoryFirstTurnReadsTheWholeTranscript(t *testing.T) {
+	w := newDevMemoryWorld(t)
+	w.seed(t)
+	chat, _ := w.store.Create("chat")
+	if err := focuschat.New(w.root).Add(focuschat.Chat{SessionID: chat.ID, CreatedBy: focuschat.CreatedByDesk}); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.store.SetWorkDirs(chat.ID, []string{w.repo}, w.repo); err != nil {
+		t.Fatal(err)
+	}
+	path := w.store.TranscriptPath(chat.ID)
+	dm := w.turns(true)
+	if !dm.firstTurn(path) {
+		t.Fatal("an empty transcript is a first turn")
+	}
+	huge := strings.Repeat("log line ", chatHistoryMaxTokens) // far over the budget on its own
+	if err := session.AppendMessage(path, session.Message{Role: "user", Content: huge}); err != nil {
+		t.Fatal(err)
+	}
+	if snap, err := loadSessionHistorySnapshot(path, chatHistoryMaxTokens); err != nil || len(snap.Messages) != 0 {
+		t.Fatalf("the budgeted history should be empty here: %d messages, %v", len(snap.Messages), err)
+	}
+	if dm.firstTurn(path) {
+		t.Fatal("a transcript with a message is not a first turn")
+	}
+	state := w.build(t, dm, chat.ID)
+	if strings.Contains(state.llmMessages[len(state.llmMessages)-1].Content, "repo-memory") {
+		t.Fatal("the block was given again after an over-budget message")
+	}
+	// Off, or no helper: never a first turn, and nothing is read.
+	var none *devMemoryTurns
+	if w.turns(false).firstTurn(t.TempDir()+"/missing.jsonl") || none.firstTurn(path) || dm.firstTurn("") {
+		t.Fatal("firstTurn without development memory")
+	}
+}
+
 func TestDevMemoryOnAFocusChatsFirstTurn(t *testing.T) {
 	w := newDevMemoryWorld(t)
 	w.seed(t)

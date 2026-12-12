@@ -30,7 +30,12 @@ type Selection struct {
 type selected struct {
 	m         Memory
 	developer bool
-	count     int // distinct sessions, or repositories for a developer memory
+	// sessions orders every line alike: the distinct sessions behind it
+	// (a developer memory's sources span its repositories).
+	sessions int
+	// count is the number the line shows: sessions, or repositories for a
+	// developer memory.
+	count int
 }
 
 // kindRank orders kinds as NoteKinds does; an unknown kind goes last.
@@ -48,7 +53,8 @@ func kindRank(kind string) int {
 // memories and the confirmed developer memories, none marked InRepo, a
 // developer memory left out when it links to a repository memory already
 // in the list. Order: kind (NoteKinds order), then distinct sessions
-// (repositories for a developer memory), then last_seen, both descending;
+// (for a developer memory too: its sources' sessions, never its count of
+// repositories, which only its line shows), then last_seen, both descending;
 // stale memories last. Lines are added whole while their characters stay
 // within SelectionLimit. Pure: no model, no files.
 func SelectMemory(repoName, repoKey string, repo, developer MemoryFile) Selection {
@@ -58,14 +64,15 @@ func SelectMemory(repoName, repoKey string, repo, developer MemoryFile) Selectio
 		if m.State != StateConfirmed || m.InRepo || strings.TrimSpace(m.Text) == "" {
 			continue
 		}
-		cands = append(cands, selected{m: m, count: DistinctSessions(m.Sources)})
+		n := DistinctSessions(m.Sources)
+		cands = append(cands, selected{m: m, sessions: n, count: n})
 		inRepo[m.ID] = true
 	}
 	for _, m := range developer.Memories {
 		if m.State != StateConfirmed || m.InRepo || strings.TrimSpace(m.Text) == "" || linksTo(m, repoKey, inRepo) {
 			continue
 		}
-		cands = append(cands, selected{m: m, developer: true, count: len(m.RepoKeys)})
+		cands = append(cands, selected{m: m, developer: true, sessions: DistinctSessions(m.Sources), count: len(m.RepoKeys)})
 	}
 	sort.SliceStable(cands, func(i, j int) bool {
 		a, b := cands[i], cands[j]
@@ -75,8 +82,8 @@ func SelectMemory(repoName, repoKey string, repo, developer MemoryFile) Selectio
 		if ka, kb := kindRank(a.m.Kind), kindRank(b.m.Kind); ka != kb {
 			return ka < kb
 		}
-		if a.count != b.count {
-			return a.count > b.count
+		if a.sessions != b.sessions {
+			return a.sessions > b.sessions
 		}
 		if !a.m.LastSeen.Equal(b.m.LastSeen) {
 			return a.m.LastSeen.After(b.m.LastSeen)

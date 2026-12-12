@@ -44,8 +44,20 @@ func newDevMemoryTurns(workspace string, enabled bool, logger zerolog.Logger) *d
 // errMemoryRecorded stops an Update that has nothing to write.
 var errMemoryRecorded = errors.New("memory already recorded")
 
+// firstTurn reports whether the conversation whose transcript is at path
+// has no message at all — the whole file, not the token-budgeted history,
+// which comes back empty when the newest message alone is over the budget.
+// It reads nothing while development memory is off.
+func (d *devMemoryTurns) firstTurn(path string) bool {
+	if d == nil || !d.enabled.Load() || strings.TrimSpace(path) == "" {
+		return false
+	}
+	messages, err := session.ReadMessages(path)
+	return err == nil && len(messages) == 0
+}
+
 // turnContext is the block for this turn, "" when none applies. dir is the
-// session's current folder; firstTurn is an empty transcript.
+// session's current folder; firstTurn is an empty transcript (firstTurn).
 func (d *devMemoryTurns) turnContext(conv *botConversation, store *session.Store, sessionID, dir string, firstTurn bool) string {
 	if d == nil || !d.enabled.Load() || !firstTurn || store == nil || strings.TrimSpace(dir) == "" {
 		return ""
