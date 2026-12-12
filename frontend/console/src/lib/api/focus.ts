@@ -96,6 +96,8 @@ export type FocusCreateRequest = {
   e2e?: boolean | 'auto'
   // Opt in to the second opinion review on a pinnable tier; off when absent.
   second_opinion?: { tier: string }
+  // Opt in to a visual plan shown at the plan gate; off when absent.
+  visual_plan?: 'wireframe' | 'diagram'
   // Opt in to a harness proposal once the pipeline finishes merged; off when absent.
   harness_proposal?: boolean
   // Opt in to verify promotion once the pipeline finishes merged; off when absent.

@@ -887,3 +887,39 @@ test('userVisibleText hides the <from-chat> block of a task made from a chat', a
   assert.equal(userVisibleText(`${first}\n\n<console-context>\nx\n</console-context>`), 'Drop the counter')
   assert.equal(splitFromChat('plain').text, 'plain')
 })
+
+test('a visual plan is a wireframe for development work and a diagram for the rest', async () => {
+  const { FOCUS_VISUAL_PLANS, defaultVisualPlan } = await import('../src/lib/focus.ts')
+  assert.deepEqual([...FOCUS_VISUAL_PLANS], ['wireframe', 'diagram'])
+  assert.equal(defaultVisualPlan(null), 'wireframe')
+  assert.equal(defaultVisualPlan({ stages: [{ id: 'plan' }, { id: 'build' }, { id: 'pr' }] }), 'wireframe')
+  assert.equal(defaultVisualPlan({ web_ui: true, stages: [{ id: 'plan' }, { id: 'make', kind: 'build' }] }), 'wireframe')
+  assert.equal(defaultVisualPlan({ stages: [{ id: 'plan' }, { id: 'draft', kind: 'build' }, { id: 'edit', kind: 'review' }] }), 'diagram')
+})
+
+test('turning the visual plan on keeps the plan gate for the developer, and off gives back only what it took', async () => {
+  const { visualPlanAutonomy } = await import('../src/lib/focus.ts')
+  assert.deepEqual(visualPlanAutonomy(true, 'auto', false), { level: 'plan', moved: true })
+  assert.deepEqual(visualPlanAutonomy(true, 'ask', false), { level: 'ask', moved: false })
+  assert.deepEqual(visualPlanAutonomy(true, 'plan', false), { level: 'plan', moved: false })
+  assert.deepEqual(visualPlanAutonomy(false, 'plan', true), { level: 'auto', moved: false })
+  // The developer picked "I approve the plan" themselves: it stays.
+  assert.deepEqual(visualPlanAutonomy(false, 'plan', false), { level: 'plan', moved: false })
+  assert.deepEqual(visualPlanAutonomy(false, 'ask', true), { level: 'ask', moved: false })
+})
+
+test('a plan diagram is drawn as one mermaid block, and never with a fence inside', async () => {
+  const { planDiagramMarkdown } = await import('../src/lib/focus.ts')
+  assert.equal(planDiagramMarkdown({ diagram: ' flowchart TD\n  A --> B ' }), '```mermaid\nflowchart TD\n  A --> B\n```')
+  assert.equal(planDiagramMarkdown({ diagram: 'flowchart TD\n```\nhi' }), '')
+  assert.equal(planDiagramMarkdown({}), '')
+  assert.equal(planDiagramMarkdown(null), '')
+})
+
+test('plan screens keep only parts of the sketch vocabulary', async () => {
+  const { planScreens } = await import('../src/lib/easy.ts')
+  assert.deepEqual(planScreens({ screens: [{ name: 'Settings', parts: [{ kind: 'heading', text: 'Settings' }, { kind: 'carousel' }, { kind: 'button' }] }] }), [
+    { name: 'Settings', line: '', parts: [{ kind: 'heading', text: 'Settings' }, { kind: 'button', text: '' }] },
+  ])
+  assert.deepEqual(planScreens({}), [])
+})

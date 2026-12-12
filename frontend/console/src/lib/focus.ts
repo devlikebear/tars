@@ -563,6 +563,41 @@ export function changeCards(turns: ChangeTurn[], acknowledged: ReadonlySet<strin
 
 // --- Plan gate ---
 
+// --- Visual plan ---
+
+// The picture a task's plan may carry for the person at the plan gate:
+// rough sketches of the screens the work changes, or a Mermaid diagram.
+export const FOCUS_VISUAL_PLANS = ['wireframe', 'diagram'] as const
+export type FocusVisualPlan = (typeof FOCUS_VISUAL_PLANS)[number]
+
+// defaultVisualPlan is the kind preselected for a template: a wireframe
+// for development work (a template with a pull request stage, or one whose
+// work is a web page), a diagram for everything else.
+export function defaultVisualPlan(template: { web_ui?: boolean; stages: { id: string; kind?: string }[] } | null): FocusVisualPlan {
+  if (!template) return 'wireframe'
+  const development = template.web_ui || template.stages.some((s) => (s.kind ?? s.id) === 'pr')
+  return development ? 'wireframe' : 'diagram'
+}
+
+// visualPlanAutonomy is the autonomy level after the visual plan is turned
+// on or off. Turning it on moves "run to the end" to "I approve the plan":
+// goal mode would approve the plan before anyone saw the picture. Turning
+// it off moves it back only when the visual plan was what moved it
+// (moved); a level the developer picked stays.
+export function visualPlanAutonomy(on: boolean, level: FocusAutonomy, moved: boolean): { level: FocusAutonomy; moved: boolean } {
+  if (on) return level === 'auto' ? { level: 'plan', moved: true } : { level, moved: false }
+  return moved && level === 'plan' ? { level: 'auto', moved: false } : { level, moved: false }
+}
+
+// planDiagramMarkdown is a plan's diagram as markdown the console's
+// renderer draws; '' without one. A source holding a code fence is not
+// drawn (the server drops those too).
+export function planDiagramMarkdown(plan: Pick<FocusPlan, 'diagram'> | null | undefined): string {
+  const source = (plan?.diagram ?? '').trim()
+  if (!source || source.includes('```')) return ''
+  return '```mermaid\n' + source + '\n```'
+}
+
 // planEdits is the plan G1 approves: stages the developer unticked are left
 // out (plan always stays), and verification commands are one per line.
 export function planEdits(plan: FocusPlan, edits: { skipped: ReadonlySet<string>; verify: string }): FocusPlan {

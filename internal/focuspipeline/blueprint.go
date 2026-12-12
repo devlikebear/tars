@@ -155,8 +155,9 @@ func boundItems(items []string) []string {
 // the check gives that one verify entry its label. Check commands the plan
 // did not list are added after its own, in check order.
 func (p Pipeline) fitBlueprint(plan Plan) Plan {
+	plan = p.fitVisualPlan(plan)
 	if !p.Blueprint {
-		plan.Checks, plan.Screens, plan.Saved, plan.NotNow = nil, nil, nil, nil
+		plan.Checks, plan.Saved, plan.NotNow = nil, nil, nil
 		return plan
 	}
 	plan.Verify = withCheckCommands(plan.Verify, plan.Checks)

@@ -215,6 +215,7 @@ func normalizePlan(plan Plan) (Plan, error) {
 	plan.E2ESetup = cleanStrings(plan.E2ESetup)
 	plan.E2ETeardown = cleanStrings(plan.E2ETeardown)
 	plan = normalizeBlueprint(plan)
+	plan.Diagram = cleanDiagram(plan.Diagram)
 	for i := range plan.Tasks {
 		plan.Tasks[i].Stage = StageID(strings.TrimSpace(string(plan.Tasks[i].Stage)))
 	}
