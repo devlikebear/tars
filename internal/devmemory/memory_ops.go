@@ -186,6 +186,9 @@ func (s *memoryStore) forgetRepo(key, id string, prints map[string]bool, res *Fo
 	}
 	d.RepoKeys = repoKeys
 	s.dirty[DeveloperKey] = true
+	if len(d.Links) > 0 && prints[Fingerprint(d.Text)] && !s.retext(d, prints) {
+		d.Links = nil // its text is forgotten and no link can give another
+	}
 	if len(d.Links) == 0 {
 		dev.Memories = append(dev.Memories[:j], dev.Memories[j+1:]...)
 		res.Memories++
@@ -193,6 +196,24 @@ func (s *memoryStore) forgetRepo(key, id string, prints map[string]bool, res *Fo
 	}
 	PromoteDeveloper(d, time.Now())
 	return nil
+}
+
+// retext gives developer memory d, whose text was just forgotten, the
+// text of a remaining linked repository memory that is not forgotten,
+// and reports whether it found one.
+func (s *memoryStore) retext(d *Memory, prints map[string]bool) bool {
+	for _, l := range d.Links {
+		f := s.files[l.RepoKey]
+		if f == nil {
+			continue
+		}
+		if i := f.find(l.MemoryID); i >= 0 && !prints[Fingerprint(f.Memories[i].Text)] {
+			d.Text = f.Memories[i].Text
+			d.TextTool = TextToolOf(f.Memories[i])
+			return true
+		}
+	}
+	return false
 }
 
 // addForgotten adds fingerprints to forgotten.json ({"version":1,

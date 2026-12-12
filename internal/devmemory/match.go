@@ -32,12 +32,14 @@ type MatchCandidate struct {
 	Text string `json:"text"`
 }
 
-// MatchCandidates picks what a matching call may see: memories of kind,
+// MatchCandidates picks what a matching call to tool's vendor may see:
+// memories of kind whose current text came from tool's sessions (the
+// same-vendor rule, M3 — another tool's text never goes to this vendor),
 // newest last_seen first, at most MaxMatchMemories.
-func MatchCandidates(memories []Memory, kind string) []MatchCandidate {
+func MatchCandidates(memories []Memory, kind string, tool Tool) []MatchCandidate {
 	var same []Memory
 	for _, m := range memories {
-		if m.Kind == kind {
+		if m.Kind == kind && TextToolOf(m) == tool {
 			same = append(same, m)
 		}
 	}
@@ -50,6 +52,24 @@ func MatchCandidates(memories []Memory, kind string) []MatchCandidate {
 		out = append(out, MatchCandidate{ID: m.ID, Text: m.Text})
 	}
 	return out
+}
+
+// TextToolOf is the tool m's current text came from: TextTool, or for a
+// memory without one, its most recent source's tool.
+func TextToolOf(m Memory) Tool {
+	if m.TextTool != "" {
+		return m.TextTool
+	}
+	if len(m.Sources) == 0 {
+		return ""
+	}
+	at, tool := m.Sources[0].SessionEnd, m.Sources[0].Tool
+	for _, s := range m.Sources[1:] {
+		if s.SessionEnd.After(at) {
+			at, tool = s.SessionEnd, s.Tool
+		}
+	}
+	return tool
 }
 
 // MatchMessages is one matching call's messages: the instructions, then

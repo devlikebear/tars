@@ -121,7 +121,7 @@ func consolidateRepo(ctx context.Context, gate *callGate, opts RunOptions, forgo
 			return err
 		}
 		matched := ""
-		if candidates := MatchCandidates(f.Memories, n.Kind); len(candidates) > 0 {
+		if candidates := MatchCandidates(f.Memories, n.Kind, n.Tool); len(candidates) > 0 {
 			model, ok := opts.Models[n.Tool]
 			if !ok || model.Client == nil || !gate.ready() {
 				continue // the note waits for a later run
@@ -150,6 +150,11 @@ func consolidateRepo(ctx context.Context, gate *callGate, opts RunOptions, forgo
 // matched is empty or no longer there) and applies the confirmation rule.
 func applyMatch(gate *callGate, confirmSessions int, key string, n StoredNote, matched string) error {
 	now := gate.now()
+	// Seen when TARS extracted the note: ageing counts from then.
+	seen := n.ExtractedAt
+	if seen.IsZero() {
+		seen = now
+	}
 	return updateMemory(gate.workspace, key, func(f *MemoryFile) (bool, error) {
 		for _, m := range f.Memories {
 			for _, s := range m.Sources {
@@ -160,14 +165,14 @@ func applyMatch(gate *callGate, confirmSessions int, key string, n StoredNote, m
 		}
 		src := MemorySource{NoteID: n.ID, Tool: n.Tool, SessionID: n.SessionID, SessionEnd: n.SessionEnd, Quote: n.Quote}
 		if i := f.find(matched); matched != "" && i >= 0 {
-			MergeSource(&f.Memories[i], src, n.Text, now)
+			MergeSource(&f.Memories[i], src, n.Text, seen)
 			gate.rec.Matched++
 			if ConfirmState(&f.Memories[i], confirmSessions, now) {
 				gate.rec.ConfirmedNow++
 			}
 			return true, nil
 		}
-		m := NewMemory(MemoryID(key, n.ID), n.Kind, n.Text, src, now)
+		m := NewMemory(MemoryID(key, n.ID), n.Kind, n.Text, src, seen)
 		if ConfirmState(&m, confirmSessions, now) {
 			gate.rec.ConfirmedNow++
 		}
@@ -199,8 +204,10 @@ func promoteRepo(ctx context.Context, gate *callGate, opts RunOptions, key strin
 			return err
 		}
 		matched := ""
-		if candidates := MatchCandidates(dev.Memories, PreferenceKind); len(candidates) > 0 {
-			model, ok := opts.Models[latestTool(rm)]
+		// Only developer memories whose text came from the same tool as
+		// rm's text, sent to that tool's model (M3).
+		if candidates := MatchCandidates(dev.Memories, PreferenceKind, TextToolOf(rm)); len(candidates) > 0 {
+			model, ok := opts.Models[TextToolOf(rm)]
 			if !ok || model.Client == nil || !gate.ready() {
 				continue
 			}
@@ -224,20 +231,6 @@ func promoteRepo(ctx context.Context, gate *callGate, opts RunOptions, key strin
 	return nil
 }
 
-// latestTool is the tool of rm's most recent source.
-func latestTool(rm Memory) Tool {
-	if len(rm.Sources) == 0 {
-		return ""
-	}
-	at, tool := rm.Sources[0].SessionEnd, rm.Sources[0].Tool
-	for _, s := range rm.Sources[1:] {
-		if s.SessionEnd.After(at) {
-			at, tool = s.SessionEnd, s.Tool
-		}
-	}
-	return tool
-}
-
 // linkDeveloper links repository memory id of key into developer memory
 // matched (or a new one), under one lock for both files.
 func linkDeveloper(gate *callGate, key, id, matched string) error {
@@ -258,7 +251,7 @@ func linkDeveloper(gate *callGate, key, id, matched string) error {
 		rm := f.Memories[i]
 		j := dev.find(matched)
 		if matched == "" || j < 0 {
-			dev.Memories = append(dev.Memories, Memory{ID: DeveloperMemoryID(key, rm.ID), Kind: PreferenceKind, Text: rm.Text, State: StateCandidate})
+			dev.Memories = append(dev.Memories, Memory{ID: DeveloperMemoryID(key, rm.ID), Kind: PreferenceKind, Text: rm.Text, TextTool: TextToolOf(rm), State: StateCandidate})
 			j = len(dev.Memories) - 1
 		}
 		LinkRepoMemory(&dev.Memories[j], key, rm)

@@ -49,18 +49,23 @@ func TestConfirmStateTable(t *testing.T) {
 
 func TestMergeSourceKeepsTextUnlessLater(t *testing.T) {
 	early, late := testNow.Add(-48*time.Hour), testNow.Add(-time.Hour)
-	m := NewMemory("m", "fact", "old text", src(ToolClaudeCode, "a", late, "n1"), testNow)
-	if !MergeSource(&m, src(ToolClaudeCode, "b", early, "n2"), "earlier text", testNow) || m.Text != "old text" {
+	// Seen times are when TARS extracted each note, not the sessions' ends.
+	seen1, seen2, seen3 := testNow.Add(-2*time.Hour), testNow.Add(-time.Hour), testNow
+	m := NewMemory("m", "fact", "old text", src(ToolClaudeCode, "a", late, "n1"), seen2)
+	if m.TextTool != ToolClaudeCode {
+		t.Fatalf("text tool = %q", m.TextTool)
+	}
+	if !MergeSource(&m, src(ToolClaudeCode, "b", early, "n2"), "earlier text", seen1) || m.Text != "old text" {
 		t.Fatalf("an earlier session replaced the text: %q", m.Text)
 	}
-	if MergeSource(&m, src(ToolClaudeCode, "b", early, "n2"), "again", testNow) {
+	if MergeSource(&m, src(ToolClaudeCode, "b", early, "n2"), "again", seen3) {
 		t.Fatal("the same note was added twice")
 	}
-	if !m.FirstSeen.Equal(early) || !m.LastSeen.Equal(late) {
+	if !m.FirstSeen.Equal(seen1) || !m.LastSeen.Equal(seen2) {
 		t.Fatalf("seen %v..%v", m.FirstSeen, m.LastSeen)
 	}
-	MergeSource(&m, src(ToolCodex, "c", testNow, "n3"), "new text", testNow)
-	if m.Text != "new text" || !m.LastSeen.Equal(testNow) || len(m.Sources) != 3 {
+	MergeSource(&m, src(ToolCodex, "c", testNow, "n3"), "new text", seen3)
+	if m.Text != "new text" || m.TextTool != ToolCodex || !m.LastSeen.Equal(seen3) || len(m.Sources) != 3 {
 		t.Fatalf("memory = %+v", m)
 	}
 }
@@ -138,7 +143,15 @@ func TestMatchCandidatesAndCall(t *testing.T) {
 		ms = append(ms, Memory{ID: fmt.Sprintf("m%02d", i), Kind: "fact", Text: "t", LastSeen: testNow.Add(time.Duration(i) * time.Minute)})
 	}
 	ms = append(ms, Memory{ID: "other", Kind: "pitfall", LastSeen: testNow.Add(time.Hour)})
-	c := MatchCandidates(ms, "fact")
+	for i := range ms {
+		ms[i].TextTool = ToolClaudeCode
+	}
+	// Text from Codex sessions is never shown to the Claude Code vendor's model (M3).
+	ms = append(ms, Memory{ID: "codex", Kind: "fact", Text: "t", TextTool: ToolCodex, LastSeen: testNow.Add(2 * time.Hour)})
+	if got := MatchCandidates(ms, "fact", ToolCodex); len(got) != 1 || got[0].ID != "codex" {
+		t.Fatalf("codex candidates = %+v", got)
+	}
+	c := MatchCandidates(ms, "fact", ToolClaudeCode)
 	if len(c) != MaxMatchMemories || c[0].ID != "m44" || c[39].ID != "m05" {
 		t.Fatalf("candidates = %d first %s last %s", len(c), c[0].ID, c[len(c)-1].ID)
 	}
@@ -215,7 +228,7 @@ func TestConsolidateGroupsAndConfirms(t *testing.T) {
 		t.Fatalf("calls %d, record %+v", c.count(), rec)
 	}
 	m := loadMem(t, f.workspace, key).Memories[0]
-	if m.State != StateConfirmed || len(m.Sources) != 3 || m.Text != n3.Text || !m.LastSeen.Equal(n3.SessionEnd) {
+	if m.State != StateConfirmed || len(m.Sources) != 3 || m.Text != n3.Text || !m.LastSeen.Equal(n3.ExtractedAt) {
 		t.Fatalf("memory = %+v", m)
 	}
 	// A note of another kind makes a new candidate without a call.
@@ -297,7 +310,8 @@ func TestConsolidateAgesCandidatesWithTheirNotes(t *testing.T) {
 	f := newFixture(t)
 	repo := f.dir(t, "repos", "app")
 	key := RepoKey(repo)
-	old := storedNote("fact", "An old fact nobody repeated.", "s1", testNow.Add(-31*24*time.Hour))
+	// A session that ended 45 days ago, read now (a long backfill).
+	old := storedNote("fact", "An old fact nobody repeated.", "s1", testNow.Add(-45*24*time.Hour))
 	addNotes(t, f.workspace, repo, old)
 	if _, err := Run(context.Background(), f.runOptions(&fakeClient{}, repo)); err != nil {
 		t.Fatal(err)
@@ -305,9 +319,18 @@ func TestConsolidateAgesCandidatesWithTheirNotes(t *testing.T) {
 	if len(loadMem(t, f.workspace, key).Memories) != 1 {
 		t.Fatal("no candidate")
 	}
-	opts := f.runOptions(&fakeClient{}, repo)
-	opts.Now = func() time.Time { return testNow.Add(time.Minute) }
-	rec, err := Run(context.Background(), opts)
+	at := func(d time.Duration) RunOptions {
+		opts := f.runOptions(&fakeClient{}, repo)
+		opts.Now = func() time.Time { return testNow.Add(d) }
+		return opts
+	}
+	// The next night it is still there: ageing counts from when it was extracted.
+	rec, err := Run(context.Background(), at(24*time.Hour))
+	if err != nil || rec.RemovedByAge != 0 || len(loadMem(t, f.workspace, key).Memories) != 1 {
+		t.Fatalf("next night: record %+v err %v", rec, err)
+	}
+	// 30 days after it was seen, the candidate goes with its note.
+	rec, err = Run(context.Background(), at(30*24*time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}

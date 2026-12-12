@@ -58,9 +58,13 @@ type MemoryLink struct {
 // Memory is one consolidated memory: a group of notes that say the same
 // thing. Go decides its state; the model only proposed the grouping.
 type Memory struct {
-	ID          string         `json:"id"`
-	Kind        string         `json:"kind"`
-	Text        string         `json:"text"`
+	ID   string `json:"id"`
+	Kind string `json:"kind"`
+	Text string `json:"text"`
+	// TextTool is the tool whose session the current text came from: a
+	// matching call goes to that tool's vendor only, so a memory is shown
+	// only to a model of the same vendor (decision M3).
+	TextTool    Tool           `json:"text_tool,omitempty"`
 	State       string         `json:"state"`
 	Pinned      bool           `json:"pinned"`
 	Stale       bool           `json:"stale,omitempty"`

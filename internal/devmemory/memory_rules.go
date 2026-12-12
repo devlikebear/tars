@@ -48,25 +48,20 @@ func ConfirmState(m *Memory, confirmSessions int, now time.Time) bool {
 	return false
 }
 
-// seenAt is when a source was seen: its session's end, else at.
-func seenAt(s MemorySource, at time.Time) time.Time {
-	if s.SessionEnd.IsZero() {
-		return at.UTC()
-	}
-	return s.SessionEnd.UTC()
+// NewMemory is a candidate made from one note, seen (first and last) at
+// seen: when TARS extracted the note, not when its session ended — a
+// session read late (a long backfill) must not age out the next night.
+func NewMemory(id, kind, text string, src MemorySource, seen time.Time) Memory {
+	at := seen.UTC()
+	return Memory{ID: id, Kind: kind, Text: text, TextTool: src.Tool, State: StateCandidate, Sources: []MemorySource{src}, FirstSeen: at, LastSeen: at}
 }
 
-// NewMemory is a candidate made from one note.
-func NewMemory(id, kind, text string, src MemorySource, now time.Time) Memory {
-	at := seenAt(src, now)
-	return Memory{ID: id, Kind: kind, Text: text, State: StateCandidate, Sources: []MemorySource{src}, FirstSeen: at, LastSeen: at}
-}
-
-// MergeSource adds a matched note to m: the source (once per note id),
-// last_seen, and the note's text only when its session ended after every
-// session already behind m — otherwise the existing text stays. It
-// reports whether anything changed.
-func MergeSource(m *Memory, src MemorySource, text string, now time.Time) bool {
+// MergeSource adds a matched note, seen at seen (when TARS extracted it),
+// to m: the source (once per note id), last_seen, and the note's text
+// (with its tool) only when its session ended after every session
+// already behind m — otherwise the existing text stays. It reports
+// whether anything changed.
+func MergeSource(m *Memory, src MemorySource, text string, seen time.Time) bool {
 	for _, s := range m.Sources {
 		if s.NoteID == src.NoteID {
 			return false
@@ -80,9 +75,10 @@ func MergeSource(m *Memory, src MemorySource, text string, now time.Time) bool {
 	}
 	if text != "" && src.SessionEnd.After(latest) {
 		m.Text = text
+		m.TextTool = src.Tool
 	}
 	m.Sources = append(m.Sources, src)
-	at := seenAt(src, now)
+	at := seen.UTC()
 	if at.After(m.LastSeen) {
 		m.LastSeen = at
 	}
@@ -143,6 +139,9 @@ func LinkRepoMemory(d *Memory, repoKey string, rm Memory) {
 		}
 	}
 	d.Links = append(d.Links, MemoryLink{RepoKey: repoKey, MemoryID: rm.ID})
+	if d.TextTool == "" {
+		d.TextTool = TextToolOf(rm)
+	}
 	hasKey := false
 	for _, k := range d.RepoKeys {
 		if k == repoKey {

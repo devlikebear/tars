@@ -10,7 +10,7 @@ import (
 )
 
 func TestLatestToolAndSeenAt(t *testing.T) {
-	if latestTool(Memory{}) != "" {
+	if TextToolOf(Memory{}) != "" {
 		t.Fatal("no sources has a tool")
 	}
 	m := Memory{Sources: []MemorySource{
@@ -18,11 +18,15 @@ func TestLatestToolAndSeenAt(t *testing.T) {
 		{Tool: ToolCodex, SessionEnd: testNow},
 		{Tool: ToolClaudeCode, SessionEnd: testNow.Add(-time.Hour)},
 	}}
-	if latestTool(m) != ToolCodex {
-		t.Fatalf("latest = %s", latestTool(m))
+	if TextToolOf(m) != ToolCodex {
+		t.Fatalf("latest = %s", TextToolOf(m))
 	}
-	if got := NewMemory("m", "fact", "t", MemorySource{NoteID: "n"}, testNow); !got.LastSeen.Equal(testNow) {
-		t.Fatalf("a source without a session end is seen now: %v", got.LastSeen)
+	m.TextTool = ToolClaudeCode
+	if TextToolOf(m) != ToolClaudeCode {
+		t.Fatal("a recorded text tool wins")
+	}
+	if got := NewMemory("m", "fact", "t", MemorySource{NoteID: "n", SessionEnd: testNow.Add(-45 * 24 * time.Hour)}, testNow); !got.LastSeen.Equal(testNow) {
+		t.Fatalf("a memory is seen when it was extracted: %v", got.LastSeen)
 	}
 }
 
@@ -162,6 +166,90 @@ func TestPromoteWaitsWithoutModelAndRetriesAFailedCall(t *testing.T) {
 	opts.Models = map[Tool]Model{ToolClaudeCode: {Client: ok}}
 	if rec, err = Run(context.Background(), opts); err != nil || rec.PromotedToDeveloper != 1 {
 		t.Fatalf("record %+v err %v", rec, err)
+	}
+}
+
+func TestConsolidateKeepsTheVendorOfTheText(t *testing.T) {
+	f := newFixture(t)
+	repo := f.dir(t, "repos", "app")
+	key := RepoKey(repo)
+	addNotes(t, f.workspace, repo, storedNote("fact", "A fact from Claude Code.", "s1", testNow.Add(-2*time.Hour)))
+	if _, err := Run(context.Background(), f.runOptions(&fakeClient{}, repo)); err != nil {
+		t.Fatal(err)
+	}
+	codex := storedNote("fact", "A fact from Codex.", "c1", testNow.Add(-time.Hour))
+	codex.Tool = ToolCodex
+	codex.ID = NoteID(ToolCodex, "c1", codex.Text)
+	addNotes(t, f.workspace, repo, codex)
+	c := &fakeClient{}
+	rec, err := Run(context.Background(), f.runOptions(c, repo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The only fact memory's text came from Claude Code: it is never sent
+	// to the Codex note's model, so no call is made and a new candidate starts.
+	if c.count() != 0 || rec.NewCandidates != 1 {
+		t.Fatalf("calls %d record %+v", c.count(), rec)
+	}
+	mems := loadMem(t, f.workspace, key).Memories
+	if len(mems) != 2 || mems[0].TextTool != ToolClaudeCode || mems[1].TextTool != ToolCodex {
+		t.Fatalf("memories = %+v", mems)
+	}
+}
+
+func TestForgetReplacesTheDeveloperText(t *testing.T) {
+	f := newFixture(t)
+	repoA, repoB := f.dir(t, "repos", "a"), f.dir(t, "repos", "b")
+	opts := f.runOptionsMulti(&fakeClient{}, repoA, repoB)
+	opts.ConfirmSessions = 1
+	addNotes(t, f.workspace, repoA, storedNote(PreferenceKind, "Answer in Korean.", "a1", testNow.Add(-time.Hour)))
+	if _, err := Run(context.Background(), opts); err != nil {
+		t.Fatal(err)
+	}
+	devID := loadMem(t, f.workspace, DeveloperKey).Memories[0].ID
+	addNotes(t, f.workspace, repoB, storedNote(PreferenceKind, "Reply to me in Korean.", "b1", testNow.Add(-time.Hour)))
+	opts.Models = map[Tool]Model{ToolClaudeCode: {Client: &fakeClient{replies: []fakeReply{{content: `{"match":"` + devID + `"}`}}}}}
+	if _, err := Run(context.Background(), opts); err != nil {
+		t.Fatal(err)
+	}
+	if d := loadMem(t, f.workspace, DeveloperKey).Memories[0]; d.Text != "Answer in Korean." || len(d.Links) != 2 {
+		t.Fatalf("dev = %+v", d)
+	}
+	if _, err := Forget(f.workspace, loadMem(t, f.workspace, RepoKey(repoA)).Memories[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	d := loadMem(t, f.workspace, DeveloperKey).Memories
+	if len(d) != 1 || d[0].Text != "Reply to me in Korean." || len(d[0].Links) != 1 || d[0].State != StateCandidate {
+		t.Fatalf("the forgotten text stayed on developer memory: %+v", d)
+	}
+}
+
+func TestForgetRemovesADeveloperEntryWithNoOtherText(t *testing.T) {
+	f := newFixture(t)
+	end := testNow.Add(-time.Hour)
+	same := "Answer in Korean."
+	repo := func(id string) Memory {
+		return Memory{ID: id, Kind: PreferenceKind, Text: same, State: StateConfirmed, Developer: "d",
+			Sources: []MemorySource{{NoteID: "n_" + id, Tool: ToolClaudeCode, SessionID: id, SessionEnd: end}}, LastSeen: end}
+	}
+	dev := Memory{ID: "d", Kind: PreferenceKind, Text: same, State: StateConfirmed,
+		Links: []MemoryLink{{RepoKey: "a-1", MemoryID: "ma"}, {RepoKey: "b-2", MemoryID: "mb"}}, RepoKeys: []string{"a-1", "b-2"}}
+	if err := WithMemoryLock(f.workspace, func() error {
+		for key, m := range map[string]Memory{"a-1": repo("ma"), "b-2": repo("mb")} {
+			if err := SaveMemory(f.workspace, key, MemoryFile{Memories: []Memory{m}}); err != nil {
+				return err
+			}
+		}
+		return SaveMemory(f.workspace, DeveloperKey, MemoryFile{Memories: []Memory{dev}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// B's memory says the very same text: nothing can replace it.
+	if _, err := Forget(f.workspace, "ma"); err != nil {
+		t.Fatal(err)
+	}
+	if d := loadMem(t, f.workspace, DeveloperKey).Memories; len(d) != 0 {
+		t.Fatalf("developer memory kept forgotten text: %+v", d)
 	}
 }
 
