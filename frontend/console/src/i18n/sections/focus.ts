@@ -233,6 +233,8 @@ export const focusEn = {
     queued: 'Added to the queue.',
     cancel: 'Cancel',
     failed: (message: string) => `Could not start the task: ${message}`,
+    options: 'More options',
+    optionsSummary: (template: string, autonomy: string, changed: number) => `${template} · ${autonomy}${changed > 0 ? ` · ${changed} changed` : ''}`,
   },
   screen: {
     back: 'All tasks',
@@ -1112,6 +1114,8 @@ export const focusKo: FocusTranslations = {
     queued: '대기열에 넣었다.',
     cancel: '취소',
     failed: (message: string) => `작업을 시작하지 못했습니다: ${message}`,
+    options: '옵션 더 보기',
+    optionsSummary: (template: string, autonomy: string, changed: number) => `${template} · ${autonomy}${changed > 0 ? ` · ${changed}개 바꿈` : ''}`,
   },
   screen: {
     back: '모든 작업',

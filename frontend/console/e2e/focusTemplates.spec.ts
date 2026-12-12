@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
+import { openNewTaskOptions } from './focusNewTask'
 
 const goal = '[e2e:focus-template] A short story about a lighthouse'
 
@@ -49,6 +50,7 @@ test('a writing task in goal mode runs outline, draft and revise to the end with
   await page.getByTestId('focus-new-goal').fill(goal)
 
   // The template picker lists the built-in templates and shows the stages.
+  await openNewTaskOptions(page)
   const picker = page.getByTestId('focus-new-template')
   await expect(picker.locator('option')).toHaveText(['Development', 'Writing', 'Research', 'Web app'])
   await picker.selectOption('writing')
@@ -164,6 +166,7 @@ test('AI-assisted template editing: create, appear in the New task picker, edit,
   // The saved template is offered where any focus task starts.
   await page.goto('/console/focus')
   await page.getByTestId('focus-new-task-open').click()
+  await openNewTaskOptions(page)
   const picker = page.getByTestId('focus-new-template')
   await expect(picker.locator('option', { hasText: 'Lighthouse story' })).toHaveCount(1)
   await picker.selectOption('lighthouse-story')
