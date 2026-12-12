@@ -1327,7 +1327,10 @@ func newStatusAPIHandler(workspaceDir string, store *session.Store, mainSessionI
 // yet it must know before it draws anything whether every screen exists
 // (on) or only focus mode's (off), and the flag only says which screens the
 // console shows.
-func newHealthzAPIHandler(nowFn func() time.Time, dashboardAuthStatus map[string]any, needsSetupFn func() bool, consoleBuildFn func() string, defaultModeFn func() string, expertModeFn func() bool) http.Handler {
+// setupOnly marks the answer of a server running without an engine (the
+// setup-only mux): either nothing is set up yet (needs_setup), or what is
+// set up could not start, such as a CLI engine that is not installed.
+func newHealthzAPIHandler(nowFn func() time.Time, dashboardAuthStatus map[string]any, needsSetupFn func() bool, consoleBuildFn func() string, defaultModeFn func() string, expertModeFn func() bool, setupOnly bool) http.Handler {
 	if nowFn == nil {
 		nowFn = time.Now
 	}
@@ -1351,6 +1354,9 @@ func newHealthzAPIHandler(nowFn func() time.Time, dashboardAuthStatus map[string
 			}
 		}
 		body["console_expert_mode"] = expertModeFn != nil && expertModeFn()
+		if setupOnly {
+			body["setup_only"] = true
+		}
 		if dashboardAuthStatus != nil {
 			body["dashboard_auth"] = dashboardAuthStatus
 		}

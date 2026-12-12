@@ -774,7 +774,7 @@ func buildAPIMux(
 		Logger:         logger,
 		RelayTargetURL: remoteaccess.DefaultRelayTargetURL,
 	})
-	healthzHandler := newHealthzAPIHandler(nowFn, dashboardAuthHealthzStatus(cfg), func() bool { return config.NeedsSetup(cfg) }, consoleBuildTracker.Get, func() string { return cfg.Console.DefaultMode }, func() bool { return cfg.Console.ExpertMode })
+	healthzHandler := newHealthzAPIHandler(nowFn, dashboardAuthHealthzStatus(cfg), func() bool { return config.NeedsSetup(cfg) }, consoleBuildTracker.Get, func() string { return cfg.Console.DefaultMode }, func() bool { return cfg.Console.ExpertMode }, false)
 	setupHandler := apihandlers.NewSetupHandler(opts.ConfigPath, cfg, logger)
 	providersModelsHandler := newProvidersModelsAPIHandler(providerModelsService, logger)
 	compactHandler := newCompactAPIHandler(cfg.WorkspaceDir, sessionStore, deps.llmRouter, logger)

@@ -49,6 +49,7 @@ func main() {
 	serverURL := flag.String("server-url", "", "TARS server URL (default $TARS_SERVER_URL or "+server.DefaultURL+"); loopback only")
 	hotkey := flag.String("hotkey", "", `global show/hide shortcut (default $TARS_DESKTOP_HOTKEY or `+DefaultHotkey+`; "off" disables it)`)
 	hidden := flag.Bool("hidden", false, "start with the window hidden (for login items)")
+	autostart := flag.Bool("autostart", true, "start the TARS server when none answers at launch")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
 
@@ -79,7 +80,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	s := newShell(cfg)
+	s := newShell(cfg, *autostart)
 	ns := notifications.New()
 	s.notifier = ns
 

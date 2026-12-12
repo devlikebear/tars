@@ -6,6 +6,14 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 
 ## [Unreleased]
 
+### Added
+
+- **A new install is walked through its first run.** The desktop app now starts the server by itself when nothing answers (once per launch; `-autostart=false` turns it off), and its start page, in English and Korean, says what is happening. When the start fails it says why in one line (the `tars` program was not found, the start command failed, or no answer came in time) with **Try again** and the command's output under **Details**. The focus board's setup is now four steps: choose an AI, install its program, sign in, and GitHub, which is optional and can wait (**Later**). Each step moves on by itself when the server sees it done (checked every 5 seconds). The install step shows the one line to paste, the sign-in step opens Claude Code's own sign-in window, and the GitHub step says whether `gh` is missing or signed out. A board with nothing on it then shows a card with two ways to start: hand over a first task, or ask in a chat first. `GET /v1/focus/readiness?fresh=1` reads the checks again within 5 seconds instead of 2 minutes.
+
+### Fixed
+
+- **Choosing Claude Code on a computer without it no longer leaves a console where every request fails.** The server started without its engine and answered only the setup routes, while `/v1/healthz` said nothing was left to set up, so the board opened and every request was a 503. `/v1/healthz` now says `setup_only: true` whenever the server runs without an engine, the readiness routes answer in that state, and the setup screen shows the install step and starts the server again, once, when the program is there.
+
 ## [0.75.0] - 2026-12-12
 
 ### Added
