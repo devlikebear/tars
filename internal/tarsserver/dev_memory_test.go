@@ -17,15 +17,45 @@ import (
 	"github.com/rs/zerolog"
 )
 
-// devMemoryFakeClient answers every extraction with no notes and counts
-// the calls. It never reaches a model.
-type devMemoryFakeClient struct{ calls int }
+// devMemoryFakeClient answers every extraction with no notes (or fails,
+// when fail is set) and counts the calls. It never reaches a model.
+type devMemoryFakeClient struct {
+	calls int
+	fail  bool
+}
 
 func (c *devMemoryFakeClient) Ask(context.Context, string) (string, error) { return "", nil }
 
 func (c *devMemoryFakeClient) Chat(context.Context, []llm.ChatMessage, llm.ChatOptions) (llm.ChatResponse, error) {
 	c.calls++
+	if c.fail {
+		return llm.ChatResponse{}, errors.New("model unavailable")
+	}
 	return llm.ChatResponse{Message: llm.ChatMessage{Content: `{"notes":[]}`}}, nil
+}
+
+// writeDevMemorySession writes one Claude Code session of four user
+// messages in repo to path.
+func writeDevMemorySession(t *testing.T, path, id, repo string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Now().Add(-time.Hour)
+	var body []byte
+	for i := 0; i < 4; i++ {
+		for _, role := range []string{"user", "assistant"} {
+			line, _ := json.Marshal(map[string]any{
+				"type": role, "sessionId": id, "cwd": repo, "entrypoint": "cli",
+				"timestamp": at.Add(time.Duration(i) * time.Minute).Format(time.RFC3339Nano),
+				"message":   map[string]any{"role": role, "content": role + " message " + string(rune('A'+i))},
+			})
+			body = append(append(body, line...), '\n')
+		}
+	}
+	if err := os.WriteFile(path, body, 0o600); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // devMemoryFakeRouter hands out one client per tier and records which
@@ -126,25 +156,8 @@ func TestRunDevMemory(t *testing.T) {
 	if err := os.MkdirAll(repo, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	logPath := filepath.Join(root, "claude", "projects", "p", "s.jsonl")
-	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	at := time.Now().Add(-time.Hour)
-	var body []byte
-	for i := 0; i < 4; i++ {
-		for _, role := range []string{"user", "assistant"} {
-			line, _ := json.Marshal(map[string]any{
-				"type": role, "sessionId": "s", "cwd": repo, "entrypoint": "cli",
-				"timestamp": at.Add(time.Duration(i) * time.Minute).Format(time.RFC3339Nano),
-				"message":   map[string]any{"role": role, "content": role + " message " + string(rune('A'+i))},
-			})
-			body = append(append(body, line...), '\n')
-		}
-	}
-	if err := os.WriteFile(logPath, body, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	projects := filepath.Join(root, "claude", "projects", "p")
+	writeDevMemorySession(t, filepath.Join(projects, "s.jsonl"), "s", repo)
 
 	cfg := devMemoryLLMConfig("claude-code-cli", "", "openai", "")
 	cfg.WorkspaceDir = filepath.Join(root, "workspace")
@@ -167,5 +180,25 @@ func TestRunDevMemory(t *testing.T) {
 	nightly := devMemoryNightly(cfg, router)
 	if rec, err = nightly(context.Background(), time.Now().Add(time.Hour)); err != nil || rec.Calls != 0 || rec.Trigger != "nightly" {
 		t.Fatalf("nightly = %+v err = %v", rec, err)
+	}
+
+	// Run by hand outside the sleep window (no deadline) with a failing
+	// model: it stops at the first backoff instead of waiting, and is
+	// recorded as a reflection run, not a nightly one.
+	writeDevMemorySession(t, filepath.Join(projects, "t.jsonl"), "t", repo)
+	writeDevMemorySession(t, filepath.Join(projects, "u.jsonl"), "u", repo)
+	light.fail = true
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		rec, err = nightly(context.Background(), time.Time{})
+	}()
+	select {
+	case <-done:
+	case <-time.After(30 * time.Second):
+		t.Fatal("a run with no deadline waited out a backoff")
+	}
+	if err != nil || rec.Calls != 1 || rec.FailedCalls != 1 || rec.Stopped != devmemory.StopBackoff || rec.Trigger != "reflection" {
+		t.Fatalf("manual reflection run = %+v err = %v", rec, err)
 	}
 }

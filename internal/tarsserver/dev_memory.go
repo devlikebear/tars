@@ -89,15 +89,22 @@ func devMemoryRunOptions(ctx context.Context, cfg config.Config, router llm.Rout
 	}, nil
 }
 
-// devMemoryNightly is the reflection job's runner: it waits out backoffs
-// until the sleep window closes.
+// devMemoryNightly is the reflection job's runner. Inside the sleep window
+// (a deadline) it waits out backoffs until the window closes and records
+// the run as nightly. Run by hand outside the window (POST
+// /v1/reflection/run: no deadline) it stops at the first backoff instead
+// of holding the request for hours, and records the run as reflection.
 func devMemoryNightly(cfg config.Config, router llm.Router) func(context.Context, time.Time) (devmemory.RunRecord, error) {
 	return func(ctx context.Context, deadline time.Time) (devmemory.RunRecord, error) {
-		opts, err := devMemoryRunOptions(ctx, cfg, router, "nightly")
+		trigger := "nightly"
+		if deadline.IsZero() {
+			trigger = "reflection"
+		}
+		opts, err := devMemoryRunOptions(ctx, cfg, router, trigger)
 		if err != nil {
 			return devmemory.RunRecord{}, err
 		}
-		opts.WaitOnBackoff = true
+		opts.WaitOnBackoff = !deadline.IsZero()
 		opts.Deadline = deadline
 		return devmemory.Run(ctx, opts)
 	}
