@@ -147,9 +147,12 @@ func TestRunDevMemory(t *testing.T) {
 	if resolved, err := filepath.EvalSymlinks(root); err == nil {
 		root = resolved
 	}
-	// Sessions under the temporary folder are TARS's own: point it away
-	// from the fake repository, which lives under the test's temp dir.
-	t.Setenv("TMPDIR", filepath.Join(root, "tmp"))
+	// Sessions under the temporary folders are TARS's own, and the fake
+	// repository lives under the test's temp dir (under /tmp on Linux):
+	// stand in a folder of its own for the temp list.
+	prevTemps := devMemoryTempDirs
+	devMemoryTempDirs = func() []string { return []string{filepath.Join(root, "tmp")} }
+	t.Cleanup(func() { devMemoryTempDirs = prevTemps })
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(root, "claude"))
 	t.Setenv("CODEX_HOME", filepath.Join(root, "codex"))
 	repo := filepath.Join(root, "repos", "app")

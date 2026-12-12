@@ -12,6 +12,11 @@ import (
 	"github.com/devlikebear/tars/pkg/llm"
 )
 
+// devMemoryTempDirs are the temporary folders whose sessions are TARS's
+// own; tests swap it, since their fixtures live under the system temp
+// folder (on Linux, /tmp, which the default list always holds).
+var devMemoryTempDirs = devmemory.DefaultTempDirs
+
 // devMemoryCandidates are the tiers a development memory session may go
 // to, in order: the dev_memory role's tier (light unless mapped), then the
 // chat tier (chat_main, else llm_default_tier). A tier that does not
@@ -82,6 +87,7 @@ func devMemoryRunOptions(ctx context.Context, cfg config.Config, router llm.Rout
 			Codex:        cfg.DevMemoryCodex,
 			Targets:      devmemory.TargetRepos(folders, cfg.DevMemoryRepos, devmemory.GitTopLevel(ctx)),
 			BackfillDays: cfg.DevMemoryBackfillDays,
+			TempDirs:     devMemoryTempDirs(),
 		},
 		Models:     devMemoryModels(cfg, router),
 		DailyCalls: cfg.DevMemoryDailyCalls,
