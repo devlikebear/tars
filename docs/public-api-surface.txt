@@ -1757,6 +1757,7 @@ pkg/tools func NewWriteFileToolWithPolicy
 pkg/tools func NewWriteTool
 pkg/tools func NormalizeToolGroupName
 pkg/tools func ParseBlockedToolError
+pkg/tools func ReadOnlyActionCall
 pkg/tools func RecoveryPolicyForTool
 pkg/tools func SingleDirPolicy
 pkg/tools func ToolGroupForName
