@@ -37,6 +37,12 @@ const (
 // processes, and a phone reads every desktop again every half minute.
 const readinessTTL = 2 * time.Minute
 
+// readinessFreshTTL is the shortest an answer is kept when the caller asks
+// for a fresh one (?fresh=1): the setup screen's "Check again" after the
+// person signed in to gh must not wait out readinessTTL, and no caller can
+// start the probes more often than this.
+const readinessFreshTTL = 5 * time.Second
+
 type ReadinessCheck struct {
 	ID    string `json:"id"`
 	State string `json:"state"`
@@ -146,7 +152,11 @@ func (h *focusReadiness) serve(w http.ResponseWriter, r *http.Request) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	now := h.probes.Now()
-	if h.cached == nil || now.Sub(h.cached.CheckedAt) >= readinessTTL {
+	ttl := readinessTTL
+	if r.URL.Query().Get("fresh") == "1" {
+		ttl = readinessFreshTTL
+	}
+	if h.cached == nil || now.Sub(h.cached.CheckedAt) >= ttl {
 		answer := h.read(r.Context(), now)
 		h.cached = &answer
 	}

@@ -19,12 +19,18 @@
   import { listAgentRuntimeSubagents } from '../../lib/api'
   import FocusQueue from './FocusQueue.svelte'
   import { consoleMode } from '../../lib/stores/consoleMode.svelte'
+  import { SETUP_KEYS, setupFlag } from '../../lib/focusSetup'
 
   interface Props {
     onNavigate: (path: string) => void
+    // The first-run card's "Connect now": back to the setup's GitHub step.
+    onConnectGitHub?: () => void
   }
 
-  let { onNavigate }: Props = $props()
+  let { onNavigate, onConnectGitHub }: Props = $props()
+
+  // The person put GitHub off during the first run (FocusSetup).
+  const ghLater = setupFlag(typeof localStorage === 'undefined' ? null : localStorage, SETUP_KEYS.ghLater)
 
   const vibeNoticeKey = 'tars.focus.vibeHiddenDismissed'
 
@@ -292,7 +298,37 @@
   {/if}
 
   {#if loaded && items.length === 0 && !error && !queueShown}
-    <p class="empty">{$t.focus.home.empty}</p>
+    {#if chatList.length === 0 && archivedChats.length === 0}
+      {#if !creating && !chatting}
+        <section class="first" data-testid="focus-first-run">
+          <h3>{$t.focus.home.first.title}</h3>
+          <div class="first-choices">
+            <div class="first-choice picked">
+              <h4>{$t.focus.home.first.taskTitle}</h4>
+              <p>{$t.focus.home.first.taskBody}</p>
+              <button type="button" class="btn btn-primary" onclick={() => { creating = true; chatting = false }} data-testid="focus-first-task">{$t.focus.home.first.taskStart}</button>
+            </div>
+            <div class="first-choice">
+              <h4>{$t.focus.home.first.chatTitle}</h4>
+              <p>{$t.focus.home.first.chatBody}</p>
+              <button type="button" class="btn btn-secondary" onclick={openNewChat} data-testid="focus-first-chat">{$t.focus.home.first.chatStart}</button>
+            </div>
+          </div>
+          {#if ghLater && onConnectGitHub}
+            <p class="first-line" data-testid="focus-first-gh">
+              {$t.focus.home.first.ghLater}
+              <button type="button" class="first-link" onclick={onConnectGitHub}>{$t.focus.home.first.ghConnect}</button>
+            </p>
+          {/if}
+          <p class="first-line">
+            {$t.focus.home.first.phone}
+            <button type="button" class="first-link" onclick={() => onNavigate('/console/focus/settings')}>{$t.focus.home.first.phoneLink}</button>
+          </p>
+        </section>
+      {/if}
+    {:else}
+      <p class="empty">{$t.focus.home.empty}</p>
+    {/if}
     {@render chatGroup()}
   {:else}
     {#each shown as group (group)}
@@ -508,6 +544,68 @@
     align-self: flex-start;
   }
 
+  .first {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    max-width: 880px;
+  }
+  .first h3 {
+    margin: 0;
+    font-size: var(--text-2xl);
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+  .first-choices {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+  .first-choice {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+    padding: var(--space-5);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-lg);
+  }
+  .first-choice.picked {
+    border-color: var(--primary);
+    background: var(--surface-elevated);
+  }
+  .first-choice h4 {
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: 600;
+  }
+  .first-choice p {
+    margin: 0;
+    color: var(--text-secondary);
+    line-height: 1.6;
+  }
+  .first-choice .btn {
+    margin-top: auto;
+  }
+  .first-line {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+  }
+  .first-link {
+    background: none;
+    border: none;
+    padding: 0;
+    font: inherit;
+    color: var(--primary-text);
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  @media (max-width: 640px) {
+    .first-choices {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
   .empty {
     margin: 0;
     padding: var(--space-8) var(--space-4);

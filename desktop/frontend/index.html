@@ -10,11 +10,11 @@
   body {
     background: #16181b;
     color: #d7dade;
-    font: 15px/1.5 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    font: 15px/1.5 "IBM Plex Sans", "IBM Plex Sans KR", system-ui, -apple-system, "Segoe UI", sans-serif;
     display: grid;
-    place-items: center;
+    grid-template-rows: 1fr auto;
   }
-  main { max-width: 30rem; padding: 2rem; text-align: center; }
+  main { max-width: 32rem; padding: 2rem; text-align: center; place-self: center; }
   .mark {
     width: 56px; height: 56px; margin: 0 auto 1.5rem;
     border-radius: 50%; border: 6px solid #3ee07f; box-sizing: border-box;
@@ -24,18 +24,150 @@
     content: ""; position: absolute; inset: 14px; border-radius: 50%;
     background: #8a8f98; animation: pulse 1.6s ease-in-out infinite;
   }
+  body[data-phase="failed"] .mark { border-color: #e0a23e; }
+  body[data-phase="failed"] .mark::after, body[data-phase="waiting"] .mark::after { animation: none; }
   @keyframes pulse { 50% { opacity: 0.3; } }
-  h1 { font-size: 1.15rem; font-weight: 600; margin: 0 0 0.5rem; color: #f2f4f5; }
+  @media (prefers-reduced-motion: reduce) { .mark::after { animation: none; } }
+  h1 { font-size: 1.25rem; font-weight: 600; margin: 0 0 0.5rem; color: #f2f4f5; }
   p { margin: 0.25rem 0; color: #a3a8b0; }
-  code { font-family: "IBM Plex Mono", ui-monospace, monospace; color: #3ee07f; }
+  #reason { color: #d7dade; }
+  .actions { margin-top: 1.25rem; display: flex; gap: 0.75rem; justify-content: center; }
+  button {
+    font: inherit; border-radius: 8px; min-height: 40px; padding: 0 1.1rem; cursor: pointer;
+    background: none; color: #d7dade; border: 1px solid #3a3f47;
+  }
+  button.primary { background: #3ee07f; color: #0d1a12; border-color: #3ee07f; font-weight: 600; }
+  button:focus-visible { outline: 2px solid #3ee07f; outline-offset: 2px; }
+  button.link { border: none; min-height: 32px; padding: 0 0.5rem; color: #a3a8b0; text-decoration: underline; }
+  pre {
+    margin: 0.75rem 0 0; padding: 0.75rem 1rem; text-align: left; white-space: pre-wrap; word-break: break-word;
+    max-height: 10rem; overflow: auto; border: 1px solid #2c3036; border-radius: 8px; background: #1d2024;
+    font: 12px/1.5 "IBM Plex Mono", ui-monospace, monospace; color: #a3a8b0;
+  }
+  footer {
+    display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+    padding: 0.75rem 1.25rem; border-top: 1px solid #2c3036; font-size: 13px; color: #a3a8b0;
+  }
+  footer button { min-height: 32px; padding: 0 0.75rem; font-size: 13px; }
+  [hidden] { display: none !important; }
 </style>
 </head>
-<body>
+<body data-phase="starting">
 <main>
   <div class="mark" aria-hidden="true"></div>
-  <h1>Waiting for the TARS server</h1>
-  <p>This window opens the console as soon as the server answers.</p>
-  <p>Start it from the tray menu (<strong>Start server</strong>) or run <code>tars serve</code>.</p>
+  <div aria-live="polite">
+    <h1 id="title">Starting TARS</h1>
+    <p id="body">TARS is starting on this computer. This window changes as soon as it is ready.</p>
+    <p id="reason" hidden></p>
+  </div>
+  <div class="actions" id="actions" hidden>
+    <button type="button" class="primary" id="retry">Try again</button>
+  </div>
+  <div id="details" hidden>
+    <button type="button" class="link" id="details-toggle" aria-expanded="false" aria-controls="detail">Details</button>
+    <pre id="detail" hidden></pre>
+  </div>
 </main>
+<footer>
+  <span id="hint">You can also start it from the tray menu (Start server).</span>
+  <button type="button" id="lang">한국어</button>
+</footer>
+<script>
+(function () {
+  var words = {
+    en: {
+      starting: { title: "Starting TARS", body: "TARS is starting on this computer. This window changes as soon as it is ready." },
+      waiting: { title: "TARS is not running", body: "Start it and this window opens TARS as soon as it answers." },
+      failed: { title: "TARS could not start", body: "" },
+      reasons: {
+        not_found: "The TARS program was not found on this computer. Install the app again.",
+        start_failed: "The command that starts TARS failed.",
+        timeout: "TARS did not answer after 30 seconds."
+      },
+      start: "Start TARS", retry: "Try again", details: "Details",
+      hint: "You can also start it from the tray menu (Start server).",
+      other: "한국어"
+    },
+    ko: {
+      starting: { title: "TARS를 시작하고 있습니다", body: "이 컴퓨터에서 TARS를 켜는 중입니다. 준비되면 이 창이 바로 바뀝니다." },
+      waiting: { title: "TARS가 꺼져 있습니다", body: "시작하면 TARS가 답하는 대로 이 창이 열립니다." },
+      failed: { title: "TARS를 시작하지 못했습니다", body: "" },
+      reasons: {
+        not_found: "이 컴퓨터에서 TARS 프로그램을 찾지 못했습니다. 앱을 다시 설치해 주세요.",
+        start_failed: "TARS를 시작하는 명령이 실패했습니다.",
+        timeout: "30초를 기다렸지만 TARS가 답하지 않았습니다."
+      },
+      start: "TARS 시작", retry: "다시 시도", details: "자세히",
+      hint: "트레이 메뉴의 Start server로도 시작할 수 있습니다.",
+      other: "English"
+    }
+  };
+  var key = "tars-desktop-lang";
+  var lang = "en";
+  try { lang = localStorage.getItem(key) || ""; } catch (_) {}
+  if (lang !== "en" && lang !== "ko") lang = (navigator.language || "").toLowerCase().indexOf("ko") === 0 ? "ko" : "en";
+
+  var state = { phase: "starting" };
+  var got = false;
+  var el = function (id) { return document.getElementById(id); };
+  var send = function (what) {
+    if (window._wails && window._wails.invoke) window._wails.invoke("tars:startup:" + what);
+  };
+
+  function render() {
+    var w = words[lang];
+    var phase = w[state.phase] ? state.phase : "starting";
+    document.documentElement.lang = lang;
+    document.body.setAttribute("data-phase", phase);
+    el("title").textContent = w[phase].title;
+    el("body").textContent = w[phase].body;
+    el("body").hidden = !w[phase].body;
+    var reason = phase === "failed" ? (w.reasons[state.reason] || w.reasons.start_failed) : "";
+    el("reason").textContent = reason;
+    el("reason").hidden = !reason;
+    el("actions").hidden = phase === "starting";
+    el("retry").textContent = phase === "waiting" ? w.start : w.retry;
+    var detail = phase === "failed" ? (state.detail || "") : "";
+    el("details").hidden = !detail;
+    el("detail").textContent = detail;
+    el("details-toggle").textContent = w.details;
+    el("hint").textContent = w.hint;
+    el("lang").textContent = w.other;
+  }
+
+  // The shell calls this whenever bringing the server up moves on.
+  window.tarsStartup = function (next) {
+    if (!next || typeof next.phase !== "string") return;
+    got = true;
+    state = next;
+    render();
+  };
+
+  el("retry").addEventListener("click", function () {
+    state = { phase: "starting" };
+    render();
+    send("retry");
+  });
+  el("details-toggle").addEventListener("click", function () {
+    var open = el("detail").hidden;
+    el("detail").hidden = !open;
+    this.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+  el("lang").addEventListener("click", function () {
+    lang = lang === "ko" ? "en" : "ko";
+    try { localStorage.setItem(key, lang); } catch (_) {}
+    render();
+  });
+
+  render();
+  // Ask until the shell answers once: either side may be ready first.
+  var asks = 0;
+  (function ask() {
+    if (got || asks++ > 30) return;
+    send("state");
+    setTimeout(ask, 1000);
+  })();
+})();
+</script>
 </body>
 </html>
