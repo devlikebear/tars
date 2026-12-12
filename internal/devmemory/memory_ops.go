@@ -164,14 +164,14 @@ func (s *memoryStore) forgetRepo(key, id string, prints map[string]bool, res *Fo
 	d := &dev.Memories[j]
 	links := d.Links[:0]
 	for _, l := range d.Links {
-		if !(l.RepoKey == key && l.MemoryID == id) {
+		if l.RepoKey != key || l.MemoryID != id {
 			links = append(links, l)
 		}
 	}
 	d.Links = links
 	sources := d.Sources[:0]
 	for _, src := range d.Sources {
-		if !(src.RepoKey == key && sourceIDs[src.NoteID]) {
+		if src.RepoKey != key || !sourceIDs[src.NoteID] {
 			sources = append(sources, src)
 		}
 	}
