@@ -3,6 +3,7 @@ package tarsserver
 import (
 	"context"
 	"net/http"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -32,6 +33,10 @@ type easyReadiness struct {
 	// toolsReady is the scaffolder's Ready: Node and npm, or the e2e stand-in.
 	toolsReady func() error
 	now        func() time.Time
+	// goos is this server's operating system (runtime.GOOS), so a screen
+	// shown in a browser on another computer still names the commands to
+	// run on this one.
+	goos string
 
 	mu     sync.Mutex
 	cached *easyproject.Readiness
@@ -52,6 +57,7 @@ func newEasyReadinessHandler(cfg config.Config) http.Handler {
 		runCLI:     runProviderCLI,
 		toolsReady: scaffolder.Ready,
 		now:        time.Now,
+		goos:       runtime.GOOS,
 		window:     easyproject.SignInOpenerFromEnv(),
 	}
 	return h.handler()
@@ -67,9 +73,16 @@ func (h *easyReadiness) handler() http.Handler {
 // easyReadinessView is the answer for one caller. Whether the sign-in
 // window can open depends on who asks, so it is never part of the kept
 // answer.
+//
+// OS is the server's operating system ("darwin", "windows", "linux"): the
+// install and sign-in steps show the command for the computer TARS runs
+// on, which is not always the one showing the page. It is said only here,
+// on a route that already needs a token (a user, an admin or a paired
+// phone), never on /v1/healthz, which answers anyone.
 type easyReadinessView struct {
 	easyproject.Readiness
-	SignInWindow bool `json:"sign_in_window,omitempty"`
+	OS           string `json:"os,omitempty"`
+	SignInWindow bool   `json:"sign_in_window,omitempty"`
 }
 
 // findEngineCLI finds the program a CLI engine kind runs, the way the
@@ -92,7 +105,7 @@ func (h *easyReadiness) serve(w http.ResponseWriter, r *http.Request) {
 		answer, _ := h.read(r.Context())
 		h.cached, h.at = &answer, now
 	}
-	view := easyReadinessView{Readiness: *h.cached, SignInWindow: h.offersSignInWindow(r, *h.cached)}
+	view := easyReadinessView{Readiness: *h.cached, OS: h.goos, SignInWindow: h.offersSignInWindow(r, *h.cached)}
 	writeJSON(w, http.StatusOK, map[string]any{"readiness": view})
 }
 

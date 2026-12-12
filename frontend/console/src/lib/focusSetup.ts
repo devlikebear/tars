@@ -86,11 +86,48 @@ export function ghStateOf(checks: { id: string; state: string }[] | undefined): 
   return state === 'ok' || state === 'missing' || state === 'signed_out' ? state : 'unknown'
 }
 
-// The command that installs gh on this kind of computer, '' where there is
-// no one command (the page links to GitHub's own instructions instead).
-export function ghInstallCommand(userAgent: string): string {
-  if (/Mac/i.test(userAgent)) return 'brew install gh'
-  if (/Win/i.test(userAgent)) return 'winget install --id GitHub.cli'
+// The operating system of the computer TARS runs on, from the readiness
+// answer (GET /v1/easy/readiness `os`). The commands are run there, which
+// is not always the computer showing this page, so the browser's own user
+// agent is only a fallback for a server too old to say.
+export type ServerOS = 'darwin' | 'windows' | 'linux' | ''
+
+export function serverOS(readiness: { os?: string } | null | undefined, userAgent = ''): ServerOS {
+  const os = (readiness?.os ?? '').trim().toLowerCase()
+  if (os === 'darwin' || os === 'windows' || os === 'linux') return os
+  if (os) return ''
+  // An older server: the browser is usually the same computer.
+  if (/Win/i.test(userAgent)) return 'windows'
+  if (/Mac/i.test(userAgent)) return 'darwin'
+  if (/Linux/i.test(userAgent)) return 'linux'
+  return ''
+}
+
+// Which shell a command is pasted into: PowerShell on Windows, Terminal
+// elsewhere.
+export type SetupShell = 'powershell' | 'terminal'
+export function setupShell(os: ServerOS): SetupShell {
+  return os === 'windows' ? 'powershell' : 'terminal'
+}
+
+// Claude Code's native installer, as https://code.claude.com/docs/en/setup
+// gives it: PowerShell on Windows, curl and bash on macOS and Linux.
+export const CLAUDE_INSTALL = {
+  powershell: 'irm https://claude.ai/install.ps1 | iex',
+  terminal: 'curl -fsSL https://claude.ai/install.sh | bash',
+} as const
+
+export function claudeInstallCommand(os: ServerOS): string {
+  return CLAUDE_INSTALL[setupShell(os)]
+}
+
+// The command that installs gh on the server's kind of computer, '' where
+// there is no one command (the page links to GitHub's own instructions
+// instead). From github.com/cli/cli docs/install_windows.md and
+// install_macos.md.
+export function ghInstallCommand(os: ServerOS): string {
+  if (os === 'darwin') return 'brew install gh'
+  if (os === 'windows') return 'winget install --id GitHub.cli --source winget'
   return ''
 }
 
