@@ -12,6 +12,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } fro
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { openNewTaskOptions } from './focusNewTask'
 
 const goal = '[e2e:focus-plan] [e2e:focus-report] Add a greeting'
 
@@ -65,6 +66,7 @@ test('end-to-end goals are off unless the new task turns them on', async ({ page
   await page.getByTestId('focus-new-folder').fill(repo)
   await expect(page.getByTestId('focus-new-folder-status')).toHaveText('Git repository')
   await page.getByTestId('focus-new-goal').fill(goal)
+  await openNewTaskOptions(page)
   await expect(page.getByTestId('focus-new-e2e')).not.toBeChecked()
   await expect(page.getByTestId('focus-new-e2e-hint')).toHaveCount(0)
   await page.getByTestId('focus-new-e2e').check()
@@ -85,6 +87,7 @@ test('the execution tier is off unless the new task picks one, and the report gr
   await page.getByTestId('focus-new-folder').fill(repo)
   await expect(page.getByTestId('focus-new-folder-status')).toHaveText('Git repository')
   await page.getByTestId('focus-new-goal').fill(goal)
+  await openNewTaskOptions(page)
   await expect(page.getByTestId('focus-new-exec-tier')).not.toBeChecked()
   await expect(page.getByTestId('focus-new-exec-tier-select')).toHaveCount(0)
   await page.getByTestId('focus-new-exec-tier').check()
@@ -142,6 +145,7 @@ test('a focus task: plan gate, approve, report and decision cards, decide, then 
   await page.getByTestId('focus-new-folder').fill(repo)
   await expect(page.getByTestId('focus-new-folder-status')).toHaveText('Git repository')
   await page.getByTestId('focus-new-goal').fill(goal)
+  await openNewTaskOptions(page)
   await page.getByTestId('focus-new-isolate').check()
   await page.getByTestId('focus-new-autonomy-ask').check()
   await page.getByTestId('focus-new-start').click()
@@ -296,6 +300,7 @@ test('a new task with an extra folder registers both as the session\'s work dirs
   await page.getByTestId('focus-new-folder').fill(repo)
   await expect(page.getByTestId('focus-new-folder-status')).toHaveText('Git repository')
 
+  await openNewTaskOptions(page)
   await page.getByTestId('focus-new-extra-add').click()
   await page.getByTestId('focus-new-extra-folder').fill(extra)
   await expect(page.getByTestId('focus-new-extra-status')).toHaveText('Git repository')
@@ -647,6 +652,7 @@ test('the second opinion review: off by default, its findings join the triage wi
   await page.getByTestId('focus-new-folder').fill(repo)
   await expect(page.getByTestId('focus-new-folder-status')).toHaveText('Git repository')
   await page.getByTestId('focus-new-goal').fill(secondOpinionGoal)
+  await openNewTaskOptions(page)
   await expect(page.getByTestId('focus-new-second-opinion')).not.toBeChecked()
   await expect(page.getByTestId('focus-new-second-opinion-tier')).toHaveCount(0)
   await page.getByTestId('focus-new-second-opinion').check()
@@ -888,6 +894,7 @@ test('an image pasted into the new task goal field rides the first turn as an at
   await expect(goalField).toHaveValue(goal)
 
   const firstTurn = page.waitForRequest((req) => req.method() === 'POST' && new URL(req.url()).pathname === '/v1/chat')
+  await openNewTaskOptions(page)
   await page.getByTestId('focus-new-autonomy-ask').check()
   await page.getByTestId('focus-new-start').click()
   const body = (await firstTurn).postDataJSON() as { attachments?: { name: string; mime_type: string; data: string }[] }
@@ -909,6 +916,7 @@ test('an image pasted into the new task goal field rides the first turn as an at
   await page.getByTestId('focus-new-image-remove').click()
   await expect(page.getByTestId('focus-new-image')).toHaveCount(0)
   const secondTurn = page.waitForRequest((req) => req.method() === 'POST' && new URL(req.url()).pathname === '/v1/chat')
+  await openNewTaskOptions(page)
   await page.getByTestId('focus-new-autonomy-ask').check()
   await page.getByTestId('focus-new-start').click()
   const secondBody = (await secondTurn).postDataJSON() as { attachments?: unknown[] }
@@ -937,6 +945,7 @@ test('Browse… opens the shared folder dialog; choosing a folder in it fills th
   await expect(page.getByTestId('focus-new-folder-status')).toHaveText('Git repository')
 
   await page.getByTestId('focus-new-goal').fill(goal)
+  await openNewTaskOptions(page)
   await page.getByTestId('focus-new-autonomy-ask').check()
   await page.getByTestId('focus-new-start').click()
   await expect(page).toHaveURL(/\/console\/focus\/[^/]+$/)
@@ -1011,6 +1020,7 @@ test('an extra folder row has its own Browse… that fills that row', async ({ p
   await page.getByTestId('focus-new-folder').fill(repo)
   await expect(page.getByTestId('focus-new-folder-status')).toHaveText('Git repository')
 
+  await openNewTaskOptions(page)
   await page.getByTestId('focus-new-extra-add').click()
   await page.getByTestId('focus-new-extra-browse').click()
   const dialog = page.getByTestId('focus-new-folder-dialog')
@@ -1081,6 +1091,7 @@ test.describe('Korean', () => {
     expect(home.filter(untranslated)).toEqual([])
 
     await page.getByTestId('focus-new-goal').fill(goal)
+    await openNewTaskOptions(page)
     await page.getByTestId('focus-new-autonomy-ask').check()
     await page.getByTestId('focus-new-start').click()
     await expect(page.locator('[data-testid="focus-card"][data-kind="gate"]')).toBeVisible()
@@ -1092,6 +1103,7 @@ test.describe('Korean', () => {
   test('the second opinion badges and New task option are Korean', async ({ page }) => {
     await page.goto('/console/focus')
     await page.getByTestId('focus-new-task-open').click()
+    await openNewTaskOptions(page)
     await page.getByTestId('focus-new-second-opinion').check()
     await expect(page.getByTestId('focus-new-second-opinion-same')).toBeVisible()
     await page.getByTestId('focus-new-exec-tier').check()
