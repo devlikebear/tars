@@ -173,16 +173,33 @@ func TestScanLinkedWorktreeBelongsToItsRepository(t *testing.T) {
 }
 
 func TestMainCheckout(t *testing.T) {
-	for _, tc := range []struct{ dir, common, want string }{
-		{"/r", ".git", "/r"},
-		{"/r/a/b", "../../.git", "/r"},
-		{"/w", "/r/.git", "/r"},
-		{"/r/sub", "/r/.git/modules/sub", ""},
-		{"/bare.git", ".", ""},
-		{"/r", "", ""},
+	// Absolute paths come from a real absolute base, so the cases hold on
+	// Windows too, where "/r" is not absolute.
+	base := t.TempDir()
+	abs := func(p string) string {
+		if p == "" {
+			return ""
+		}
+		return filepath.Join(base, filepath.FromSlash(p))
+	}
+	for _, tc := range []struct {
+		dir, common string
+		commonAbs   bool
+		want        string
+	}{
+		{"r", ".git", false, "r"},
+		{"r/a/b", "../../.git", false, "r"},
+		{"w", "r/.git", true, "r"},
+		{"r/sub", "r/.git/modules/sub", true, ""},
+		{"bare.git", ".", false, ""},
+		{"r", "", false, ""},
 	} {
-		if got := mainCheckout(filepath.FromSlash(tc.dir), filepath.FromSlash(tc.common)); got != filepath.FromSlash(tc.want) {
-			t.Errorf("mainCheckout(%q, %q) = %q, want %q", tc.dir, tc.common, got, tc.want)
+		common := filepath.FromSlash(tc.common)
+		if tc.commonAbs {
+			common = abs(tc.common)
+		}
+		if got := mainCheckout(abs(tc.dir), common); got != abs(tc.want) {
+			t.Errorf("mainCheckout(%q, %q) = %q, want %q", abs(tc.dir), common, got, abs(tc.want))
 		}
 	}
 }

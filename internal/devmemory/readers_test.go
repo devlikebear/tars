@@ -248,7 +248,13 @@ func TestFilesAndDefaultDirs(t *testing.T) {
 	}
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	t.Setenv("CODEX_HOME", "")
-	home := os.Getenv("HOME")
+	// The home the fallback uses is os.UserHomeDir's: HOME here, USERPROFILE
+	// on Windows. Both point at the fixture's temporary home.
+	t.Setenv("USERPROFILE", os.Getenv("HOME"))
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if ClaudeProjectsDir() != filepath.Join(home, ".claude", "projects") || CodexSessionsDir() != filepath.Join(home, ".codex", "sessions") {
 		t.Fatalf("fallback dirs = %s %s", ClaudeProjectsDir(), CodexSessionsDir())
 	}
