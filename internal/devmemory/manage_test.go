@@ -165,6 +165,29 @@ func TestPromotionGoal(t *testing.T) {
 	}
 }
 
+func TestMarkPromotedInRepoWithoutARecord(t *testing.T) {
+	f, root, key := seedManage(t)
+	// No Promoted record (it was never saved): the pipeline's own record
+	// still marks the memory.
+	if n, err := MarkPromotedInRepo(f.workspace, "s_lost", "m_conv", root); err != nil || n != 1 {
+		t.Fatalf("mark %d %v", n, err)
+	}
+	if m, _ := FindMemory(f.workspace, key, "m_conv"); !m.InRepo {
+		t.Fatal("in_repo not set from the pipeline's record")
+	}
+	// Another repository's memory with that id is not touched, and a
+	// second mark changes nothing.
+	if n, _ := MarkPromotedInRepo(f.workspace, "", "m_pit", filepath.Join(f.root, "other")); n != 0 {
+		t.Fatalf("another repository marked %d", n)
+	}
+	if n, _ := MarkPromotedInRepo(f.workspace, "s_lost", "m_conv", root); n != 0 {
+		t.Fatalf("marked twice %d", n)
+	}
+	if n, err := MarkPromotedInRepo(f.workspace, "", "", ""); n != 0 || err != nil {
+		t.Fatalf("nothing to match %d %v", n, err)
+	}
+}
+
 func TestEvidenceItems(t *testing.T) {
 	f, root, _ := seedManage(t)
 	items, err := EvidenceItems(f.workspace, root, func(tool Tool) bool { return tool == ToolClaudeCode })

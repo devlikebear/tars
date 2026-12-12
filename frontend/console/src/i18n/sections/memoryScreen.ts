@@ -38,6 +38,8 @@ export const memoryScreenEn = {
   unpin: 'Unpin',
   forget: 'Forget',
   forgetConfirm: 'Forget this memory for good? It will not be made again. This cannot be undone.',
+  forgetDeveloperConfirm:
+    "Forget this memory for good, together with the repositories' memories linked to it? None of them will be made again. This cannot be undone.",
   forgetYes: 'Forget it',
   cancel: 'Cancel',
   promote: 'Promote to rule',
@@ -91,6 +93,7 @@ export const memoryScreenKo: MemoryScreenTranslations = {
   unpin: '고정 풀기',
   forget: '잊기',
   forgetConfirm: '이 기억을 완전히 잊을까요? 다시 만들어지지 않으며 되돌릴 수 없습니다.',
+  forgetDeveloperConfirm: '이 기억과 여기에 연결된 저장소 기억까지 모두 완전히 잊을까요? 다시 만들어지지 않으며 되돌릴 수 없습니다.',
   forgetYes: '잊기',
   cancel: '취소',
   promote: '규칙으로 올리기',

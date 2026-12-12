@@ -174,7 +174,7 @@
         {/if}
         {#if confirming === item.id}
           <span class="confirm" data-testid="focus-memory-forget-confirm">
-            <span class="confirm-text">{$t.memoryScreen.forgetConfirm}</span>
+            <span class="confirm-text">{developer ? $t.memoryScreen.forgetDeveloperConfirm : $t.memoryScreen.forgetConfirm}</span>
             <button type="button" class="btn btn-danger btn-sm" disabled={busy === item.id} onclick={() => forget(item)} data-testid="focus-memory-forget-yes">{$t.memoryScreen.forgetYes}</button>
             <button type="button" class="btn btn-ghost btn-sm" onclick={() => (confirming = '')}>{$t.memoryScreen.cancel}</button>
           </span>

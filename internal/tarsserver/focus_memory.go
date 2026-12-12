@@ -109,13 +109,12 @@ func (a *focusMemoryAPI) resolveRepo(repo string) (key, root string, ok bool) {
 	if repo == "" || !filepath.IsAbs(repo) {
 		return "", "", false
 	}
+	// Compared as text only: the request's path is never read from disk.
+	// The overview gives the targets' own (already resolved) roots, which
+	// is what the console sends back.
 	clean := filepath.Clean(repo)
-	resolved := clean
-	if r, err := filepath.EvalSymlinks(clean); err == nil {
-		resolved = r
-	}
 	for _, t := range a.targets(a.fileConfig()) {
-		if t = filepath.Clean(t); t == clean || t == resolved {
+		if t = filepath.Clean(t); t == clean {
 			return devmemory.RepoKey(t), t, true
 		}
 	}
@@ -383,7 +382,7 @@ func (d *focusDriver) memoryAfterFinish(sessionID string, p focuspipeline.Pipeli
 	if p.MemoryFrom == nil || p.PR == nil || p.PR.State != focuspipeline.PRStateMerged || d.sessions == nil {
 		return
 	}
-	n, err := devmemory.MarkInRepo(d.sessions.WorkspaceDir(), sessionID)
+	n, err := devmemory.MarkPromotedInRepo(d.sessions.WorkspaceDir(), sessionID, p.MemoryFrom.MemoryID, p.MemoryFrom.Repo)
 	if err != nil {
 		d.logger.Warn().Err(err).Str("session_id", sessionID).Msg("focus memory: mark the promoted memory in the repository failed")
 		return

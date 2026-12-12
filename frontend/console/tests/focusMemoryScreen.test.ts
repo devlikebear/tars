@@ -178,4 +178,7 @@ test('the Korean strings match the English keys', () => {
   assert.equal(memoryScreenKo.open, '기억')
   assert.equal(memoryScreenEn.open, 'Memory')
   assert.match(memoryScreenEn.explain, /Claude Code and Codex.*same vendor.*nightly/)
+  // Forgetting developer memory also forgets its linked repository memories.
+  assert.match(memoryScreenEn.forgetDeveloperConfirm, /linked/)
+  assert.match(memoryScreenKo.forgetDeveloperConfirm, /연결된 저장소 기억/)
 })

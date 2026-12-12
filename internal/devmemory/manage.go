@@ -142,7 +142,20 @@ func oneLineText(s string) string {
 // sessionID as in the repository (its pull request merged) and returns
 // how many it marked.
 func MarkInRepo(workspace, sessionID string) (int, error) {
-	if sessionID == "" {
+	return MarkPromotedInRepo(workspace, sessionID, "", "")
+}
+
+// MarkPromotedInRepo marks memory memoryID of repo (the merged pipeline's
+// own record, Pipeline.MemoryFrom) as in the repository, and also every
+// repository memory whose recorded promotion is sessionID — so a merge
+// still counts when the promotion record was lost or replaced. It returns
+// how many it marked.
+func MarkPromotedInRepo(workspace, sessionID, memoryID, repo string) (int, error) {
+	wantKey := ""
+	if memoryID != "" && repo != "" {
+		wantKey = RepoKey(repo)
+	}
+	if sessionID == "" && wantKey == "" {
 		return 0, nil
 	}
 	marked := 0
@@ -157,7 +170,9 @@ func MarkInRepo(workspace, sessionID string) (int, error) {
 			}
 			for i := range f.Memories {
 				m := &f.Memories[i]
-				if m.Promoted != nil && m.Promoted.PipelineSessionID == sessionID && !m.InRepo {
+				byRecord := sessionID != "" && m.Promoted != nil && m.Promoted.PipelineSessionID == sessionID
+				byPipeline := wantKey != "" && key == wantKey && m.ID == memoryID
+				if (byRecord || byPipeline) && !m.InRepo {
 					m.InRepo = true
 					s.dirty[key] = true
 					marked++
