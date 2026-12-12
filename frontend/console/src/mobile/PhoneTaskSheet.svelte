@@ -3,13 +3,15 @@
   // task the chat drafted, in a sheet — the goal, the background folded, the
   // kind of work and, on a desk that takes it (D10), "Finish by itself". It
   // starts in the chat's own folder, which must be registered for phones;
-  // a chat started in no folder picks one of those here.
+  // a chat started in no folder picks one of those here. A desk that draws
+  // a visual plan offers one, as the + New tab does: turning it on turns
+  // "Finish by itself" off, so the plan is seen before anything is built.
   // Nothing starts until the person presses Start.
   import { t } from '../i18n'
-  import { templateText } from '../lib/focus'
+  import { FOCUS_VISUAL_PLANS, defaultVisualPlan, templateText, type FocusVisualPlan } from '../lib/focus'
   import { APIRequestError } from '../lib/api/client'
   import type { FocusTaskDraft } from '../lib/api/focusChats'
-  import { createTask, newTaskRequest, type RegisteredFolder, type TaskAPI } from '../lib/mobile/taskApi'
+  import { createTask, newTaskRequest, visualPlanGoalMode, type RegisteredFolder, type TaskAPI } from '../lib/mobile/taskApi'
   import { chatFailureOf, type ChatFailure } from '../lib/mobile/phoneChats'
   import { targetOf, type PairedDesktop } from '../lib/mobile/desktops'
   import type { FocusTemplate } from '../lib/types'
@@ -36,6 +38,20 @@
   let template = $state('')
   let deskGoalMode = $state(false)
   let goalMode = $state(true)
+  let deskVisualPlan = $state(false)
+  let visualPlan = $state(false)
+  let visualPlanPicked = $state<FocusVisualPlan | null>(null)
+  // Whether the visual plan is what turned "Finish by itself" off.
+  let goalModeMoved = $state(false)
+  // An empty template is the desk's own default, dev.
+  const visualPlanKind = $derived(visualPlanPicked ?? defaultVisualPlan(templates.find((x) => x.id === (template || 'dev')) ?? null))
+
+  function toggleVisualPlan(on: boolean) {
+    visualPlan = on
+    const next = visualPlanGoalMode(on, goalMode, goalModeMoved)
+    goalMode = next.goalMode
+    goalModeMoved = next.moved
+  }
   let folderOpen = $state<boolean | null>(null)
   let choices = $state<RegisteredFolder[]>([])
   // svelte-ignore state_referenced_locally
@@ -53,6 +69,7 @@
       folderOpen = cwd ? choices.some((x) => x.path === cwd) : choices.length > 0
       if (!cwd && choices.length === 1) folder = choices[0].path
       deskGoalMode = f.goalMode
+      deskVisualPlan = f.visualPlan
       templates = tpl
     } catch (err) {
       failure = chatFailureOf(err, isAPIError)
@@ -70,7 +87,7 @@
     sending = true
     failure = ''
     try {
-      const request = newTaskRequest(goal, [folder], template, deskGoalMode && goalMode)
+      const request = newTaskRequest(goal, [folder], template, deskGoalMode && goalMode, deskVisualPlan && visualPlan ? visualPlanKind : '')
       request.from_chat = chatID
       if (background.trim()) request.from_chat_background = background.trim()
       const created = await createTask(api, targetOf(desktop), request)
@@ -121,9 +138,32 @@
         </select>
       </label>
     {/if}
+    {#if deskVisualPlan && folderOpen}
+      <label class="choice">
+        <input type="checkbox" checked={visualPlan} onchange={(e) => toggleVisualPlan((e.currentTarget as HTMLInputElement).checked)} disabled={sending} data-testid="phone-chat-task-visual-plan" />
+        <span>
+          <strong>{$t.phone.chats.task.visualPlan}</strong>
+          <small>
+            {#if visualPlan && deskGoalMode && goalMode}{$t.phone.chats.task.visualPlanAuto}
+            {:else if visualPlan && goalModeMoved}{$t.phone.chats.task.visualPlanMoved}
+            {:else}{$t.phone.chats.task.visualPlanHint}{/if}
+          </small>
+        </span>
+      </label>
+      {#if visualPlan}
+        <div class="kinds" role="radiogroup" aria-label={$t.phone.chats.task.visualPlan}>
+          {#each FOCUS_VISUAL_PLANS as kind (kind)}
+            <label>
+              <input type="radio" name="chat-task-visual-plan" checked={visualPlanKind === kind} onchange={() => (visualPlanPicked = kind)} disabled={sending} data-testid="phone-chat-task-visual-plan-{kind}" />
+              {$t.phone.chats.task.visualPlanKind[kind]}
+            </label>
+          {/each}
+        </div>
+      {/if}
+    {/if}
     {#if deskGoalMode && folderOpen}
       <label class="choice">
-        <input type="checkbox" bind:checked={goalMode} disabled={sending} data-testid="phone-chat-task-goal-mode" />
+        <input type="checkbox" checked={goalMode} onchange={(e) => { goalMode = (e.currentTarget as HTMLInputElement).checked; goalModeMoved = false }} disabled={sending} data-testid="phone-chat-task-goal-mode" />
         <span><strong>{$t.phone.chats.task.goalMode}</strong><small>{$t.phone.chats.task.goalModeHint}</small></span>
       </label>
     {/if}
@@ -201,6 +241,18 @@
   .choice span {
     display: flex;
     flex-direction: column;
+  }
+  .kinds {
+    display: flex;
+    gap: var(--space-4);
+    padding-left: var(--space-5);
+    font-size: var(--text-sm);
+  }
+  .kinds label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 36px;
   }
   .choice small,
   .hint {

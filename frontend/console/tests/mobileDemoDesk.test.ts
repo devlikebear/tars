@@ -437,6 +437,9 @@ test('focus chats: a seeded unread chat, a new one from the phone, a turn, seen,
   chat = (await at<{ chat: FocusChat }>(`/v1/focus/chats/${id}`)).chat
   assert.deepEqual(chat.tasks.map((t) => t.pipeline_session_id), [task.session_id])
   assert.equal(chat.task_count, 1)
+  // A task made from a chat can ask for its plan as a picture too.
+  const drawn = await at<{ pipeline: { from_chat?: string; visual_plan?: string } }>('/v1/focus/pipelines', send({ goal: draft.goal, cwd: folder, from_chat: id, visual_plan: 'diagram' }))
+  assert.deepEqual([drawn.pipeline.from_chat, drawn.pipeline.visual_plan], [id, 'diagram'])
 })
 
 // Vibe redesign unit 6: the demo desk answers the vibe project routes a
