@@ -184,6 +184,13 @@ var providerCapabilities = map[string]map[Capability]bool{
 		CapJSONSchemaResponse:  true,
 		CapSessionResume:       true,
 	},
+	// antigravity-acp: the model id carries its reasoning effort and ACP has
+	// no schema-constrained result, so neither is declared.
+	"antigravity-acp": {
+		CapStreaming:           true,
+		CapCacheUsageReporting: true,
+		CapSessionResume:       true,
+	},
 }
 
 // SupportsCapability reports whether a provider kind declares support.

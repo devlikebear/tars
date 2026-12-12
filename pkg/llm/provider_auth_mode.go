@@ -12,7 +12,7 @@ import (
 // CLI constructors intentionally ignore the mode; keep that existing contract.
 func ValidateProviderAuthMode(kind, mode string) error {
 	kind = strings.ToLower(strings.TrimSpace(kind))
-	if kind == "claude-code-cli" || kind == "antigravity-cli" || kind == "codex-cli" {
+	if kind == "claude-code-cli" || kind == "antigravity-cli" || kind == "antigravity-acp" || kind == "codex-cli" {
 		return nil
 	}
 	mode = strings.ToLower(strings.TrimSpace(mode))

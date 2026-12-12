@@ -20,6 +20,7 @@ How each `internal/llm` provider handles the fields in `llm.ChatOptions`. Caller
 | `gemini-native`   | Google Gemini REST         | `gemini_native*.go`                 |
 | `claude-code-cli` | local `claude` CLI         | `claude_code_cli.go`                |
 | `antigravity-cli` | local `agy` CLI            | `antigravity_cli.go`                |
+| `antigravity-acp` | local `agy acp` (ACP)      | `antigravity_acp.go`                |
 
 ## ChatOptions × Provider
 
@@ -148,6 +149,48 @@ silently. Verified end to end against 1.1.13.
   `Usage.CostUSD` stays 0.
 - `AGY_CLI_PATH`, `AGY_CLI_TIMEOUT`, and `AGY_CLI_MODE` are the provider's
   environment overrides.
+
+### Antigravity ACP
+
+`antigravity-acp` is the same `agy` and the same Google sign-in as
+`antigravity-cli`, reached through the CLI's Agent Client Protocol server
+(`agy acp`, JSON-RPC over stdin and stdout) instead of `--print`. One `Chat`
+is one process: `initialize`, `session/new` (or `session/resume` for
+`ChatOptions.ResumeSessionID`), `session/set_model`, `session/prompt`.
+Verified end to end against agy 1.5.20.
+
+Use it instead of `antigravity-cli` when the caller needs a say in what the
+agent does:
+
+- **Your own tools.** `ChatOptions.ClaudeCodeMCPServers` are given to the
+  session (stdio or HTTP, with headers), so a caller can serve tools to the
+  agent for one turn.
+- **Permission requests come to you.** Every tool call agy's rules do not
+  already allow is answered by `ChatOptions.ClaudeCodePermissionHandler`, once
+  per call (an "always allow" option is never chosen). An MCP tool is named
+  `mcp__<server>__<tool>`, as with `claude-code-cli`; agy's own tools keep
+  their names (`run_command`, `read_file`, `write_file`, `search_web`, ...).
+  With no handler every request is refused.
+- **A settings directory of its own.** `ProviderOptions.AntigravitySettingsDir`
+  (`--cli_dir_name`) starts agy on a directory beside its own under
+  `~/.gemini`. The person's `settings.json` — which may say "always proceed" —
+  and the MCP servers they added are then not loaded; the sign-in still works.
+  Without it, their rules decide what is asked and what just runs.
+
+What it cannot do:
+
+- **agy's built-in tools cannot be removed**, only refused. Reading a file
+  inside the work dir is not asked about at all, so give it an empty `WorkDir`
+  if the agent must not read anything.
+- **A refusal ends agy's turn**, usually with no reply text: `StopReason` is
+  still `end_turn` and `Message.Content` may be empty.
+- No reasoning-effort option (the model id carries it, e.g.
+  `gemini-4-neon-high`) and no JSON-schema result.
+  `ListAntigravityModels` returns the ids the signed-in account can use.
+
+The only timeout is an idle one: `AGY_CLI_TIMEOUT` (default 5m) of silence
+from the agent ends the call. Time spent in the permission handler does not
+count.
 
 ### `ReasoningEffort` and `ServiceTier` (OpenAI)
 

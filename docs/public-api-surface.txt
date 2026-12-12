@@ -267,6 +267,7 @@ pkg/llm field ProviderError.Operation
 pkg/llm field ProviderError.Provider
 pkg/llm field ProviderError.StatusCode
 pkg/llm field ProviderOptions.APIKey
+pkg/llm field ProviderOptions.AntigravitySettingsDir
 pkg/llm field ProviderOptions.AuthConfig
 pkg/llm field ProviderOptions.AuthMode
 pkg/llm field ProviderOptions.BaseURL
@@ -352,8 +353,10 @@ pkg/llm func DefaultClientConfig
 pkg/llm func FindAntigravityCLIPath
 pkg/llm func FindClaudeCodeCLIPath
 pkg/llm func FindCodexCLIPath
+pkg/llm func ListAntigravityModels
 pkg/llm func MergeClaudeCodeCLIModels
 pkg/llm func NewAnthropicClient
+pkg/llm func NewAntigravityACPClient
 pkg/llm func NewAntigravityCLIClient
 pkg/llm func NewClaudeCodeCLIClient
 pkg/llm func NewCodexCLIClient
@@ -386,6 +389,9 @@ pkg/llm func ValidateProviderAuthMode
 pkg/llm func WithSelectionMetadata
 pkg/llm method AnthropicClient.Ask
 pkg/llm method AnthropicClient.Chat
+pkg/llm method AntigravityACPClient.Ask
+pkg/llm method AntigravityACPClient.Chat
+pkg/llm method AntigravityACPClient.WithSettingsDir
 pkg/llm method AntigravityCLIClient.Ask
 pkg/llm method AntigravityCLIClient.Chat
 pkg/llm method ClaudeCodeCLIClient.Ask
@@ -430,6 +436,7 @@ pkg/llm method TurnHold.Begin
 pkg/llm method UpstreamSessionError.Error
 pkg/llm method UpstreamSessionError.Unwrap
 pkg/llm type AnthropicClient
+pkg/llm type AntigravityACPClient
 pkg/llm type AntigravityCLIClient
 pkg/llm type Capability
 pkg/llm type ChatMessage
