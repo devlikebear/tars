@@ -181,8 +181,10 @@ test('a quick question needs no folder: type, press Enter, read the answer', asy
 // waiting call (the mock engine asks for none) and reads what the screen sends.
 test('a tool call the first turn waits on is answered on the chat screen', async ({ page }) => {
   await page.goto('/console/focus')
+  await expect(page.getByTestId('focus-home')).toBeVisible()
   await page.keyboard.press('c')
   const box = page.getByTestId('focus-new-chat-message')
+  await expect(box).toBeFocused()
   await box.fill('Does anything wait here?')
   await box.press('Enter')
   await expect(page).toHaveURL(/\/console\/focus\/chat\/[^/]+$/)
