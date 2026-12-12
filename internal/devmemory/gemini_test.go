@@ -238,6 +238,80 @@ func TestScanGeminiOffLeavesReportUnchanged(t *testing.T) {
 	}
 }
 
+// TestRunGeminiPositionsAreMessageCounts drives a Gemini chat file through
+// Run: a successful call moves the position to the message count, a failed
+// call on the grown file holds it at the first unsent message (never 0,
+// never past the end), and a source with no model keeps it where it was.
+func TestRunGeminiPositionsAreMessageCounts(t *testing.T) {
+	f := newFixture(t)
+	repo := f.dir(t, "repos", "alpha")
+	dir := filepath.Join(f.root, "gemini", "tmp")
+	path := filepath.Join(dir, "p", "chats", "session-1.json")
+	writeGeminiChat(t, path, "g", ProjectHash(repo), geminiTurns(4))
+
+	c := &fakeClient{replies: []fakeReply{
+		{content: `{"notes":[]}`}, // first night: read, nothing to keep
+		{content: `{"notes":[`},   // second night: a broken reply fails the call
+		{content: `{"notes":[]}`}, // third night: retried
+	}}
+	opts := f.runOptions(c, repo)
+	opts.Scan = geminiOptions(f, dir, repo)
+	opts.Models = map[Tool]Model{ToolGemini: {Client: c, Candidate: Candidate{Source: CandidateRole, Kind: "gemini"}}}
+	cursorAt := func() Cursor {
+		t.Helper()
+		cursors, err := LoadCursors(f.workspace)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cursors[path]
+	}
+
+	rec, err := Run(context.Background(), opts)
+	if err != nil || rec.Calls != 1 || rec.FailedCalls != 0 {
+		t.Fatalf("first run = %+v err = %v", rec, err)
+	}
+	if got := cursorAt(); got.Offset != 9 || got.HeadHash != geminiIdentity("g") {
+		t.Fatalf("after the first run cursor = %+v, want 9 messages", got)
+	}
+
+	// The CLI rewrites the file with four more turns; the call fails.
+	writeGeminiChat(t, path, "g", ProjectHash(repo), append(geminiTurns(4), geminiTurns(4)...))
+	opts.Now = func() time.Time { return testNow.Add(24 * time.Hour) }
+	rec, err = Run(context.Background(), opts)
+	if err != nil || rec.Calls != 1 || rec.FailedCalls != 1 {
+		t.Fatalf("failing run = %+v err = %v", rec, err)
+	}
+	if got := cursorAt(); got.Offset != 9 {
+		t.Fatalf("a failed call moved the cursor to %d, want 9 (the first unsent message)", got.Offset)
+	}
+
+	// A source with no model is skipped and keeps its position.
+	noModel := opts
+	noModel.Models = map[Tool]Model{}
+	noModel.Now = func() time.Time { return testNow.Add(48 * time.Hour) }
+	rec, err = Run(context.Background(), noModel)
+	if err != nil || rec.Calls != 0 || rec.Skipped[ReasonNoMatchingModel] != 1 {
+		t.Fatalf("no-model run = %+v err = %v", rec, err)
+	}
+	if got := cursorAt(); got.Offset != 9 {
+		t.Fatalf("no model moved the cursor to %d", got.Offset)
+	}
+
+	// Retried with a model: only the four new turns are sent, then the
+	// position is the whole file.
+	opts.Now = func() time.Time { return testNow.Add(72 * time.Hour) }
+	rec, err = Run(context.Background(), opts)
+	if err != nil || rec.Calls != 1 || rec.FailedCalls != 0 || rec.SessionsRead != 1 {
+		t.Fatalf("retry run = %+v err = %v", rec, err)
+	}
+	if got := cursorAt(); got.Offset != 18 {
+		t.Fatalf("after the retry cursor = %d, want 18", got.Offset)
+	}
+	if c.count() != 3 {
+		t.Fatalf("calls = %d", c.count())
+	}
+}
+
 func TestScanGeminiDeferredCursors(t *testing.T) {
 	f := newFixture(t)
 	repo := f.dir(t, "repos", "alpha")
