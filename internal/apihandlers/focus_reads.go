@@ -6,8 +6,10 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/devlikebear/tars/internal/checkpoint"
+	"github.com/devlikebear/tars/internal/devmemory"
 	"github.com/devlikebear/tars/internal/focuspipeline"
 	"github.com/devlikebear/tars/internal/httpapi"
 	"github.com/devlikebear/tars/internal/session"
@@ -29,7 +31,39 @@ func NewFocusReadsHandler(sessions *session.Store, checkpoints *checkpoint.Store
 	mux.HandleFunc("GET /v1/focus/pipelines/{id}/history", h.history)
 	mux.HandleFunc("GET /v1/focus/pipelines/{id}/checkpoints", h.listCheckpoints)
 	mux.HandleFunc("GET /v1/focus/pipelines/{id}/checkpoints/{turn}/diff", h.diff)
+	mux.HandleFunc("GET /v1/focus/pipelines/{id}/memory", h.memory)
 	return mux
+}
+
+// focusMemoryItem is one development memory a pipeline's first turn was
+// given.
+type focusMemoryItem struct {
+	ID       string    `json:"id"`
+	Kind     string    `json:"kind"`
+	Text     string    `json:"text"`
+	Sessions int       `json:"sessions"`
+	LastSeen time.Time `json:"last_seen"`
+}
+
+// memory lists the development memories the pipeline in the path recorded
+// as memory_used that are still stored; a forgotten one is left out. It
+// reads only the ids the pipeline recorded, never ones a request names.
+func (h *focusReads) memory(w http.ResponseWriter, r *http.Request) {
+	p, _, ok := h.pipeline(w, r)
+	if !ok {
+		return
+	}
+	items := []focusMemoryItem{}
+	found, err := devmemory.LookupMemories(h.sessions.WorkspaceDir(), p.MemoryUsed)
+	if err != nil {
+		h.logger.Error().Err(err).Str("session_id", p.SessionID).Msg("read focus pipeline memory failed")
+		httpapi.WriteError(w, http.StatusInternalServerError, "", "read memory failed")
+		return
+	}
+	for _, m := range found {
+		items = append(items, focusMemoryItem{ID: m.ID, Kind: m.Kind, Text: m.Text, Sessions: devmemory.MemoryCountOf(m), LastSeen: m.LastSeen})
+	}
+	httpapi.WriteJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 type focusReads struct {

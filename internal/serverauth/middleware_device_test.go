@@ -191,6 +191,7 @@ func TestFocusEndpointTable(t *testing.T) {
 		{http.MethodGet, "/v1/focus/pipelines/s1/history?session=qa"},
 		{http.MethodGet, "/v1/focus/pipelines/s1/checkpoints"},
 		{http.MethodGet, "/v1/focus/pipelines/s1/checkpoints/t1/diff?scope=turn"},
+		{http.MethodGet, "/v1/focus/pipelines/s1/memory"},
 	}
 	for _, tc := range allowed {
 		if !EndpointAllowsRole(tc.method, tc.path, RoleFocus) {
@@ -214,6 +215,12 @@ func TestFocusEndpointTable(t *testing.T) {
 		{http.MethodGet, "/v1/admin/sessions/s1/checkpoints"},
 		{http.MethodPost, "/v1/focus/pipelines/s1/checkpoints/t1/revert"},
 		{http.MethodPost, "/v1/focus/pipelines/s1/history"},
+		{http.MethodPost, "/v1/focus/pipelines/s1/memory"},
+		{http.MethodDelete, "/v1/focus/pipelines/s1/memory"},
+	}
+	// The first-turn memory read is the console's too (user role), read only.
+	if !EndpointAllowsRole(http.MethodGet, "/v1/focus/pipelines/s1/memory", RoleUser) || EndpointAllowsRole(http.MethodPost, "/v1/focus/pipelines/s1/memory", RoleUser) {
+		t.Error("user must reach only GET of the pipeline memory route")
 	}
 	for _, tc := range denied {
 		if EndpointAllowsRole(tc.method, tc.path, RoleFocus) {
