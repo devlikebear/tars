@@ -27,6 +27,10 @@ type e2eDevMemoryRequest struct {
 	Memories []struct {
 		Kind string `json:"kind"`
 		Text string `json:"text"`
+		// State is "candidate" for a candidate (one session); confirmed
+		// otherwise. Quote is every source's quote.
+		State string `json:"state"`
+		Quote string `json:"quote"`
 	} `json:"memories"`
 }
 
@@ -45,6 +49,7 @@ func registerE2EDevMemoryRoute(mux *http.ServeMux, deps e2eRouteDeps) {
 		}
 		if !req.Enabled {
 			dm.enabled.Store(false)
+			dm.setExtraRepos(nil)
 			writeJSON(w, http.StatusOK, map[string]any{"enabled": false})
 			return
 		}
@@ -58,20 +63,27 @@ func registerE2EDevMemoryRoute(mux *http.ServeMux, deps e2eRouteDeps) {
 		f := devmemory.MemoryFile{Version: 1}
 		for i, m := range req.Memories {
 			id := devmemory.MemoryID(key, fmt.Sprintf("e2e-%d", i))
-			f.Memories = append(f.Memories, devmemory.Memory{
+			mem := devmemory.Memory{
 				ID: id, Kind: m.Kind, Text: m.Text, State: devmemory.StateConfirmed,
 				Sources: []devmemory.MemorySource{
-					{NoteID: id + "-1", Tool: devmemory.ToolClaudeCode, SessionID: "e2e-1"},
-					{NoteID: id + "-2", Tool: devmemory.ToolClaudeCode, SessionID: "e2e-2"},
+					{NoteID: id + "-1", Tool: devmemory.ToolClaudeCode, SessionID: "e2e-1", SessionEnd: now, Quote: m.Quote},
+					{NoteID: id + "-2", Tool: devmemory.ToolClaudeCode, SessionID: "e2e-2", SessionEnd: now, Quote: m.Quote},
 				},
 				FirstSeen: now, LastSeen: now, ConfirmedAt: now,
-			})
+			}
+			if m.State == devmemory.StateCandidate {
+				mem.State, mem.ConfirmedAt, mem.Sources = devmemory.StateCandidate, time.Time{}, mem.Sources[:1]
+			}
+			f.Memories = append(f.Memories, mem)
 		}
 		if err := devmemory.WithMemoryLock(dm.workspace, func() error { return devmemory.SaveMemory(dm.workspace, key, f) }); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
 		dm.enabled.Store(true)
-		writeJSON(w, http.StatusOK, map[string]any{"enabled": true, "repo_key": key})
+		// The folder's repository is a target for the memory screen too:
+		// dev_memory.repos is read at start.
+		dm.setExtraRepos([]string{root})
+		writeJSON(w, http.StatusOK, map[string]any{"enabled": true, "repo_key": key, "root": root})
 	})
 }

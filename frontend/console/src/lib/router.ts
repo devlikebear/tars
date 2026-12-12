@@ -9,7 +9,7 @@ export type Route =
   | { view: 'chat'; sessionId?: string }
   // Focus mode: the focus home, one session's pipeline, the release train,
   // the natural-language template editor, or focus mode's settings.
-  | { view: 'focus'; sessionId?: string; chatId?: string; release?: boolean; templates?: boolean; settings?: boolean }
+  | { view: 'focus'; sessionId?: string; chatId?: string; release?: boolean; templates?: boolean; settings?: boolean; memory?: boolean }
   | { view: 'tasks' }
   | { view: 'agentruntime'; runId?: string; tab?: 'runs' | 'subagents' }
   | { view: 'memory' }
@@ -77,6 +77,8 @@ export function resolveRoute(pathname: string): Route {
     if (sessionId === 'release') return { view: 'focus', release: true }
     if (sessionId === 'templates') return { view: 'focus', templates: true }
     if (sessionId === 'settings') return { view: 'focus', settings: true }
+    // Development memory's screen (focus-first §8 phase 5).
+    if (sessionId === 'memory') return { view: 'focus', memory: true }
     // A focus chat (docs/plans/focus-chat W3): /console/focus/chat/<session>.
     if (sessionId === 'chat') {
       const chatId = decodeURIComponent(path.slice(focusPrefix.length + 1).split('/')[1]?.trim() || '')

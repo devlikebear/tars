@@ -824,7 +824,8 @@ export const focusEn = {
         engine_switched: 'Switched engines',
         e2e_finding: 'End-to-end check failed',
         e2e_no_verdict: 'No end-to-end verdict',
-        e2e_script_not_left: 'End-to-end check left no script'
+        e2e_script_not_left: 'End-to-end check left no script',
+        memory: 'Development memory'
       } as Record<string, string>,
     },
     handEdit: {
@@ -1718,7 +1719,8 @@ export const focusKo: FocusTranslations = {
         engine_switched: '엔진 전환',
         e2e_finding: '종단 검증 실패',
         e2e_no_verdict: '종단 검증 판정 없음',
-        e2e_script_not_left: '종단 검증이 스크립트를 남기지 못함'
+        e2e_script_not_left: '종단 검증이 스크립트를 남기지 못함',
+        memory: '개발 기억'
       } as Record<string, string>,
     },
     handEdit: {
