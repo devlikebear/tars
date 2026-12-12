@@ -108,7 +108,8 @@ func (b chatToolBridge) apply(opts *agent.RunOptions) {
 }
 
 // allowReadOnlyCalls lets a read action of one of TARS's own multi-action
-// tools on this run's bridge (memory search or get) through without asking.
+// tools on this run's bridge (a memory search, a cron or task list, …)
+// through without asking.
 //
 // The bridge marks a tool readOnlyHint only when the whole tool changes
 // nothing, so Claude Code in plan mode asks about every call of "memory",
