@@ -189,6 +189,12 @@
     gap: var(--space-3);
   }
 
+  /* A plan's sketch shows every part: the vibe blueprint clips its frame
+     to keep cards even, but here a clipped part is a part not reviewed. */
+  .plan-screens :global(.frame) {
+    max-height: none;
+  }
+
   .plan-diagram {
     overflow-x: auto;
   }
