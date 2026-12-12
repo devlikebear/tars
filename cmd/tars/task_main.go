@@ -53,6 +53,12 @@ type taskStartOptions struct {
 	// sends only its execution turns (build, fixes) on one. "" = the
 	// server's default.
 	tier, execTier string
+	// visualPlan asks for the plan as a picture at the plan gate
+	// (wireframe|diagram). goalModeSet says --goal-mode was given: without
+	// it a visual plan moves goal mode to after-plan, since goal mode from
+	// the start approves the plan before anyone sees the picture.
+	visualPlan  string
+	goalModeSet bool
 }
 
 // defaultTaskStart is `tars task start` with no flags: the task runs to
@@ -111,6 +117,7 @@ func newTaskCommand(stdout, stderr io.Writer) *cobra.Command {
 		Short: "Hand a task off, starting from this folder's HEAD and uncommitted changes",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			start.goalModeSet = cmd.Flags().Changed("goal-mode")
 			return runTaskStart(cmd.Context(), stdout, stderr, newTaskAPI(clientOpts), start, asJSON)
 		},
 	}
@@ -129,6 +136,7 @@ func newTaskCommand(stdout, stderr io.Writer) *cobra.Command {
 	sf.BoolVar(&start.queue, "queue", false, "put the task in the queue: it starts when a running slot is free (focus.max_running)")
 	sf.StringVar(&start.tier, "tier", "", "run every turn of the task, plan and review included, on this tier: heavy, standard or light")
 	sf.StringVar(&start.execTier, "exec-tier", "", "run the execution turns (build, fixes) on this tier: heavy, standard or light")
+	sf.StringVar(&start.visualPlan, "visual-plan", "", "show the plan as a picture at the plan gate: wireframe or diagram (without --goal-mode, goal mode waits for your approval of the plan)")
 
 	statusCmd := &cobra.Command{
 		Use:   "status <id>",
@@ -199,6 +207,7 @@ type taskStartRequest struct {
 	HandedOff         *focuspipeline.HandedOff    `json:"handed_off"`
 	Tier              string                      `json:"tier,omitempty"`
 	ExecTier          string                      `json:"exec_tier,omitempty"`
+	VisualPlan        string                      `json:"visual_plan,omitempty"`
 }
 
 type taskWorktreeBase struct {
@@ -224,7 +233,9 @@ type taskStarted struct {
 	Untracked int      `json:"untracked_not_carried,omitempty"`
 	Checks    []string `json:"checks,omitempty"`
 	GoalMode  string   `json:"goal_mode"`
-	Warnings  []string `json:"warnings,omitempty"`
+	// VisualPlan is the picture asked for at the plan gate, "" for none.
+	VisualPlan string   `json:"visual_plan,omitempty"`
+	Warnings   []string `json:"warnings,omitempty"`
 }
 
 func runTaskStart(ctx context.Context, stdout, _ io.Writer, api taskAPI, opts taskStartOptions, asJSON bool) error {
@@ -242,6 +253,16 @@ func runTaskStart(ctx context.Context, stdout, _ io.Writer, api taskAPI, opts ta
 	mode := strings.TrimSpace(opts.goalMode)
 	if mode != taskGoalAfterPlan && mode != taskGoalOn && mode != taskGoalOff {
 		return fmt.Errorf("--goal-mode must be after-plan, on or off, not %q", opts.goalMode)
+	}
+	visualPlan, ok := focuspipeline.CleanVisualPlan(opts.visualPlan)
+	if !ok {
+		return fmt.Errorf("--visual-plan must be wireframe or diagram, not %q", opts.visualPlan)
+	}
+	// The picture is for the plan gate: goal mode from the start would
+	// approve the plan before anyone saw it.
+	movedForPicture := visualPlan != "" && !opts.goalModeSet && mode == taskGoalOn
+	if movedForPicture {
+		mode = taskGoalAfterPlan
 	}
 	tier, err := taskTier("--tier", opts.tier)
 	if err != nil {
@@ -293,6 +314,7 @@ func runTaskStart(ctx context.Context, stdout, _ io.Writer, api taskAPI, opts ta
 		HandedOff:     &focuspipeline.HandedOff{From: focuspipeline.HandedOffFromClaudeCode},
 		Tier:          tier,
 		ExecTier:      execTier,
+		VisualPlan:    visualPlan,
 	}
 	if len(checks) > 0 {
 		req.Checks = &focuspipeline.PinnedChecks{Verify: checks}
@@ -324,7 +346,7 @@ func runTaskStart(ctx context.Context, stdout, _ io.Writer, api taskAPI, opts ta
 	if resp.Queued {
 		return writeTaskQueued(stdout, taskQueued{QueueID: resp.QueueID, Position: resp.Entry.Position, Head: head, Carry: carry, Untracked: untracked}, asJSON)
 	}
-	out := taskStarted{ID: resp.SessionID, Head: head, Carry: carry, Untracked: untracked, Checks: checks, GoalMode: mode}
+	out := taskStarted{ID: resp.SessionID, Head: head, Carry: carry, Untracked: untracked, Checks: checks, GoalMode: mode, VisualPlan: visualPlan}
 	if resp.WorktreeBase != nil {
 		out.Base = *resp.WorktreeBase
 	}
@@ -333,6 +355,9 @@ func runTaskStart(ctx context.Context, stdout, _ io.Writer, api taskAPI, opts ta
 	}
 	if carry != "" && out.Base.Carried != carry {
 		out.Warnings = append(out.Warnings, "the server did not report carrying the uncommitted changes")
+	}
+	if visualPlan != "" && mode == taskGoalOn {
+		out.Warnings = append(out.Warnings, "goal mode approves the plan by itself, before anyone sees the picture: use --goal-mode after-plan to look first")
 	}
 	if untracked > 0 {
 		out.Warnings = append(out.Warnings, fmt.Sprintf("%d untracked file(s) were not carried: commit or `git add` them first if the task needs them", untracked))
@@ -355,6 +380,13 @@ func runTaskStart(ctx context.Context, stdout, _ io.Writer, api taskAPI, opts ta
 		fprintln(stdout, "goal mode: on (no plan gate)")
 	default:
 		fprintln(stdout, "goal mode: off (every gate waits for you)")
+	}
+	if visualPlan != "" {
+		note := ""
+		if movedForPicture {
+			note = " (so goal mode waits for the plan; --goal-mode on runs straight through)"
+		}
+		fprintf(stdout, "visual plan: %s at the plan gate%s\n", visualPlan, note)
 	}
 	if req.CriticalStops {
 		fprintln(stdout, "critical stops: on (it holds and tells you when only you can settle something)")

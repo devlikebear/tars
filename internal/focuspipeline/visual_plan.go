@@ -98,7 +98,8 @@ func (p Pipeline) visualPlanStageInstructions() string {
 	case VisualPlanWireframe:
 		screens := " When the work adds or changes a screen someone uses, fill \"screens\": each screen that changes — its name, " +
 			"one line about what changes on it, and its parts top to bottom as they will be after the work, each part one of " +
-			`"heading", "text", "field", "button", "list", "image", "link"` + " with the words it shows — and leave \"diagram\" empty."
+			`"heading", "text", "field", "button", "list", "image", "link"` + " with only the words it shows on the screen, as a short label (what changes belongs in the screen's one line, " +
+			"not in a part's words) — and leave \"diagram\" empty."
 		if p.Blueprint {
 			screens = " \"screens\" is that picture."
 		}

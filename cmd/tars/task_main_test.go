@@ -725,3 +725,56 @@ func TestTaskFactsShowChecksNotRun(t *testing.T) {
 		t.Fatalf("output lacks the not-run check:\n%s", text)
 	}
 }
+
+// A visual plan is for the plan gate: without --goal-mode it moves goal
+// mode to after-plan; an explicit --goal-mode stays, with a warning when
+// the plan would be approved unseen.
+func TestTaskStartVisualPlan(t *testing.T) {
+	withFakeGit(t, dirtyRepoGit())
+	answer := `{"session_id":"abc","pipeline":{"session_id":"abc"},"worktree_base":{"commit":"` + fakeHead + `","carried":"` + fakeCarry + `"}}`
+	start := func(change func(*taskStartOptions)) (taskStartRequest, string) {
+		t.Helper()
+		api := &fakeTaskAPI{answers: map[string]string{"POST /v1/focus/pipelines": answer}}
+		opts := defaultTaskStart()
+		opts.goal, opts.cwd = "g", t.TempDir()
+		change(&opts)
+		var out bytes.Buffer
+		if err := runTaskStart(context.Background(), &out, nil, api, opts, false); err != nil {
+			t.Fatal(err)
+		}
+		return api.sent["POST /v1/focus/pipelines"].(taskStartRequest), out.String()
+	}
+
+	req, out := start(func(o *taskStartOptions) { o.visualPlan = " Wireframe " })
+	if req.VisualPlan != focuspipeline.VisualPlanWireframe || req.GoalMode || !req.GoalModeAfterPlan || !req.CriticalStops {
+		t.Fatalf("moved request: %+v", req)
+	}
+	if !strings.Contains(out, "visual plan: wireframe at the plan gate (so goal mode waits") || !strings.Contains(out, "turns on when you approve the plan") || strings.Contains(out, "goal mode approves the plan") {
+		t.Fatalf("moved output: %s", out)
+	}
+
+	req, out = start(func(o *taskStartOptions) { o.visualPlan, o.goalModeSet = "diagram", true })
+	if req.VisualPlan != focuspipeline.VisualPlanDiagram || !req.GoalMode || req.GoalModeAfterPlan {
+		t.Fatalf("explicit on request: %+v", req)
+	}
+	if !strings.Contains(out, "warning: goal mode approves the plan by itself") || strings.Contains(out, "so goal mode waits") {
+		t.Fatalf("explicit on output: %s", out)
+	}
+
+	req, out = start(func(o *taskStartOptions) { o.visualPlan, o.goalMode, o.goalModeSet = "diagram", taskGoalOff, true })
+	if req.GoalMode || req.GoalModeAfterPlan || strings.Contains(out, "goal mode approves the plan") || !strings.Contains(out, "visual plan: diagram at the plan gate\n") {
+		t.Fatalf("off: %+v\n%s", req, out)
+	}
+
+	// Without the flag nothing is sent or said.
+	if req, out := start(func(*taskStartOptions) {}); req.VisualPlan != "" || !req.GoalMode || strings.Contains(out, "visual plan") {
+		t.Fatalf("no flag: %+v\n%s", req, out)
+	}
+
+	api := &fakeTaskAPI{}
+	opts := defaultTaskStart()
+	opts.goal, opts.visualPlan = "g", "mockup"
+	if err := runTaskStart(context.Background(), &bytes.Buffer{}, nil, api, opts, false); err == nil || !strings.Contains(err.Error(), "--visual-plan must be") {
+		t.Fatalf("unknown kind: %v", err)
+	}
+}
