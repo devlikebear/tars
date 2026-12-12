@@ -1,0 +1,184 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+
+import {
+  dropItem,
+  forgetMemory,
+  memoryDay,
+  memoryEmpty,
+  memoryRowMeta,
+  pickRepo,
+  pinMemory,
+  promoteMemory,
+  promoteState,
+  repoChoices,
+  runLine,
+  saveMemorySettings,
+  splitMemoryItems,
+} from '../src/lib/focusMemoryScreen.ts'
+import { DEVELOPER_REPO, type FocusMemoryAPI, type MemoryItem, type MemoryOverview } from '../src/lib/api/focusMemory.ts'
+import { memoryScreenEn, memoryScreenKo } from '../src/i18n/sections/memoryScreen.ts'
+import { resolveRoute } from '../src/lib/router.ts'
+import { setupRedirect } from '../src/lib/focus.ts'
+
+function item(over: Partial<MemoryItem> = {}): MemoryItem {
+  return {
+    id: 'm_a',
+    kind: 'pitfall',
+    text: 'Run make test before pushing.',
+    state: 'confirmed',
+    pinned: false,
+    stale: false,
+    sessions: 2,
+    first_seen: '2026-11-20T09:00:00Z',
+    last_seen: '2026-12-01T09:00:00Z',
+    sources: [{ tool: 'claude_code', session_id: 's1', session_end: '2026-12-01T08:00:00Z', quote: 'we always run make test' }],
+    ...over,
+  }
+}
+
+function overview(over: Partial<MemoryOverview> = {}): MemoryOverview {
+  return {
+    enabled: true,
+    sources: { claude_code: true, codex: true },
+    configured: { enabled: true, sources: { claude_code: true, codex: true }, repos: [] },
+    pending_restart_keys: [],
+    repos: [{ root: '/r/app', name: 'app', confirmed: 1, candidates: 1, stale: 0 }],
+    developer: { confirmed: 0, candidates: 0 },
+    ...over,
+  }
+}
+
+// fakeAPI records every call and answers like the server.
+function fakeAPI() {
+  const calls: string[] = []
+  const api: FocusMemoryAPI = {
+    async overview() {
+      calls.push('overview')
+      return overview()
+    },
+    async items(repo, all) {
+      calls.push(`items ${repo} ${all}`)
+      return [item()]
+    },
+    async pin(id, repo, pinned) {
+      calls.push(`pin ${id} ${repo} ${pinned}`)
+      return item({ id, pinned, state: 'confirmed' })
+    },
+    async forget(id, repo) {
+      calls.push(`forget ${id} ${repo}`)
+    },
+    async promote(id, repo) {
+      calls.push(`promote ${id} ${repo}`)
+      return { pipeline_session_id: 'p1', item: item({ id, promoted: { pipeline_session_id: 'p1', at: '2026-12-12T00:00:00Z', open: true } }) }
+    },
+    async settings(patch) {
+      calls.push(`settings ${JSON.stringify(patch)}`)
+      return { configured: { enabled: patch.enabled ?? false, sources: { claude_code: true, codex: true }, repos: [] }, pending_restart_keys: patch.enabled ? ['dev_memory_enabled'] : [] }
+    },
+  }
+  return { api, calls }
+}
+
+test('the list splits confirmed from candidates in the server order', () => {
+  const view = splitMemoryItems([item({ id: 'a' }), item({ id: 'b', state: 'candidate' }), item({ id: 'c' })])
+  assert.deepEqual(view.confirmed.map((m) => m.id), ['a', 'c'])
+  assert.deepEqual(view.candidates.map((m) => m.id), ['b'])
+})
+
+test('a row reads N sessions · last MM-DD, and N repositories for developer memory', () => {
+  assert.equal(memoryRowMeta(item(), memoryScreenEn, false), '2 sessions · last 12-01')
+  assert.equal(memoryRowMeta(item({ sessions: 1, last_seen: '0001-01-01T00:00:00Z' }), memoryScreenEn, false), '1 session')
+  assert.equal(memoryRowMeta(item({ sessions: 3 }), memoryScreenEn, true), '3 repositories')
+  assert.equal(memoryRowMeta(item(), memoryScreenKo, false), '세션 2개 · 마지막 12-01')
+  assert.equal(memoryDay(''), '')
+  assert.equal(memoryDay('not a date'), '')
+})
+
+test('promote is offered only on a confirmed repository memory with no open promotion', () => {
+  assert.equal(promoteState(item(), '/r/app'), 'can')
+  assert.equal(promoteState(item({ state: 'candidate' }), '/r/app'), 'none')
+  assert.equal(promoteState(item(), DEVELOPER_REPO), 'none')
+  assert.equal(promoteState(item({ promoted: { pipeline_session_id: 'p', at: '', open: true } }), '/r/app'), 'open')
+  assert.equal(promoteState(item({ promoted: { pipeline_session_id: 'p', at: '', open: false } }), '/r/app'), 'can')
+  assert.equal(promoteState(item({ in_repo: true }), '/r/app'), 'in_repo')
+})
+
+test('the picker lists the target repositories then Developer, and keeps a valid choice', () => {
+  const ov = overview({ repos: [{ root: '/r/a', name: 'a', confirmed: 0, candidates: 0, stale: 0 }, { root: '/r/b', name: '', confirmed: 0, candidates: 0, stale: 0 }] })
+  assert.deepEqual(repoChoices(ov, 'Developer'), [
+    { value: '/r/a', label: 'a' },
+    { value: '/r/b', label: '/r/b' },
+    { value: DEVELOPER_REPO, label: 'Developer' },
+  ])
+  assert.equal(pickRepo(ov, ''), '/r/a')
+  assert.equal(pickRepo(ov, '/r/b'), '/r/b')
+  assert.equal(pickRepo(ov, '/gone'), '/r/a')
+  assert.equal(pickRepo(ov, DEVELOPER_REPO), DEVELOPER_REPO)
+  assert.equal(pickRepo(overview({ repos: [] }), ''), DEVELOPER_REPO)
+  assert.deepEqual(repoChoices(null, 'Developer'), [{ value: DEVELOPER_REPO, label: 'Developer' }])
+})
+
+test('no memory anywhere is said once', () => {
+  assert.equal(memoryEmpty(null), true)
+  assert.equal(memoryEmpty(overview()), false)
+  assert.equal(memoryEmpty(overview({ repos: [{ root: '/r', name: 'r', confirmed: 0, candidates: 0, stale: 0 }] })), true)
+  assert.equal(memoryEmpty(overview({ repos: [], developer: { confirmed: 1, candidates: 0 } })), false)
+})
+
+test('the last run is counts only', () => {
+  assert.equal(runLine(null, memoryScreenEn), 'Not run yet.')
+  const line = runLine({ at: '2026-12-12T02:30:00Z', trigger: 'nightly', sessions_read: 4, calls: 4, failed_calls: 0, notes_kept: 1, notes_pruned: 0, confirmed_now: 2 }, memoryScreenEn)
+  assert.match(line, /^Last run 2026-12-1\d \d\d:\d\d: 4 sessions read, 1 note kept, 2 confirmed$/)
+  assert.match(runLine({ at: 'x', trigger: 't', sessions_read: 1, calls: 0, failed_calls: 0, notes_kept: 0, notes_pruned: 0 }, memoryScreenKo), /세션 1개 읽음/)
+})
+
+test('pin, forget and promote call the routes and update the list', async () => {
+  const { api, calls } = fakeAPI()
+  let items = [item({ id: 'm_a' }), item({ id: 'm_b', state: 'candidate' })]
+  items = await pinMemory(api, '/r/app', items, 'm_b', true)
+  assert.equal(items.find((m) => m.id === 'm_b')?.pinned, true)
+  assert.equal(items.find((m) => m.id === 'm_b')?.state, 'confirmed')
+  items = await forgetMemory(api, '/r/app', items, 'm_a')
+  assert.deepEqual(items.map((m) => m.id), ['m_b'])
+  const res = await promoteMemory(api, '/r/app', items, 'm_b')
+  assert.equal(res.sessionId, 'p1')
+  assert.equal(promoteState(res.items[0], '/r/app'), 'open')
+  assert.deepEqual(calls, ['pin m_b /r/app true', 'forget m_a /r/app', 'promote m_b /r/app'])
+  assert.deepEqual(dropItem(items, 'none').map((m) => m.id), ['m_b'])
+})
+
+test('a failed action leaves the list as it was', async () => {
+  const { api } = fakeAPI()
+  api.forget = async () => {
+    throw new Error('no memory with that id in this repository')
+  }
+  const items = [item()]
+  await assert.rejects(forgetMemory(api, '/r/app', items, 'm_a'), /no memory/)
+  assert.equal(items.length, 1)
+})
+
+test('a saved switch says when TARS must restart', async () => {
+  const { api, calls } = fakeAPI()
+  assert.deepEqual(await saveMemorySettings(api, { enabled: true }), {
+    configured: { enabled: true, sources: { claude_code: true, codex: true }, repos: [] },
+    restart: true,
+  })
+  assert.equal((await saveMemorySettings(api, { sources: { codex: false } })).restart, false)
+  assert.deepEqual(calls, ['settings {"enabled":true}', 'settings {"sources":{"codex":false}}'])
+})
+
+test('/console/focus/memory is the memory screen, not the board', () => {
+  assert.deepEqual(resolveRoute('/console/focus/memory'), { view: 'focus', memory: true })
+  assert.equal(setupRedirect('focus', { view: 'focus', memory: true }), '/console/focus')
+})
+
+test('the Korean strings match the English keys', () => {
+  assert.deepEqual(Object.keys(memoryScreenKo).sort(), Object.keys(memoryScreenEn).sort())
+  assert.equal(memoryScreenKo.open, '기억')
+  assert.equal(memoryScreenEn.open, 'Memory')
+  assert.match(memoryScreenEn.explain, /Claude Code and Codex.*same vendor.*nightly/)
+  // Forgetting developer memory also forgets its linked repository memories.
+  assert.match(memoryScreenEn.forgetDeveloperConfirm, /linked/)
+  assert.match(memoryScreenKo.forgetDeveloperConfirm, /연결된 저장소 기억/)
+})

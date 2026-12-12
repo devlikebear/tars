@@ -525,7 +525,10 @@ func TemplateEvidenceLine(it TemplateEvidenceItem, sendText bool) string {
 	if it.Stage != "" {
 		fmt.Fprintf(&b, " in stage %s", it.Stage)
 	}
-	if it.Count > 0 {
+	memory := it.Kind == TemplateEvidenceMemory
+	if it.Count > 0 && memory {
+		fmt.Fprintf(&b, ", said in %d sessions", it.Count)
+	} else if it.Count > 0 {
 		fmt.Fprintf(&b, ", %d times", it.Count)
 	}
 	if it.Command != "" {
@@ -560,7 +563,9 @@ func TemplateEvidenceLine(it TemplateEvidenceItem, sendText bool) string {
 		fmt.Fprintf(&b, " (%s)", it.Reason)
 	}
 	if it.Text != "" {
-		if sendText {
+		// A memory is added only when the model is of the vendor its text
+		// came from (decision M3), so it is always sent.
+		if sendText || memory {
 			fmt.Fprintf(&b, ": %q", oneLine(it.Text))
 		} else {
 			b.WriteString(": the developer's words (not sent)")

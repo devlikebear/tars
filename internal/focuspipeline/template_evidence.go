@@ -109,6 +109,11 @@ const (
 	TemplateEvidenceE2EFinding    = "e2e_finding"         // a delegated end-to-end check failed (e2e_delegated.go)
 	TemplateEvidenceE2ENoVerdict  = "e2e_no_verdict"      // no checker answered a delegated end-to-end check
 	TemplateEvidenceE2ENoScript   = "e2e_script_not_left" // a passed delegated check left no script (e2e_script.go)
+	// TemplateEvidenceMemory is a confirmed development memory of the
+	// pipeline's repository (devmemory.EvidenceItems, decision M9). It is
+	// never recorded in an evidence file: the proposer adds it when it asks,
+	// and reads it again before it checks the reply.
+	TemplateEvidenceMemory = "memory"
 )
 
 // TemplateEvidenceItem is one fact about a pipeline, with the id a
@@ -148,6 +153,10 @@ type StageEvidence struct {
 type TemplateEvidence struct {
 	SessionID string      `json:"session_id"`
 	Template  TemplateRef `json:"template"`
+	// Repo is the main checkout of the repository the pipeline worked in,
+	// recorded only while development memory is on (its memories become
+	// evidence, decision M9); empty otherwise.
+	Repo string `json:"repo,omitempty"`
 	// Goal is the task's first line, clipped.
 	Goal   string    `json:"goal,omitempty"`
 	End    string    `json:"end"`

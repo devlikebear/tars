@@ -305,6 +305,7 @@ func (d *focusDriver) pipelineFinished(sessionID string, prev, next focuspipelin
 	}
 	d.harnessAfterFinish(sessionID, next)
 	d.promotionAfterFinish(sessionID, next)
+	d.memoryAfterFinish(sessionID, next)
 	d.saveVersionAfterFinish(sessionID, next)
 	// Before the worktree is cleaned up: the scripts are read from it.
 	d.recordScriptsAfterFinish(sessionID, next)

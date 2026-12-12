@@ -622,9 +622,9 @@ export function defaultModeRedirect(mode: unknown, route: { view: string }): str
 }
 
 // focusHomeRoute: the focus board itself — not a pipeline, a chat, the release train,
-// the templates or the settings screen.
-function focusHomeRoute(route: { view: string; sessionId?: string; chatId?: string; release?: boolean; templates?: boolean; settings?: boolean }): boolean {
-  return route.view === 'focus' && !route.sessionId && !route.chatId && !route.release && !route.templates && !route.settings
+// the templates, the settings or the memory screen.
+function focusHomeRoute(route: { view: string; sessionId?: string; chatId?: string; release?: boolean; templates?: boolean; settings?: boolean; memory?: boolean }): boolean {
+  return route.view === 'focus' && !route.sessionId && !route.chatId && !route.release && !route.templates && !route.settings && !route.memory
 }
 
 // setupRedirect is where a server that still needs setup sends the console.
@@ -635,7 +635,7 @@ function focusHomeRoute(route: { view: string; sessionId?: string; chatId?: stri
 // wizard and easy mode stay where they are.
 export function setupRedirect(
   mode: unknown,
-  route: { view: string; sessionId?: string; release?: boolean; templates?: boolean; settings?: boolean },
+  route: { view: string; sessionId?: string; release?: boolean; templates?: boolean; settings?: boolean; memory?: boolean },
   expert = true,
 ): string | null {
   if (route.view === 'onboarding' || route.view === 'easy') return null

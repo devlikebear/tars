@@ -75,6 +75,20 @@ type ForgetResult struct {
 // Forgetting a developer memory forgets every repository memory linked
 // to it as well. All under the memory lock.
 func Forget(workspace, id string) (ForgetResult, error) {
+	return forget(workspace, "", id)
+}
+
+// ForgetIn is Forget for a memory that must be in key's file (a
+// repository key or DeveloperKey): one in another file is
+// ErrMemoryNotFound, checked under the same lock.
+func ForgetIn(workspace, key, id string) (ForgetResult, error) {
+	if key == "" {
+		return ForgetResult{}, ErrMemoryNotFound
+	}
+	return forget(workspace, key, id)
+}
+
+func forget(workspace, want, id string) (ForgetResult, error) {
 	var res ForgetResult
 	err := WithMemoryLock(workspace, func() error {
 		s, err := loadStore(workspace)
@@ -82,7 +96,7 @@ func Forget(workspace, id string) (ForgetResult, error) {
 			return err
 		}
 		key, i := s.locate(id)
-		if i < 0 {
+		if i < 0 || (want != "" && key != want) {
 			return ErrMemoryNotFound
 		}
 		prints := map[string]bool{}

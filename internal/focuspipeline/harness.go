@@ -68,6 +68,13 @@ type HarnessSource struct {
 	Lessons   []string `json:"lessons"`
 }
 
+// MemorySource is the development memory a "promote to rule" pipeline
+// puts in its repository (Pipeline.MemoryFrom).
+type MemorySource struct {
+	MemoryID string `json:"memory_id"`
+	Repo     string `json:"repo"`
+}
+
 // RecordHarnessOutcome stores how the pipeline's harness proposal ended, with
 // a notice card for the outcomes worth a look (a proposal opened, or a model
 // that was asked and proposed nothing). It records once: a pipeline that

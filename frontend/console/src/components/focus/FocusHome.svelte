@@ -251,6 +251,7 @@
       {/if}
       <button type="button" class="btn btn-ghost btn-sm" onclick={() => onNavigate('/console/focus/release')} data-testid="focus-release-open">{$t.focus.release.open}</button>
       <button type="button" class="btn btn-ghost btn-sm" onclick={() => onNavigate('/console/focus/templates')} data-testid="focus-templates-open">{$t.focus.templateEditor.open}</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick={() => onNavigate('/console/focus/memory')} data-testid="focus-memory-open">{$t.memoryScreen.open}</button>
       <button type="button" class="btn btn-ghost btn-sm" onclick={() => onNavigate('/console/focus/settings')} data-testid="focus-settings-open">{$t.focus.home.settings}</button>
       {#if !chatting}
         <button type="button" class="btn btn-secondary" title={$t.focusChat.newChatTitle} onclick={openNewChat} data-testid="focus-new-chat-open">{$t.focusChat.newChat}</button>

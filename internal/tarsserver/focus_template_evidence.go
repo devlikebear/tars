@@ -54,11 +54,13 @@ var focusTemplateIDPattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 
 // writeTemplateEvidence writes p's evidence when p has ended. It reports
 // whether a file was written; an unchanged record is not rewritten.
-func writeTemplateEvidence(workspace string, p focuspipeline.Pipeline) (bool, error) {
+// repo is the pipeline's repository, recorded only when it is not empty.
+func writeTemplateEvidence(workspace string, p focuspipeline.Pipeline, repo string) (bool, error) {
 	ev, ok := focuspipeline.CollectTemplateEvidence(p)
 	if !ok {
 		return false, nil
 	}
+	ev.Repo = repo
 	ev = ev.Redacted(secrets.RedactText)
 	dir := templateEvidenceDir(workspace, ev.Template.ID)
 	if dir == "" || ev.SessionID == "." || ev.SessionID == ".." || !evidenceFilePattern.MatchString(ev.SessionID) {
@@ -127,6 +129,10 @@ type templateEvidenceRecorder struct {
 
 	// onRecord is told the template of each evidence file written.
 	onRecord func(templateID string)
+	// repoOf is the repository recorded with a pipeline's evidence ("" —
+	// and nil — while development memory is off, so the files stay as
+	// they were).
+	repoOf func(p focuspipeline.Pipeline) string
 
 	mu      sync.Mutex
 	pending map[string]bool
@@ -210,7 +216,11 @@ func (r *templateEvidenceRecorder) sweep(store *focuspipeline.Store) {
 }
 
 func (r *templateEvidenceRecorder) record(p focuspipeline.Pipeline) {
-	wrote, err := writeTemplateEvidence(r.sessions.WorkspaceDir(), p)
+	repo := ""
+	if r.repoOf != nil {
+		repo = r.repoOf(p)
+	}
+	wrote, err := writeTemplateEvidence(r.sessions.WorkspaceDir(), p, repo)
 	if err != nil {
 		r.logger.Warn().Err(err).Str("session_id", p.SessionID).Msg("focus: write template evidence")
 		return

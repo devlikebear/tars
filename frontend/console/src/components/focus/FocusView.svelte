@@ -7,6 +7,7 @@
   import FocusChat from './FocusChat.svelte'
   import FocusReleaseTrain from './FocusReleaseTrain.svelte'
   import FocusTemplates from './FocusTemplates.svelte'
+  import FocusMemory from './FocusMemory.svelte'
   import FocusSetup from './FocusSetup.svelte'
   import EasySettings from '../easy/EasySettings.svelte'
   import { SETUP_KEYS, setSetupFlag, setupFlag } from '../../lib/focusSetup'
@@ -18,6 +19,8 @@
     release?: boolean
     templates?: boolean
     settings?: boolean
+    // Development memory's screen (/console/focus/memory).
+    memory?: boolean
     // The server still needs setup: the board sets TARS up first.
     needsSetup?: boolean
     // The server runs without an engine (what is set up could not start).
@@ -25,7 +28,7 @@
     onNavigate: (path: string) => void
   }
 
-  let { sessionId, chatId, release = false, templates = false, settings = false, needsSetup = false, setupOnly = false, onNavigate }: Props = $props()
+  let { sessionId, chatId, release = false, templates = false, settings = false, memory = false, needsSetup = false, setupOnly = false, onNavigate }: Props = $props()
 
   // The first run goes through reloads (the server restarts once an AI is
   // chosen), so the browser remembers that a setup is under way: the board
@@ -48,7 +51,7 @@
     setSetupFlag(local, SETUP_KEYS.running, true)
     inSetup = true
   }
-  let home = $derived(!release && !settings && !templates && !chatId && !sessionId)
+  let home = $derived(!release && !settings && !templates && !memory && !chatId && !sessionId)
 </script>
 
 {#if needsSetup || setupOnly || (inSetup && home)}
@@ -59,6 +62,8 @@
   <EasySettings focus {onNavigate} />
 {:else if templates}
   <FocusTemplates {onNavigate} />
+{:else if memory}
+  <FocusMemory {onNavigate} />
 {:else if chatId}
   {#key chatId}
     <FocusChat sessionId={chatId} {onNavigate} />

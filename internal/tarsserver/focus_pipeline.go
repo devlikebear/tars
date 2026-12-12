@@ -556,6 +556,9 @@ type focusCreateRequest struct {
 	// harnessFrom marks a pipeline the server opens as a harness proposal;
 	// never read from a request.
 	harnessFrom *focuspipeline.HarnessSource
+	// memoryFrom marks a pipeline the server opens to promote a development
+	// memory to a rule (focus_memory.go); never read from a request.
+	memoryFrom *focuspipeline.MemorySource
 	// saveVersion has the server save the finished work as a version (an
 	// easy-mode project, easy_projects.go); never read from a request.
 	saveVersion bool
@@ -785,6 +788,7 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 	p.SecondOpinion = secondOpinion
 	p.ExecTier = execTier
 	p.Harness, p.HarnessFrom = harness, req.harnessFrom
+	p.MemoryFrom = req.memoryFrom
 	p.Promotion = promotion
 	p.VisualPlan = visualPlan
 	// The repository's default verify list, from the folder the pipeline

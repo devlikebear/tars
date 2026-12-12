@@ -121,6 +121,7 @@ type apiRouteHandlers struct {
 	focusRelease      http.Handler
 	focusReads        http.Handler
 	focusReadiness    http.Handler
+	focusMemory       http.Handler
 	easyReadiness     http.Handler
 	focusEvents       http.Handler
 	remoteChat        http.Handler
@@ -579,6 +580,10 @@ func buildAPIMux(
 	chatTooling.Focus = focusDriver
 	chatTooling.Case = caseBridge
 	chatTooling.DevMemory = newDevMemoryTurns(cfg.WorkspaceDir, cfg.DevMemoryEnabled, logger)
+	// Development memory as template evidence (decision M9); both read the
+	// switch at each use, so nothing changes while it is off.
+	templateProposals.memoryEvidence = devMemoryEvidence(chatTooling.DevMemory, cfg)
+	templateEvidence.repoOf = devMemoryEvidenceRepo(chatTooling.DevMemory, sessionStore)
 	chatTooling.OverrideService = overrideService
 	checkpointStore := openCheckpointStore(cfg.WorkspaceDir, logger)
 	chatTooling.Checkpoints = checkpointStore
@@ -885,6 +890,7 @@ func buildAPIMux(
 		focusRelease:      newFocusReleaseHandler(sessionStore, logger),
 		focusReads:        apihandlers.NewFocusReadsHandler(sessionStore, checkpointStore, logger),
 		focusReadiness:    newFocusReadinessHandler(cfg),
+		focusMemory:       newFocusMemoryHandler(cfg, resolvedConfigPath, chatTooling.DevMemory, focusDriver, logger),
 		easyReadiness:     newEasyReadinessHandler(cfg),
 		focusEvents:       newFocusEventsHandler(focusEvents),
 		remoteChat:        remoteChatHandler,
@@ -1066,6 +1072,11 @@ func registerAPIRoutes(mux *http.ServeMux, handlers apiRouteHandlers) {
 		mux.Handle("/v1/focus/pipelines/{id}/checkpoints", handlers.focusReads)
 		mux.Handle("/v1/focus/pipelines/{id}/checkpoints/{turn}/diff", handlers.focusReads)
 		mux.Handle("/v1/focus/pipelines/{id}/memory", handlers.focusReads)
+	}
+	// Development memory's screen: admin only, never on a phone (M11).
+	if handlers.focusMemory != nil {
+		mux.Handle("/v1/focus/memory", handlers.focusMemory)
+		mux.Handle("/v1/focus/memory/", handlers.focusMemory)
 	}
 	if handlers.focusReadiness != nil {
 		mux.Handle("/v1/focus/readiness", handlers.focusReadiness)

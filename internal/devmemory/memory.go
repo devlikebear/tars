@@ -79,9 +79,18 @@ type Memory struct {
 	Links    []MemoryLink `json:"links,omitempty"`
 	RepoKeys []string     `json:"repo_keys,omitempty"`
 	// InRepo marks a memory a merged "promote to rule" change has put in
-	// the repository itself (a later phase sets it). The first-turn
-	// selection skips it, since the repository already says it.
+	// the repository itself (MarkInRepo). The first-turn selection and the
+	// template evidence skip it, since the repository already says it.
 	InRepo bool `json:"in_repo,omitempty"`
+	// Promoted is the latest "promote to rule" pipeline opened for this
+	// memory (RecordPromotion).
+	Promoted *Promotion `json:"promoted,omitempty"`
+}
+
+// Promotion is a "promote to rule" pipeline opened for a memory.
+type Promotion struct {
+	PipelineSessionID string    `json:"pipeline_session_id"`
+	At                time.Time `json:"at"`
 }
 
 // MemoryFile is a memory.json.

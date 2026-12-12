@@ -13,8 +13,10 @@ import (
 	"time"
 
 	"github.com/devlikebear/tars/internal/config"
+	"github.com/devlikebear/tars/internal/devmemory"
 	"github.com/devlikebear/tars/internal/focuspipeline"
 	"github.com/devlikebear/tars/internal/ops"
+	"github.com/devlikebear/tars/internal/session"
 	"github.com/devlikebear/tars/pkg/llm"
 	"github.com/rs/zerolog"
 )
@@ -61,11 +63,15 @@ type templateProposer struct {
 	// when the focus_harness role runs on the provider chat uses (their
 	// words already went there).
 	sendText func() bool
-	notify   func(context.Context, notificationEvent)
-	audit    func(ops.AutomationAuditEntry)
-	logger   zerolog.Logger
-	now      func() time.Time
-	timeout  time.Duration
+	// memoryEvidence is the confirmed development memory of a repository
+	// as evidence items (memory:<id>, decision M9); nil, or nil items while
+	// development memory is off.
+	memoryEvidence func(repo string) []focuspipeline.TemplateEvidenceItem
+	notify         func(context.Context, notificationEvent)
+	audit          func(ops.AutomationAuditEntry)
+	logger         zerolog.Logger
+	now            func() time.Time
+	timeout        time.Duration
 
 	ctx     context.Context
 	mu      sync.Mutex
@@ -221,6 +227,8 @@ func (tp *templateProposer) propose(ctx context.Context, tpl focuspipeline.Templ
 	defer cancel()
 	known, lines := book.Known(tpl.ID)
 	sendText := tp.sendText != nil && tp.sendText()
+	recorded := ev
+	ev = tp.withMemory(recorded)
 	prompt := focuspipeline.TemplateProposalPrompt(tpl.WithoutBots(), ev, stats, sendText, lines)
 	consider := func(outcome string) {
 		_, _ = tp.store().Update(func(b *focuspipeline.TemplateProposalBook) error {
@@ -236,6 +244,9 @@ func (tp *templateProposer) propose(ctx context.Context, tpl focuspipeline.Templ
 		}
 		return false, err
 	}
+	// A memory: id counts only when the memory is still in the store now
+	// (one forgotten or put in the repository during the call is gone).
+	ev = tp.withMemory(recorded)
 	kept, dropped := focuspipeline.ValidateTemplateEdits(edits, ev, tpl, known)
 	if len(kept) > 0 {
 		if err := tp.checkSavable(tpl, kept); err != nil {
@@ -276,6 +287,74 @@ func (tp *templateProposer) propose(ctx context.Context, tpl focuspipeline.Templ
 	}
 	tp.tell("Template proposal for "+templateDisplayName(tpl), proposal.Summary)
 	return true, nil
+}
+
+// withMemory is ev with its repository's development memory added as
+// evidence items, read now. ev itself is not changed.
+func (tp *templateProposer) withMemory(ev focuspipeline.TemplateEvidence) focuspipeline.TemplateEvidence {
+	if tp.memoryEvidence == nil || ev.Repo == "" {
+		return ev
+	}
+	items := tp.memoryEvidence(ev.Repo)
+	if len(items) == 0 {
+		return ev
+	}
+	ev.Items = append(append([]focuspipeline.TemplateEvidenceItem(nil), ev.Items...), items...)
+	return ev
+}
+
+// devMemoryEvidence is the proposer's memoryEvidence: nothing while
+// development memory is off; else the repository's confirmed pitfall and
+// convention memories whose text came from a tool of the focus_harness
+// model's vendor (decision M3: a memory goes to its own vendor only).
+func devMemoryEvidence(turns *devMemoryTurns, cfg config.Config) func(repo string) []focuspipeline.TemplateEvidenceItem {
+	return func(repo string) []focuspipeline.TemplateEvidenceItem {
+		if turns == nil || !turns.enabled.Load() || repo == "" {
+			return nil
+		}
+		tier := strings.TrimSpace(cfg.LLMRoleDefaults[string(llm.RoleFocusHarness)])
+		if tier == "" {
+			tier = "heavy"
+		}
+		resolved, err := config.ResolveLLMTier(&cfg, tier)
+		if err != nil {
+			return nil
+		}
+		items, err := devmemory.EvidenceItems(turns.workspace, repo, func(tool devmemory.Tool) bool {
+			return devmemory.SameVendor(tool, resolved.Kind, resolved.BaseURL)
+		})
+		if err != nil {
+			return nil
+		}
+		return items
+	}
+}
+
+// devMemoryEvidenceRepo is the evidence recorder's repoOf: the main
+// checkout of the pipeline's folder while development memory is on, ""
+// otherwise (the evidence file stays as it was).
+func devMemoryEvidenceRepo(turns *devMemoryTurns, sessions *session.Store) func(p focuspipeline.Pipeline) string {
+	return func(p focuspipeline.Pipeline) string {
+		if turns == nil || !turns.enabled.Load() || sessions == nil || turns.topLevel == nil {
+			return ""
+		}
+		sess, err := sessions.Get(p.SessionID)
+		if err != nil {
+			return ""
+		}
+		dir := sess.CurrentDir
+		if sess.Worktree != nil && sess.Worktree.SourceDir != "" {
+			dir = sess.Worktree.SourceDir
+		}
+		if strings.TrimSpace(dir) == "" {
+			return ""
+		}
+		root, ok := turns.topLevel(dir)
+		if !ok {
+			return ""
+		}
+		return root
+	}
 }
 
 func templateDisplayName(t focuspipeline.Template) string {
