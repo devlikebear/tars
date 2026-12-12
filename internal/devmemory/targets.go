@@ -38,9 +38,7 @@ func NewExcluder(workspace string, temps []string) Excluder {
 		if strings.TrimSpace(dir) == "" {
 			return
 		}
-		for _, form := range pathForms(dir) {
-			roots = append(roots, form)
-		}
+		roots = append(roots, pathForms(dir)...)
 	}
 	if strings.TrimSpace(workspace) != "" {
 		add(SessionWorktreesDir(workspace))
