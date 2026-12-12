@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"github.com/devlikebear/tars/internal/devmemory"
@@ -33,6 +34,26 @@ type devMemoryTurns struct {
 	// worktree is its main checkout).
 	topLevel devmemory.TopLevelFunc
 	logger   zerolog.Logger
+	// extra are target repositories added for this process only: the
+	// `-tags e2e` dev memory hook sets them, since dev_memory.repos is read
+	// at start. Empty in a normal build.
+	extraMu sync.Mutex
+	extra   []string
+}
+
+func (d *devMemoryTurns) setExtraRepos(repos []string) {
+	d.extraMu.Lock()
+	defer d.extraMu.Unlock()
+	d.extra = append([]string(nil), repos...)
+}
+
+func (d *devMemoryTurns) extraRepos() []string {
+	if d == nil {
+		return nil
+	}
+	d.extraMu.Lock()
+	defer d.extraMu.Unlock()
+	return append([]string(nil), d.extra...)
 }
 
 func newDevMemoryTurns(workspace string, enabled bool, logger zerolog.Logger) *devMemoryTurns {

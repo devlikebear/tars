@@ -120,6 +120,13 @@ func TestDeviceTokenReachesOnlyFocusRoutes(t *testing.T) {
 		{http.MethodGet, "/v1/focus/exec-report"},
 		{http.MethodPut, "/v1/focus/templates/dev"},
 		{http.MethodGet, "/v1/memory/search"},
+		// Development memory is the desk's only (decision M11).
+		{http.MethodGet, "/v1/focus/memory"},
+		{http.MethodGet, "/v1/focus/memory/items"},
+		{http.MethodPatch, "/v1/focus/memory/items/m_a"},
+		{http.MethodDelete, "/v1/focus/memory/items/m_a"},
+		{http.MethodPost, "/v1/focus/memory/items/m_a/promote"},
+		{http.MethodPut, "/v1/focus/memory/settings"},
 	} {
 		if rec := serveWithBearer(h, tc.method, tc.path, remote, "phone-token"); rec.Code != http.StatusForbidden {
 			t.Fatalf("%s %s: got %d, want 403", tc.method, tc.path, rec.Code)

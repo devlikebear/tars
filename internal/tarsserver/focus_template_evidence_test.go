@@ -37,12 +37,12 @@ func endedPipeline(t *testing.T, sessionID, id string, n int, note string) focus
 func TestWriteTemplateEvidence(t *testing.T) {
 	workspace := t.TempDir()
 	running := focuspipeline.New("s0", "g", time.Now())
-	if wrote, err := writeTemplateEvidence(workspace, running); wrote || err != nil {
+	if wrote, err := writeTemplateEvidence(workspace, running, ""); wrote || err != nil {
 		t.Fatalf("a running pipeline wrote evidence: %v %v", wrote, err)
 	}
 	secret := "api_" + "token=" + "abc123def456"
 	p := endedPipeline(t, "s1", "mine", 2, "use ~1 "+secret)
-	wrote, err := writeTemplateEvidence(workspace, p)
+	wrote, err := writeTemplateEvidence(workspace, p, "")
 	if !wrote || err != nil {
 		t.Fatalf("wrote = %v, %v", wrote, err)
 	}
@@ -53,15 +53,15 @@ func TestWriteTemplateEvidence(t *testing.T) {
 	if strings.Contains(string(raw), "abc123def456") || !strings.Contains(string(raw), "use ~1") {
 		t.Fatalf("evidence:\n%s", raw)
 	}
-	if wrote, _ := writeTemplateEvidence(workspace, p); wrote {
+	if wrote, _ := writeTemplateEvidence(workspace, p, ""); wrote {
 		t.Fatal("an unchanged record was rewritten")
 	}
 	bad := p
 	bad.SessionID = "../x"
-	if _, err := writeTemplateEvidence(workspace, bad); err == nil {
+	if _, err := writeTemplateEvidence(workspace, bad, ""); err == nil {
 		t.Fatal("a session id outside the folder named a file")
 	}
-	if _, err := writeTemplateEvidence("", p); err == nil {
+	if _, err := writeTemplateEvidence("", p, ""); err == nil {
 		t.Fatal("no workspace")
 	}
 
@@ -144,16 +144,16 @@ func TestFocusTemplateVersionsCarryStats(t *testing.T) {
 		}
 	}
 	for i, n := range []int{1, 2, 2, 0} {
-		if _, err := writeTemplateEvidence(workspace, endedPipeline(t, "s"+string(rune('a'+i)), "blog", n, "")); err != nil {
+		if _, err := writeTemplateEvidence(workspace, endedPipeline(t, "s"+string(rune('a'+i)), "blog", n, ""), ""); err != nil {
 			t.Fatal(err)
 		}
 	}
 	devEnded := endedPipeline(t, "sd", focuspipeline.DevTemplateID, 0, "")
 	devEnded.TemplateVersion.Hash = focuspipeline.TemplateHash(focuspipeline.DevTemplate())
-	if _, err := writeTemplateEvidence(workspace, devEnded); err != nil {
+	if _, err := writeTemplateEvidence(workspace, devEnded, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := writeTemplateEvidence(workspace, endedPipeline(t, "se", focuspipeline.DevTemplateID, 0, "")); err != nil {
+	if _, err := writeTemplateEvidence(workspace, endedPipeline(t, "se", focuspipeline.DevTemplateID, 0, ""), ""); err != nil {
 		t.Fatal(err)
 	}
 

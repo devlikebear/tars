@@ -417,6 +417,11 @@ type Pipeline struct {
 	// is proposed as a check. Nil — every pipeline that did not ask for
 	// it — is off.
 	Promotion *PromotionOptIn `json:"verify_promotion,omitempty"`
+	// MemoryFrom marks a pipeline the server opened to promote a
+	// development memory to a rule (decision M10): when its pull request
+	// merges, the memory is marked in the repository. Nil on every other
+	// pipeline.
+	MemoryFrom *MemorySource `json:"memory_from,omitempty"`
 	// RepoVerify is the repository's default verify list (.tars/verify.json
 	// of the session's folder, read when the pipeline was created): every
 	// plan's verify carries these commands, and no edit removes them
@@ -779,6 +784,10 @@ func (p Pipeline) clone() Pipeline {
 			pr.At = &at
 		}
 		out.Promotion = &pr
+	}
+	if p.MemoryFrom != nil {
+		from := *p.MemoryFrom
+		out.MemoryFrom = &from
 	}
 	if p.RepoVerify != nil {
 		out.RepoVerify = append([]string(nil), p.RepoVerify...)
