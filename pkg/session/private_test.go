@@ -124,7 +124,7 @@ func TestEveryChangeRefusesAPrivateSession(t *testing.T) {
 	// These read, create, or work only through the methods above.
 	others := map[string]bool{
 		"Create": true, "CreateWithOptions": true, "CreatePrivate": true, "EnsureMain": true, "EnsureWorker": true,
-		"Get": true, "List": true, "ListAll": true, "Latest": true, "LatestAll": true, "EligibleCwds": true,
+		"Get": true, "GetReadOnly": true, "List": true, "ListReadOnly": true, "ListAll": true, "Latest": true, "LatestAll": true, "EligibleCwds": true,
 		"GetCurrentDir": true, "GetTasks": true, "ListSessionsWithPlans": true, "TranscriptPath": true,
 		"WorkspaceDir": true, "SetTasksSavedHook": true, "SetDeleteHook": true,
 		"DeletePrivateOwnedBy": true, "SweepOrphanPrivate": true,

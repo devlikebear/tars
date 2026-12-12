@@ -137,14 +137,14 @@ func TestFocusChatPlanModeReadActionsTable(t *testing.T) {
 		"cron":      {"list", "get", "runs"},
 		"tasks":     {"plan_get", "list"},
 		"workspace": {"list", "get"},
-		"session":   {"status", "agents"},
+		"session":   {"status", "agents", "list", "history"},
 	}
 	writes := map[string][]string{
 		"memory":    {"save"},
 		"cron":      {"create", "update", "delete", "run"},
 		"tasks":     {"plan_set", "contract_update", "contract_approve", "add", "update", "remove", "evidence_add", "evidence_remove", "clear", "plan_propose", "plan_approve", "plan_pause", "plan_resume", "plan_abort"},
 		"workspace": {"set"},
-		"session":   {"send", "spawn", "runs", "list", "history"},
+		"session":   {"send", "spawn", "runs"},
 	}
 	f := newUnattendedFixture(t, chatPermissionModePlan)
 	deps := bridgeTestDeps(t)

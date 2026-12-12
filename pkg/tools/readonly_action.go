@@ -19,17 +19,17 @@ import (
 //   - workspace list/get: stat and read the system-prompt files.
 //   - session status/agents: in-memory values (the turn's session id and
 //     message count; the runtime's executor list).
+//   - session list/history: session.Store.ListReadOnly and GetReadOnly (the
+//     index read and normalized in memory, never saved; no artifact folder
+//     created or moved) and the transcript read.
 //
-// Left out on purpose: session list and history (session.Store.List and Get
-// rewrite the session index when they normalize a record and create the
-// session's artifact folder), and session runs (its own "action" also
-// cancels a run).
+// Left out on purpose: session runs (its own "action" also cancels a run).
 var readOnlyActions = map[string]map[string]bool{
 	"memory":    {"search": true, "get": true},
 	"cron":      {"list": true, "get": true, "runs": true},
 	"tasks":     {"plan_get": true, "list": true},
 	"workspace": {"list": true, "get": true},
-	"session":   {"status": true, "agents": true},
+	"session":   {"status": true, "agents": true, "list": true, "history": true},
 }
 
 // ReadOnlyActionCall reports whether a call of the tool named name with args
