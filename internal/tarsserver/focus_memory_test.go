@@ -255,7 +255,7 @@ func TestFocusMemorySettingsWriteConfigAndReportRestart(t *testing.T) {
 	}
 	other := filepath.Join(t.TempDir(), "other")
 	w := f.do(t, admin, http.MethodPut, "/v1/focus/memory/settings", map[string]any{
-		"enabled": true, "sources": map[string]any{"codex": false}, "repos": []string{f.repo, other, f.repo},
+		"enabled": true, "sources": map[string]any{"codex": false, "gemini": true}, "repos": []string{f.repo, other, f.repo},
 	})
 	var resp struct {
 		Configured  memorySettingsView `json:"configured"`
@@ -263,10 +263,10 @@ func TestFocusMemorySettingsWriteConfigAndReportRestart(t *testing.T) {
 	}
 	decodeBody(t, w, &resp)
 	if w.Code != http.StatusOK || !resp.Configured.Enabled || resp.Configured.Sources.Codex || !resp.Configured.Sources.ClaudeCode ||
-		len(resp.Configured.Repos) != 2 {
+		!resp.Configured.Sources.Gemini || len(resp.Configured.Repos) != 2 {
 		t.Fatalf("settings %d %s", w.Code, w.Body.String())
 	}
-	want := map[string]bool{"dev_memory_enabled": true, "dev_memory_sources_codex": true, "dev_memory_repos_json": true}
+	want := map[string]bool{"dev_memory_enabled": true, "dev_memory_sources_codex": true, "dev_memory_sources_gemini": true, "dev_memory_repos_json": true}
 	if len(resp.PendingKeys) != len(want) {
 		t.Fatalf("pending %v", resp.PendingKeys)
 	}
@@ -276,12 +276,12 @@ func TestFocusMemorySettingsWriteConfigAndReportRestart(t *testing.T) {
 		}
 	}
 	cfg, err := config.Load(f.configPath)
-	if err != nil || !cfg.DevMemoryEnabled || cfg.DevMemoryCodex || len(cfg.DevMemoryRepos) != 2 {
+	if err != nil || !cfg.DevMemoryEnabled || cfg.DevMemoryCodex || !cfg.DevMemoryGemini || len(cfg.DevMemoryRepos) != 2 {
 		t.Fatalf("config %+v %v", cfg.DevMemoryRepos, err)
 	}
 	// Writing back what runs now leaves nothing pending.
 	w = f.do(t, admin, http.MethodPut, "/v1/focus/memory/settings", map[string]any{
-		"enabled": false, "sources": map[string]any{"codex": true, "claude_code": true}, "repos": []string{f.repo},
+		"enabled": false, "sources": map[string]any{"codex": true, "claude_code": true, "gemini": false}, "repos": []string{f.repo},
 	})
 	decodeBody(t, w, &resp)
 	if w.Code != http.StatusOK || len(resp.PendingKeys) != 0 {

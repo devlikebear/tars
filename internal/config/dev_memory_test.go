@@ -38,7 +38,25 @@ func TestDevMemoryConfig(t *testing.T) {
 			name: "codex off",
 			yaml: "dev_memory:\n  sources:\n    codex: false\n",
 			check: func(t *testing.T, cfg Config) {
-				if !cfg.DevMemoryClaudeCode || cfg.DevMemoryCodex {
+				if !cfg.DevMemoryClaudeCode || cfg.DevMemoryCodex || cfg.DevMemoryGemini {
+					t.Fatalf("config = %+v", cfg.MemoryConfig)
+				}
+			},
+		},
+		{
+			name: "gemini is off unless set, even with memory on",
+			yaml: "dev_memory:\n  enabled: true\n",
+			check: func(t *testing.T, cfg Config) {
+				if !cfg.DevMemoryEnabled || cfg.DevMemoryGemini {
+					t.Fatalf("config = %+v", cfg.MemoryConfig)
+				}
+			},
+		},
+		{
+			name: "gemini on",
+			yaml: "dev_memory:\n  sources:\n    gemini: true\n",
+			check: func(t *testing.T, cfg Config) {
+				if !cfg.DevMemoryGemini || !cfg.DevMemoryClaudeCode || !cfg.DevMemoryCodex {
 					t.Fatalf("config = %+v", cfg.MemoryConfig)
 				}
 			},
@@ -106,6 +124,7 @@ func TestDevMemoryConfigYAMLPaths(t *testing.T) {
 		"dev_memory_enabled":             "dev_memory.enabled",
 		"dev_memory_sources_claude_code": "dev_memory.sources.claude_code",
 		"dev_memory_sources_codex":       "dev_memory.sources.codex",
+		"dev_memory_sources_gemini":      "dev_memory.sources.gemini",
 		"dev_memory_repos_json":          "dev_memory.repos",
 		"dev_memory_backfill_days":       "dev_memory.backfill_days",
 		"dev_memory_daily_calls":         "dev_memory.daily_calls",

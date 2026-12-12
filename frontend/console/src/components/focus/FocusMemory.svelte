@@ -222,6 +222,7 @@
         <div class="sources-switches">
           {@render toggle($t.memoryScreen.claudeCode, configured.sources.claude_code, 'focus-memory-source-claude', (next) => void save({ sources: { claude_code: next } }))}
           {@render toggle($t.memoryScreen.codex, configured.sources.codex, 'focus-memory-source-codex', (next) => void save({ sources: { codex: next } }))}
+          {@render toggle($t.memoryScreen.gemini, configured.sources.gemini ?? false, 'focus-memory-source-gemini', (next) => void save({ sources: { gemini: next } }))}
         </div>
       {/if}
       {#if restart}<p class="banner notice" data-testid="focus-memory-restart">{$t.memoryScreen.restart}</p>{/if}

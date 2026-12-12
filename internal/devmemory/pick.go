@@ -31,7 +31,8 @@ type Candidate struct {
 // SameVendor reports whether a session read from tool may go to a provider
 // of this kind and base URL: Claude Code sessions to Anthropic
 // (anthropic, claude-code-cli), Codex sessions to OpenAI (openai-codex, or
-// openai at its own address — a custom base URL is someone else's server).
+// openai at its own address — a custom base URL is someone else's server),
+// Gemini CLI sessions to Google (gemini, gemini-native).
 // A kind that cannot make a decision-only call (llm.SupportsDecisionOnly)
 // never matches.
 func SameVendor(tool Tool, kind, baseURL string) bool {
@@ -49,6 +50,10 @@ func SameVendor(tool Tool, kind, baseURL string) bool {
 		case "openai":
 			return defaultOpenAIURL(baseURL)
 		}
+	case ToolGemini:
+		// antigravity-cli is Google's too, but it cannot make a
+		// decision-only call and was refused above.
+		return kind == "gemini" || kind == "gemini-native" || kind == "antigravity-cli"
 	}
 	return false
 }

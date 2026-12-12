@@ -165,7 +165,8 @@ test('a saved switch says when TARS must restart', async () => {
     restart: true,
   })
   assert.equal((await saveMemorySettings(api, { sources: { codex: false } })).restart, false)
-  assert.deepEqual(calls, ['settings {"enabled":true}', 'settings {"sources":{"codex":false}}'])
+  assert.equal((await saveMemorySettings(api, { sources: { gemini: true } })).restart, false)
+  assert.deepEqual(calls, ['settings {"enabled":true}', 'settings {"sources":{"codex":false}}', 'settings {"sources":{"gemini":true}}'])
 })
 
 test('/console/focus/memory is the memory screen, not the board', () => {
@@ -177,6 +178,7 @@ test('the Korean strings match the English keys', () => {
   assert.deepEqual(Object.keys(memoryScreenKo).sort(), Object.keys(memoryScreenEn).sort())
   assert.equal(memoryScreenKo.open, '기억')
   assert.equal(memoryScreenEn.open, 'Memory')
+  assert.equal(memoryScreenEn.gemini, 'Gemini CLI')
   assert.match(memoryScreenEn.explain, /Claude Code and Codex.*same vendor.*nightly/)
   // Forgetting developer memory also forgets its linked repository memories.
   assert.match(memoryScreenEn.forgetDeveloperConfirm, /linked/)

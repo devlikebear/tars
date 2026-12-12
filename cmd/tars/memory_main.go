@@ -48,7 +48,8 @@ func newMemoryDevCommand(stdout io.Writer, opts *memoryOptions) *cobra.Command {
 			"repositories TARS works on (docs/decisions/focus-first-autonomy.md §8).\n" +
 			"When on, each new session goes once to a model of the vendor it already\n" +
 			"went to, nightly or with `run --once`, and only the notes whose quote is\n" +
-			"really in the session are kept. No log text is copied into the workspace.",
+			"really in the session are kept. No log text is copied into the workspace.\n" +
+			"Gemini CLI chat files are read only when dev_memory.sources.gemini is set.",
 		SilenceUsage: true,
 	}
 
@@ -73,8 +74,10 @@ func newMemoryDevCommand(stdout io.Writer, opts *memoryOptions) *cobra.Command {
 				Workspace:    cfg.WorkspaceDir,
 				ClaudeDir:    devmemory.ClaudeProjectsDir(),
 				CodexDir:     devmemory.CodexSessionsDir(),
+				GeminiDir:    devmemory.GeminiTmpDir(),
 				ClaudeCode:   cfg.DevMemoryClaudeCode,
 				Codex:        cfg.DevMemoryCodex,
+				Gemini:       cfg.DevMemoryGemini,
 				Targets:      targets,
 				BackfillDays: cfg.DevMemoryBackfillDays,
 				TempDirs:     devMemoryTempDirs(),
@@ -119,6 +122,7 @@ func newMemoryDevCommand(stdout io.Writer, opts *memoryOptions) *cobra.Command {
 			fprintf(stdout, "Sources:\n")
 			fprintf(stdout, "  claude_code  %s  %s\n", onOff(cfg.DevMemoryClaudeCode), devmemory.ClaudeProjectsDir())
 			fprintf(stdout, "  codex        %s  %s\n", onOff(cfg.DevMemoryCodex), devmemory.CodexSessionsDir())
+			fprintf(stdout, "  gemini       %s  %s\n", onOff(cfg.DevMemoryGemini), devmemory.GeminiTmpDir())
 			fprintf(stdout, "Backfill: %d days\n", cfg.DevMemoryBackfillDays)
 			printDevMemoryTargets(stdout, targets)
 			fprintf(stdout, "Read positions: %d files (%s)\n", len(cursors), devmemory.CursorsPath(cfg.WorkspaceDir))

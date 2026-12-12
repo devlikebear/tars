@@ -9,7 +9,8 @@ const base = '/v1/focus/memory'
 // DEVELOPER_REPO names developer memory instead of a repository.
 export const DEVELOPER_REPO = '_developer'
 
-export type MemorySources = { claude_code: boolean; codex: boolean }
+// gemini is absent from a server older than the Gemini CLI reader.
+export type MemorySources = { claude_code: boolean; codex: boolean; gemini?: boolean }
 
 // MemoryRun is one run's counts (runs.jsonl), never any text.
 export type MemoryRun = {

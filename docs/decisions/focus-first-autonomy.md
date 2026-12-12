@@ -158,13 +158,75 @@ Splitting one task across agents costs context and money and often time. Pipelin
 **7b. Proposals:**
 
 - A model proposes **edits to the template's stage instructions only**: no new stages, no new transitions, no bots, no TARS code. Every edit must cite evidence ids, or the server drops it (same rule as harness proposals). A proposal is made once.
+- Evidence beyond the pipeline: while development memory (§8) is on, confirmed `pitfall` and `convention` memories of the template's repositories are items too, as `memory:<id>`. Candidates, memories already promoted into the repository, and memories whose text came from another vendor are never included. They are read again after the model replies, so a memory forgotten in between no longer counts.
 - Applying: one tap by default; `auto` per template applies it and says so in one line.
 - **A built-in template cannot be edited.** The first proposal applied to `dev` makes a copy (`dev-custom`) and offers it as the default template for new tasks.
 - The developer can edit any stage's instructions directly, in words or by hand. Editing by hand and a text diff are new: today the screen shows only stage badges.
 
 ### 8. Memory
 
-Collecting development memory from Claude Code, Codex and Gemini sessions, and the nightly consolidation into layers, is accepted in direction and gets its own record. It feeds §7 (evidence beyond one pipeline) and every bot's first turn.
+Built in six phases (2026-12-12/13, `internal/devmemory`). **Off by default** (`dev_memory.enabled`). Off, or with no memory yet, prompts, pipeline files and template evidence are byte for byte what they were.
+
+**Four layers:**
+
+| Layer | What it is | Where |
+| --- | --- | --- |
+| L0 | The developer's own coding-agent logs. Read from a saved position, **never copied** | Claude Code's and Codex's own folders |
+| L1 | Note candidates: kind, one line, a verbatim quote, the session they came from. Pruned after 30 days | `<repo>/notes.jsonl` |
+| L2 | Repository memory: notes merged into memories, `candidate` or `confirmed` | `<repo>/memory.json` |
+| L3 | Developer memory: a confirmed `preference` seen in more than one repository | `_developer/memory.json` |
+
+All under `<workspace>/_shared/dev-memory`.
+
+**Decisions M1–M13:**
+
+- **M1, sources.** Claude Code and Codex, each with its own switch. TARS's own runs are dropped: `claude -p`, `codex exec`, session worktrees, temporary folders. The Gemini CLI is a third source, off even when memory is on (`dev_memory.sources.gemini`). Antigravity is not read (below).
+- **M2, targets.** Only sessions in a target repository are read: the git top level of a focus pipeline's folders, plus `dev_memory.repos`.
+- **M3, same vendor.** A session's text goes only to a model of the vendor it already went to:
+  - Claude Code to `anthropic` or `claude-code-cli`
+  - Codex to `openai-codex`, or `openai` at its own address
+  - Gemini CLI to `gemini` or `gemini-native`
+
+  A kind that cannot make a decision-only call never matches. With no match nothing is sent (`no_matching_model`), and the log keeps its position.
+- **M4, quote check.** A model writes the notes, at most six per session, as strict JSON. Each must quote the session verbatim. Go drops a note whose quote is not in the text that was sent; only whitespace is collapsed before comparing. **No model is asked whether a note is true or useful.**
+- **M5, confirmation and ageing, in Go.**
+  - A memory is confirmed at 2 distinct sessions (`dev_memory.confirm_sessions`) or when pinned.
+  - A candidate unseen for 30 days is removed.
+  - A confirmed memory is never removed. Past 90 days it is marked `stale`.
+  - When a new note arrives, a model may only propose which existing memory it matches. Everything after that is Go.
+- **M6, cost.** Runs nightly in the reflection window, or with `tars memory dev run --once`.
+  - Each session is sent once, decision-only.
+  - At most 40 calls a day (`dev_memory.daily_calls`).
+  - Failures back off from 5 minutes, doubling, to 60 minutes.
+- **M7, selection, in Go.** One `<repo-memory>` block, built from confirmed repository memories plus confirmed developer memories. Ordered by kind (pitfall, convention, decision, preference, fact), then distinct sessions, then recency, with stale ones last. Whole lines only, within 1,500 characters.
+- **M8, where it goes.** The block is turn context on the **first turn** of a conversation only: the plan stage of a focus pipeline, a bot's conversation, or a focus chat with a folder. It never goes into the system prompt or the stored message. A pipeline records which memories it used (`memory_used`; the plan stage shows "Memory: N notes used").
+- **M9, evidence for §7.** Confirmed `pitfall` and `convention` memories become `memory:<id>` items in template proposals, sent only when they pass the same-vendor rule.
+- **M10, promote to rule.** A confirmed repository memory can be turned into one line in `CLAUDE.md` (else `AGENTS.md`). This goes through a `dev` pipeline and its PR; once that PR merges, the memory is `in_repo` and no longer selected.
+- **M11, the desk only.** `/console/focus/memory` and its routes are admin only and never in the phone's table.
+- **M12, backfill.** The first read of a log reads only the last 14 days.
+- **M13, forgetting.** `tars memory dev forget` (or **Forget** on the screen) removes a memory and its notes. It also records fingerprints of their text, so the same memory is **never extracted again**.
+
+**Gemini and Antigravity (M1, decided in phase 6).**
+
+- **Gemini CLI chat files are read** (`~/.gemini/tmp/<hash>/chats/session-*.json`).
+  - Each file is one session written as a single JSON document, which the CLI rewrites whole as the session grows. Fields: `sessionId`, `projectHash`, `startTime`, `lastUpdated`, `messages[]`.
+  - Each message has `type` (`user`, `gemini`, `info`, `error`), `content` (a string or a list of parts) and `toolCalls[]`. `info` and `error` messages are dropped.
+  - The folder is recorded only as `projectHash`, the sha256 of the folder the CLI started in. A session is matched to a target repository by hashing the repository's root, so a session started in a subfolder is skipped.
+  - The read position is a count of messages, tied to the file's `sessionId`.
+  - TARS runs no Gemini CLI: its `gemini` providers call the API. So every chat file is the developer's own.
+  - The older `logs.json` holds the user's prompts only and is not read.
+- **Antigravity CLI conversations are not read.**
+  - Each conversation is a SQLite database. Its tables are `trajectory_meta` (`trajectory_id`, `cascade_id`, `trajectory_type`, `source`), `steps` (`idx`, `step_type`, `status`, `step_payload`, `step_format`, …) and several metadata blob tables. The turns and their folder are in undocumented protobuf blobs.
+  - Every conversation carries the same `trajectory_type` and `source`, so a run TARS started with `agy --print` cannot be told from the developer's own.
+  - The side file `history.jsonl` (`display`, `timestamp`, `workspace`, `conversationId`) holds the developer's prompts only, with no answers.
+  - Even if it were read, `antigravity-cli` cannot make a decision-only call, so under M3 its text could go only to a `gemini` tier.
+
+**What it does not do:**
+
+- No raw log text is stored.
+- No model judges whether a memory is useful.
+- No memory search tool is added to any session.
+- The old memory and reflection screens stay hidden (§9). Development memory has its own screen on the focus board.
 
 Next milestone after the queue: a **daily summary** in three lines, morning and evening (merged, critical stops, automatic decisions worth a second look), built on the existing fixed-text morning brief and evening recap, also sent to Telegram.
 
@@ -173,11 +235,11 @@ Next milestone after the queue: a **daily summary** in three lines, morning and 
 | Area | Class |
 | --- | --- |
 | Focus pipeline, goal mode, checks, templates, bots on stages, second opinion, execution tier, harness and verify promotion | Core |
-| Task queue, critical list, reopen and step in, push guard and outgoing secret scan, CI log fetch, Codex CLI engine and engine switch, delegated end-to-end checks, template versions, focus chats | Core (new) |
+| Task queue, critical list, reopen and step in, push guard and outgoing secret scan, CI log fetch, Codex CLI engine and engine switch, delegated end-to-end checks, template versions, focus chats, development memory (§8, its screen on the focus board) | Core (new) |
 | `tars task`, `/tars` | Core: the side door |
 | Unattended approvals, desktop tray, phone app, Telegram | Core |
 | Settings, readiness, onboarding, `tars doctor` | Maintained |
-| Chat workbench, vibe mode, CASE, initiative, memory and system screens | **Hidden**. Code stays, tests stay, nothing new |
+| Chat workbench, vibe mode, CASE, initiative, the old memory and reflection screens, system screens | **Hidden**. Code stays, tests stay, nothing new |
 
 ### 10. Focus chats
 
