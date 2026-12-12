@@ -6,6 +6,8 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 
 ## [Unreleased]
 
+## [0.76.0] - 2026-12-12
+
 ### Added
 
 - **The first run on a Windows server.** The install step shows Claude Code's PowerShell installer (`irm https://claude.ai/install.ps1 | iex`) and the GitHub step `winget install --id GitHub.cli --source winget`, each command labeled with the shell it is for (**PowerShell** or **Terminal**). The sign-in step shows `claude` to run by hand: the sign-in window still opens only on macOS. The commands follow the computer TARS runs on, not the one showing the page: `GET /v1/easy/readiness` now says the server's `os`.
