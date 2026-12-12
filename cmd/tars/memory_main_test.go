@@ -34,6 +34,8 @@ func newDevMemoryCLIFixture(t *testing.T) devMemoryCLIFixture {
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", filepath.Join(root, "home"))
+	// os.UserHomeDir reads USERPROFILE on Windows, HOME elsewhere.
+	t.Setenv("USERPROFILE", filepath.Join(root, "home"))
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(root, "xdg"))
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(root, "claude"))
 	t.Setenv("CODEX_HOME", filepath.Join(root, "codex"))

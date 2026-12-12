@@ -20,6 +20,7 @@ func TestMain(m *testing.M) {
 	}
 	for key, value := range map[string]string{
 		"HOME":                filepath.Join(root, "home"),
+		"USERPROFILE":         filepath.Join(root, "home"), // os.UserHomeDir on Windows
 		"XDG_CONFIG_HOME":     filepath.Join(root, "xdg"),
 		"CLAUDE_CONFIG_DIR":   filepath.Join(root, "claude"),
 		"CODEX_HOME":          filepath.Join(root, "codex"),
@@ -67,6 +68,8 @@ func newFixture(t *testing.T) fixture {
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", filepath.Join(root, "home"))
+	// os.UserHomeDir reads USERPROFILE on Windows, HOME elsewhere.
+	t.Setenv("USERPROFILE", filepath.Join(root, "home"))
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(root, "xdg"))
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(root, "claude"))
 	t.Setenv("CODEX_HOME", filepath.Join(root, "codex"))
