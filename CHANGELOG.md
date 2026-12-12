@@ -8,6 +8,7 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 
 ### Added
 
+- **Visual plan from the phone.** The app's **+ New** tab has a **Show a picture of the plan** switch (wireframe or diagram, preselected from the template) on a computer that supports it. Turning it on turns **Finish by itself** off, so the plan waits for approval with its picture; the demo desk answers it too.
 - **Visual plan: see a task's plan as a picture before approving it.** New task has a **Visual plan** checkbox, off by default, with two kinds: **Wireframe** (rough sketches of the screens the work changes, preselected for development templates) and **Diagram** (a Mermaid diagram of how the work fits together, preselected for the rest). The plan gate card shows the picture; a wireframe of work that changes no screen falls back to a diagram. Turning it on moves **Run to the end** to **I approve the plan**, so the picture is seen before work starts. API: `visual_plan: wireframe|diagram` on `POST /v1/focus/pipelines`. The picture is only shown: checks stay the plan's verify commands.
 
 ## [0.75.0] - 2026-12-12

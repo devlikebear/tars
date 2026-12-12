@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { APIRequestError } from '../src/lib/api/client.ts'
-import { createTask, newTaskRequest, refusesGoalMode, type NewTaskRequest } from '../src/lib/mobile/taskApi.ts'
+import { createTask, newTaskRequest, refusesGoalMode, visualPlanGoalMode, type NewTaskRequest } from '../src/lib/mobile/taskApi.ts'
 
 const target = { baseURL: 'https://mac.example', token: 't' }
 
@@ -13,6 +13,21 @@ test('the body carries the folders, the template and goal mode only when asked',
   assert.deepEqual(newTaskRequest('Add CSV export', ['/code/app', '/code/lib'], 'writing', true), {
     goal: 'Add CSV export', cwd: '/code/app', extra_dirs: ['/code/lib'], template: 'writing', goal_mode: true,
   })
+})
+
+test('a visual plan is sent only when asked for', () => {
+  assert.deepEqual(newTaskRequest('g', ['/a'], '', false, 'diagram'), { goal: 'g', cwd: '/a', visual_plan: 'diagram' })
+  assert.equal('visual_plan' in newTaskRequest('g', ['/a'], '', true, ''), false)
+})
+
+test('a visual plan turns goal mode off, and back on only when it was what turned it off', () => {
+  assert.deepEqual(visualPlanGoalMode(true, true, false), { goalMode: false, moved: true })
+  assert.deepEqual(visualPlanGoalMode(false, false, true), { goalMode: true, moved: false })
+  // Goal mode the person had already turned off stays off both ways.
+  assert.deepEqual(visualPlanGoalMode(true, false, false), { goalMode: false, moved: false })
+  assert.deepEqual(visualPlanGoalMode(false, false, false), { goalMode: false, moved: false })
+  // Turned back on by the person while the picture is on: it stays on.
+  assert.deepEqual(visualPlanGoalMode(false, true, false), { goalMode: true, moved: false })
 })
 
 function recorder(answers: Array<Error | { session_id: string }>) {
