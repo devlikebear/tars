@@ -357,6 +357,12 @@ dev_memory:
     claude_code: true
     # ~/.codex/sessions (or $CODEX_HOME/sessions)
     codex: true
+    # ~/.gemini/tmp/*/chats/session-*.json — off by default, also when
+    # development memory is on. A chat file records only a hash of its
+    # folder, so only sessions started at a target repository's top level
+    # are read; their text goes only to a gemini or gemini-native tier.
+    # Antigravity CLI conversations are not read.
+    gemini: false
   # Repositories read besides every one a focus pipeline has run in
   # (absolute paths; a session belongs to the git top level of its folder).
   repos: []

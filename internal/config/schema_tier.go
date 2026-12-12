@@ -127,6 +127,7 @@ var configFieldTiers = map[string]fieldTier{
 	"dev_memory_enabled":             fileOnly("development memory has no console screen yet; set it in the config file"),
 	"dev_memory_sources_claude_code": fileOnly("development memory has no console screen yet; set it in the config file"),
 	"dev_memory_sources_codex":       fileOnly("development memory has no console screen yet; set it in the config file"),
+	"dev_memory_sources_gemini":      fileOnly("development memory has no console screen yet; set it in the config file"),
 	"dev_memory_repos_json":          fileOnly("development memory has no console screen yet; set it in the config file"),
 	"dev_memory_backfill_days":       fileOnly("development memory has no console screen yet; set it in the config file"),
 	"dev_memory_daily_calls":         fileOnly("development memory has no console screen yet; set it in the config file"),

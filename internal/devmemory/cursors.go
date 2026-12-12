@@ -91,7 +91,7 @@ func CommitCursors(workspace string, positions []FilePos) (int, error) {
 		if !p.Had && p.Hold <= 0 {
 			continue
 		}
-		c, err := cursorAt(p.Path, p.Hold)
+		c, err := cursorFor(p.Tool, p.Path, p.Hold)
 		if err != nil {
 			continue
 		}

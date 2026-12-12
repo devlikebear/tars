@@ -121,6 +121,15 @@ func TestDevMemoryModelsSameVendor(t *testing.T) {
 	if len(models) != 0 {
 		t.Fatalf("models = %+v", models)
 	}
+	// Gemini CLI sessions go only to gemini or gemini-native; antigravity-cli
+	// cannot make a decision-only call.
+	if _, ok := devMemoryModels(devMemoryLLMConfig("anthropic", "", "openai", ""), router)[devmemory.ToolGemini]; ok {
+		t.Fatal("gemini got a model with no Google tier")
+	}
+	models = devMemoryModels(devMemoryLLMConfig("antigravity-cli", "", "gemini-native", ""), router)
+	if m := models[devmemory.ToolGemini]; m.Client != chat || m.Candidate.Kind != "gemini-native" || len(models) != 1 {
+		t.Fatalf("gemini = %+v", models)
+	}
 	if got := devMemoryModels(devMemoryLLMConfig("anthropic", "", "openai", ""), nil); len(got) != 0 {
 		t.Fatalf("nil router = %+v", got)
 	}

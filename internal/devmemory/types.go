@@ -1,5 +1,5 @@
 // Package devmemory reads the developer's own coding-agent session logs
-// (Claude Code, Codex) for development memory
+// (Claude Code, Codex, and the Gemini CLI when asked) for development memory
 // (docs/decisions/focus-first-autonomy.md §8).
 //
 // Reading (phase 1) parses the logs from a saved byte position into plain
@@ -20,6 +20,9 @@ type Tool string
 const (
 	ToolClaudeCode Tool = "claude_code"
 	ToolCodex      Tool = "codex"
+	// ToolGemini is the Gemini CLI's chat files (off unless
+	// dev_memory.sources.gemini is set).
+	ToolGemini Tool = "gemini"
 )
 
 // Role is who an entry came from.

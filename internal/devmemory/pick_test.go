@@ -29,6 +29,11 @@ func TestPickModel(t *testing.T) {
 		{"the role tier wins when both match", ToolClaudeCode, []Candidate{role("anthropic", ""), chat("claude-code-cli", "")}, CandidateRole},
 		{"neither matches", ToolClaudeCode, []Candidate{role("gemini", ""), chat("openai", "")}, ""},
 		{"no candidates", ToolClaudeCode, nil, ""},
+		{"gemini with gemini is sent", ToolGemini, []Candidate{role("gemini", "")}, CandidateRole},
+		{"gemini with gemini-native is sent", ToolGemini, []Candidate{role("gemini-native", "")}, CandidateRole},
+		{"gemini with antigravity-cli is skipped (no decision-only)", ToolGemini, []Candidate{role("antigravity-cli", "")}, ""},
+		{"gemini with anthropic is skipped", ToolGemini, []Candidate{role("anthropic", ""), chat("openai", "")}, ""},
+		{"claude code with gemini is skipped", ToolClaudeCode, []Candidate{role("gemini-native", "")}, ""},
 		{"an unknown tool matches nothing", Tool("other"), []Candidate{role("anthropic", "")}, ""},
 	}
 	for _, tc := range tests {

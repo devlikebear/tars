@@ -124,6 +124,7 @@ func (a *focusMemoryAPI) resolveRepo(repo string) (key, root string, ok bool) {
 type memorySourcesView struct {
 	ClaudeCode bool `json:"claude_code"`
 	Codex      bool `json:"codex"`
+	Gemini     bool `json:"gemini"`
 }
 
 type memorySettingsView struct {
@@ -168,7 +169,7 @@ func (a *focusMemoryAPI) overview(w http.ResponseWriter, _ *http.Request) {
 	dev := byKey[devmemory.DeveloperKey]
 	writeJSON(w, http.StatusOK, map[string]any{
 		"enabled":              a.turns != nil && a.turns.enabled.Load(),
-		"sources":              memorySourcesView{ClaudeCode: a.runtime.DevMemoryClaudeCode, Codex: a.runtime.DevMemoryCodex},
+		"sources":              memorySourcesView{ClaudeCode: a.runtime.DevMemoryClaudeCode, Codex: a.runtime.DevMemoryCodex, Gemini: a.runtime.DevMemoryGemini},
 		"configured":           settingsViewOf(cfg),
 		"pending_restart_keys": a.pendingKeys(),
 		"repos":                repos,
@@ -181,7 +182,7 @@ func settingsViewOf(cfg config.Config) memorySettingsView {
 	repos := append([]string{}, cfg.DevMemoryRepos...)
 	return memorySettingsView{
 		Enabled: cfg.DevMemoryEnabled,
-		Sources: memorySourcesView{ClaudeCode: cfg.DevMemoryClaudeCode, Codex: cfg.DevMemoryCodex},
+		Sources: memorySourcesView{ClaudeCode: cfg.DevMemoryClaudeCode, Codex: cfg.DevMemoryCodex, Gemini: cfg.DevMemoryGemini},
 		Repos:   repos,
 	}
 }
@@ -399,6 +400,7 @@ type memorySettingsRequest struct {
 	Sources *struct {
 		ClaudeCode *bool `json:"claude_code"`
 		Codex      *bool `json:"codex"`
+		Gemini     *bool `json:"gemini"`
 	} `json:"sources"`
 	Repos *[]string `json:"repos"`
 }
@@ -428,6 +430,9 @@ func (a *focusMemoryAPI) settings(w http.ResponseWriter, r *http.Request) {
 		}
 		if req.Sources.Codex != nil {
 			updates["dev_memory_sources_codex"] = *req.Sources.Codex
+		}
+		if req.Sources.Gemini != nil {
+			updates["dev_memory_sources_gemini"] = *req.Sources.Gemini
 		}
 	}
 	if req.Repos != nil {

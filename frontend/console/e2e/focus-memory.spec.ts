@@ -48,6 +48,9 @@ test('the memory screen lists, opens sources, pins and forgets with a confirm', 
   await expect(page).toHaveURL(/\/console\/focus\/memory$/)
   await expect(page.getByTestId('focus-memory')).toBeVisible()
   await expect(page.getByTestId('focus-memory-switches')).toContainText('same vendor')
+  // The Gemini CLI source is off unless the config file turns it on.
+  await expect(page.getByTestId('focus-memory-source-gemini')).toHaveAttribute('aria-checked', 'false')
+  await expect(page.getByTestId('focus-memory-source-gemini')).toContainText('Gemini CLI')
 
   await page.getByTestId('focus-memory-repo').selectOption(root)
   const confirmed = page.getByTestId('focus-memory-confirmed').getByTestId('focus-memory-row')

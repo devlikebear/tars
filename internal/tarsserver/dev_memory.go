@@ -46,7 +46,7 @@ func devMemoryModels(cfg config.Config, router llm.Router) map[devmemory.Tool]de
 		return out
 	}
 	candidates := devMemoryCandidates(cfg)
-	for _, tool := range []devmemory.Tool{devmemory.ToolClaudeCode, devmemory.ToolCodex} {
+	for _, tool := range []devmemory.Tool{devmemory.ToolClaudeCode, devmemory.ToolCodex, devmemory.ToolGemini} {
 		picked, reason := devmemory.PickModel(tool, candidates)
 		if reason != "" {
 			continue
@@ -83,8 +83,10 @@ func devMemoryRunOptions(ctx context.Context, cfg config.Config, router llm.Rout
 			Workspace:    cfg.WorkspaceDir,
 			ClaudeDir:    devmemory.ClaudeProjectsDir(),
 			CodexDir:     devmemory.CodexSessionsDir(),
+			GeminiDir:    devmemory.GeminiTmpDir(),
 			ClaudeCode:   cfg.DevMemoryClaudeCode,
 			Codex:        cfg.DevMemoryCodex,
+			Gemini:       cfg.DevMemoryGemini,
 			Targets:      devmemory.TargetRepos(folders, cfg.DevMemoryRepos, devmemory.GitTopLevel(ctx)),
 			BackfillDays: cfg.DevMemoryBackfillDays,
 			TempDirs:     devMemoryTempDirs(),

@@ -86,6 +86,7 @@ func Schema() []FieldMeta {
 		f("dev_memory_enabled", "Memory", "bool", "Development Memory", "Read your own Claude Code and Codex session logs for development memory: a nightly model call per session writes note candidates whose quote is checked against the session (off by default)"),
 		f("dev_memory_sources_claude_code", "Memory", "bool", "Read Claude Code Logs", "Read Claude Code session logs for development memory"),
 		f("dev_memory_sources_codex", "Memory", "bool", "Read Codex Logs", "Read Codex session logs for development memory"),
+		f("dev_memory_sources_gemini", "Memory", "bool", "Read Gemini CLI Logs", "Read Gemini CLI chat files for development memory (off by default; sent only to a gemini or gemini-native tier)"),
 		f("dev_memory_repos_json", "Memory", "string_list", "Development Memory Repositories", "Extra repositories (absolute paths) besides those a focus pipeline ran in"),
 		f("dev_memory_backfill_days", "Memory", "int", "Development Memory Backfill (days)", "On the first read of a log, read only sessions this recent"),
 		f("dev_memory_daily_calls", "Memory", "int", "Development Memory Daily Calls", "Most extraction calls a day; the rest waits for the next night"),
@@ -381,6 +382,8 @@ func extractValue(yamlKey string, cfg Config) any {
 		return cfg.DevMemoryClaudeCode
 	case "dev_memory_sources_codex":
 		return cfg.DevMemoryCodex
+	case "dev_memory_sources_gemini":
+		return cfg.DevMemoryGemini
 	case "dev_memory_repos_json":
 		return cfg.DevMemoryRepos
 	case "dev_memory_backfill_days":

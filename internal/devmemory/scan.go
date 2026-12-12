@@ -18,9 +18,12 @@ type Options struct {
 	// CodexDir Codex's sessions folder (CodexSessionsDir).
 	ClaudeDir string
 	CodexDir  string
-	// ClaudeCode and Codex turn each source on.
+	// GeminiDir is the Gemini CLI's per-project folder (GeminiTmpDir).
+	GeminiDir string
+	// ClaudeCode, Codex and Gemini turn each source on.
 	ClaudeCode bool
 	Codex      bool
+	Gemini     bool
 	// Targets are the repositories (git top levels) whose sessions are
 	// read (TargetRepos).
 	Targets []string
@@ -113,6 +116,23 @@ type sourceSpec struct {
 	read    func(path string, offset int64) (FileRead, error)
 }
 
+// startAt is where a scan reads path from (startFrom, or for a Gemini chat
+// file, which the CLI rewrites whole, geminiStartFrom).
+func startAt(tool Tool, path string, size int64, saved Cursor, ok bool) (int64, bool) {
+	if tool == ToolGemini {
+		return geminiStartFrom(path, saved, ok)
+	}
+	return startFrom(path, size, saved, ok)
+}
+
+// cursorFor is the position to save for path after reading it up to hold.
+func cursorFor(tool Tool, path string, hold int64) (Cursor, error) {
+	if tool == ToolGemini {
+		return geminiCursorAt(path, hold)
+	}
+	return cursorAt(path, hold)
+}
+
 // Scan reads every enabled source's logs from their saved positions and
 // applies the rules: TARS's own runs, repositories off the target list,
 // sessions outside the backfill window on a first read and short sessions
@@ -169,6 +189,12 @@ func Scan(ctx context.Context, opts Options) (Report, error) {
 		{tool: ToolClaudeCode, enabled: opts.ClaudeCode, files: func() []string { return ClaudeCodeFiles(opts.ClaudeDir) }, read: ReadClaudeCode},
 		{tool: ToolCodex, enabled: opts.Codex, files: func() []string { return CodexFiles(opts.CodexDir) }, read: ReadCodex},
 	}
+	if opts.Gemini {
+		roots := GeminiRoots(opts.Targets)
+		specs = append(specs, sourceSpec{tool: ToolGemini, enabled: true, files: func() []string { return GeminiFiles(opts.GeminiDir) }, read: func(path string, offset int64) (FileRead, error) {
+			return ReadGemini(path, offset, roots)
+		}})
+	}
 	for _, spec := range specs {
 		src := SourceReport{Tool: spec.tool, Enabled: spec.enabled, Skipped: map[Reason]int{}}
 		for _, r := range Reasons {
@@ -190,7 +216,7 @@ func Scan(ctx context.Context, opts Options) (Report, error) {
 				continue
 			}
 			prev, had := cursors[path]
-			offset, first := startFrom(path, info.Size(), prev, had)
+			offset, first := startAt(spec.tool, path, info.Size(), prev, had)
 			if first && !cutoff.IsZero() && info.ModTime().Before(cutoff) {
 				// Nothing in a file last written before the window can be
 				// inside it: count it as one old session without parsing.
@@ -248,7 +274,7 @@ func Scan(ctx context.Context, opts Options) (Report, error) {
 			// A first read that held at the very start saves nothing, so the
 			// file keeps its first-read backfill rule.
 			if !opts.DryRun && (had || hold > 0) {
-				if c, err := cursorAt(path, hold); err == nil {
+				if c, err := cursorFor(spec.tool, path, hold); err == nil {
 					cursors[path] = c
 					saved++
 				}
@@ -278,6 +304,8 @@ func readErrorCode(err error) string {
 	switch {
 	case errors.Is(err, errNoSessionMeta):
 		return "no_session_meta"
+	case errors.Is(err, errNoGeminiSession):
+		return "no_session_id"
 	case errors.Is(err, errNoLines):
 		return "no_readable_line"
 	case errors.Is(err, fs.ErrPermission):

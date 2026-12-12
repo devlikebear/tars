@@ -181,6 +181,44 @@ func TestMemoryDevScanSourceOff(t *testing.T) {
 	}
 }
 
+func TestMemoryDevScanGemini(t *testing.T) {
+	f := newDevMemoryCLIFixture(t)
+	// Off by default: the dry run says nothing about it.
+	out, err := runMemory(t, "dev", "scan", "--dry-run", "--config", f.config)
+	if err != nil || strings.Contains(out, "gemini") {
+		t.Fatalf("off: %v\n%s", err, out)
+	}
+	// On: one synthetic chat file started at the repository's top level.
+	at := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339Nano)
+	var messages []any
+	for i := 0; i < 4; i++ {
+		messages = append(messages,
+			map[string]any{"id": "m", "timestamp": at, "type": "user", "content": devMemoryPhrase},
+			map[string]any{"id": "m", "timestamp": at, "type": "gemini", "content": "done: " + devMemoryPhrase},
+		)
+	}
+	chat := filepath.Join(f.root, "home", ".gemini", "tmp", "p", "chats", "session-1.json")
+	if err := os.MkdirAll(filepath.Dir(chat), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := mustJSON(t, map[string]any{"sessionId": "g1", "projectHash": devmemory.ProjectHash(f.repo), "startTime": at, "lastUpdated": at, "messages": messages})
+	if err := os.WriteFile(chat, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := "workspace_dir: " + f.workspace + "\ndev_memory:\n  sources:\n    gemini: true\n  repos:\n    - " + f.repo + "\n"
+	if err := os.WriteFile(f.config, []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err = runMemory(t, "dev", "scan", "--dry-run", "--config", f.config)
+	if err != nil || !strings.Contains(out, "gemini: 1 files, 1 sessions") || !strings.Contains(out, f.repo+"  gemini  1 sessions") {
+		t.Fatalf("on: %v\n%s", err, out)
+	}
+	out, err = runMemory(t, "dev", "status", "--config", f.config)
+	if err != nil || !strings.Contains(out, "gemini       on  ") {
+		t.Fatalf("status: %v\n%s", err, out)
+	}
+}
+
 func TestMemoryDevStatus(t *testing.T) {
 	f := newDevMemoryCLIFixture(t)
 	if err := devmemory.SaveCursors(f.workspace, map[string]devmemory.Cursor{"/a.jsonl": {Path: "/a.jsonl"}, "/b.jsonl": {Path: "/b.jsonl"}}); err != nil {
@@ -194,6 +232,7 @@ func TestMemoryDevStatus(t *testing.T) {
 		"Development memory: off",
 		"claude_code  on  " + filepath.Join(f.root, "claude", "projects"),
 		"codex        on  " + filepath.Join(f.root, "codex", "sessions"),
+		"gemini       off  " + filepath.Join(f.root, "home", ".gemini", "tmp"),
 		"Backfill: 14 days",
 		"Target repositories: 1\n  " + f.repo,
 		"Read positions: 2 files",

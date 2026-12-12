@@ -215,6 +215,9 @@ type MemoryConfig struct {
 	devMemoryClaudeCodeSet bool
 	DevMemoryCodex         bool
 	devMemoryCodexSet      bool
+	// DevMemoryGemini reads the Gemini CLI's chat files (default false,
+	// also when development memory is on).
+	DevMemoryGemini bool
 	// DevMemoryRepos are extra repositories to read (absolute paths), on
 	// top of every repository a focus pipeline ran in.
 	DevMemoryRepos []string
