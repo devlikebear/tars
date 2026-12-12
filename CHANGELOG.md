@@ -14,6 +14,7 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 
 ### Fixed
 
+- **A visual plan's wireframe shows every part, with the words the screen shows.** The plan gate clipped a sketch after about six parts, and the planner sometimes wrote a description into a button's label; the sketch now grows with its parts and the plan is asked for short on-screen labels.
 - **Choosing Claude Code on a computer without it no longer leaves a console where every request fails.** The server started without its engine and answered only the setup routes, while `/v1/healthz` said nothing was left to set up, so the board opened and every request was a 503. `/v1/healthz` now says `setup_only: true` whenever the server runs without an engine, the readiness routes answer in that state, and the setup screen shows the install step and starts the server again, once, when the program is there.
 
 ## [0.75.0] - 2026-12-12
