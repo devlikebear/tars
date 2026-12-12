@@ -40,6 +40,7 @@ func TestSupportsDecisionOnly(t *testing.T) {
 		{"gemini-native", true},
 		{"claude-code-cli", true},
 		{"antigravity-cli", false},
+		{"antigravity-acp", false},
 		{"", true},
 	}
 	for _, c := range cases {

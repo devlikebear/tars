@@ -253,7 +253,8 @@ type ChatOptions struct {
 	AddDirs []string
 	// ClaudeCodeMCPServers, when non-empty, asks the claude-code-cli provider
 	// to materialize a Claude Code MCP config file (`{"mcpServers": {...}}`)
-	// for the duration of one Chat call and pass it via `--mcp-config`. Other
+	// for the duration of one Chat call and pass it via `--mcp-config`.
+	// antigravity-acp gives the same servers to its ACP session. Other
 	// providers ignore this field. Callers translate TARS' own MCPServer
 	// configuration into this provider-agnostic shape outside the llm
 	// package so internal/llm stays decoupled from internal/config.
@@ -301,7 +302,9 @@ type ChatOptions struct {
 	// and calls the handler once per prompt, blocking the tool until it
 	// returns. Calls the CLI allows by itself — read-only commands, rules
 	// already granted — never reach the handler. Nil keeps the one-shot `-p`
-	// invocation. Other providers ignore this field.
+	// invocation. antigravity-acp answers agy's permission requests with the
+	// same handler (an MCP tool is named mcp__<server>__<tool> there too);
+	// with none it refuses every request. Other providers ignore this field.
 	ClaudeCodePermissionHandler ClaudeCodePermissionHandler
 	// ClaudeCodeTurnHold, when set, lets the caller stop the claude-code-cli
 	// idle clock while the CLI waits on work the caller runs for it (a TARS
@@ -321,7 +324,8 @@ type ChatOptions struct {
 	// the commands it runs); other providers ignore this field.
 	ClaudeCodeEnv []string
 	// OnProcessStart, when set, is called with the pid of each CLI process
-	// a CLI provider (claude-code-cli, codex-cli, antigravity-cli) starts
+	// a CLI provider (claude-code-cli, codex-cli, antigravity-cli,
+	// antigravity-acp) starts
 	// for this call, right after it starts. The server uses it to stop what
 	// the turn left running once the turn ends; other providers never call
 	// it.
@@ -488,6 +492,12 @@ type ProviderOptions struct {
 	// made through the shell (ClaudeCodeCLIClient.WithFileEditHook). Empty
 	// adds no hook. Other providers ignore this field.
 	ClaudeCodeFileEditHook string
+	// AntigravitySettingsDir names the settings directory an antigravity-acp
+	// call starts agy on instead of the person's own
+	// (AntigravityACPClient.WithSettingsDir), so their permission rules and
+	// MCP servers do not apply to it. Empty keeps the person's settings.
+	// Other providers ignore this field.
+	AntigravitySettingsDir string
 }
 
 // NewProvider builds a Client for the requested provider kind.
@@ -543,6 +553,15 @@ func NewProvider(opts ProviderOptions) (Client, error) {
 	if provider == "antigravity-cli" {
 		zlog.Debug().Str("provider", provider).Msg("llm provider ready")
 		return NewAntigravityCLIClient(opts.WorkDir, opts.Model)
+	}
+	// antigravity-acp is the same CLI and the same login over `agy acp`.
+	if provider == "antigravity-acp" {
+		zlog.Debug().Str("provider", provider).Msg("llm provider ready")
+		client, err := NewAntigravityACPClient(opts.WorkDir, opts.Model)
+		if err != nil {
+			return nil, err
+		}
+		return client.WithSettingsDir(opts.AntigravitySettingsDir), nil
 	}
 	// codex-cli, likewise, signs in through Codex's own login.
 	if provider == "codex-cli" {
