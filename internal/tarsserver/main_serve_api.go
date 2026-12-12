@@ -578,6 +578,7 @@ func buildAPIMux(
 	focusDriver.hookBin = focusHookBin
 	chatTooling.Focus = focusDriver
 	chatTooling.Case = caseBridge
+	chatTooling.DevMemory = newDevMemoryTurns(cfg.WorkspaceDir, cfg.DevMemoryEnabled, logger)
 	chatTooling.OverrideService = overrideService
 	checkpointStore := openCheckpointStore(cfg.WorkspaceDir, logger)
 	chatTooling.Checkpoints = checkpointStore
@@ -932,7 +933,7 @@ func buildAPIMux(
 		codexUsage:      codexUsageHandler,
 	})
 	// Empty outside an `-tags e2e` build (see e2e_hooks.go/e2e_events.go).
-	applyE2ERouteHooks(mux, e2eRouteDeps{Broker: broker, InitiativeRuntime: initiativeSetup.Runtime, Presence: presenceStore, Brief: initiativeSetup.Brief, ConsoleBuild: consoleBuildTracker, TemplateProposals: templateProposals})
+	applyE2ERouteHooks(mux, e2eRouteDeps{Broker: broker, InitiativeRuntime: initiativeSetup.Runtime, Presence: presenceStore, Brief: initiativeSetup.Brief, ConsoleBuild: consoleBuildTracker, TemplateProposals: templateProposals, DevMemory: chatTooling.DevMemory})
 
 	server := &http.Server{
 		Addr:    opts.APIAddr,
@@ -1064,6 +1065,7 @@ func registerAPIRoutes(mux *http.ServeMux, handlers apiRouteHandlers) {
 		mux.Handle("/v1/focus/pipelines/{id}/history", handlers.focusReads)
 		mux.Handle("/v1/focus/pipelines/{id}/checkpoints", handlers.focusReads)
 		mux.Handle("/v1/focus/pipelines/{id}/checkpoints/{turn}/diff", handlers.focusReads)
+		mux.Handle("/v1/focus/pipelines/{id}/memory", handlers.focusReads)
 	}
 	if handlers.focusReadiness != nil {
 		mux.Handle("/v1/focus/readiness", handlers.focusReadiness)

@@ -78,6 +78,10 @@ type Memory struct {
 	// Links and RepoKeys are a developer memory's repository memories.
 	Links    []MemoryLink `json:"links,omitempty"`
 	RepoKeys []string     `json:"repo_keys,omitempty"`
+	// InRepo marks a memory a merged "promote to rule" change has put in
+	// the repository itself (a later phase sets it). The first-turn
+	// selection skips it, since the repository already says it.
+	InRepo bool `json:"in_repo,omitempty"`
 }
 
 // MemoryFile is a memory.json.

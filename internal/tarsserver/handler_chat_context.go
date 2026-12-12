@@ -356,6 +356,9 @@ func buildSessionChatRunStateIn(
 		// The second engine's first turn: what it takes over
 		// (focus_engine_switch.go).
 		focusEngineHandoff(conv, reqStore, sessionID, len(history) == 0),
+		// A first turn: the developer's confirmed memory of the repository
+		// (dev_memory_turn.go), "" unless dev_memory.enabled is on.
+		deps.tooling.DevMemory.turnContext(conv, reqStore, sessionID, sessionCurrentDir, deps.tooling.DevMemory.firstTurn(transcriptPath)),
 	)
 	llmMessages := buildLLMMessagesWithTail(systemPrompt, turnContext, history, userMessage, contentBlocks)
 	resolvedTools := resolveInjectedToolPolicyFor(registry, authRole, deps.tooling.ToolsAllowHighRiskUser, deps.tooling.WorkScheduler != nil, sessionToolConfigs...)

@@ -3036,6 +3036,19 @@ export type FocusQueuedNote = {
 
 export type FocusInstructWhen = 'after_turn' | 'now'
 
+// One development memory a pipeline's first turn was given
+// (GET /v1/focus/pipelines/{id}/memory). sessions is the number of
+// sessions behind it, or of repositories for a developer memory.
+export type FocusMemoryItem = {
+  id: string
+  kind: string
+  text: string
+  sessions: number
+  last_seen: string
+}
+
+export type FocusMemoryList = { items: FocusMemoryItem[] }
+
 export type FocusPipeline = {
   version: number
   session_id: string
@@ -3100,6 +3113,8 @@ export type FocusPipeline = {
   exec_tier?: FocusExecTier
   // The focus chat the task was made from (its session id).
   from_chat?: string
+  // The development memories the server put on the first turn (ids).
+  memory_used?: string[]
   // A blueprint pipeline (webapp) and its checks' latest results.
   blueprint?: boolean
   check_results?: FocusCheckResult[]

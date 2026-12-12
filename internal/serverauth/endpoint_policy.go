@@ -64,6 +64,7 @@ var defaultEndpointPolicyRules = []EndpointPolicyRule{
 	// the handler, as a new chat in a folder is.
 	userRule([]string{http.MethodGet, http.MethodPost}, "/v1/focus/pipelines", "focus pipeline list/create"),
 	userRule([]string{http.MethodGet}, "/v1/focus/pipelines/:id", "focus pipeline read"),
+	userRule([]string{http.MethodGet}, "/v1/focus/pipelines/:id/memory", "focus pipeline first-turn memory read"),
 	userRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/gates/:gate", "focus gate action"),
 	userRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/cards/:card", "focus card state"),
 	userRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/advance", "focus manual stage pass"),
@@ -180,6 +181,8 @@ var focusEndpointRules = []EndpointPolicyRule{
 	focusRule([]string{http.MethodGet}, "/v1/focus/pipelines/:id/history", "focus pipeline transcript read"),
 	focusRule([]string{http.MethodGet}, "/v1/focus/pipelines/:id/checkpoints", "focus pipeline checkpoint list"),
 	focusRule([]string{http.MethodGet}, "/v1/focus/pipelines/:id/checkpoints/:turn/diff", "focus pipeline turn diff"),
+	// Only the development memories this pipeline recorded as memory_used.
+	focusRule([]string{http.MethodGet}, "/v1/focus/pipelines/:id/memory", "focus pipeline first-turn memory read"),
 	focusRule([]string{http.MethodGet}, "/v1/focus/templates", "focus template list"),
 	focusRule([]string{http.MethodGet}, "/v1/focus/folders", "folders registered for phones"),
 	focusRule([]string{http.MethodGet}, "/v1/focus/readiness", "whether a focus task can run here end to end"),

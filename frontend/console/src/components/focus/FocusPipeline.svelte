@@ -22,6 +22,8 @@
   import FocusGoalDismissed from './FocusGoalDismissed.svelte'
   import FocusGraph from './FocusGraph.svelte'
   import FocusStepper from './FocusStepper.svelte'
+  import FocusMemoryUsed from './FocusMemoryUsed.svelte'
+  import { memoryUsedCount } from '../../lib/focusMemory'
   import { consoleMode } from '../../lib/stores/consoleMode.svelte'
   import { focusChatsAPI } from '../../lib/api/focusChats'
 
@@ -71,6 +73,7 @@
     reopen: api.focusReopen,
     ask: api.askFocusQuestion,
     activity: api.getChatActivity,
+    memory: api.getFocusPipelineMemory,
   }, typeof localStorage === 'undefined' ? null : localStorage)
 
   // A turn started elsewhere (another tab, Advanced) is picked up within a
@@ -390,6 +393,10 @@
     </div>
 
     {#if showGraph}<FocusGraph {pipeline} />{/if}
+
+    {#if viewing === 'plan' && memoryUsedCount(pipeline) > 0}
+      <FocusMemoryUsed {sessionId} count={memoryUsedCount(pipeline)} load={remoteApi ? remoteApi.memory : api.getFocusPipelineMemory} />
+    {/if}
 
     {#if store.viewStage && store.viewStage !== pipeline.current}
       <p class="history-line">

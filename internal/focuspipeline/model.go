@@ -483,6 +483,11 @@ type Pipeline struct {
 	// chat is deleted; the screen then says so. Empty for every other
 	// pipeline, which changes nothing.
 	FromChat string `json:"from_chat,omitempty"`
+	// MemoryUsed is the development memories the server put on the
+	// pipeline's first turn (a <repo-memory> block, focus-first §8 phase
+	// 4), set once by the server. Empty when development memory is off or
+	// had nothing for the repository, which changes nothing.
+	MemoryUsed []string `json:"memory_used,omitempty"`
 }
 
 // KindRelease marks a release pipeline, which the release train never lists.
@@ -665,6 +670,7 @@ func (p Pipeline) clone() Pipeline {
 	}
 	out.SecretsAllowed = append([]string(nil), p.SecretsAllowed...)
 	out.CriticalSeen = append([]string(nil), p.CriticalSeen...)
+	out.MemoryUsed = append([]string(nil), p.MemoryUsed...)
 	if p.TemplateVersion != nil {
 		ref := *p.TemplateVersion
 		out.TemplateVersion = &ref

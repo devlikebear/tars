@@ -9,7 +9,7 @@ import { attachChatStreamAt, streamChatAt } from '../api/chat.ts'
 import { focusPipelinePath, postFocusAction, type FocusRequester } from '../api/focus.ts'
 import type { CheckpointDiff, CheckpointList } from '../api/checkpoints.ts'
 import type { FocusStoreApi } from '../stores/focusStore.svelte.ts'
-import type { FocusPipeline, FocusQAResult, Session, SessionMessage } from '../types.ts'
+import type { FocusMemoryList, FocusPipeline, FocusQAResult, Session, SessionMessage } from '../types.ts'
 import type { ActivitySnapshot } from '../sessionBoard.ts'
 
 // remoteFocusApi is the API of one pipeline screen: pipelineID is the
@@ -50,5 +50,6 @@ export function remoteFocusApi(target: APITarget, pipelineID: string): FocusStor
     reopen: (id, cardId, note) => postFocusAction(at, `${path(id)}/cards/${encodeURIComponent(cardId)}/reopen`, note ? { note } : {}),
     ask: (id, cardId, question) => at<FocusQAResult>(`${path(id)}/qa`, json({ card_id: cardId, question })),
     activity: () => at<ActivitySnapshot>('/v1/chat/activity'),
+    memory: (id) => at<FocusMemoryList>(`${path(id)}/memory`),
   }
 }

@@ -1260,6 +1260,9 @@ type chatToolingOptions struct {
 	// cannot wire that itself (same reason Worktrees.running is bound
 	// here, not where chatWorktrees is constructed).
 	InitiativeSpeak *initiativeSpeaker
+	// DevMemory puts confirmed development memory on a first turn
+	// (dev_memory_turn.go); nil, or off, leaves every turn without it.
+	DevMemory *devMemoryTurns
 }
 
 type chatCompactionOptions struct {

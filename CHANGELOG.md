@@ -6,6 +6,10 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 
 ## [Unreleased]
 
+### Added
+
+- **Development memory, phase 4: confirmed memory on the first turn (off by default).** With `dev_memory.enabled` on, the first turn of a focus pipeline (its plan stage), of each bot's own conversation in a pipeline, and of a focus chat with a folder in a repository gets one `<repo-memory repo="…" notes="N" developer="M">` block in its turn context — never the system prompt or the stored message. It holds that repository's confirmed memories and the confirmed developer memories, one line each (`- [kind] text (sessions N, last MM-DD)`, or `(repos N)` for a developer memory), ordered by kind (pitfall, convention, decision, preference, fact), then distinct sessions, then last seen, stale ones last, cut at 1,500 characters on whole lines, and a closing line asking the model to follow them unless the task says otherwise and to say so when one looks wrong. Go picks them: no model, no embeddings. The repository is the git top level of the session's folder (an isolated session's source checkout). A later turn, a resumed claude-code-cli turn and a repository with no confirmed memory get nothing, and with it off every prompt and pipeline file is exactly as before. The pipeline records the ids once as `memory_used`; the plan stage shows **Memory: N notes used** (**기억 N개 사용**), which opens the notes through the new read-only `GET /v1/focus/pipelines/{id}/memory` (user and phone roles; only the ids that pipeline recorded and that are still stored).
+
 ## [0.76.0] - 2026-12-12
 
 ### Added

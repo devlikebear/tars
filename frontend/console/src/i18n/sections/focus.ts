@@ -848,6 +848,17 @@ export const focusEn = {
     openTitle: 'Show the pipeline as a graph',
     label: 'Pipeline graph',
   },
+  // Development memory the first turn was given (focus-first §8 phase 4).
+  memory: {
+    used: (n: number) => (n === 1 ? 'Memory: 1 note used' : `Memory: ${n} notes used`),
+    title: "Notes from the developer's earlier sessions in this repository, given to the first turn",
+    loading: 'Reading the notes…',
+    failed: (message: string) => `Could not read the notes: ${message}`,
+    gone: 'These notes are no longer stored.',
+    sessions: (n: number) => (n === 1 ? '1 session' : `${n} sessions`),
+    repos: (n: number) => (n === 1 ? '1 repository' : `${n} repositories`),
+    last: (date: string) => `last ${date}`,
+  },
   advanced: {
     focusView: 'Focus view',
     focusViewTitle: 'Open this session as a focus pipeline',
@@ -1730,6 +1741,16 @@ export const focusKo: FocusTranslations = {
     close: '그래프 닫기',
     openTitle: '파이프라인을 그래프로 보기',
     label: '파이프라인 그래프',
+  },
+  memory: {
+    used: (n: number) => `기억 ${n}개 사용`,
+    title: '이 저장소에서 개발자가 앞서 한 세션의 메모로, 첫 턴에 전달했습니다',
+    loading: '메모를 읽는 중…',
+    failed: (message: string) => `메모를 읽지 못했습니다: ${message}`,
+    gone: '이 메모들은 더 이상 저장돼 있지 않습니다.',
+    sessions: (n: number) => `세션 ${n}개`,
+    repos: (n: number) => `저장소 ${n}개`,
+    last: (date: string) => `마지막 ${date}`,
   },
   advanced: {
     focusView: '포커스 보기',
