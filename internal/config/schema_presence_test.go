@@ -17,6 +17,8 @@ var presenceFieldKeys = map[string]bool{
 	"tools_computer_use_expose_values": true,
 	"initiative_arrival_brief":         true,
 	"initiative_check_in_buttons":      true,
+	"dev_memory_sources_claude_code":   true,
+	"dev_memory_sources_codex":         true,
 }
 
 func TestPresenceFieldListIsComplete(t *testing.T) {
@@ -68,6 +70,8 @@ func TestSchemaPresenceFieldsMatchRuntimeWhenUnset(t *testing.T) {
 		"tools_computer_use_expose_values": runtimeCfg.ToolsComputerUseExposeValues,
 		"initiative_arrival_brief":         runtimeCfg.Initiative.ArrivalBrief,
 		"initiative_check_in_buttons":      runtimeCfg.Initiative.CheckInButtons,
+		"dev_memory_sources_claude_code":   runtimeCfg.DevMemoryClaudeCode,
+		"dev_memory_sources_codex":         runtimeCfg.DevMemoryCodex,
 	}
 	if len(want) != len(presenceFieldKeys) {
 		t.Fatalf("want covers %d fields, presenceFieldKeys has %d", len(want), len(presenceFieldKeys))
@@ -98,6 +102,8 @@ func TestSchemaPresenceFieldsKeepExplicitZero(t *testing.T) {
 		"tools_computer_use_expose_values": false,
 		"initiative_arrival_brief":         false,
 		"initiative_check_in_buttons":      false,
+		"dev_memory_sources_claude_code":   false,
+		"dev_memory_sources_codex":         false,
 	}
 	if err := PatchYAML(path, updates); err != nil {
 		t.Fatal(err)

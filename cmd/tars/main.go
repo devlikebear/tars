@@ -85,6 +85,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 	cmd.AddCommand(newClaudeHookCommand(stderr))
 	cmd.AddCommand(newInitiativeCommand(stdout, stderr))
 	cmd.AddCommand(newEmbedCommand(stdout))
+	cmd.AddCommand(newMemoryCommand(stdout))
 	cmd.AddCommand(newPackCommand(stdin, stdout, stderr))
 	cmd.AddCommand(newUpdateCommand(stdin, stdout, stderr))
 	cmd.AddCommand(newVersionCommand(stdout))

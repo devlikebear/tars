@@ -204,6 +204,23 @@ type MemoryConfig struct {
 	MemoryEmbedAPIKey     string
 	MemoryEmbedModel      string
 	MemoryEmbedDimensions int
+
+	// Development memory (docs/decisions/focus-first-autonomy.md §8):
+	// reading the developer's own Claude Code and Codex session logs.
+	// Phase 1 only reads; nothing runs unless DevMemoryEnabled.
+	DevMemoryEnabled bool
+	// DevMemoryClaudeCode and DevMemoryCodex turn each source on (both
+	// default true; an explicit false wins over the default).
+	DevMemoryClaudeCode    bool
+	devMemoryClaudeCodeSet bool
+	DevMemoryCodex         bool
+	devMemoryCodexSet      bool
+	// DevMemoryRepos are extra repositories to read (absolute paths), on
+	// top of every repository a focus pipeline ran in.
+	DevMemoryRepos []string
+	// DevMemoryBackfillDays: on the first read of a log, only sessions
+	// whose last entry is within this many days are read (default 14).
+	DevMemoryBackfillDays int
 }
 
 type UsageConfig struct {

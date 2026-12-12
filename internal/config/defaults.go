@@ -99,6 +99,10 @@ const (
 	defaultPluginsBundledDir                   = "./plugins"
 )
 
+// DefaultDevMemoryBackfillDays is how far back development memory reads on
+// the first read of a log (decision M12).
+const DefaultDevMemoryBackfillDays = 14
+
 func defaultConfigValues() Config {
 	return Config{
 		RuntimeConfig: RuntimeConfig{
@@ -132,6 +136,9 @@ func defaultConfigValues() Config {
 			MemoryEmbedBaseURL:    llmdefaults.GeminiNativeBaseURL,
 			MemoryEmbedModel:      defaultMemoryEmbedModel,
 			MemoryEmbedDimensions: defaultMemoryEmbedDimensions,
+			DevMemoryClaudeCode:   true,
+			DevMemoryCodex:        true,
+			DevMemoryBackfillDays: DefaultDevMemoryBackfillDays,
 		},
 		UsageConfig: UsageConfig{
 			UsageLimitDailyUSD:    defaultUsageLimitDailyUSD,
