@@ -1926,6 +1926,9 @@ export type HealthzResponse = {
   component: string
   time: string
   needs_setup: boolean
+  // The server runs without an engine: nothing is set up (needs_setup), or
+  // what is set up could not start, such as a CLI that is not installed.
+  setup_only?: boolean
   dashboard_auth?: Record<string, unknown>
   // console_build (tars#1257) identifies the console bundle the server
   // is currently serving — unlike version, it goes to every caller,
@@ -2829,6 +2832,9 @@ export type FocusPlan = {
   screens?: FocusPlanScreen[]
   saved?: string[]
   not_now?: string[]
+  // The visual plan (focuspipeline/visual_plan.go), only on a pipeline
+  // that asked for one: Mermaid source. A wireframe uses screens above.
+  diagram?: string
 }
 
 export type FocusPlanCheck = { label: string; command: string }
@@ -3079,6 +3085,8 @@ export type FocusPipeline = {
   // now, else why not. Computed on every read, never stored.
   reopen?: Record<string, FocusReopenReason | ''>
   second_opinion?: FocusSecondOpinion
+  // The visual plan the task asked for; absent when it asked for none.
+  visual_plan?: 'wireframe' | 'diagram'
   // The harness proposal (tars#1291): the opt-in and how it ended, and on a
   // pipeline that is itself a proposal, where it came from.
   harness?: FocusHarnessOptIn

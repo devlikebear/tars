@@ -94,8 +94,17 @@ tars serve &            # or `tars service start` on macOS
 tars-desktop
 ```
 
-When nothing answers, the window shows a waiting page and moves to the
-console as soon as the server is up. **Start server** in the tray menu runs
+When nothing answers, the shell starts the server itself, once per launch
+(the same command as **Start server** below; `-autostart=false` turns it
+off), and the window shows a start page (`frontend/index.html`, English and
+Korean) that says what is happening. If the start fails, the page says why
+in one line — the `tars` program was not found, the start command failed, or
+no answer came in time — with **Try again** and the command's own output
+under **Details**. The window moves to the console as soon as the server is
+up. A port held by something that is not TARS is never started over. The
+page and the shell talk in fixed messages only (`internal/startup`): the
+page sends `tars:startup:state` / `tars:startup:retry`, the shell calls
+`window.tarsStartup({phase, reason, detail})`. **Start server** in the tray menu runs
 `tars service start --install-if-missing` on macOS and a detached
 `tars serve` elsewhere (its output goes to
 `<user config dir>/tars-desktop/server.log`). On a machine where

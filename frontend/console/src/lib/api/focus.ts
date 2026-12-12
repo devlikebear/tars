@@ -96,6 +96,8 @@ export type FocusCreateRequest = {
   e2e?: boolean | 'auto'
   // Opt in to the second opinion review on a pinnable tier; off when absent.
   second_opinion?: { tier: string }
+  // Opt in to a visual plan shown at the plan gate; off when absent.
+  visual_plan?: 'wireframe' | 'diagram'
   // Opt in to a harness proposal once the pipeline finishes merged; off when absent.
   harness_proposal?: boolean
   // Opt in to verify promotion once the pipeline finishes merged; off when absent.
@@ -381,6 +383,14 @@ export type FocusReadinessEngine = { id: string; state: string; version?: string
 export async function getFocusEngines(): Promise<FocusReadinessEngine[]> {
   const answer = await requestJSON<{ engines?: FocusReadinessEngine[] }>('/v1/focus/readiness')
   return Array.isArray(answer.engines) ? answer.engines : []
+}
+
+// The checks of GET /v1/focus/readiness (model, gh, tailscale). fresh asks
+// the server to read them again now instead of answering from the last two
+// minutes: the setup screen's "Check again".
+export async function getFocusChecks(fresh = false): Promise<{ id: string; state: string }[]> {
+  const answer = await requestJSON<{ checks?: { id: string; state: string }[] }>(`/v1/focus/readiness${fresh ? '?fresh=1' : ''}`)
+  return Array.isArray(answer.checks) ? answer.checks : []
 }
 
 // --- The task queue (focus-first phase 6) ---

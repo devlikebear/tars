@@ -7,14 +7,16 @@
   // desk from before D10 refuses goal mode: the task is sent again without
   // it and the person is told it waits for approval. With no computer that
   // answers, the same goal is kept on this phone and sent from the list
-  // below once one does.
+  // below once one does. A desk that draws a visual plan also offers one: a
+  // wireframe or a diagram at the plan gate, which turns goal mode off so
+  // the person sees the picture before anything is built.
   import { t } from '../i18n'
-  import { templateText } from '../lib/focus'
+  import { FOCUS_VISUAL_PLANS, defaultVisualPlan, templateText, type FocusVisualPlan } from '../lib/focus'
   import { blocksTasks, readinessLine, readinessProblems, targetOf, type PairedDesktop, type ReadinessCheck } from '../lib/mobile/desktops'
   import type { IdeaStore } from '../lib/mobile/ideaStore.svelte'
   import { ideaTitle, sortedIdeas, type Idea } from '../lib/mobile/ideas'
   import { APIRequestError } from '../lib/api/client'
-  import { createTask, newTaskRequest, type RegisteredFolder, type TaskAPI } from '../lib/mobile/taskApi'
+  import { createTask, newTaskRequest, visualPlanGoalMode, type RegisteredFolder, type TaskAPI } from '../lib/mobile/taskApi'
   import type { FocusTemplate } from '../lib/types'
   import ConfirmSheet from './ConfirmSheet.svelte'
 
@@ -48,6 +50,13 @@
   // Whether the picked desk takes goal mode from a phone, and the switch.
   let deskGoalMode = $state(false)
   let goalMode = $state(true)
+  // Whether the picked desk draws a visual plan, the switch, the kind the
+  // person picked (else the template's), and whether the switch is what
+  // turned goal mode off.
+  let deskVisualPlan = $state(false)
+  let visualPlan = $state(false)
+  let visualPlanPicked = $state<FocusVisualPlan | null>(null)
+  let goalModeMoved = $state(false)
   let sending = $state(false)
   let error = $state('')
   let readFor = ''
@@ -56,6 +65,15 @@
   const problems = $derived(readinessProblems(readiness[desktopID]))
   const blocked = $derived(blocksTasks(readiness[desktopID]))
   const saved = $derived(sortedIdeas(ideas.ideas))
+  // An empty template is the desk's own default, dev.
+  const visualPlanKind = $derived(visualPlanPicked ?? defaultVisualPlan(templates.find((x) => x.id === (template || 'dev')) ?? null))
+
+  function toggleVisualPlan(on: boolean) {
+    visualPlan = on
+    const next = visualPlanGoalMode(on, goalMode, goalModeMoved)
+    goalMode = next.goalMode
+    goalModeMoved = next.moved
+  }
 
   function failureOf(err: unknown): Failure {
     if (!(err instanceof APIRequestError)) return 'unreachable'
@@ -72,6 +90,10 @@
     folders = null
     deskGoalMode = false
     goalMode = true
+    deskVisualPlan = false
+    visualPlan = false
+    visualPlanPicked = null
+    goalModeMoved = false
     optionsFailure = null
     const d = online.find((x) => x.id === id)
     if (!d) return
@@ -83,6 +105,7 @@
       if (readFor !== id) return
       folders = f.folders.filter((x) => x.exists)
       deskGoalMode = f.goalMode
+      deskVisualPlan = f.visualPlan
       templates = tpl
       if (folders.length === 1) dirs = [folders[0].path]
     } catch (err) {
@@ -142,7 +165,7 @@
     sending = true
     try {
       const askGoal = deskGoalMode && goalMode
-      const created = await createTask(api, targetOf(desktop), newTaskRequest(goal, dirs, template, askGoal))
+      const created = await createTask(api, targetOf(desktop), newTaskRequest(goal, dirs, template, askGoal, deskVisualPlan && visualPlan ? visualPlanKind : ''))
       if (fromIdea) await ideas.markSent(fromIdea, desktop, created.session_id, goal)
       goal = ''
       fromIdea = ''
@@ -235,10 +258,35 @@
               </select>
             </label>
           {/if}
+          {#if deskVisualPlan}
+            <div class="goal-mode">
+              <label class="choice">
+                <input type="checkbox" role="switch" id="phone-task-visual-plan" aria-labelledby="phone-task-visual-plan-label" checked={visualPlan} onchange={(e) => toggleVisualPlan((e.currentTarget as HTMLInputElement).checked)} disabled={sending} data-testid="phone-task-visual-plan" />
+                <span id="phone-task-visual-plan-label">{$t.mobileApp.newTask.visualPlan}</span>
+              </label>
+              {#if visualPlan}
+                <div class="kinds" role="radiogroup" aria-labelledby="phone-task-visual-plan-label">
+                  {#each FOCUS_VISUAL_PLANS as kind (kind)}
+                    <label class="choice">
+                      <input type="radio" name="visual-plan-kind" id="phone-task-visual-plan-{kind}" aria-labelledby="phone-task-visual-plan-{kind}-label" checked={visualPlanKind === kind} onchange={() => (visualPlanPicked = kind)} disabled={sending} data-testid="phone-task-visual-plan-{kind}" />
+                      <span id="phone-task-visual-plan-{kind}-label">{$t.mobileApp.newTask.visualPlanKind[kind]}</span>
+                    </label>
+                  {/each}
+                </div>
+                {#if deskGoalMode && goalMode}
+                  <p class="hint warn" data-testid="phone-task-visual-plan-auto">{$t.mobileApp.newTask.visualPlanAuto}</p>
+                {:else if goalModeMoved}
+                  <p class="hint" data-testid="phone-task-visual-plan-moved">{$t.mobileApp.newTask.visualPlanMoved}</p>
+                {/if}
+              {:else}
+                <p class="hint">{$t.mobileApp.newTask.visualPlanHint}</p>
+              {/if}
+            </div>
+          {/if}
           {#if deskGoalMode}
             <div class="goal-mode">
               <label class="choice">
-                <input type="checkbox" role="switch" id="phone-task-goal-mode" aria-labelledby="phone-task-goal-mode-label" bind:checked={goalMode} disabled={sending} data-testid="phone-task-goal-mode" />
+                <input type="checkbox" role="switch" id="phone-task-goal-mode" aria-labelledby="phone-task-goal-mode-label" checked={goalMode} onchange={(e) => { goalMode = (e.currentTarget as HTMLInputElement).checked; goalModeMoved = false }} disabled={sending} data-testid="phone-task-goal-mode" />
                 <span id="phone-task-goal-mode-label">{$t.mobileApp.newTask.goalMode}</span>
               </label>
               <p class="hint">{$t.mobileApp.newTask.goalModeHint}</p>
@@ -344,6 +392,15 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
+  }
+  .kinds {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-4);
+    padding-left: var(--space-4);
+  }
+  .hint.warn {
+    color: var(--warning);
   }
   .folder {
     display: flex;

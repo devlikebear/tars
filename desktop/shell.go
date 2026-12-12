@@ -28,6 +28,7 @@ import (
 	"github.com/devlikebear/tars/desktop/internal/links"
 	"github.com/devlikebear/tars/desktop/internal/server"
 	"github.com/devlikebear/tars/desktop/internal/serverupdate"
+	"github.com/devlikebear/tars/desktop/internal/startup"
 	"github.com/devlikebear/tars/desktop/internal/tray"
 	"github.com/devlikebear/tars/desktop/internal/winstate"
 )
@@ -60,6 +61,9 @@ const (
 	// and restart (tars waits up to a minute for it), or Homebrew's
 	// `brew update` and `brew upgrade`.
 	serverUpdateTimeout = 10 * time.Minute
+	// autoStartSettle is how long the first launch waits before it looks
+	// again and starts the server itself.
+	autoStartSettle = 1500 * time.Millisecond
 )
 
 type shell struct {
@@ -112,15 +116,25 @@ type shell struct {
 	// sent this run, keyed by what they are for ("desktop", "server-wait").
 	announced map[string]string
 
+	// autostart: the first health check that finds no server starts one.
+	autostart bool
+	autoOnce  sync.Once
+	// startingUp lets one start run at a time.
+	startingUp sync.Mutex
+	// startup is what the start page shows (guarded by mu).
+	startup startup.State
+
 	// updateNow wakes the update loop before its timer.
 	updateNow chan struct{}
 	// updating serialises server updates between the loop and the tray.
 	updating sync.Mutex
 }
 
-func newShell(cfg server.Config) *shell {
+func newShell(cfg server.Config, autostart bool) *shell {
 	s := &shell{
 		cfg:       cfg,
+		autostart: autostart,
+		startup:   initialStartup(autostart),
 		client:    activity.NewClient(cfg, nil),
 		probe:     &http.Client{Timeout: 2 * time.Second},
 		pollNow:   make(chan struct{}, 1),
@@ -132,6 +146,15 @@ func newShell(cfg server.Config) *shell {
 	path, _ := winstate.DefaultPath()
 	s.windows = winstate.Open(path, deeplink.ValidSessionID)
 	return s
+}
+
+// initialStartup is the start page's state before the first health check:
+// with autostart the shell is about to start the server if none answers.
+func initialStartup(autostart bool) startup.State {
+	if autostart {
+		return startup.State{Phase: startup.Starting}
+	}
+	return startup.State{Phase: startup.Waiting}
 }
 
 // createWindow makes the console window. It starts on the bundled offline
@@ -680,6 +703,11 @@ func (s *shell) poll() {
 
 	var obs tray.Observation
 	health, err := server.Probe(ctx, s.probe, s.cfg)
+	s.autoOnce.Do(func() {
+		if s.autostart && err != nil && !errors.Is(err, server.ErrNotTARS) {
+			go s.autoStart()
+		}
+	})
 	if err == nil {
 		obs.Reachable = true
 		obs.NeedsSetup = health.NeedsSetup
@@ -894,6 +922,10 @@ func (s *shell) onSecondInstance(data application.SecondInstanceData) {
 
 // onRawMessage opens console links that leave the app in the browser.
 func (s *shell) onRawMessage(_ application.Window, message string, origin *application.OriginInfo) {
+	if act, ok := startup.Parse(message); ok {
+		s.onStartupMessage(act)
+		return
+	}
 	from := ""
 	if origin != nil {
 		from = origin.Origin
@@ -1039,11 +1071,87 @@ func findTARS() (string, error) {
 	return server.FindTARS(exe, exec.LookPath, server.InstallDirs(runtime.GOOS, home))
 }
 
+// startServer is the tray's Start server. A failure is shown on the start
+// page when the window is showing it, and in a dialog otherwise.
 func (s *shell) startServer() {
+	s.bringUp(!s.window.IsVisible())
+}
+
+// bringUp starts the server, one start at a time, and shows how it goes on
+// the start page (internal/startup). dialog also reports a failure in a
+// dialog, for a start asked for while the window is away.
+func (s *shell) bringUp(dialog bool) {
+	if !s.startingUp.TryLock() {
+		return
+	}
+	defer s.startingUp.Unlock()
+	s.setStartup(startup.State{Phase: startup.Starting})
+	reason, err := s.launchServer()
+	if err != nil {
+		log.Printf("start server: %s: %v", reason, err)
+		s.setStartup(startup.FailedState(reason, err.Error()))
+		if dialog {
+			title := "Could not start the TARS server"
+			if reason == startup.ReasonTimeout {
+				title = "The TARS server did not come up"
+			}
+			s.showError(title, err)
+		}
+	}
+	s.kick()
+}
+
+// autoStart is the first launch's start (the app ships its server, and a
+// new install has nothing running): once, when the first health check finds
+// nothing at the server address. A second look a moment later keeps it from
+// racing a server that launchd or a login item is starting right now.
+func (s *shell) autoStart() {
+	time.Sleep(autoStartSettle)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	_, err := server.Probe(ctx, s.probe, s.cfg)
+	cancel()
+	if err == nil || errors.Is(err, server.ErrNotTARS) {
+		s.kick()
+		return
+	}
+	s.bringUp(false)
+}
+
+// setStartup records the start page's state and hands it to the page.
+func (s *shell) setStartup(st startup.State) {
+	s.mu.Lock()
+	s.startup = st
+	onConsole := s.onConsole
+	s.mu.Unlock()
+	if !onConsole {
+		s.window.ExecJS(st.JS())
+	}
+}
+
+// onStartupMessage answers the start page: its state when it loads, a new
+// start when the person asks for one. A console page is never the start
+// page, so nothing it sends is taken.
+func (s *shell) onStartupMessage(act startup.Action) {
+	s.mu.Lock()
+	st, onConsole := s.startup, s.onConsole
+	s.mu.Unlock()
+	if onConsole {
+		return
+	}
+	switch act {
+	case startup.AskState:
+		s.window.ExecJS(st.JS())
+	case startup.Retry:
+		go s.bringUp(false)
+	}
+}
+
+// launchServer starts the server and waits for it to answer. On failure it
+// also returns the reason the start page has words for.
+func (s *shell) launchServer() (string, error) {
 	bin, err := findTARS()
 	if err != nil {
-		s.showError("Could not start the TARS server", err)
-		return
+		return startup.ReasonNotFound, err
 	}
 	plan := server.PlanStart(runtime.GOOS, bin, s.cfg)
 	cmd := exec.Command(plan.Binary, plan.Args...)
@@ -1070,15 +1178,14 @@ func (s *shell) startServer() {
 		}
 	}
 	if err != nil {
-		s.showError("Could not start the TARS server", err)
-		return
+		return startup.ReasonStartFailed, err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if _, err := server.WaitReady(ctx, s.probe, s.cfg, 500*time.Millisecond); err != nil {
-		s.showError("The TARS server did not come up", err)
+		return startup.ReasonTimeout, err
 	}
-	s.kick()
+	return "", nil
 }
 
 // openServerLog is where a detached `tars serve` writes, next to the

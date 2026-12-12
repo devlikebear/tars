@@ -159,6 +159,10 @@ test('a new install sets itself up on the focus board', async ({ page }) => {
     setUp = true
     return route.fulfill({ json: { ok: true } })
   })
+  // The rest of the first run (e2e/focus-setup.spec.ts) has nothing to ask
+  // on a computer that already has the AI and gh.
+  await page.route('**/v1/easy/readiness', (route) => route.fulfill({ json: { readiness: { ready: true, engine: 'ok', tools: 'ok' } } }))
+  await page.route('**/v1/focus/readiness*', (route) => route.fulfill({ json: { checks: [{ id: 'gh', state: 'ok' }] } }))
   await page.goto('/console')
   await expect(page).toHaveURL(/\/console\/focus$/)
   const setup = page.getByTestId('focus-setup')

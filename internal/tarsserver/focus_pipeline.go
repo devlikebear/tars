@@ -531,6 +531,10 @@ type focusCreateRequest struct {
 	// VerifyPromotion opts the pipeline in to verify promotion once it
 	// finishes merged (focus_promotion.go). Off unless asked for.
 	VerifyPromotion bool `json:"verify_promotion,omitempty"`
+	// VisualPlan opts the pipeline in to a visual plan the person reads at
+	// the plan gate (focuspipeline/visual_plan.go): "wireframe" or
+	// "diagram". Empty is off.
+	VisualPlan string `json:"visual_plan,omitempty"`
 	// ExecTier opts the pipeline in to running its execution turns (build,
 	// fix rounds) on heavy|standard|light (focus_exec_tier.go). Empty is
 	// off: every turn on the session's tier.
@@ -669,6 +673,10 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 		checker = a.driver.availableChecker()
 		req.E2E = checker != ""
 	}
+	visualPlan, ok := focuspipeline.CleanVisualPlan(req.VisualPlan)
+	if !ok {
+		return http.StatusBadRequest, map[string]any{"error": "unknown visual_plan (wireframe or diagram)"}
+	}
 	checks, err := focuspipeline.CleanPinnedChecks(req.Checks, req.E2E)
 	if err != nil {
 		return http.StatusBadRequest, map[string]any{"error": err.Error()}
@@ -778,6 +786,7 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 	p.ExecTier = execTier
 	p.Harness, p.HarnessFrom = harness, req.harnessFrom
 	p.Promotion = promotion
+	p.VisualPlan = visualPlan
 	// The repository's default verify list, from the folder the pipeline
 	// works in (its worktree when isolated): every plan carries it.
 	p.RepoVerify = focusprobe.ReadRepoVerify(ctx, sess.CurrentDir)

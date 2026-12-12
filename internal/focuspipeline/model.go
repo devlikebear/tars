@@ -209,6 +209,10 @@ type Plan struct {
 	Screens []PlanScreen `json:"screens,omitempty"`
 	Saved   []string     `json:"saved,omitempty"`
 	NotNow  []string     `json:"not_now,omitempty"`
+	// Diagram is the visual plan's Mermaid source (visual_plan.go): kept
+	// only in a pipeline that asked for a visual plan, where Screens are
+	// kept for a wireframe too. Shown to the person, read by no transition.
+	Diagram string `json:"diagram,omitempty"`
 }
 
 // PlanTask is one task of a plan and what "done" means for it.
@@ -445,6 +449,9 @@ type Pipeline struct {
 	// blueprint's checks with their latest results; nil without checks.
 	Blueprint    bool          `json:"blueprint,omitempty"`
 	CheckResults []CheckResult `json:"check_results,omitempty"`
+	// VisualPlan opts the pipeline in to a visual plan (visual_plan.go):
+	// "wireframe" or "diagram". Empty is off: the plan carries no picture.
+	VisualPlan string `json:"visual_plan,omitempty"`
 	// SaveVersion has the server save the work as a version once the
 	// pipeline finishes (saved.go): set by the server for an easy-mode
 	// project, which has no pull request. Saved is how that went.
