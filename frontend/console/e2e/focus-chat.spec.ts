@@ -175,3 +175,40 @@ test('a quick question needs no folder: type, press Enter, read the answer', asy
   await expect(page.getByTestId('focus-chat-permission-menu')).toHaveValue('read')
   await expect(page.getByTestId('focus-chat-permission-menu').locator('option[value="edit"]')).toHaveJSProperty('disabled', true)
 })
+
+// The first turn is the server's, so a tool call its mode asks about waits in
+// the approval queue. The queue is answered here: this test supplies the
+// waiting call (the mock engine asks for none) and reads what the screen sends.
+test('a tool call the first turn waits on is answered on the chat screen', async ({ page }) => {
+  await page.goto('/console/focus')
+  await page.keyboard.press('c')
+  const box = page.getByTestId('focus-new-chat-message')
+  await box.fill('Does anything wait here?')
+  await box.press('Enter')
+  await expect(page).toHaveURL(/\/console\/focus\/chat\/[^/]+$/)
+  const session = page.url().split('/').pop() ?? ''
+
+  let answered = ''
+  await page.route('**/v1/ops/approvals/apr_e2e/*', async (route) => {
+    answered = `${route.request().method()} ${new URL(route.request().url()).pathname}`
+    await route.fulfill({ json: { ok: true } })
+  })
+  await page.route('**/v1/ops/approvals', async (route) => {
+    const waiting = {
+      id: 'apr_e2e',
+      type: 'tool_permission',
+      status: 'pending',
+      requested_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      tool_permission: { session_id: session, source: 'focus_chat', tool_name: 'mcp__tars__memory', preview: '{"action":"search"}' },
+    }
+    await route.fulfill({ json: answered ? [] : [waiting] })
+  })
+
+  const bar = page.getByTestId('needs-input')
+  await expect(bar).toContainText('This chat waits for your OK to use a tool')
+  await expect(bar).toContainText('mcp__tars__memory')
+  await bar.getByRole('button', { name: 'Approve' }).click()
+  await expect.poll(() => answered).toBe('POST /v1/ops/approvals/apr_e2e/approve')
+  await expect(bar).toHaveCount(0)
+})

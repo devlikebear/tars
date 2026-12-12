@@ -8,7 +8,9 @@
   import { pendingToolApprovals, type PendingToolApproval } from '../lib/unattendedApprovals'
   import { t } from '../i18n'
 
-  let { sessionId }: { sessionId: string } = $props()
+  // title replaces the "A <source> run needs input" line where the source's
+  // name means nothing to the reader (a focus chat's first turn).
+  let { sessionId, title = '' }: { sessionId: string; title?: string } = $props()
 
   const pollMs = 3000
   let pending = $state<PendingToolApproval[]>([])
@@ -54,9 +56,9 @@
 </script>
 
 {#each pending as item (item.id)}
-  <div class="needs-input-bar" role="group" aria-label={$t.permissionMode.unattended.title(item.request.source)} data-testid="needs-input">
+  <div class="needs-input-bar" role="group" aria-label={title || $t.permissionMode.unattended.title(item.request.source)} data-testid="needs-input">
     <div class="needs-input-text">
-      <strong>{$t.permissionMode.unattended.title(item.request.source)}</strong>
+      <strong>{title || $t.permissionMode.unattended.title(item.request.source)}</strong>
       <span>{$t.permissionMode.unattended.body(item.request.tool_name)}</span>
       {#if item.request.preview}
         <code>{item.request.preview}</code>
