@@ -50,6 +50,9 @@
   let route = $state<Route>({ view: 'board' })
   let serverHealth = $state('connecting')
   let needsSetup = $state(false)
+  // The server runs without an engine though something is set up (a CLI
+  // that is not installed yet): only the focus setup screen works.
+  let engineDown = $state(false)
   let unreadCount = $state(0)
   let aiPrompt = $state('')
   let authLoading = $state(true)
@@ -278,10 +281,15 @@
       const health = await getHealthz()
       consoleMode.expert = expertModeFromHealth(health)
       modeKnown = true
-      needsSetup = !!health.needs_setup
+      // Without an engine the server answers only the setup routes, so
+      // the console holds back the same things as before any setup.
+      engineDown = !health.needs_setup && health.setup_only === true
+      needsSetup = !!health.needs_setup || engineDown
       syncFromBrowser()
       // The focus board sets TARS up (FocusSetup.svelte), and a new install
-      // opens there; easy mode sets itself up; the wizard otherwise.
+      // opens there; easy mode sets itself up; the wizard otherwise. A
+      // server whose engine could not start answers nothing but the setup
+      // routes, so it goes the same way.
       const redirect = needsSetup ? setupRedirect(health.console_default_mode, route, consoleMode.expert) : null
       if (redirect) navigate(redirect)
     } catch {
@@ -350,6 +358,7 @@
   async function handleOnboardingComplete() {
     const firstSetup = !(route.view === 'onboarding' && route.reentry)
     needsSetup = false
+    engineDown = false
     let toFocus = false
     if (!consoleMode.expert) {
       // Focus mode only: no default mode to write, and the board is home.
@@ -683,7 +692,7 @@
           <div class="route-loading">Loading...</div>
         {:then module}
           {@const FocusRoute = module.default}
-          <FocusRoute sessionId={route.sessionId} chatId={route.chatId} release={route.release === true} templates={route.templates === true} settings={route.settings === true} {needsSetup} onNavigate={navigate} />
+          <FocusRoute sessionId={route.sessionId} chatId={route.chatId} release={route.release === true} templates={route.templates === true} settings={route.settings === true} needsSetup={needsSetup && !engineDown} setupOnly={engineDown} onNavigate={navigate} />
         {:catch}
           <div class="route-error">Could not load console page.</div>
         {/await}
@@ -693,7 +702,7 @@
         <div class="route-loading">Loading...</div>
       {:then module}
         {@const EasyRoute = module.default}
-        <EasyRoute projectId={route.projectId} page={route.page} {needsSetup} onNavigate={navigate} />
+        <EasyRoute projectId={route.projectId} page={route.page} needsSetup={needsSetup && !engineDown} onNavigate={navigate} />
       {:catch}
         <div class="route-error">Could not load console page.</div>
       {/await}

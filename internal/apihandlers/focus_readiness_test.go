@@ -94,6 +94,26 @@ func TestFocusReadinessHandlerCaches(t *testing.T) {
 		t.Fatalf("not read again after the TTL: %v %+v", calls, again)
 	}
 
+	// "Check again" on the setup screen: a fresh read, but never more often
+	// than readinessFreshTTL.
+	fresh := func() {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/focus/readiness?fresh=1", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("fresh: status %d", rec.Code)
+		}
+	}
+	now = now.Add(time.Second)
+	fresh()
+	if calls["gh"] != 2 {
+		t.Fatalf("fresh read inside %s started the probes: %v", readinessFreshTTL, calls)
+	}
+	now = now.Add(readinessFreshTTL)
+	fresh()
+	if calls["gh"] != 3 {
+		t.Fatalf("fresh read after %s kept the old answer: %v", readinessFreshTTL, calls)
+	}
+
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/focus/readiness", nil))
 	if rec.Code != http.StatusMethodNotAllowed {

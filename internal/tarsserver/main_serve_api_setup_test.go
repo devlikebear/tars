@@ -28,9 +28,14 @@ func TestRegisterSetupOnlyRoutes_ServesAllowedEndpoints(t *testing.T) {
 		events:          stub,
 		console:         stub,
 		providersModels: stub,
+		easyReadiness:   stub,
+		focusReadiness:  stub,
 	})
 
 	allowed := []string{
+		"/v1/easy/readiness",
+		"/v1/easy/sign-in-window",
+		"/v1/focus/readiness",
 		"/v1/healthz",
 		"/v1/setup/status",
 		"/v1/admin/config",

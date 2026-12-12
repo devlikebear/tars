@@ -26,7 +26,7 @@ func buildSetupOnlyAPIMux(opts *options, deps runtimeDeps, nowFn func() time.Tim
 	if err != nil {
 		return nil, err
 	}
-	healthzHandler := newHealthzAPIHandler(nowFn, dashboardAuthHealthzStatus(cfg), func() bool { return config.NeedsSetup(cfg) }, func() string { return consoleBuild }, func() string { return cfg.Console.DefaultMode }, func() bool { return cfg.Console.ExpertMode })
+	healthzHandler := newHealthzAPIHandler(nowFn, dashboardAuthHealthzStatus(cfg), func() bool { return config.NeedsSetup(cfg) }, func() string { return consoleBuild }, func() string { return cfg.Console.DefaultMode }, func() bool { return cfg.Console.ExpertMode }, true)
 	setupHandler := apihandlers.NewSetupHandler(opts.ConfigPath, cfg, logger)
 	configHandler := apihandlers.NewConfigHandler(opts.ConfigPath, cfg, cfg.WorkspaceDir, execRestart, logger)
 	authHandler := newAuthAPIHandler(cfg.APIAuthMode, cfg.WorkspaceDir)
@@ -55,6 +55,11 @@ func buildSetupOnlyAPIMux(opts *options, deps runtimeDeps, nowFn func() time.Tim
 		remoteAccess:    remoteAccessHandler,
 		console:         consoleHandler,
 		providersModels: providersModelsHandler,
+		// What this computer still needs before the engine can start
+		// (installed? signed in? gh?): the focus setup screen reads these
+		// while the server has no engine. Both stand on the config alone.
+		easyReadiness:  newEasyReadinessHandler(cfg),
+		focusReadiness: newFocusReadinessHandler(cfg),
 		// events handler intentionally omitted for now — the SPA falls back
 		// to polling healthz when the SSE stream is unavailable, and adding
 		// the broker here would pull in unused background goroutines.
@@ -87,6 +92,8 @@ type setupOnlyHandlers struct {
 	events          http.Handler // optional — SSE keepalive so the SPA stays connected
 	console         http.Handler
 	providersModels http.Handler // optional — /v1/providers + /v1/models for the wizard model picker
+	easyReadiness   http.Handler // optional — /v1/easy/readiness + /v1/easy/sign-in-window
+	focusReadiness  http.Handler // optional — /v1/focus/readiness
 }
 
 // registerSetupOnlyRoutes wires the minimal set of endpoints the
@@ -116,6 +123,13 @@ func registerSetupOnlyRoutes(mux *http.ServeMux, handlers setupOnlyHandlers) {
 		mux.Handle("/v1/providers", handlers.providersModels)
 		mux.Handle("/v1/models", handlers.providersModels)
 		mux.Handle("/v1/admin/setup/discover", handlers.providersModels)
+	}
+	if handlers.easyReadiness != nil {
+		mux.Handle("/v1/easy/readiness", handlers.easyReadiness)
+		mux.Handle("/v1/easy/sign-in-window", handlers.easyReadiness)
+	}
+	if handlers.focusReadiness != nil {
+		mux.Handle("/v1/focus/readiness", handlers.focusReadiness)
 	}
 	if handlers.events != nil {
 		mux.Handle("/v1/events/stream", handlers.events)

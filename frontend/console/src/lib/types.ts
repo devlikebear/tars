@@ -1926,6 +1926,9 @@ export type HealthzResponse = {
   component: string
   time: string
   needs_setup: boolean
+  // The server runs without an engine: nothing is set up (needs_setup), or
+  // what is set up could not start, such as a CLI that is not installed.
+  setup_only?: boolean
   dashboard_auth?: Record<string, unknown>
   // console_build (tars#1257) identifies the console bundle the server
   // is currently serving — unlike version, it goes to every caller,

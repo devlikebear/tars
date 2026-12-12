@@ -385,6 +385,14 @@ export async function getFocusEngines(): Promise<FocusReadinessEngine[]> {
   return Array.isArray(answer.engines) ? answer.engines : []
 }
 
+// The checks of GET /v1/focus/readiness (model, gh, tailscale). fresh asks
+// the server to read them again now instead of answering from the last two
+// minutes: the setup screen's "Check again".
+export async function getFocusChecks(fresh = false): Promise<{ id: string; state: string }[]> {
+  const answer = await requestJSON<{ checks?: { id: string; state: string }[] }>(`/v1/focus/readiness${fresh ? '?fresh=1' : ''}`)
+  return Array.isArray(answer.checks) ? answer.checks : []
+}
+
 // --- The task queue (focus-first phase 6) ---
 
 const queueBase = '/v1/focus/queue'
