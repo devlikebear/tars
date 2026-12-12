@@ -32,6 +32,9 @@ type e2eRouteDeps struct {
 	// TemplateProposals is the focus template proposer (phase 3b); the
 	// proposal hook writes evidence and runs one check synchronously.
 	TemplateProposals *templateProposer
+	// DevMemory is the first-turn development memory (dev_memory_turn.go);
+	// the dev memory hook turns it on for one spec.
+	DevMemory *devMemoryTurns
 }
 
 // e2eRouteHooks lets a file built only with `-tags e2e` (see

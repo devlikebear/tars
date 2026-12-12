@@ -39,6 +39,7 @@ import type {
   FocusFindingInput,
   FocusGateAction,
   FocusInstructWhen,
+  FocusMemoryList,
   FocusPipeline,
   FocusPlan,
   FocusPRDraft,
@@ -86,6 +87,8 @@ export type FocusStoreApi = {
   ask?(sessionId: string, cardId: string, question: string): Promise<FocusQAResult>
   // Turns running now, across sessions (GET /v1/chat/activity).
   activity?(): Promise<{ running?: { session_id: string }[] | null }>
+  // The development memories the first turn was given (GET …/memory).
+  memory?(sessionId: string): Promise<FocusMemoryList>
 }
 
 // attachments rides only on the first turn (the goal's pasted images); a

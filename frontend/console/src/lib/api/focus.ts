@@ -8,6 +8,7 @@ import type {
   FocusFindingInput,
   FocusGateAction,
   FocusListItem,
+  FocusMemoryList,
   FocusPipeline,
   FocusPlan,
   FocusPRDraft,
@@ -56,6 +57,12 @@ export function getFocusQAHistory(sessionId: string): Promise<SessionMessage[]> 
 // session id the request names.
 export function getFocusBotHistory(sessionId: string, bot: string): Promise<SessionMessage[]> {
   return requestJSON<SessionMessage[]>(`${pipelinePath(sessionId)}/history?bot=${encodeURIComponent(bot)}`)
+}
+
+// getFocusPipelineMemory reads the development memories the pipeline's
+// first turn was given (its memory_used ids still stored).
+export function getFocusPipelineMemory(sessionId: string): Promise<FocusMemoryList> {
+  return requestJSON<FocusMemoryList>(`${pipelinePath(sessionId)}/memory`)
 }
 
 export function listFocusPipelines(): Promise<FocusListItem[]> {
