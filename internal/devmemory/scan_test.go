@@ -3,7 +3,9 @@ package devmemory
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -120,6 +122,68 @@ func TestScanTargetRepositories(t *testing.T) {
 	}
 	if len(r.Repos) != 2 || r.Repos[0].Repo != extra || r.Repos[1].Repo != piped || r.Repos[0].Chars == 0 {
 		t.Fatalf("repos = %+v", r.Repos)
+	}
+}
+
+func TestScanLinkedWorktreeBelongsToItsRepository(t *testing.T) {
+	f := newFixture(t)
+	repo := f.gitRepo(t, "app")
+	git := func(args ...string) {
+		t.Helper()
+		full := append([]string{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"}, args...)
+		if out, err := exec.Command("git", full...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	git("commit", "-q", "--allow-empty", "-m", "start")
+	live := filepath.Join(repo, ".claude", "worktrees", "feat-x")
+	git("worktree", "add", "-q", "-b", "feat-x", live)
+	outside := filepath.Join(f.root, "elsewhere", "feat-y")
+	git("worktree", "add", "-q", "-b", "feat-y", outside)
+	gone := filepath.Join(repo, ".claude", "worktrees", "feat-gone")
+
+	topLevel := GitTopLevel(context.Background())
+	if top, ok := topLevel(filepath.Join(live, ".")); !ok || top != repo {
+		t.Fatalf("live worktree top = %q %v, want %q", top, ok, repo)
+	}
+	if top, ok := topLevel(outside); !ok || top != repo {
+		t.Fatalf("outside worktree top = %q %v, want %q", top, ok, repo)
+	}
+	if top, ok := topLevel(filepath.Join(repo, "sub")); ok {
+		t.Fatalf("a missing folder resolved to %q", top)
+	}
+	sub := f.dir(t, "repos", "app", "internal")
+	if top, ok := topLevel(sub); !ok || top != repo {
+		t.Fatalf("subfolder top = %q %v", top, ok)
+	}
+
+	for i, cwd := range []string{live, outside, gone} {
+		writeLog(t, filepath.Join(f.claudeDir, "p", fmt.Sprintf("w%d.jsonl", i)), claudeLines(t, claudeOpts{id: fmt.Sprintf("w%d", i), cwd: cwd, users: 4})...)
+	}
+	opts := f.options(repo)
+	opts.TopLevel = topLevel
+	opts.DryRun = true
+	r, err := Scan(context.Background(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if src := sourceOf(t, r, ToolClaudeCode); src.Sessions != 3 || src.Skipped[ReasonNotTarget] != 0 {
+		t.Fatalf("claude = %+v", src)
+	}
+}
+
+func TestMainCheckout(t *testing.T) {
+	for _, tc := range []struct{ dir, common, want string }{
+		{"/r", ".git", "/r"},
+		{"/r/a/b", "../../.git", "/r"},
+		{"/w", "/r/.git", "/r"},
+		{"/r/sub", "/r/.git/modules/sub", ""},
+		{"/bare.git", ".", ""},
+		{"/r", "", ""},
+	} {
+		if got := mainCheckout(filepath.FromSlash(tc.dir), filepath.FromSlash(tc.common)); got != filepath.FromSlash(tc.want) {
+			t.Errorf("mainCheckout(%q, %q) = %q, want %q", tc.dir, tc.common, got, tc.want)
+		}
 	}
 }
 
@@ -240,6 +304,41 @@ func TestScanCursors(t *testing.T) {
 		r, err := Scan(context.Background(), f.options(repo))
 		if err != nil || len(r.Kept) != 1 || r.Kept[0].Session.ID != "t" || r.Kept[0].Reduced.UserMessages != 6 {
 			t.Fatalf("report = %+v err = %v", r, err)
+		}
+	})
+	t.Run("a short session is read again from its start once it grows", func(t *testing.T) {
+		f := newFixture(t)
+		repo := f.dir(t, "repos", "app")
+		path := filepath.Join(f.claudeDir, "p", "s.jsonl")
+		writeLog(t, path, claudeLines(t, claudeOpts{id: "done", cwd: repo, users: 4})...)
+		info, _ := os.Stat(path)
+		doneEnd := info.Size()
+		appendLog(t, path, claudeLines(t, claudeOpts{id: "open", cwd: repo, users: 3})...)
+		r, err := Scan(context.Background(), f.options(repo))
+		if err != nil || len(r.Kept) != 1 || sourceOf(t, r, ToolClaudeCode).Skipped[ReasonTooShort] != 1 {
+			t.Fatalf("first scan = %+v err = %v", r, err)
+		}
+		cursors, _ := LoadCursors(f.workspace)
+		if cursors[path].Offset != doneEnd {
+			t.Fatalf("offset %d, want %d (the short session's first line)", cursors[path].Offset, doneEnd)
+		}
+		appendLog(t, path, claudeLines(t, claudeOpts{id: "open", cwd: repo, users: 3, at: testNow.Add(-time.Minute)})...)
+		r, err = Scan(context.Background(), f.options(repo))
+		if err != nil || len(r.Kept) != 1 || r.Kept[0].Session.ID != "open" || r.Kept[0].Reduced.UserMessages != 6 {
+			t.Fatalf("second scan = %+v err = %v", r.Kept, err)
+		}
+	})
+	t.Run("a first read held at the start keeps the backfill rule", func(t *testing.T) {
+		f := newFixture(t)
+		repo := f.dir(t, "repos", "app")
+		path := filepath.Join(f.claudeDir, "p", "s.jsonl")
+		writeLog(t, path, claudeLines(t, claudeOpts{id: "open", cwd: repo, users: 2})...)
+		r, err := Scan(context.Background(), f.options(repo))
+		if err != nil || r.CursorsSaved != 0 {
+			t.Fatalf("report = %+v err = %v", r, err)
+		}
+		if cursors, _ := LoadCursors(f.workspace); len(cursors) != 0 {
+			t.Fatalf("cursors = %+v", cursors)
 		}
 	})
 	t.Run("a dry run writes nothing", func(t *testing.T) {

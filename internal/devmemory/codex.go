@@ -113,7 +113,9 @@ func ReadCodex(path string, offset int64) (FileRead, error) {
 		id = strings.TrimSuffix(filepath.Base(path), ".jsonl")
 	}
 	b := newSessionBuilder(ToolCodex)
-	s := b.get(id)
+	// A Codex log is one session; what this read sees of it starts at
+	// offset.
+	s := b.get(id, offset)
 	s.CWD = meta.CWD
 	if meta.Git != nil {
 		s.Branch = meta.Git.Branch
@@ -122,7 +124,7 @@ func ReadCodex(path string, offset int64) (FileRead, error) {
 		s.TARSRun = true
 	}
 	b.touch(s, parseTime(first.Timestamp))
-	end, err := readLines(path, offset, func(raw []byte) {
+	end, err := readLines(path, offset, func(raw []byte, _ int64) {
 		if s.TARSRun {
 			return
 		}

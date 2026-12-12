@@ -74,7 +74,7 @@ type claudeBlock struct {
 func ReadClaudeCode(path string, offset int64) (FileRead, error) {
 	b := newSessionBuilder(ToolClaudeCode)
 	lines, parsed := 0, 0
-	end, err := readLines(path, offset, func(raw []byte) {
+	end, err := readLines(path, offset, func(raw []byte, start int64) {
 		lines++
 		var l claudeLine
 		if json.Unmarshal(raw, &l) != nil {
@@ -87,7 +87,7 @@ func ReadClaudeCode(path string, offset int64) (FileRead, error) {
 		if l.SessionID == "" || l.IsSidechain {
 			return
 		}
-		s := b.get(l.SessionID)
+		s := b.get(l.SessionID, start)
 		if s.CWD == "" {
 			s.CWD = l.CWD
 		}

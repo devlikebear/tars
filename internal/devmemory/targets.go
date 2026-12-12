@@ -142,13 +142,39 @@ func gitTopLevel(ctx context.Context, dir string) string {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", dir, "rev-parse", "--show-toplevel")
+	cmd := exec.CommandContext(ctx, "git", "-C", dir, "rev-parse", "--show-toplevel", "--git-common-dir")
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 	out, err := cmd.Output()
 	if err != nil {
 		return ""
 	}
-	return canonical(strings.TrimSpace(string(out)))
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	top := strings.TrimSpace(lines[0])
+	if len(lines) > 1 {
+		if main := mainCheckout(dir, strings.TrimSpace(lines[1])); main != "" {
+			return canonical(main)
+		}
+	}
+	return canonical(top)
+}
+
+// mainCheckout is the main working tree a linked worktree belongs to: its
+// common git dir is <main>/.git. A session in the developer's own worktree
+// (<repo>/.claude/worktrees/<branch> or anywhere else) so belongs to <repo>,
+// as it does once that folder is gone. "" when common is not a .git folder
+// (a submodule's modules/<name>, a bare repository): the top level stands.
+func mainCheckout(dir, common string) string {
+	if common == "" {
+		return ""
+	}
+	if !filepath.IsAbs(common) {
+		common = filepath.Join(dir, common)
+	}
+	common = filepath.Clean(common)
+	if filepath.Base(common) != ".git" {
+		return ""
+	}
+	return filepath.Dir(common)
 }
 
 func canonical(p string) string {

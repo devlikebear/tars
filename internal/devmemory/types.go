@@ -56,6 +56,10 @@ type Session struct {
 	// line from `claude -p` (entrypoint sdk-cli), or a Codex session started
 	// by `codex exec`. Such lines carry no entries.
 	TARSRun bool
+	// Offset is the byte position of the first line read for this session
+	// in this read: a scan that must read the session again later (it may
+	// still grow) saves no position past it.
+	Offset int64
 }
 
 // Reason is why a session or a file was not read further.
@@ -100,11 +104,13 @@ func newSessionBuilder(tool Tool) *sessionBuilder {
 	return &sessionBuilder{tool: tool, byID: map[string]*Session{}, calls: map[string]map[string]int{}}
 }
 
-func (b *sessionBuilder) get(id string) *Session {
+// get returns the session id, made at start (the position of its first
+// line) when it is new.
+func (b *sessionBuilder) get(id string, start int64) *Session {
 	if s, ok := b.byID[id]; ok {
 		return s
 	}
-	s := &Session{Tool: b.tool, ID: id}
+	s := &Session{Tool: b.tool, ID: id, Offset: start}
 	b.byID[id] = s
 	b.calls[id] = map[string]int{}
 	b.order = append(b.order, id)

@@ -182,6 +182,10 @@ func Scan(ctx context.Context, opts Options) (Report, error) {
 				report.Unreadable = append(report.Unreadable, FileSkip{Tool: spec.tool, Path: path, Reason: ReasonUnreadable, Code: readErrorCode(err)})
 				continue
 			}
+			// hold is the position to save: a session skipped as too short
+			// may still be growing, so the next read starts at its first line
+			// again rather than past it.
+			hold := read.Offset
 			for _, s := range read.Sessions {
 				switch {
 				case s.TARSRun || excluder.Excluded(s.CWD):
@@ -199,6 +203,9 @@ func Scan(ctx context.Context, opts Options) (Report, error) {
 				reduced := Reduce(s)
 				if reduced.UserMessages < MinUserMessages {
 					src.Skipped[ReasonTooShort]++
+					if s.Offset < hold {
+						hold = s.Offset
+					}
 					continue
 				}
 				src.Sessions++
@@ -213,8 +220,10 @@ func Scan(ctx context.Context, opts Options) (Report, error) {
 				rr.Chars += reduced.Chars
 				report.Kept = append(report.Kept, Kept{Repo: repo, Session: s, Reduced: reduced})
 			}
-			if !opts.DryRun {
-				if c, err := cursorAt(path, read.Offset); err == nil {
+			// A first read that held at the very start saves nothing, so the
+			// file keeps its first-read backfill rule.
+			if !opts.DryRun && (had || hold > 0) {
+				if c, err := cursorAt(path, hold); err == nil {
 					cursors[path] = c
 					saved++
 				}

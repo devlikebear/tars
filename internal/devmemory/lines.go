@@ -11,10 +11,11 @@ import (
 // of the expected shape.
 var errNoLines = errors.New("devmemory: no readable line")
 
-// readLines calls fn for each complete line of path from offset and returns
-// the position after the last complete one. A last line with no newline is
-// a line still being written: it is neither passed to fn nor counted.
-func readLines(path string, offset int64, fn func(line []byte)) (int64, error) {
+// readLines calls fn for each complete line of path from offset, with the
+// byte position the line starts at, and returns the position after the last
+// complete one. A last line with no newline is a line still being written:
+// it is neither passed to fn nor counted.
+func readLines(path string, offset int64, fn func(line []byte, start int64)) (int64, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return offset, err
@@ -35,6 +36,7 @@ func readLines(path string, offset int64, fn func(line []byte)) (int64, error) {
 			}
 			return pos, err
 		}
+		start := pos
 		pos += int64(len(line))
 		line = line[:len(line)-1]
 		if len(line) > 0 && line[len(line)-1] == '\r' {
@@ -43,7 +45,7 @@ func readLines(path string, offset int64, fn func(line []byte)) (int64, error) {
 		if len(line) == 0 {
 			continue
 		}
-		fn(line)
+		fn(line, start)
 	}
 }
 
