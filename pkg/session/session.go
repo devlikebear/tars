@@ -556,6 +556,15 @@ func (s *Store) applySessionDefaults(sess Session) (Session, bool, error) {
 		return sess, false, err
 	}
 
+	sess, dirsChanged := withSessionWorkDirs(sess, artifactDir)
+	return sess, changed || dirsChanged, nil
+}
+
+// withSessionWorkDirs puts the session's artifact folder first in its work
+// folders and keeps its current folder among them. It only computes: the
+// folder is not created.
+func withSessionWorkDirs(sess Session, artifactDir string) (Session, bool) {
+	changed := false
 	workDirs, currentDir := normalizeSessionWorkDirs(artifactDir, sess.WorkDirs, sess.CurrentDir)
 	if !sameStringSlice(sess.WorkDirs, workDirs) {
 		sess.WorkDirs = workDirs
@@ -565,7 +574,19 @@ func (s *Store) applySessionDefaults(sess Session) (Session, bool, error) {
 		sess.CurrentDir = currentDir
 		changed = true
 	}
-	return sess, changed, nil
+	return sess, changed
+}
+
+// sessionDefaultsInMemory is applySessionDefaults without its effects: the
+// same normalized record, but the artifact folder is neither created nor
+// migrated and nothing is saved. Get and List still do those on their next
+// call, so a read that uses this loses nothing.
+func (s *Store) sessionDefaultsInMemory(sess Session) Session {
+	sess, _ = applySessionLineageDefaults(sess)
+	if artifactDir := s.sessionArtifactDir(sess.ID); artifactDir != "" {
+		sess, _ = withSessionWorkDirs(sess, artifactDir)
+	}
+	return sess
 }
 
 func applySessionLineageDefaults(sess Session) (Session, bool) {
@@ -1026,6 +1047,45 @@ func (s *Store) Get(id string) (Session, error) {
 
 func (s *Store) List() ([]Session, error) {
 	return s.list(false)
+}
+
+// GetReadOnly is Get for a caller that must not change anything on disk: it
+// returns the same normalized session but never saves the index, creates
+// the session's artifact folder or moves a legacy one. Those stay with Get,
+// which any later turn on the session calls.
+func (s *Store) GetReadOnly(id string) (Session, error) {
+	unlock := lockPath(s.indexPath())
+	defer unlock()
+	index, err := s.loadIndex()
+	if err != nil {
+		return Session{}, err
+	}
+	sess, ok := index[id]
+	if !ok {
+		return Session{}, ErrSessionNotFound
+	}
+	return s.sessionDefaultsInMemory(sess), nil
+}
+
+// ListReadOnly is List for a caller that must not change anything on disk:
+// the visible sessions with their lineage defaults applied in memory, the
+// index never saved. List saves them on its next call.
+func (s *Store) ListReadOnly() ([]Session, error) {
+	unlock := lockPath(s.indexPath())
+	defer unlock()
+	index, err := s.loadIndex()
+	if err != nil {
+		return nil, err
+	}
+	sessions := make([]Session, 0, len(index))
+	for _, sess := range index {
+		sess, _ = applySessionLineageDefaults(sess)
+		if sess.Hidden {
+			continue
+		}
+		sessions = append(sessions, sess)
+	}
+	return sessions, nil
 }
 
 func (s *Store) ListAll() ([]Session, error) {

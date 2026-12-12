@@ -25,7 +25,9 @@ func NewSessionsListTool(store *session.Store) Tool {
 			if store == nil {
 				return JSONTextResult(map[string]any{"message": "session store is not configured"}, true), nil
 			}
-			sessions, err := store.List()
+			// Read only: a model may call this in a read-only chat without
+			// being asked (pkg/tools.readOnlyActions), so it must not save.
+			sessions, err := store.ListReadOnly()
 			if err != nil {
 				return JSONTextResult(map[string]any{"message": fmt.Sprintf("list sessions failed: %v", err)}, true), nil
 			}
@@ -62,7 +64,8 @@ func NewSessionsHistoryTool(store *session.Store) Tool {
 			if input.SessionID == "" {
 				return JSONTextResult(map[string]any{"message": "session_id is required"}, true), nil
 			}
-			sess, err := store.Get(input.SessionID)
+			// Read only, as for sessions_list.
+			sess, err := store.GetReadOnly(input.SessionID)
 			if err != nil {
 				return JSONTextResult(map[string]any{"message": fmt.Sprintf("get session failed: %v", err)}, true), nil
 			}

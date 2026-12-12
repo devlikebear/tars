@@ -978,11 +978,13 @@ pkg/session method Store.EnsureWorker
 pkg/session method Store.ForkFromMessage
 pkg/session method Store.Get
 pkg/session method Store.GetCurrentDir
+pkg/session method Store.GetReadOnly
 pkg/session method Store.GetTasks
 pkg/session method Store.Latest
 pkg/session method Store.LatestAll
 pkg/session method Store.List
 pkg/session method Store.ListAll
+pkg/session method Store.ListReadOnly
 pkg/session method Store.ListSessionsWithPlans
 pkg/session method Store.SaveTasks
 pkg/session method Store.SetArchived
