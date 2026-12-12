@@ -161,6 +161,9 @@ func executeChatLoop(
 		// session's mode decides and questions wait in the ops queue.
 		deps.tooling.Unattended.focusOptions(state.sessionID, state.cwd, state.unattendedSource).apply(&runOptions)
 	}
+	// After both handlers above: a read action of a TARS tool on the bridge
+	// (memory search) is not asked about, in the console or the ops queue.
+	bridge.allowReadOnlyCalls(&runOptions)
 	chatResp, err := loop.Run(ctx, state.llmMessages, runOptions)
 	if err != nil {
 		// A CLI provider can fail (timeout, cancel, crash) after saving the

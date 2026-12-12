@@ -81,6 +81,10 @@ type chatToolBridge struct {
 	// provider is the run's provider kind: only claude-code-cli runs its
 	// Bash commands through the shell prefix that joins the scope.
 	provider string
+	// own are the served names of TARS's own tools on this run's bridge
+	// (not the renamed tools of an MCP server TARS serves for Claude Code).
+	// Only these are looked at by allowReadOnlyCalls.
+	own map[string]bool
 }
 
 // turnLeftoverGrace is how long stopping a turn's leftovers waits between
@@ -100,7 +104,37 @@ func (b chatToolBridge) apply(opts *agent.RunOptions) {
 	opts.ClaudeCodeMCPServers = b.servers
 	opts.ClaudeCodeTurnHold = b.hold
 	b.applyScope(&opts.ClaudeCodeEnv, &opts.OnProcessStart)
+	b.allowReadOnlyCalls(opts)
 }
+
+// allowReadOnlyCalls lets a read action of one of TARS's own multi-action
+// tools on this run's bridge (memory search or get) through without asking.
+//
+// The bridge marks a tool readOnlyHint only when the whole tool changes
+// nothing, so Claude Code in plan mode asks about every call of "memory",
+// whose save action writes. A read-only chat (plan mode) then stopped on an
+// approval to search memory. The call itself says which action it is, so
+// the server decides per call, in Go (tool.ReadOnlyActionCall): a read
+// action is allowed, anything else goes to the run's handler as before — a
+// write is never allowed here. It wraps the handler already set on opts, so
+// it is applied after the run's permission handler; a run without a handler
+// (the CLI's one-shot path) is left alone.
+func (b chatToolBridge) allowReadOnlyCalls(opts *agent.RunOptions) {
+	next := opts.ClaudeCodePermissionHandler
+	if next == nil || len(b.own) == 0 {
+		return
+	}
+	own := b.own
+	opts.ClaudeCodePermissionHandler = func(ctx context.Context, req llm.ClaudeCodePermissionRequest) (llm.ClaudeCodePermissionDecision, error) {
+		if name, ok := strings.CutPrefix(req.ToolName, bridgedToolPrefix); ok && own[name] && tool.ReadOnlyActionCall(name, req.Input) {
+			return llm.ClaudeCodePermissionDecision{Allow: true}, nil
+		}
+		return next(ctx, req)
+	}
+}
+
+// bridgedToolPrefix is how Claude Code names a tool served on the bridge.
+const bridgedToolPrefix = "mcp__" + toolbridge.ServerName + "__"
 
 // applyScope marks what the run's CLI starts with the scope's marker and
 // puts each CLI process it starts into the scope.
@@ -285,8 +319,14 @@ func openToolBridgeServers(ctx context.Context, run toolBridgeRun) chatToolBridg
 		URL:       endpoint.URL,
 		Headers:   endpoint.Headers(),
 	})
+	own := make(map[string]bool, len(served))
+	for _, tl := range served {
+		if _, isRenamed := renamed[tl.Name]; !isRenamed {
+			own[tl.Name] = true
+		}
+	}
 	run.logger.Debug().Str("owner", run.owner).Int("tools", len(served)).Msg("tool bridge: opened")
-	return chatToolBridge{servers: servers, hold: hold, done: done}
+	return chatToolBridge{servers: servers, hold: hold, done: done, own: own}
 }
 
 // openChatToolBridge opens the bridge for a run built from a chat run state
