@@ -89,9 +89,10 @@ func devMemoryRunOptions(ctx context.Context, cfg config.Config, router llm.Rout
 			BackfillDays: cfg.DevMemoryBackfillDays,
 			TempDirs:     devMemoryTempDirs(),
 		},
-		Models:     devMemoryModels(cfg, router),
-		DailyCalls: cfg.DevMemoryDailyCalls,
-		Trigger:    trigger,
+		Models:          devMemoryModels(cfg, router),
+		DailyCalls:      cfg.DevMemoryDailyCalls,
+		ConfirmSessions: cfg.DevMemoryConfirmSessions,
+		Trigger:         trigger,
 	}, nil
 }
 

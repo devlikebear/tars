@@ -224,6 +224,9 @@ type MemoryConfig struct {
 	// DevMemoryDailyCalls caps the extraction calls a day (decision M6,
 	// default 40); at the cap the run stops and the rest waits a night.
 	DevMemoryDailyCalls int
+	// DevMemoryConfirmSessions is how many distinct sessions confirm a
+	// memory (decision M5, default 2).
+	DevMemoryConfirmSessions int
 }
 
 type UsageConfig struct {

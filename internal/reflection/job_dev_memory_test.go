@@ -32,6 +32,14 @@ func TestDevMemoryJob(t *testing.T) {
 		t.Fatalf("deadline = %v, want %v", gotDeadline, want)
 	}
 
+	// Consolidation alone counts as a change.
+	job.Runner = func(context.Context, time.Time) (devmemory.RunRecord, error) {
+		return devmemory.RunRecord{At: now, Matched: 1, ConfirmedNow: 1}, nil
+	}
+	if res := runJob(context.Background(), job); !res.Changed || res.Details["confirmed_now"] != 1 {
+		t.Fatalf("consolidation result = %+v", res)
+	}
+
 	for _, tc := range []struct {
 		err     error
 		success bool

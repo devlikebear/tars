@@ -10,10 +10,10 @@ Where the console shows each field of `/console/config` (#1240). The schema
 |---|---|---|
 | basic | Most people touch it at least once; shown up front | 33 |
 | advanced | Inside a collapsed Advanced group | 98 |
-| file | Not in the console; YAML and `config/tars.config.example.yaml` only | 72 |
+| file | Not in the console; YAML and `config/tars.config.example.yaml` only | 73 |
 | remove | Nothing reads it or it was replaced; to be removed, hidden until then | 0 |
 
-Total: 203 fields in 19 sections.
+Total: 204 fields in 19 sections.
 
 `show_when` lists conditions on other fields; the field shows when any one holds
 and the field it names is itself shown.
@@ -83,6 +83,7 @@ and the field it names is itself shown.
 | `dev_memory_repos_json` | `dev_memory.repos` | file |  | development memory has no console screen yet; set it in the config file |
 | `dev_memory_backfill_days` | `dev_memory.backfill_days` | file |  | development memory has no console screen yet; set it in the config file |
 | `dev_memory_daily_calls` | `dev_memory.daily_calls` | file |  | development memory has no console screen yet; set it in the config file |
+| `dev_memory_confirm_sessions` | `dev_memory.confirm_sessions` | file |  | development memory has no console screen yet; set it in the config file |
 
 ## Usage
 

@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/devlikebear/tars/internal/config"
 	"github.com/devlikebear/tars/internal/devmemory"
@@ -121,6 +123,12 @@ func newMemoryDevCommand(stdout io.Writer, opts *memoryOptions) *cobra.Command {
 			printDevMemoryTargets(stdout, targets)
 			fprintf(stdout, "Read positions: %d files (%s)\n", len(cursors), devmemory.CursorsPath(cfg.WorkspaceDir))
 			fprintf(stdout, "Daily calls: %d\n", cfg.DevMemoryDailyCalls)
+			fprintf(stdout, "Confirm sessions: %d\n", cfg.DevMemoryConfirmSessions)
+			counts, err := devmemory.MemoryCounts(cfg.WorkspaceDir)
+			if err != nil {
+				return err
+			}
+			fprintf(stdout, "Memories: %s\n", devmemory.FormatMemoryCounts(counts))
 			last, ok, err := devmemory.LastRun(cfg.WorkspaceDir)
 			if err != nil {
 				return err
@@ -166,8 +174,148 @@ func newMemoryDevCommand(stdout io.Writer, opts *memoryOptions) *cobra.Command {
 	}
 	run.Flags().BoolVar(&once, "once", false, "run one extraction now (required)")
 
-	dev.AddCommand(scan, status, run)
+	dev.AddCommand(scan, status, run, newMemoryDevListCommand(stdout, opts), newMemoryDevForgetCommand(stdout, opts), newMemoryDevPinCommand(stdout, opts))
 	return dev
+}
+
+// newMemoryDevListCommand is `tars memory dev list`: confirmed memories
+// (with --all, candidates too), one line each — the memory's own line,
+// never a quote or any session text.
+func newMemoryDevListCommand(stdout io.Writer, opts *memoryOptions) *cobra.Command {
+	var repo string
+	var all, asJSON bool
+	cmd := &cobra.Command{
+		Use:          "list [--repo <path>] [--all]",
+		Short:        "List confirmed development memories (--all adds candidates)",
+		SilenceUsage: true,
+		Args:         cobra.NoArgs,
+		RunE: func(_ *cobra.Command, _ []string) error {
+			cfg, err := loadMemoryConfig(opts)
+			if err != nil {
+				return err
+			}
+			key := ""
+			if strings.TrimSpace(repo) != "" {
+				abs, err := filepath.Abs(repo)
+				if err != nil {
+					return err
+				}
+				if resolved, err := filepath.EvalSymlinks(abs); err == nil {
+					abs = resolved
+				}
+				key = devmemory.RepoKey(abs)
+			}
+			list, err := devmemory.ListMemories(cfg.WorkspaceDir, key, all)
+			if err != nil {
+				return err
+			}
+			if asJSON {
+				type row struct {
+					Key       string    `json:"key"`
+					ID        string    `json:"id"`
+					Kind      string    `json:"kind"`
+					Text      string    `json:"text"`
+					State     string    `json:"state"`
+					Pinned    bool      `json:"pinned"`
+					Stale     bool      `json:"stale"`
+					Sessions  int       `json:"sessions"`
+					LastSeen  time.Time `json:"last_seen"`
+					Developer string    `json:"developer,omitempty"`
+				}
+				rows := make([]row, 0, len(list))
+				for _, l := range list {
+					m := l.Memory
+					rows = append(rows, row{Key: l.Key, ID: m.ID, Kind: m.Kind, Text: m.Text, State: m.State, Pinned: m.Pinned, Stale: m.Stale,
+						Sessions: devmemory.DistinctSessions(m.Sources), LastSeen: m.LastSeen, Developer: m.Developer})
+				}
+				return json.NewEncoder(stdout).Encode(rows)
+			}
+			if len(list) == 0 {
+				if all {
+					fprintf(stdout, "No development memories.\n")
+				} else {
+					fprintf(stdout, "No confirmed development memories (--all shows candidates).\n")
+				}
+				return nil
+			}
+			current := ""
+			for _, l := range list {
+				if l.Key != current {
+					current = l.Key
+					name := l.Key
+					if name == devmemory.DeveloperKey {
+						name = "developer (across repositories)"
+					}
+					fprintf(stdout, "%s\n", name)
+				}
+				m := l.Memory
+				flags := m.State
+				if m.Pinned {
+					flags += ", pinned"
+				}
+				if m.Stale {
+					flags += ", stale"
+				}
+				n := devmemory.DistinctSessions(m.Sources)
+				if l.Key == devmemory.DeveloperKey {
+					n = len(m.RepoKeys)
+					fprintf(stdout, "  %s  %-10s  %s  (%s; %d repositories)\n", m.ID, m.Kind, m.Text, flags, n)
+					continue
+				}
+				fprintf(stdout, "  %s  %-10s  %s  (%s; %d sessions)\n", m.ID, m.Kind, m.Text, flags, n)
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&repo, "repo", "", "only this repository (its path)")
+	cmd.Flags().BoolVar(&all, "all", false, "include candidates")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print as JSON")
+	return cmd
+}
+
+// newMemoryDevForgetCommand is `tars memory dev forget <id>`.
+func newMemoryDevForgetCommand(stdout io.Writer, opts *memoryOptions) *cobra.Command {
+	return &cobra.Command{
+		Use:          "forget <memory id>",
+		Short:        "Forget a development memory for good: it and its notes are removed and never made again",
+		SilenceUsage: true,
+		Args:         cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			cfg, err := loadMemoryConfig(opts)
+			if err != nil {
+				return err
+			}
+			res, err := devmemory.Forget(cfg.WorkspaceDir, strings.TrimSpace(args[0]))
+			if err != nil {
+				return err
+			}
+			fprintf(stdout, "Forgot %s: %d memories and %d notes removed, %d fingerprints added to %s\n",
+				args[0], res.Memories, res.Notes, res.Fingerprints, devmemory.ForgottenPath(cfg.WorkspaceDir))
+			return nil
+		},
+	}
+}
+
+// newMemoryDevPinCommand is `tars memory dev pin <id>`.
+func newMemoryDevPinCommand(stdout io.Writer, opts *memoryOptions) *cobra.Command {
+	return &cobra.Command{
+		Use:          "pin <memory id>",
+		Short:        "Pin a development memory: it is confirmed at once and kept",
+		SilenceUsage: true,
+		Args:         cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			cfg, err := loadMemoryConfig(opts)
+			if err != nil {
+				return err
+			}
+			m, err := devmemory.Pin(cfg.WorkspaceDir, strings.TrimSpace(args[0]), time.Now())
+			if err != nil {
+				return err
+			}
+			fprintf(stdout, "Pinned %s (%s): confirmed\n", m.ID, m.Kind)
+			return nil
+		},
+	}
 }
 
 func loadMemoryConfig(opts *memoryOptions) (config.Config, error) {

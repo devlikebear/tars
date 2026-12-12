@@ -107,6 +107,10 @@ const DefaultDevMemoryBackfillDays = 14
 // day (decision M6).
 const DefaultDevMemoryDailyCalls = 40
 
+// DefaultDevMemoryConfirmSessions is how many distinct sessions confirm a
+// development memory (decision M5).
+const DefaultDevMemoryConfirmSessions = 2
+
 func defaultConfigValues() Config {
 	return Config{
 		RuntimeConfig: RuntimeConfig{
@@ -135,15 +139,16 @@ func defaultConfigValues() Config {
 		// tiers so first-run works without any local config.
 		LLMConfig: LLMConfig{ClaudeCodeCLITarsTools: true, ClaudeCodeCLIFileEditHook: true},
 		MemoryConfig: MemoryConfig{
-			MemorySemanticEnabled: false,
-			MemoryEmbedProvider:   defaultMemoryEmbedProvider,
-			MemoryEmbedBaseURL:    llmdefaults.GeminiNativeBaseURL,
-			MemoryEmbedModel:      defaultMemoryEmbedModel,
-			MemoryEmbedDimensions: defaultMemoryEmbedDimensions,
-			DevMemoryClaudeCode:   true,
-			DevMemoryCodex:        true,
-			DevMemoryBackfillDays: DefaultDevMemoryBackfillDays,
-			DevMemoryDailyCalls:   DefaultDevMemoryDailyCalls,
+			MemorySemanticEnabled:    false,
+			MemoryEmbedProvider:      defaultMemoryEmbedProvider,
+			MemoryEmbedBaseURL:       llmdefaults.GeminiNativeBaseURL,
+			MemoryEmbedModel:         defaultMemoryEmbedModel,
+			MemoryEmbedDimensions:    defaultMemoryEmbedDimensions,
+			DevMemoryClaudeCode:      true,
+			DevMemoryCodex:           true,
+			DevMemoryBackfillDays:    DefaultDevMemoryBackfillDays,
+			DevMemoryDailyCalls:      DefaultDevMemoryDailyCalls,
+			DevMemoryConfirmSessions: DefaultDevMemoryConfirmSessions,
 		},
 		UsageConfig: UsageConfig{
 			UsageLimitDailyUSD:    defaultUsageLimitDailyUSD,

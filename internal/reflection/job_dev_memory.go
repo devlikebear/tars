@@ -8,10 +8,12 @@ import (
 	"github.com/devlikebear/tars/internal/devmemory"
 )
 
-// DevMemoryJob runs development memory's nightly extraction
-// (devmemory.Run): new sessions of the developer's own coding agents go
-// once each to a same-vendor model and the notes whose quote is in the
-// session are kept. It is registered only when dev_memory.enabled is on.
+// DevMemoryJob runs development memory's nightly extraction and
+// consolidation (devmemory.Run): new sessions of the developer's own
+// coding agents go once each to a same-vendor model, the notes whose
+// quote is in the session are kept, and right after, in the same window,
+// they are grouped into repository and developer memory. It is registered
+// only when dev_memory.enabled is on.
 type DevMemoryJob struct {
 	// Config is the reflection config: the job waits out backoffs only
 	// until its sleep window closes.
@@ -43,15 +45,21 @@ func (j *DevMemoryJob) Run(ctx context.Context) (JobResult, error) {
 	}
 	result := JobResult{
 		Name:    j.Name(),
-		Changed: rec.NotesKept > 0 || rec.NotesPruned > 0,
+		Changed: rec.Changed(),
 		Summary: devmemory.FormatRun(rec),
 		Details: map[string]any{
-			"sessions_read":  rec.SessionsRead,
-			"calls":          rec.Calls,
-			"failed_calls":   rec.FailedCalls,
-			"notes_kept":     rec.NotesKept,
-			"notes_pruned":   rec.NotesPruned,
-			"stopped_at_cap": rec.StoppedAtCap,
+			"sessions_read":         rec.SessionsRead,
+			"calls":                 rec.Calls,
+			"failed_calls":          rec.FailedCalls,
+			"notes_kept":            rec.NotesKept,
+			"notes_pruned":          rec.NotesPruned,
+			"stopped_at_cap":        rec.StoppedAtCap,
+			"matched":               rec.Matched,
+			"new_candidates":        rec.NewCandidates,
+			"confirmed_now":         rec.ConfirmedNow,
+			"removed_by_age":        rec.RemovedByAge,
+			"stale_now":             rec.StaleNow,
+			"promoted_to_developer": rec.PromotedToDeveloper,
 		},
 	}
 	return result, err

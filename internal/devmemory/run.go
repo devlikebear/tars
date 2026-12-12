@@ -64,8 +64,12 @@ type RunOptions struct {
 	// skipped with ReasonNoMatchingModel and its files keep their
 	// position, so a model configured later still reads them.
 	Models map[Tool]Model
-	// DailyCalls caps calls a day (≤ 0: DefaultDailyCalls).
+	// DailyCalls caps calls a day (≤ 0: DefaultDailyCalls); extraction
+	// and matching calls share it.
 	DailyCalls int
+	// ConfirmSessions is how many distinct sessions confirm a memory
+	// (dev_memory.confirm_sessions; ≤ 0: DefaultConfirmSessions).
+	ConfirmSessions int
 	// Trigger names who ran it (nightly, manual).
 	Trigger string
 	// WaitOnBackoff waits out a backoff (the nightly job); without it a
@@ -136,9 +140,14 @@ func Run(ctx context.Context, opts RunOptions) (RunRecord, error) {
 	if err != nil {
 		return finish("forgotten_unreadable", err)
 	}
-	if rec.NotesPruned, err = PruneNotes(workspace, started); err != nil {
+	if err := WithMemoryLock(workspace, func() error {
+		var pruneErr error
+		rec.NotesPruned, pruneErr = PruneNotes(workspace, started)
+		return pruneErr
+	}); err != nil {
 		return finish("prune_failed", err)
 	}
+	gate := &callGate{ctx: ctx, opts: &opts, state: &state, rec: &rec, limit: limit, now: now, sleep: sleep, workspace: workspace}
 
 	scanOpts := opts.Scan
 	scanOpts.DryRun = false
@@ -189,34 +198,11 @@ func Run(ctx context.Context, opts RunOptions) (RunRecord, error) {
 				holdAt(k.Session.Offset)
 				continue
 			}
-			if state.Calls >= limit {
-				rec.Stopped, rec.StoppedAtCap = StopCap, true
+			if !gate.ready() {
 				holdAt(k.Session.Offset)
 				continue
 			}
-			if wait := state.RetryAfter.Sub(now()); wait > 0 {
-				switch {
-				case !opts.WaitOnBackoff:
-					rec.Stopped = StopBackoff
-				case !opts.Deadline.IsZero() && now().Add(wait).After(opts.Deadline):
-					rec.Stopped = StopDeadline
-				default:
-					if err := sleep(ctx, wait); err != nil {
-						rec.Stopped = StopCancelled
-					}
-				}
-				if rec.Stopped != "" {
-					holdAt(k.Session.Offset)
-					continue
-				}
-			}
-			if ctx.Err() != nil {
-				rec.Stopped = StopCancelled
-				holdAt(k.Session.Offset)
-				continue
-			}
-			state.Calls++
-			rec.Calls++
+			gate.called()
 			notes, err := Extract(ctx, model.Client, k.Repo, k.Session.Tool, k.Reduced.Text)
 			if err != nil {
 				holdAt(k.Session.Offset)
@@ -226,16 +212,11 @@ func Run(ctx context.Context, opts RunOptions) (RunRecord, error) {
 					_ = SaveState(workspace, state)
 					continue
 				}
-				rec.FailedCalls++
-				state.FailCount++
-				state.RetryAfter = now().Add(BackoffDuration(state.FailCount))
 				state.FailedFiles = append(state.FailedFiles, fp.Path)
-				_ = SaveState(workspace, state)
+				gate.failed()
 				continue
 			}
-			state.FailCount = 0
-			state.RetryAfter = time.Time{}
-			_ = SaveState(workspace, state)
+			gate.succeeded()
 			verified, dropped := Verify(notes, k.Reduced.Text, forgotten)
 			for r, n := range dropped {
 				rec.Dropped[r] += n
@@ -248,7 +229,12 @@ func Run(ctx context.Context, opts RunOptions) (RunRecord, error) {
 					Tool: k.Session.Tool, SessionID: k.Session.ID, SessionEnd: k.Session.End.UTC(), ExtractedAt: at,
 				})
 			}
-			added, err := AddNotes(workspace, k.Repo, stored)
+			var added int
+			err = WithMemoryLock(workspace, func() error {
+				var addErr error
+				added, addErr = AddNotes(workspace, k.Repo, stored)
+				return addErr
+			})
 			if err != nil {
 				// Not stored: read the session again on a later night.
 				holdAt(k.Session.Offset)
@@ -265,7 +251,81 @@ func Run(ctx context.Context, opts RunOptions) (RunRecord, error) {
 	if err := SaveState(workspace, state); err != nil {
 		return finish("state_unsaved", err)
 	}
+	if err := consolidate(ctx, gate, opts, forgotten); err != nil {
+		_ = SaveState(workspace, state)
+		return finish("consolidate_failed", err)
+	}
+	if err := SaveState(workspace, state); err != nil {
+		return finish("state_unsaved", err)
+	}
 	return finish("", nil)
+}
+
+// callGate is the daily cap and backoff that extraction and matching
+// calls share: one State, one count, one failure streak.
+type callGate struct {
+	ctx       context.Context
+	opts      *RunOptions
+	state     *State
+	rec       *RunRecord
+	limit     int
+	now       func() time.Time
+	sleep     func(context.Context, time.Duration) error
+	workspace string
+}
+
+// ready reports whether a call may be made now. At the cap, in a backoff
+// the run does not wait out, past the deadline or when cancelled it sets
+// rec.Stopped and every later call is refused too.
+func (g *callGate) ready() bool {
+	if g.rec.Stopped != "" {
+		return false
+	}
+	if g.state.Calls >= g.limit {
+		g.rec.Stopped, g.rec.StoppedAtCap = StopCap, true
+		return false
+	}
+	if wait := g.state.RetryAfter.Sub(g.now()); wait > 0 {
+		switch {
+		case !g.opts.WaitOnBackoff:
+			g.rec.Stopped = StopBackoff
+		case !g.opts.Deadline.IsZero() && g.now().Add(wait).After(g.opts.Deadline):
+			g.rec.Stopped = StopDeadline
+		default:
+			if err := g.sleep(g.ctx, wait); err != nil {
+				g.rec.Stopped = StopCancelled
+			}
+		}
+		if g.rec.Stopped != "" {
+			return false
+		}
+	}
+	if g.ctx.Err() != nil {
+		g.rec.Stopped = StopCancelled
+		return false
+	}
+	return true
+}
+
+// called counts one call against the day's cap.
+func (g *callGate) called() {
+	g.state.Calls++
+	g.rec.Calls++
+}
+
+// failed records a failed call: the streak grows and the backoff starts.
+func (g *callGate) failed() {
+	g.rec.FailedCalls++
+	g.state.FailCount++
+	g.state.RetryAfter = g.now().Add(BackoffDuration(g.state.FailCount))
+	_ = SaveState(g.workspace, *g.state)
+}
+
+// succeeded ends the failure streak.
+func (g *callGate) succeeded() {
+	g.state.FailCount = 0
+	g.state.RetryAfter = time.Time{}
+	_ = SaveState(g.workspace, *g.state)
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) error {
