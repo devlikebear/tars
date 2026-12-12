@@ -69,6 +69,10 @@ var AppPackages = []string{
 	"critic",
 	"computeruse",
 	"cron",
+	// devmemory reads the developer's own Claude Code and Codex session
+	// logs for development memory (focus-first-autonomy.md §8); reading
+	// only so far, off by default.
+	"devmemory",
 	"easyproject",
 	"embodiment",
 	"extensions",
