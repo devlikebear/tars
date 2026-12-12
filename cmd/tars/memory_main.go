@@ -9,6 +9,7 @@ import (
 
 	"github.com/devlikebear/tars/internal/config"
 	"github.com/devlikebear/tars/internal/devmemory"
+	"github.com/devlikebear/tars/internal/tarsserver"
 	"github.com/spf13/cobra"
 )
 
@@ -16,6 +17,10 @@ import (
 // tests swap it so their fixtures, which live under the system temp folder,
 // are read.
 var devMemoryTempDirs = devmemory.DefaultTempDirs
+
+// devMemoryRunOnce runs one extraction (tars memory dev run --once); tests
+// swap it so no model is reached.
+var devMemoryRunOnce = tarsserver.RunDevMemoryOnce
 
 type memoryOptions struct {
 	configPath string
@@ -39,8 +44,9 @@ func newMemoryDevCommand(stdout io.Writer, opts *memoryOptions) *cobra.Command {
 		Short: "Development memory: your own Claude Code and Codex session logs (off by default)",
 		Long: "Development memory reads your own Claude Code and Codex session logs for the\n" +
 			"repositories TARS works on (docs/decisions/focus-first-autonomy.md §8).\n" +
-			"This release only reads and counts: no model is called and no log text is\n" +
-			"copied into the workspace.",
+			"When on, each new session goes once to a model of the vendor it already\n" +
+			"went to, nightly or with `run --once`, and only the notes whose quote is\n" +
+			"really in the session are kept. No log text is copied into the workspace.",
 		SilenceUsage: true,
 	}
 
@@ -51,7 +57,7 @@ func newMemoryDevCommand(stdout io.Writer, opts *memoryOptions) *cobra.Command {
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if !dryRun {
-				return errors.New("only `tars memory dev scan --dry-run` is available so far: development memory does not read for real yet")
+				return errors.New("scan only counts: use `tars memory dev scan --dry-run`, or `tars memory dev run --once` to read and extract for real")
 			}
 			cfg, err := loadMemoryConfig(opts)
 			if err != nil {
@@ -114,11 +120,53 @@ func newMemoryDevCommand(stdout io.Writer, opts *memoryOptions) *cobra.Command {
 			fprintf(stdout, "Backfill: %d days\n", cfg.DevMemoryBackfillDays)
 			printDevMemoryTargets(stdout, targets)
 			fprintf(stdout, "Read positions: %d files (%s)\n", len(cursors), devmemory.CursorsPath(cfg.WorkspaceDir))
+			fprintf(stdout, "Daily calls: %d\n", cfg.DevMemoryDailyCalls)
+			last, ok, err := devmemory.LastRun(cfg.WorkspaceDir)
+			if err != nil {
+				return err
+			}
+			if ok {
+				fprintf(stdout, "Last run: %s\n", devmemory.FormatRun(last))
+			} else {
+				fprintf(stdout, "Last run: none\n")
+			}
 			return nil
 		},
 	}
 
-	dev.AddCommand(scan, status)
+	var once bool
+	run := &cobra.Command{
+		Use:          "run --once",
+		Short:        "Extract notes from new sessions now, with the nightly rules and the daily cap",
+		SilenceUsage: true,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if !once {
+				return errors.New("use `tars memory dev run --once`: the nightly reflection run does this by itself")
+			}
+			cfg, err := loadMemoryConfig(opts)
+			if err != nil {
+				return err
+			}
+			if !cfg.DevMemoryEnabled {
+				fprintf(stdout, "Development memory is off (dev_memory.enabled): nothing was read or sent.\n")
+				return nil
+			}
+			rec, err := devMemoryRunOnce(cmd.Context(), cfg)
+			if errors.Is(err, devmemory.ErrDisabled) {
+				fprintf(stdout, "Development memory is off (dev_memory.enabled): nothing was read or sent.\n")
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			fprintf(stdout, "%s\n", devmemory.FormatRun(rec))
+			fprintf(stdout, "Notes: %s\n", devmemory.DirPath(cfg.WorkspaceDir))
+			return nil
+		},
+	}
+	run.Flags().BoolVar(&once, "once", false, "run one extraction now (required)")
+
+	dev.AddCommand(scan, status, run)
 	return dev
 }
 

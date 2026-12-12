@@ -221,6 +221,9 @@ type MemoryConfig struct {
 	// DevMemoryBackfillDays: on the first read of a log, only sessions
 	// whose last entry is within this many days are read (default 14).
 	DevMemoryBackfillDays int
+	// DevMemoryDailyCalls caps the extraction calls a day (decision M6,
+	// default 40); at the cap the run stops and the rest waits a night.
+	DevMemoryDailyCalls int
 }
 
 type UsageConfig struct {

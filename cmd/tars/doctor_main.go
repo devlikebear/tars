@@ -145,6 +145,7 @@ func buildDoctorReport(opts doctorOptions) (doctorReport, error) {
 		checkDoctorLLMRuntime(&report, cfg)
 		checkDoctorCodex(&report, cfg)
 		checkDoctorSemanticMemory(&report, cfg, configPath)
+		checkDoctorDevMemory(&report, cfg)
 		checkDoctorEmbodiment(&report, cfg)
 		checkDoctorInitiative(&report, cfg)
 		checkDoctorComputerUse(&report, cfg)

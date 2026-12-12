@@ -103,6 +103,10 @@ const (
 // the first read of a log (decision M12).
 const DefaultDevMemoryBackfillDays = 14
 
+// DefaultDevMemoryDailyCalls caps development memory's extraction calls a
+// day (decision M6).
+const DefaultDevMemoryDailyCalls = 40
+
 func defaultConfigValues() Config {
 	return Config{
 		RuntimeConfig: RuntimeConfig{
@@ -139,6 +143,7 @@ func defaultConfigValues() Config {
 			DevMemoryClaudeCode:   true,
 			DevMemoryCodex:        true,
 			DevMemoryBackfillDays: DefaultDevMemoryBackfillDays,
+			DevMemoryDailyCalls:   DefaultDevMemoryDailyCalls,
 		},
 		UsageConfig: UsageConfig{
 			UsageLimitDailyUSD:    defaultUsageLimitDailyUSD,

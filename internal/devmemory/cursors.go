@@ -74,6 +74,36 @@ func SaveCursors(workspace string, cursors map[string]Cursor) error {
 	return atomicwrite.Write(CursorsPath(workspace), append(raw, '\n'))
 }
 
+// CommitCursors saves the given positions over the saved ones and returns
+// how many it saved. A first read held at the very start saves nothing, as
+// in Scan, so the file keeps its first-read backfill rule; a file that can
+// no longer be read keeps its old position.
+func CommitCursors(workspace string, positions []FilePos) (int, error) {
+	if len(positions) == 0 {
+		return 0, nil
+	}
+	cursors, err := LoadCursors(workspace)
+	if err != nil {
+		return 0, err
+	}
+	saved := 0
+	for _, p := range positions {
+		if !p.Had && p.Hold <= 0 {
+			continue
+		}
+		c, err := cursorAt(p.Path, p.Hold)
+		if err != nil {
+			continue
+		}
+		cursors[p.Path] = c
+		saved++
+	}
+	if saved == 0 {
+		return 0, nil
+	}
+	return saved, SaveCursors(workspace, cursors)
+}
+
 // headHash hashes up to the first n bytes of path (at most headBytes) and
 // returns how many it read.
 func headHash(path string, n int) (string, int, error) {

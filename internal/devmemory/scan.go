@@ -35,6 +35,22 @@ type Options struct {
 	Now func() time.Time
 	// DryRun reads and counts but saves no position.
 	DryRun bool
+	// DeferCursors saves no position either, but reports in Report.Files
+	// where each file would be saved, so a caller that sends the kept
+	// sessions somewhere can save a file only past what it finished
+	// (CommitCursors).
+	DeferCursors bool
+}
+
+// FilePos is where a scan would save one file's read position: Hold is
+// the scan's own position (past every session it read, or at the first
+// session that may still grow) and Had is whether the file had a saved
+// position before.
+type FilePos struct {
+	Tool Tool
+	Path string
+	Hold int64
+	Had  bool
 }
 
 // SourceReport counts one source.
@@ -67,6 +83,8 @@ type FileSkip struct {
 
 // Kept is a session that passed every rule, reduced.
 type Kept struct {
+	// Path is the log file the session was read from.
+	Path    string
 	Repo    string
 	Session Session
 	Reduced Reduced
@@ -83,6 +101,9 @@ type Report struct {
 	// CursorsSaved is how many read positions a real scan saved.
 	CursorsSaved int    `json:"cursors_saved"`
 	Kept         []Kept `json:"-"`
+	// Files are the positions a DeferCursors scan did not save, in read
+	// order.
+	Files []FilePos `json:"-"`
 }
 
 type sourceSpec struct {
@@ -218,7 +239,11 @@ func Scan(ctx context.Context, opts Options) (Report, error) {
 				}
 				rr.Sessions++
 				rr.Chars += reduced.Chars
-				report.Kept = append(report.Kept, Kept{Repo: repo, Session: s, Reduced: reduced})
+				report.Kept = append(report.Kept, Kept{Path: path, Repo: repo, Session: s, Reduced: reduced})
+			}
+			if opts.DeferCursors && !opts.DryRun {
+				report.Files = append(report.Files, FilePos{Tool: spec.tool, Path: path, Hold: hold, Had: had})
+				continue
 			}
 			// A first read that held at the very start saves nothing, so the
 			// file keeps its first-read backfill rule.

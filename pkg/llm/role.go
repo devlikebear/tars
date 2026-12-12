@@ -88,6 +88,13 @@ const (
 	// pipeline, proposing edits to the repository's skills, scripts and
 	// agent guides. Heavy by default — the lessons outlive the pipeline.
 	RoleFocusHarness Role = "focus_harness"
+
+	// RoleDevMemory extracts note candidates from the developer's own
+	// coding-agent sessions (development memory, focus-first-autonomy.md
+	// §8): one decision-only JSON call per reduced session, nightly. Light
+	// by default; a session goes only to a model of the vendor it already
+	// went to.
+	RoleDevMemory Role = "dev_memory"
 )
 
 // AllRoles returns the exhaustive list of roles in canonical order.
@@ -109,6 +116,7 @@ func AllRoles() []Role {
 		RoleInitiative,
 		RoleInitiativeSpeak,
 		RoleFocusHarness,
+		RoleDevMemory,
 	}
 }
 
