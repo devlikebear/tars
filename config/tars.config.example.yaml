@@ -365,7 +365,11 @@ dev_memory:
   # this many days are read.
   backfill_days: 14
   # Most extraction calls a day; the rest waits for the next night.
+  # Matching calls (grouping notes into memories) share this cap.
   daily_calls: 40
+  # A memory is confirmed once this many distinct sessions say the same
+  # thing (or when you pin it).
+  confirm_sessions: 2
 
 companion:
   # Shows CASE, the always-floating Console companion: it badges and opens

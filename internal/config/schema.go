@@ -89,6 +89,7 @@ func Schema() []FieldMeta {
 		f("dev_memory_repos_json", "Memory", "string_list", "Development Memory Repositories", "Extra repositories (absolute paths) besides those a focus pipeline ran in"),
 		f("dev_memory_backfill_days", "Memory", "int", "Development Memory Backfill (days)", "On the first read of a log, read only sessions this recent"),
 		f("dev_memory_daily_calls", "Memory", "int", "Development Memory Daily Calls", "Most extraction calls a day; the rest waits for the next night"),
+		f("dev_memory_confirm_sessions", "Memory", "int", "Development Memory Confirm Sessions", "How many distinct sessions must say the same thing before a memory is confirmed"),
 
 		// ── Usage ────────────────────────────────
 		f("usage_limit_daily_usd", "Usage", "float", "Daily Limit (USD)", "Maximum daily LLM spend in USD"),
@@ -386,6 +387,8 @@ func extractValue(yamlKey string, cfg Config) any {
 		return cfg.DevMemoryBackfillDays
 	case "dev_memory_daily_calls":
 		return cfg.DevMemoryDailyCalls
+	case "dev_memory_confirm_sessions":
+		return cfg.DevMemoryConfirmSessions
 	// Usage
 	case "usage_limit_daily_usd":
 		return cfg.UsageLimitDailyUSD

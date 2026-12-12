@@ -184,6 +184,27 @@ type RunRecord struct {
 	Stopped string `json:"stopped,omitempty"`
 	// Error is a short code when the run could not finish.
 	Error string `json:"error,omitempty"`
+
+	// Consolidation counts (phase 3): notes matched to a memory, new
+	// candidate memories, memories confirmed in this run, candidates
+	// removed by age, confirmed memories marked stale, and developer
+	// memories confirmed in this run.
+	Matched             int `json:"matched,omitempty"`
+	NewCandidates       int `json:"new_candidates,omitempty"`
+	ConfirmedNow        int `json:"confirmed_now,omitempty"`
+	RemovedByAge        int `json:"removed_by_age,omitempty"`
+	StaleNow            int `json:"stale_now,omitempty"`
+	PromotedToDeveloper int `json:"promoted_to_developer,omitempty"`
+}
+
+// consolidated reports whether the run changed any memory.
+func (r RunRecord) consolidated() bool {
+	return r.Matched+r.NewCandidates+r.ConfirmedNow+r.RemovedByAge+r.StaleNow+r.PromotedToDeveloper > 0
+}
+
+// Changed reports whether the run stored, pruned or consolidated anything.
+func (r RunRecord) Changed() bool {
+	return r.NotesKept > 0 || r.NotesPruned > 0 || r.consolidated()
 }
 
 // RunsPath is <workspace>/_shared/dev-memory/runs.jsonl.
@@ -250,6 +271,10 @@ func FormatRun(r RunRecord) string {
 		r.At.Local().Format("2006-01-02 15:04"), r.Trigger, r.SessionsRead, r.Calls, r.FailedCalls, r.NotesKept, r.NotesPruned)
 	if s := formatCounts(r.Dropped); s != "" {
 		line += "; dropped " + s
+	}
+	if r.consolidated() {
+		line += fmt.Sprintf("; memory: %d matched, %d new, %d confirmed, %d removed by age, %d stale, %d to developer",
+			r.Matched, r.NewCandidates, r.ConfirmedNow, r.RemovedByAge, r.StaleNow, r.PromotedToDeveloper)
 	}
 	if s := formatCounts(r.Skipped); s != "" {
 		line += "; skipped " + s

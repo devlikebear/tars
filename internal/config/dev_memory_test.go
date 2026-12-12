@@ -17,16 +17,16 @@ func TestDevMemoryConfig(t *testing.T) {
 			name: "off by default, both sources on, 14 days",
 			yaml: "log_level: info\n",
 			check: func(t *testing.T, cfg Config) {
-				if cfg.DevMemoryEnabled || !cfg.DevMemoryClaudeCode || !cfg.DevMemoryCodex || len(cfg.DevMemoryRepos) != 0 || cfg.DevMemoryBackfillDays != 14 || cfg.DevMemoryDailyCalls != 40 {
+				if cfg.DevMemoryEnabled || !cfg.DevMemoryClaudeCode || !cfg.DevMemoryCodex || len(cfg.DevMemoryRepos) != 0 || cfg.DevMemoryBackfillDays != 14 || cfg.DevMemoryDailyCalls != 40 || cfg.DevMemoryConfirmSessions != 2 {
 					t.Fatalf("defaults = %+v", cfg.MemoryConfig)
 				}
 			},
 		},
 		{
 			name: "nested yaml sets every field and an explicit false wins",
-			yaml: "dev_memory:\n  enabled: true\n  sources:\n    claude_code: false\n    codex: true\n  repos:\n    - /srv/app\n    - /srv/lib\n  backfill_days: 30\n  daily_calls: 12\n",
+			yaml: "dev_memory:\n  enabled: true\n  sources:\n    claude_code: false\n    codex: true\n  repos:\n    - /srv/app\n    - /srv/lib\n  backfill_days: 30\n  daily_calls: 12\n  confirm_sessions: 3\n",
 			check: func(t *testing.T, cfg Config) {
-				if !cfg.DevMemoryEnabled || cfg.DevMemoryClaudeCode || !cfg.DevMemoryCodex || cfg.DevMemoryBackfillDays != 30 || cfg.DevMemoryDailyCalls != 12 {
+				if !cfg.DevMemoryEnabled || cfg.DevMemoryClaudeCode || !cfg.DevMemoryCodex || cfg.DevMemoryBackfillDays != 30 || cfg.DevMemoryDailyCalls != 12 || cfg.DevMemoryConfirmSessions != 3 {
 					t.Fatalf("config = %+v", cfg.MemoryConfig)
 				}
 				if !reflect.DeepEqual(cfg.DevMemoryRepos, []string{"/srv/app", "/srv/lib"}) {
@@ -70,6 +70,17 @@ func TestDevMemoryDailyCallsEnvOverride(t *testing.T) {
 	}
 }
 
+func TestDevMemoryConfirmSessionsEnvOverride(t *testing.T) {
+	t.Setenv("TARS_DEV_MEMORY_CONFIRM_SESSIONS", "4")
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.DevMemoryConfirmSessions != 4 {
+		t.Fatalf("confirm sessions = %d", cfg.DevMemoryConfirmSessions)
+	}
+}
+
 func TestDevMemoryRoleDefaultsToLight(t *testing.T) {
 	cfg, err := Load("")
 	if err != nil {
@@ -98,6 +109,7 @@ func TestDevMemoryConfigYAMLPaths(t *testing.T) {
 		"dev_memory_repos_json":          "dev_memory.repos",
 		"dev_memory_backfill_days":       "dev_memory.backfill_days",
 		"dev_memory_daily_calls":         "dev_memory.daily_calls",
+		"dev_memory_confirm_sessions":    "dev_memory.confirm_sessions",
 	} {
 		if got := preferredYAMLPathForKey(key); got != want {
 			t.Errorf("%s path = %q, want %q", key, got, want)

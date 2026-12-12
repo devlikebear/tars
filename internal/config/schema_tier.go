@@ -130,6 +130,7 @@ var configFieldTiers = map[string]fieldTier{
 	"dev_memory_repos_json":          fileOnly("development memory has no console screen yet; set it in the config file"),
 	"dev_memory_backfill_days":       fileOnly("development memory has no console screen yet; set it in the config file"),
 	"dev_memory_daily_calls":         fileOnly("development memory has no console screen yet; set it in the config file"),
+	"dev_memory_confirm_sessions":    fileOnly("development memory has no console screen yet; set it in the config file"),
 
 	// Usage
 	"usage_limit_daily_usd":      basic(),
