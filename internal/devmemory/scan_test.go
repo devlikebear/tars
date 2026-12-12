@@ -372,6 +372,39 @@ func TestScanCursors(t *testing.T) {
 			t.Fatalf("dry run created the dev-memory folder: %v", err)
 		}
 	})
+	t.Run("deferred cursors are reported, not saved, until committed", func(t *testing.T) {
+		f := newFixture(t)
+		repo := f.dir(t, "repos", "app")
+		path := filepath.Join(f.claudeDir, "p", "s.jsonl")
+		writeLog(t, path, claudeLines(t, claudeOpts{id: "s", cwd: repo, users: 4})...)
+		opts := f.options(repo)
+		opts.DeferCursors = true
+		r, err := Scan(context.Background(), opts)
+		if err != nil || r.CursorsSaved != 0 || len(r.Kept) != 1 || r.Kept[0].Path != path {
+			t.Fatalf("report = %+v err = %v", r, err)
+		}
+		if _, err := os.Stat(CursorsPath(f.workspace)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("deferred scan wrote cursors: %v", err)
+		}
+		info, _ := os.Stat(path)
+		if len(r.Files) != 1 || r.Files[0].Path != path || r.Files[0].Hold != info.Size() || r.Files[0].Had || r.Files[0].Tool != ToolClaudeCode {
+			t.Fatalf("files = %+v", r.Files)
+		}
+		// A first read held at the start saves nothing.
+		if n, err := CommitCursors(f.workspace, []FilePos{{Path: path, Hold: 0}}); err != nil || n != 0 {
+			t.Fatalf("commit at start = %d err = %v", n, err)
+		}
+		if n, err := CommitCursors(f.workspace, r.Files); err != nil || n != 1 {
+			t.Fatalf("commit = %d err = %v", n, err)
+		}
+		r, err = Scan(context.Background(), opts)
+		if err != nil || len(r.Kept) != 0 || len(r.Files) != 1 || !r.Files[0].Had {
+			t.Fatalf("after commit = %+v err = %v", r, err)
+		}
+		if n, err := CommitCursors(f.workspace, nil); err != nil || n != 0 {
+			t.Fatalf("empty commit = %d err = %v", n, err)
+		}
+	})
 	t.Run("a file shorter than its saved position starts over", func(t *testing.T) {
 		f := newFixture(t)
 		path := filepath.Join(f.claudeDir, "p", "s.jsonl")

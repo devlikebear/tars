@@ -20,6 +20,7 @@ func TestAllRolesContainsExpected(t *testing.T) {
 		RoleInitiative,
 		RoleInitiativeSpeak,
 		RoleFocusHarness,
+		RoleDevMemory,
 	}
 	if len(roles) != len(want) {
 		t.Fatalf("AllRoles length = %d, want %d", len(roles), len(want))

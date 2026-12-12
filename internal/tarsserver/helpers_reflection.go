@@ -94,6 +94,14 @@ func buildReflectionRuntime(in reflectionSetupInputs) reflectionSetup {
 			Keep:            pipelineSessionKeeper{sessions: in.SessionStore},
 		},
 	}
+	// Development memory's nightly extraction runs only when it is on, so
+	// a workspace that never turned it on keeps exactly the jobs it had.
+	if in.Config.DevMemoryEnabled {
+		jobs = append(jobs, &reflection.DevMemoryJob{
+			Config: cfg,
+			Runner: devMemoryNightly(in.Config, in.Router),
+		})
+	}
 
 	state := reflection.NewState(0)
 	runtime := reflection.NewRuntime(cfg, jobs, state)

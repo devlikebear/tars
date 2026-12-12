@@ -41,6 +41,20 @@ func NewRuntime(cfg Config, jobs []Job, state *State) *Runtime {
 	}
 }
 
+// JobNames lists the registered jobs' names in run order.
+func (r *Runtime) JobNames() []string {
+	if r == nil {
+		return nil
+	}
+	names := make([]string, 0, len(r.jobs))
+	for _, j := range r.jobs {
+		if j != nil {
+			names = append(names, j.Name())
+		}
+	}
+	return names
+}
+
 // Start begins the tick loop in a goroutine. Idempotent. A disabled
 // runtime returns immediately without launching a goroutine.
 func (r *Runtime) Start(ctx context.Context) {

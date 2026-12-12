@@ -421,7 +421,7 @@ func applyLLMPoolDefaults(cfg *Config) {
 	// Roles whose calls are small classifications run on the light tier
 	// unless the config says otherwise; without this they fell through to
 	// the default tier (standard).
-	for _, role := range []string{"computer_use", "pulse_decider", "initiative"} {
+	for _, role := range []string{"computer_use", "pulse_decider", "initiative", "dev_memory"} {
 		if cfg.LLMRoleDefaults[role] == "" {
 			cfg.LLMRoleDefaults[role] = "light"
 		}

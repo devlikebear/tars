@@ -17,16 +17,16 @@ func TestDevMemoryConfig(t *testing.T) {
 			name: "off by default, both sources on, 14 days",
 			yaml: "log_level: info\n",
 			check: func(t *testing.T, cfg Config) {
-				if cfg.DevMemoryEnabled || !cfg.DevMemoryClaudeCode || !cfg.DevMemoryCodex || len(cfg.DevMemoryRepos) != 0 || cfg.DevMemoryBackfillDays != 14 {
+				if cfg.DevMemoryEnabled || !cfg.DevMemoryClaudeCode || !cfg.DevMemoryCodex || len(cfg.DevMemoryRepos) != 0 || cfg.DevMemoryBackfillDays != 14 || cfg.DevMemoryDailyCalls != 40 {
 					t.Fatalf("defaults = %+v", cfg.MemoryConfig)
 				}
 			},
 		},
 		{
 			name: "nested yaml sets every field and an explicit false wins",
-			yaml: "dev_memory:\n  enabled: true\n  sources:\n    claude_code: false\n    codex: true\n  repos:\n    - /srv/app\n    - /srv/lib\n  backfill_days: 30\n",
+			yaml: "dev_memory:\n  enabled: true\n  sources:\n    claude_code: false\n    codex: true\n  repos:\n    - /srv/app\n    - /srv/lib\n  backfill_days: 30\n  daily_calls: 12\n",
 			check: func(t *testing.T, cfg Config) {
-				if !cfg.DevMemoryEnabled || cfg.DevMemoryClaudeCode || !cfg.DevMemoryCodex || cfg.DevMemoryBackfillDays != 30 {
+				if !cfg.DevMemoryEnabled || cfg.DevMemoryClaudeCode || !cfg.DevMemoryCodex || cfg.DevMemoryBackfillDays != 30 || cfg.DevMemoryDailyCalls != 12 {
 					t.Fatalf("config = %+v", cfg.MemoryConfig)
 				}
 				if !reflect.DeepEqual(cfg.DevMemoryRepos, []string{"/srv/app", "/srv/lib"}) {
@@ -59,6 +59,37 @@ func TestDevMemoryConfig(t *testing.T) {
 	}
 }
 
+func TestDevMemoryDailyCallsEnvOverride(t *testing.T) {
+	t.Setenv("TARS_DEV_MEMORY_DAILY_CALLS", "7")
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.DevMemoryDailyCalls != 7 {
+		t.Fatalf("daily calls = %d", cfg.DevMemoryDailyCalls)
+	}
+}
+
+func TestDevMemoryRoleDefaultsToLight(t *testing.T) {
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.LLMRoleDefaults["dev_memory"]; got != "light" {
+		t.Fatalf("dev_memory role = %q", got)
+	}
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte("llm:\n  role_defaults:\n    dev_memory: standard\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err = Load(path); err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.LLMRoleDefaults["dev_memory"]; got != "standard" {
+		t.Fatalf("mapped dev_memory role = %q", got)
+	}
+}
+
 func TestDevMemoryConfigYAMLPaths(t *testing.T) {
 	for key, want := range map[string]string{
 		"dev_memory_enabled":             "dev_memory.enabled",
@@ -66,6 +97,7 @@ func TestDevMemoryConfigYAMLPaths(t *testing.T) {
 		"dev_memory_sources_codex":       "dev_memory.sources.codex",
 		"dev_memory_repos_json":          "dev_memory.repos",
 		"dev_memory_backfill_days":       "dev_memory.backfill_days",
+		"dev_memory_daily_calls":         "dev_memory.daily_calls",
 	} {
 		if got := preferredYAMLPathForKey(key); got != want {
 			t.Errorf("%s path = %q, want %q", key, got, want)

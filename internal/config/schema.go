@@ -83,11 +83,12 @@ func Schema() []FieldMeta {
 		fs("memory_embed_api_key", "Memory", "Embed API Key", "API key for the embedding provider", true),
 		f("memory_embed_model", "Memory", "string", "Embed Model", "Embedding model identifier"),
 		f("memory_embed_dimensions", "Memory", "int", "Embed Dimensions", "Vector dimensions for embeddings"),
-		f("dev_memory_enabled", "Memory", "bool", "Development Memory", "Read your own Claude Code and Codex session logs for development memory (off by default; reading only so far)"),
+		f("dev_memory_enabled", "Memory", "bool", "Development Memory", "Read your own Claude Code and Codex session logs for development memory: a nightly model call per session writes note candidates whose quote is checked against the session (off by default)"),
 		f("dev_memory_sources_claude_code", "Memory", "bool", "Read Claude Code Logs", "Read Claude Code session logs for development memory"),
 		f("dev_memory_sources_codex", "Memory", "bool", "Read Codex Logs", "Read Codex session logs for development memory"),
 		f("dev_memory_repos_json", "Memory", "string_list", "Development Memory Repositories", "Extra repositories (absolute paths) besides those a focus pipeline ran in"),
 		f("dev_memory_backfill_days", "Memory", "int", "Development Memory Backfill (days)", "On the first read of a log, read only sessions this recent"),
+		f("dev_memory_daily_calls", "Memory", "int", "Development Memory Daily Calls", "Most extraction calls a day; the rest waits for the next night"),
 
 		// ── Usage ────────────────────────────────
 		f("usage_limit_daily_usd", "Usage", "float", "Daily Limit (USD)", "Maximum daily LLM spend in USD"),
@@ -383,6 +384,8 @@ func extractValue(yamlKey string, cfg Config) any {
 		return cfg.DevMemoryRepos
 	case "dev_memory_backfill_days":
 		return cfg.DevMemoryBackfillDays
+	case "dev_memory_daily_calls":
+		return cfg.DevMemoryDailyCalls
 	// Usage
 	case "usage_limit_daily_usd":
 		return cfg.UsageLimitDailyUSD

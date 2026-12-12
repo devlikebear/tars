@@ -94,6 +94,7 @@ export const llmKnownRoles = [
   'initiative',
   'initiative_speak',
   'focus_harness',
+  'dev_memory',
 ]
 
 export type LLMProviderRow = {

@@ -122,13 +122,14 @@ var configFieldTiers = map[string]fieldTier{
 	"memory_embed_base_url":   advanced(semanticOn),
 	"memory_embed_model":      advanced(semanticOn),
 	"memory_embed_dimensions": advanced(semanticOn),
-	// Development memory phase 1 only reads (tars memory dev scan
-	// --dry-run); it gets a console screen with a later phase.
-	"dev_memory_enabled":             fileOnly("development memory only reads so far; set it in the config file"),
-	"dev_memory_sources_claude_code": fileOnly("development memory only reads so far; set it in the config file"),
-	"dev_memory_sources_codex":       fileOnly("development memory only reads so far; set it in the config file"),
-	"dev_memory_repos_json":          fileOnly("development memory only reads so far; set it in the config file"),
-	"dev_memory_backfill_days":       fileOnly("development memory only reads so far; set it in the config file"),
+	// Development memory has no console screen yet (phase 5 adds one):
+	// it is set in the config file and tried with tars memory dev.
+	"dev_memory_enabled":             fileOnly("development memory has no console screen yet; set it in the config file"),
+	"dev_memory_sources_claude_code": fileOnly("development memory has no console screen yet; set it in the config file"),
+	"dev_memory_sources_codex":       fileOnly("development memory has no console screen yet; set it in the config file"),
+	"dev_memory_repos_json":          fileOnly("development memory has no console screen yet; set it in the config file"),
+	"dev_memory_backfill_days":       fileOnly("development memory has no console screen yet; set it in the config file"),
+	"dev_memory_daily_calls":         fileOnly("development memory has no console screen yet; set it in the config file"),
 
 	// Usage
 	"usage_limit_daily_usd":      basic(),

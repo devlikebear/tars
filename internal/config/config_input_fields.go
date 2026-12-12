@@ -60,6 +60,7 @@ var configInputFields = []configInputField{
 	withYAMLPath(boolFieldWithPresence("dev_memory_sources_codex", []string{"DEV_MEMORY_SOURCES_CODEX", "TARS_DEV_MEMORY_SOURCES_CODEX"}, func(cfg *Config) *bool { return &cfg.DevMemoryCodex }, func(cfg *Config) *bool { return &cfg.devMemoryCodexSet }), "dev_memory.sources.codex"),
 	withYAMLPath(stringListField("dev_memory_repos_json", []string{"DEV_MEMORY_REPOS_JSON", "TARS_DEV_MEMORY_REPOS_JSON"}, func(cfg *Config) *[]string { return &cfg.DevMemoryRepos }, parseJSONStringList), "dev_memory.repos"),
 	withYAMLPath(intField("dev_memory_backfill_days", []string{"DEV_MEMORY_BACKFILL_DAYS", "TARS_DEV_MEMORY_BACKFILL_DAYS"}, func(cfg *Config) *int { return &cfg.DevMemoryBackfillDays }, parsePositiveInt), "dev_memory.backfill_days"),
+	withYAMLPath(intField("dev_memory_daily_calls", []string{"DEV_MEMORY_DAILY_CALLS", "TARS_DEV_MEMORY_DAILY_CALLS"}, func(cfg *Config) *int { return &cfg.DevMemoryDailyCalls }, parsePositiveInt), "dev_memory.daily_calls"),
 	floatField("usage_limit_daily_usd", []string{"USAGE_LIMIT_DAILY_USD", "TARS_USAGE_LIMIT_DAILY_USD"}, func(cfg *Config) *float64 { return &cfg.UsageLimitDailyUSD }, parsePositiveFloat),
 	floatField("usage_limit_weekly_usd", []string{"USAGE_LIMIT_WEEKLY_USD", "TARS_USAGE_LIMIT_WEEKLY_USD"}, func(cfg *Config) *float64 { return &cfg.UsageLimitWeeklyUSD }, parsePositiveFloat),
 	floatField("usage_limit_monthly_usd", []string{"USAGE_LIMIT_MONTHLY_USD", "TARS_USAGE_LIMIT_MONTHLY_USD"}, func(cfg *Config) *float64 { return &cfg.UsageLimitMonthlyUSD }, parsePositiveFloat),
