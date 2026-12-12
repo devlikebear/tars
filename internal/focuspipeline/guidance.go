@@ -128,6 +128,7 @@ func stageInstruction(p Pipeline) string {
 		text += p.browserCheckPlanInstructions()
 		text += p.pinnedPlanInstructions()
 		text += p.blueprintStageInstructions()
+		text += p.visualPlanStageInstructions()
 	}
 	if stage.KindOf() == StageBuild {
 		text += p.browserCheckBuildNote()
@@ -295,6 +296,9 @@ func (p Pipeline) planBlockFormat() string {
 	format := p.planBlockBase()
 	if p.Blueprint {
 		format = strings.Replace(format, `"limits":`, blueprintPlanFields+`"limits":`, 1)
+	}
+	if fields := p.visualPlanFields(); fields != "" {
+		format = strings.Replace(format, `"limits":`, fields+`"limits":`, 1)
 	}
 	if !p.E2E {
 		return format

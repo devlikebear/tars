@@ -233,6 +233,10 @@ function focusReply(text) {
       e2e: text.includes(FOCUS_REVIEW) ? ['@E2EApp The greeting is shown'] : [],
       limits: { build: 3, review: 2, pr: 3 },
     }
+    // A task that asked for a visual plan (focuspipeline/visual_plan.go):
+    // the plan format then names the picture's fields.
+    if (text.includes('"screens":[')) plan.screens = blueprint.screens
+    if (text.includes('"diagram":"')) plan.diagram = 'flowchart TD\n  A[greet] --> B[Test greet]'
     return `Here is the plan.\n\n<focus-plan>${JSON.stringify(plan)}</focus-plan>`
   }
   if (stage === 'review' && text.includes(FOCUS_REVIEW)) return reviewReply(typed)
