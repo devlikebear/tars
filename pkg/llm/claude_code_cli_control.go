@@ -88,6 +88,7 @@ func (c *ClaudeCodeCLIClient) runControlOnce(ctx context.Context, args []string,
 	if err := cmd.Start(); err != nil {
 		return ChatResponse{}, newProviderError(claudeCodeCLIProviderLabel, "request", fmt.Errorf("start cli: %w", err))
 	}
+	opts.processStarted(cmd)
 
 	conn := ccproto.NewConn(stdin, claudeCodeControlHandler(opts.ClaudeCodePermissionHandler))
 	var closeInput sync.Once
@@ -117,6 +118,7 @@ func (c *ClaudeCodeCLIClient) runControlOnce(ctx context.Context, args []string,
 		// Closing stdin is what makes the CLI exit, so it waits until no
 		// further turn can need a control response.
 		event: func(payload map[string]any) {
+			clock.observe(payload)
 			if runEnd.observe(payload) {
 				endInput()
 			}
@@ -134,7 +136,8 @@ func (c *ClaudeCodeCLIClient) runControlOnce(ctx context.Context, args []string,
 	if startErr != nil && errors.As(startErr, &refused) && ctx.Err() == nil {
 		return ChatResponse{}, newProviderError(claudeCodeCLIProviderLabel, "request", startErr)
 	}
-	resp, err = finishClaudeCodeCLIRun(ctx, clock.idle, stderr.String(), resp, parseErr, waitErr)
+	clock.forgetBackground()
+	resp, err = finishClaudeCodeCLIRun(ctx, clock.timeoutDetail(), stderr.String(), resp, parseErr, waitErr)
 	if err != nil {
 		return resp, err
 	}

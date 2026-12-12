@@ -49,7 +49,7 @@ func newFocusTemplateEditFixture(t *testing.T, client llm.Client) (http.Handler,
 	if client != nil {
 		router = focusTemplateEditRouter(t, client)
 	}
-	return newFocusTemplateEditHandler(store, router, zerolog.Nop()), store, filepath.Join(workspace, focuspipeline.TemplateDirName)
+	return newFocusTemplateEditHandler(store, router, zerolog.Nop(), nil), store, filepath.Join(workspace, focuspipeline.TemplateDirName)
 }
 
 // focusTemplateEditRouter answers the draft call's role with client.

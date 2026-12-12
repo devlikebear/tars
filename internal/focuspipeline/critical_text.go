@@ -116,8 +116,15 @@ func criticalWhy(c Critical, ko bool) string {
 		return fmt.Sprintf(pick(ko, "The retry budget is spent: %s and the task is not done", "재시도 예산을 다 씀: %s 해도 끝나지 않음"), retries(c.Count, ko))
 	case GoalEndNoProgress:
 		return fmt.Sprintf(pick(ko, "Retries change nothing: %s (exit %d), no file changed", "재시도해도 바뀌는 것이 없음: %s (exit %d), 파일 변경 없음"), orDash(command), c.ExitCode)
+	case GoalEndSecondEngineFailed:
+		if command != "" {
+			return fmt.Sprintf(pick(ko, "Fails on the second engine too: %s (exit %d)", "두 번째 엔진에서도 실패함: %s (exit %d)"), command, c.ExitCode)
+		}
+		return pick(ko, "The step fails on the second engine too", "두 번째 엔진에서도 이 단계가 실패함")
 	case GoalEndE2EFailed:
 		return fmt.Sprintf(pick(ko, "An end-to-end check fails: %s", "종단 검증이 실패함: %s"), orDash(clip(c.Command, criticalQuoteMax)))
+	case GoalEndCheckerIncomplete:
+		return fmt.Sprintf(pick(ko, "No checker gave an end-to-end verdict: %s", "종단 검증 검사자가 판정을 내지 못함: %s"), orDash(quote))
 	case GoalEndRepeatedQuestion:
 		return fmt.Sprintf(pick(ko, "The same question was asked again: %s", "같은 질문을 다시 물음: %s"), orDash(quote))
 	case GoalEndPRClosed:
@@ -139,6 +146,25 @@ func criticalWhy(c Critical, ko bool) string {
 			return fmt.Sprintf(pick(ko, "PR #%d has no checks at all: merging it needs your go-ahead", "PR #%d에 검사가 하나도 없다: 머지하려면 확인이 필요하다"), c.PR)
 		}
 		return pick(ko, "The pull request has no checks at all: merging it needs your go-ahead", "PR에 검사가 하나도 없다: 머지하려면 확인이 필요하다")
+	case IrreversibleRefused:
+		return fmt.Sprintf(pick(ko, "Tried something that cannot be undone, refused: %s", "되돌릴 수 없는 명령을 하려 해서 막음: %s"), orDash(command))
+	case IrreversibleRan:
+		return fmt.Sprintf(pick(ko, "Ran something that cannot be undone: %s", "되돌릴 수 없는 명령이 실행됨: %s"), orDash(command))
+	case IrreversiblePushRefused:
+		switch c.Detail {
+		case PushDelete:
+			return fmt.Sprintf(pick(ko, "A push that deletes a remote branch was refused: %s", "원격 브랜치를 지우는 push를 막음: %s"), orDash(command))
+		case PushDefaultBranch:
+			return fmt.Sprintf(pick(ko, "A push straight to the default branch was refused: %s", "기본 브랜치로 바로 하는 push를 막음: %s"), orDash(command))
+		}
+		return fmt.Sprintf(pick(ko, "A push that rewrites another branch was refused: %s", "다른 브랜치를 덮어쓰는 push를 막음: %s"), orDash(command))
+	case IrreversibleForcePushed:
+		if c.PR > 0 {
+			return fmt.Sprintf(pick(ko, "PR #%d's history was rewritten (a force push)", "PR #%d의 기록이 덮어써짐(강제 push)"), c.PR)
+		}
+		return pick(ko, "The pull request's history was rewritten (a force push)", "PR의 기록이 덮어써짐(강제 push)")
+	case SecretPushRefused, SecretAtGate:
+		return fmt.Sprintf(pick(ko, "What looks like a secret is about to go out: %s", "비밀로 보이는 글이 나가려 함: %s"), orDash(clip(c.Detail, criticalQuoteMax)))
 	case GoalEndGHUnavailable:
 		// The error text is not quoted: it may name local paths.
 		return pick(ko, "gh cannot read the pull request: not installed, signed out or offline", "gh로 PR 상태를 읽을 수 없다: 없거나 로그아웃됐거나 연결이 끊김")
@@ -189,6 +215,12 @@ func criticalLabel(c Critical, action string, ko bool) string {
 		return pick(ko, "Send instructions", "지시 보내기")
 	case CriticalApprove:
 		return pick(ko, "Merge", "머지")
+	case CriticalAllowOnce:
+		return pick(ko, "Allow once", "이번만 허용")
+	case CriticalNotSecret:
+		return pick(ko, "Not a secret", "비밀 아님")
+	case CriticalSkipCheck:
+		return pick(ko, "Go on without it", "검사 없이 계속")
 	case CriticalStop:
 		if c.Kind == CriticalPRClosed {
 			return pick(ko, "End the task", "여기서 끝냄")
@@ -202,6 +234,15 @@ func criticalLabel(c Critical, action string, ko bool) string {
 			return pick(ko, "Fixed, continue", "고쳤어, 계속")
 		case CriticalSpendLimit:
 			return pick(ko, "Continue", "계속")
+		case CriticalSecret:
+			return pick(ko, "Remove it, go on", "지우고 계속")
+		case CriticalChecker:
+			return pick(ko, "Check again", "다시 검사")
+		case CriticalIrreversible:
+			if c.CriticalTakes(CriticalAllowOnce) {
+				return pick(ko, "Don't, keep going", "하지 말고 계속")
+			}
+			return pick(ko, "Keep going", "계속")
 		}
 		if !c.CriticalTakes(CriticalInstruct) {
 			return pick(ko, "Keep going", "계속")

@@ -43,6 +43,11 @@ export function remoteFocusApi(target: APITarget, pipelineID: string): FocusStor
     resume: (id) => postFocusAction(at, `${path(id)}/resume`, {}),
     cleanup: (id, action = 'keep') => postFocusAction(at, `${path(id)}/cleanup`, { action }),
     goal: (id, enabled) => postFocusAction(at, `${path(id)}/goal`, { enabled }),
+    // Answers a desk that lists these in its phone routes (focus-first
+    // phase 2); an older desk refuses them with 403, which the screen shows.
+    critical: (id, action, note) => postFocusAction(at, `${path(id)}/critical`, note ? { action, note } : { action }),
+    instruct: (id, note, when, cardId) => postFocusAction(at, `${path(id)}/instruct`, cardId ? { note, when, card_id: cardId } : { note, when }),
+    reopen: (id, cardId, note) => postFocusAction(at, `${path(id)}/cards/${encodeURIComponent(cardId)}/reopen`, note ? { note } : {}),
     ask: (id, cardId, question) => at<FocusQAResult>(`${path(id)}/qa`, json({ card_id: cardId, question })),
     activity: () => at<ActivitySnapshot>('/v1/chat/activity'),
   }

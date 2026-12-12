@@ -78,3 +78,22 @@ func TestSetDeviceChatSessionRejectsEmpty(t *testing.T) {
 		t.Fatalf("empty session id must error")
 	}
 }
+
+func TestDeviceChatSessionsListsEveryDevice(t *testing.T) {
+	store := NewStore(t.TempDir())
+	if all, err := store.DeviceChatSessions(); err != nil || len(all) != 0 {
+		t.Fatalf("empty store: %v %v", all, err)
+	}
+	_ = store.SetDeviceChatSession("dev-1", "sess-a")
+	_ = store.SetDeviceChatSession("dev-2", "sess-b")
+	all, err := store.DeviceChatSessions()
+	if err != nil || len(all) != 2 || all["dev-1"] != "sess-a" || all["dev-2"] != "sess-b" {
+		t.Fatalf("DeviceChatSessions = %v, %v", all, err)
+	}
+	if err := os.WriteFile(store.deviceChatsPath(), []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.DeviceChatSessions(); err == nil {
+		t.Fatal("want an error for a broken file")
+	}
+}

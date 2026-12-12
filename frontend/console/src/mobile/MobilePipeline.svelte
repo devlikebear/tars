@@ -6,6 +6,7 @@
   // opens here or in that desktop's console in the browser.
   import FocusPipeline from '../components/focus/FocusPipeline.svelte'
   import { remoteFocusApi } from '../lib/mobile/focusRemote'
+  import { focusChatsAPI } from '../lib/api/focusChats'
   import { targetOf, type PairedDesktop } from '../lib/mobile/desktops'
   import { isDemoDesktop } from '../lib/mobile/demoDesk'
   import { pipelineChanges, type DesktopEvents } from '../lib/mobile/desktopEvents'
@@ -17,10 +18,14 @@
     // seconds.
     events?: DesktopEvents
     onOpen: (sessionId: string) => void
+    // A task made from a focus chat links back to it (W6).
+    onOpenChat?: (chatId: string) => void
     onClose: () => void
   }
 
-  let { desktop, sessionId, events, onOpen, onClose }: Props = $props()
+  let { desktop, sessionId, events, onOpen, onOpenChat, onClose }: Props = $props()
+  // svelte-ignore state_referenced_locally
+  const chats = focusChatsAPI(targetOf(desktop))
 
   // MobileApp remounts this screen ({#key}) for another pipeline or desktop.
   // svelte-ignore state_referenced_locally
@@ -30,6 +35,8 @@
 
   function navigate(path: string) {
     if (path === '/console/focus') return onClose()
+    const chat = /^\/console\/focus\/chat\/([^/?#]+)$/.exec(path)
+    if (chat) return onOpenChat?.(decodeURIComponent(chat[1]))
     const pipeline = /^\/console\/focus\/([^/?#]+)$/.exec(path)
     if (pipeline) return onOpen(decodeURIComponent(pipeline[1]))
     // The demo desk has no console to open.
@@ -50,7 +57,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="mobile-pipeline" onclick={onClick} data-testid="mobile-pipeline" data-desktop={desktop.name}>
   <div class="desk-bar"><span class="desk">{desktop.name}</span></div>
-  <FocusPipeline {sessionId} onNavigate={navigate} remoteApi={api} remote {changes} />
+  <FocusPipeline {sessionId} onNavigate={navigate} remoteApi={api} remote {changes} readChat={(id) => chats.get(id)} />
 </div>
 
 <style>

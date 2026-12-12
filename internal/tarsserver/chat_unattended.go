@@ -44,7 +44,10 @@ const unattendedPlanMessage = "Plan mode: nobody is watching this run to approve
 var unattendedReadOnlySources = map[string]string{
 	focusSecondOpinionSource: unattendedReadOnlyMessage,
 	caseBridgeSource:         caseBridgeReadOnlyMessage,
+	focusChatDraftSource:     focusChatDraftReadOnlyMessage,
 }
+
+const focusChatDraftReadOnlyMessage = "Writing the task draft is read-only: nothing is run or changed here. Answer with the <focus-task-draft> block from what this conversation already settled."
 
 const unattendedReadOnlyMessage = "Read-only review: commands and edits are not run here, and nobody is there to approve them. " +
 	"Use the diff in the prompt and read the files you need, then report."

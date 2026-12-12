@@ -3,11 +3,13 @@ package tarsserver
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/devlikebear/tars/internal/agent"
 	"github.com/devlikebear/tars/internal/config"
 	"github.com/devlikebear/tars/internal/llm"
 	"github.com/devlikebear/tars/internal/mcp"
+	"github.com/devlikebear/tars/internal/procscope"
 	"github.com/devlikebear/tars/internal/secrets"
 	"github.com/devlikebear/tars/internal/tool"
 	"github.com/devlikebear/tars/internal/toolbridge"
@@ -71,19 +73,46 @@ type chatToolBridge struct {
 	servers []llm.ClaudeCodeMCPServer
 	hold    *llm.TurnHold
 	done    func()
+	// scope holds the CLI processes the run starts and what they start;
+	// close stops whatever of it is still running, so a dev server or test
+	// runner a turn left behind does not outlive the turn and hold its
+	// ports (procscope).
+	scope *procscope.Scope
+	// provider is the run's provider kind: only claude-code-cli runs its
+	// Bash commands through the shell prefix that joins the scope.
+	provider string
 }
+
+// turnLeftoverGrace is how long stopping a turn's leftovers waits between
+// SIGTERM and SIGKILL.
+const turnLeftoverGrace = 2 * time.Second
 
 func (b chatToolBridge) close() {
 	if b.done != nil {
 		b.done()
 	}
+	b.scope.Close(context.Background(), turnLeftoverGrace)
 }
 
-// apply hands the run's MCP servers (the bridge among them, when it opened)
-// and its idle hold to the agent loop.
+// apply hands the run's MCP servers (the bridge among them, when it opened),
+// its idle hold and its process scope to the agent loop.
 func (b chatToolBridge) apply(opts *agent.RunOptions) {
 	opts.ClaudeCodeMCPServers = b.servers
 	opts.ClaudeCodeTurnHold = b.hold
+	b.applyScope(&opts.ClaudeCodeEnv, &opts.OnProcessStart)
+}
+
+// applyScope marks what the run's CLI starts with the scope's marker and
+// puts each CLI process it starts into the scope.
+func (b chatToolBridge) applyScope(env *[]string, onStart *func(int)) {
+	if b.scope == nil {
+		return
+	}
+	*env = append(*env, b.scope.Env())
+	if b.provider == "claude-code-cli" {
+		*env = append(*env, claudeCodeShellPrefixFor(b.scope)...)
+	}
+	*onStart = b.scope.Add
 }
 
 // mountedMCPToolPrefixes are the registry-name prefixes ("mcp.<server>.") of
@@ -194,6 +223,13 @@ type toolBridgeRun struct {
 // MCP server already named "tars", a listener that will not start) leaves
 // the run with the servers it came with.
 func openToolBridge(ctx context.Context, run toolBridgeRun) chatToolBridge {
+	bridge := openToolBridgeServers(ctx, run)
+	bridge.scope = procscope.New("turn")
+	bridge.provider = run.provider
+	return bridge
+}
+
+func openToolBridgeServers(ctx context.Context, run toolBridgeRun) chatToolBridge {
 	plain := chatToolBridge{servers: run.servers}
 	if run.bridge == nil || run.provider != "claude-code-cli" {
 		return plain

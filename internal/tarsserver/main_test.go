@@ -2834,17 +2834,17 @@ func TestHealthzAPI_ReportsVersionToLoopbackOnly(t *testing.T) {
 	}
 }
 
-// The default mode goes out only while the server needs setup, when the
-// console cannot read the config: a new install then opens easy mode
-// instead of the wizard.
-func TestHealthzAPI_DefaultModeWhileNeedingSetup(t *testing.T) {
+// The default mode goes to every caller, set up or not
+// (focus-first-autonomy.md §2); an empty mode is left out.
+func TestHealthzAPI_DefaultMode(t *testing.T) {
 	for _, tc := range []struct {
 		needsSetup bool
 		mode, want string
 	}{
 		{true, "easy", "easy"},
 		{true, "", ""},
-		{false, "easy", ""},
+		{false, "focus", "focus"},
+		{false, "", ""},
 	} {
 		handler := newHealthzAPIHandler(time.Now, nil, func() bool { return tc.needsSetup }, nil, func() string { return tc.mode }, nil)
 		rec := httptest.NewRecorder()
@@ -2865,7 +2865,7 @@ func TestHealthzAPI_DefaultModeWhileNeedingSetup(t *testing.T) {
 
 // console_expert_mode goes to every caller, set up or not: the console
 // decides before drawing anything whether the workbench exists. Absent
-// config means vibe mode only.
+// config means focus mode only.
 func TestHealthzAPI_ExpertMode(t *testing.T) {
 	for _, tc := range []struct {
 		name       string

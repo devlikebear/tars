@@ -54,6 +54,7 @@ export type LLMProviderKind =
   | 'kimi'
   | 'claude-code-cli'
   | 'antigravity-cli'
+  | 'codex-cli'
 
 export const llmProviderKinds: LLMProviderKind[] = [
   'anthropic',
@@ -64,6 +65,7 @@ export const llmProviderKinds: LLMProviderKind[] = [
   'kimi',
   'claude-code-cli',
   'antigravity-cli',
+  'codex-cli',
 ]
 
 // Tier names are fixed by pkg/llm/tier.go's AllTiers() — llm_tiers is

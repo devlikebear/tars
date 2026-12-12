@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/devlikebear/tars/internal/consoleauth"
+	"github.com/devlikebear/tars/internal/focuschat"
 	"github.com/devlikebear/tars/internal/serverauth"
 	"github.com/devlikebear/tars/internal/session"
 	"github.com/rs/zerolog"
@@ -61,6 +62,11 @@ func TestRemoteChatSessionEnsureCreatesAndReuses(t *testing.T) {
 	}
 	if sess.PermissionMode != "manual" {
 		t.Fatalf("permission mode = %q, want manual", sess.PermissionMode)
+	}
+	// It is a focus chat too, started on this phone.
+	chat, ok, err := focuschat.New(sessions.WorkspaceDir()).Get(first.SessionID)
+	if err != nil || !ok || chat.CreatedBy != focuschat.CreatedByPhone || chat.DeviceID != deviceID {
+		t.Fatalf("focus chat record = %+v %v %v", chat, ok, err)
 	}
 
 	// A second call for the same device returns the same session.

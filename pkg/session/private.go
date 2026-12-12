@@ -9,7 +9,8 @@ import (
 )
 
 // A focus_private session belongs to a focus pipeline: a bot's
-// conversation, or the pipeline's Q&A or second opinion. It is hidden, and
+// conversation, the pipeline's Q&A or second opinion, or its second
+// engine's conversation. It is hidden, and
 // nothing changes it through the ordinary store methods, which refuse it
 // with ErrSessionPrivate. Only the pipeline's own turns may use it, with a
 // PrivateAccess that names it exactly. Its lifetime follows its owner.
@@ -28,6 +29,9 @@ const (
 	PrivateBot           PrivatePurpose = "bot"
 	PrivateQA            PrivatePurpose = "qa"
 	PrivateSecondOpinion PrivatePurpose = "second_opinion"
+	// PrivateEngine is the conversation the second engine works in after
+	// a focus pipeline switched engines for a step that kept failing.
+	PrivateEngine PrivatePurpose = "engine"
 )
 
 // IsPrivate reports a focus_private session. Its kind alone decides, so a
@@ -52,7 +56,7 @@ func (s *Store) CreatePrivate(o PrivateOwner) (Session, error) {
 		if !plainID(o.BotID) {
 			return Session{}, fmt.Errorf("a bot's private session needs the bot's id")
 		}
-	case PrivateQA, PrivateSecondOpinion:
+	case PrivateQA, PrivateSecondOpinion, PrivateEngine:
 		if o.BotID != "" {
 			return Session{}, fmt.Errorf("only a bot's private session names a bot")
 		}

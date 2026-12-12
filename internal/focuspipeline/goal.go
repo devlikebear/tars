@@ -15,8 +15,13 @@ import (
 // codes, CI checks, the merged PR):
 //
 //   - G1, G3, G4 are approved as proposed (G4 opens only on green checks);
-//   - a finding is fixed unless its severity is low, which is dismissed; a
-//     pull request finding (a failed check, a review comment) is fixed;
+//   - a finding is fixed; a low-severity finding in a review stage is
+//     fixed too while the stage has fix rounds left, and dismissed only in
+//     the round whose fixes would pass the stage's loop limit, and then
+//     only when nothing else in that triage is fixed (severity is
+//     the model's own label, so it never skips a round that has room) —
+//     every finding goal mode dismissed is shown (GoalDismissedFindings);
+//     a pull request finding (a failed check, a review comment) is fixed;
 //   - a question the agent asks is answered "decide yourself";
 //   - a blocked gate (loop limit, repeated failure, a failed or interrupted
 //     turn, a PR that did not appear) is retried, and a pipeline that sits
@@ -252,7 +257,7 @@ func EndGoal(p Pipeline, reason string, now time.Time) (Pipeline, bool) {
 	next.GoalMode.Held, next.Critical = false, nil
 	next.GoalMode.ResumeAt = nil
 	switch reason {
-	case GoalEndExhausted, GoalEndPRClosed, GoalEndE2EFailed, GoalEndUsageLimit, GoalEndBotUnavailable, GoalEndBotSessionMissing, GoalEndRepeatedQuestion, GoalEndNoProgress, GoalEndCancelled:
+	case GoalEndExhausted, GoalEndPRClosed, GoalEndE2EFailed, GoalEndCheckerIncomplete, GoalEndSecondEngineFailed, GoalEndUsageLimit, GoalEndBotUnavailable, GoalEndBotSessionMissing, GoalEndRepeatedQuestion, GoalEndNoProgress, GoalEndCancelled:
 		payload := map[string]any{
 			"reason": reason, "pushes": next.GoalMode.Pushes, "max_pushes": next.GoalMode.MaxPushes,
 		}
@@ -393,7 +398,7 @@ func NextGoalStep(p Pipeline, now time.Time) GoalStep {
 	case GateTriage:
 		for _, id := range p.Review.Triage {
 			if i := p.cardIndex(id); i >= 0 && p.Cards[i].State != CardDecided {
-				return GoalStep{Kind: GoalCard, CardID: id, Decision: goalFindingDecision(p.Cards[i])}
+				return GoalStep{Kind: GoalCard, CardID: id, Decision: goalFindingDecision(p, p.Cards[i])}
 			}
 		}
 		return wait
@@ -478,7 +483,13 @@ func goalBlockedStep(p Pipeline, g GoalMode, spent bool, now time.Time) GoalStep
 		// Someone closed the pull request: that is a decision, not a glitch.
 		return GoalStep{Kind: GoalEnd, Reason: GoalEndPRClosed}
 	}
-	if fact.Failure != nil && fact.Failure.E2E {
+	if fact.Reason == BlockedCheckerIncomplete {
+		// No checker answered: retrying it now asks the same limit again.
+		return GoalStep{Kind: GoalEnd, Reason: GoalEndCheckerIncomplete}
+	}
+	if fact.Failure != nil && fact.Failure.E2E && !p.DelegatedE2E() {
+		// A delegated check's failure is a finding goal mode fixes; only
+		// the computer_use goals end goal mode.
 		return GoalStep{Kind: GoalEnd, Reason: GoalEndE2EFailed}
 	}
 	if p.UsageLimitStop() != nil {
@@ -532,7 +543,7 @@ func GoalRetryFailure(p Pipeline) string {
 	var b strings.Builder
 	failed := 0
 	for _, r := range f.Results {
-		if r.Passed || r.Skipped {
+		if r.Passed || r.Skipped || r.NotRun {
 			continue
 		}
 		failed++
@@ -619,14 +630,74 @@ func goalRetryDelay(failures int) time.Duration {
 	return d
 }
 
-// goalFindingDecision is the triage policy: low-severity findings are
-// dismissed, everything else (and anything unlabelled) is fixed.
-func goalFindingDecision(c Card) string {
-	var f Finding
-	if decodePayload(c.Payload, &f) && strings.EqualFold(strings.TrimSpace(f.Severity), "low") {
-		return DecisionDismiss
+// goalFindingDecision is the triage policy: every finding is fixed, a
+// low-severity one included, while the review stage still has a fix round
+// left (its iteration is below its loop limit). Only in the last allowed
+// round — where fixing would pass the limit and block the stage — is a
+// low-severity finding dismissed, and only when nothing else in the same
+// triage is fixed: a fix turn that goes out anyway (and blocks on the
+// limit anyway) takes the low finding along at no cost. Anything
+// unlabelled is fixed.
+func goalFindingDecision(p Pipeline, c Card) string {
+	if !lowFinding(c) {
+		return DecisionFix
 	}
-	return DecisionFix
+	if p.CurrentKind() == StageReview {
+		if s, ok := p.Stage(p.Current); ok && s.Iteration < p.stageLimit(p.Current) {
+			return DecisionFix
+		}
+		if p.triageFixesOther(c.ID) {
+			return DecisionFix
+		}
+	}
+	return DecisionDismiss
+}
+
+// lowFinding says the card's finding is labelled low severity.
+func lowFinding(c Card) bool {
+	var f Finding
+	return decodePayload(c.Payload, &f) && strings.EqualFold(strings.TrimSpace(f.Severity), "low")
+}
+
+// triageFixesOther says another finding in the open triage, not taken
+// back, is fixed or will be: decided fix, or undecided and not low (goal
+// mode fixes it).
+func (p Pipeline) triageFixesOther(cardID string) bool {
+	for _, id := range p.Review.Triage {
+		i := p.cardIndex(id)
+		if id == cardID || i < 0 {
+			continue
+		}
+		c := p.Cards[i]
+		if c.Reversed() {
+			continue
+		}
+		if c.State == CardDecided {
+			if c.Decision == DecisionFix {
+				return true
+			}
+			continue
+		}
+		if !lowFinding(c) {
+			return true
+		}
+	}
+	return false
+}
+
+// GoalDismissedFindings lists the finding cards goal mode itself
+// dismissed and nobody took back, in deck order: what goal mode decided
+// not to fix, shown wherever a person looks (task status and watch, the
+// console, G4's summary, the finish notification) so it is never silent.
+func GoalDismissedFindings(p Pipeline) []Card {
+	var out []Card
+	for _, c := range p.Cards {
+		if c.Kind == CardFinding && c.State == CardDecided && c.DecidedBy == AnswerGoal &&
+			c.Decision == DecisionDismiss && !c.Reversed() {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // goalWaitsOnPR reports whether an idle pipeline is waiting on pull request

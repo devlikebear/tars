@@ -13,6 +13,10 @@ import { createDemoDesk, demoBaseURL } from '../lib/mobile/demoDesk'
 import { DesktopEvents } from '../lib/mobile/desktopEvents'
 import { DesktopStore } from '../lib/mobile/desktopStore.svelte'
 import { IdeaStore } from '../lib/mobile/ideaStore.svelte'
+import { TaskStore } from '../lib/mobile/taskStore.svelte'
+import { ChatListStore } from '../lib/mobile/chatListStore.svelte'
+import { focusChatsAPI } from '../lib/api/focusChats'
+import { taskAPI } from '../lib/mobile/taskApi'
 import { ProjectStore } from '../lib/mobile/projectStore.svelte'
 import { appSecureStore } from '../lib/mobile/secureStore'
 import { serveLocally } from '../lib/api/client'
@@ -66,8 +70,11 @@ const app = mount(MobileApp, {
     store,
     projects: new ProjectStore(),
     ideas: new IdeaStore({ storage }),
+    tasks: new TaskStore({ api: taskAPI }),
     events: new DesktopEvents({ api: eventsAPI }),
     links,
+    chats: new ChatListStore({ api: focusChatsAPI }),
+    storage,
   },
 })
 

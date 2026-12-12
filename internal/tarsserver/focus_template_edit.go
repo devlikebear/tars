@@ -43,14 +43,25 @@ type focusTemplateEditAPI struct {
 	sessions *session.Store
 	router   llm.Router
 	logger   zerolog.Logger
+	// proposer proposes and applies template edits from evidence
+	// (focus_template_proposals.go); nil answers its routes 503.
+	proposer *templateProposer
 }
 
-func newFocusTemplateEditHandler(sessions *session.Store, router llm.Router, logger zerolog.Logger) http.Handler {
-	api := &focusTemplateEditAPI{sessions: sessions, router: router, logger: logger}
+func newFocusTemplateEditHandler(sessions *session.Store, router llm.Router, logger zerolog.Logger, proposer *templateProposer) http.Handler {
+	api := &focusTemplateEditAPI{sessions: sessions, router: router, logger: logger, proposer: proposer}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/focus/templates/draft", api.draft)
 	mux.HandleFunc("PUT /v1/focus/templates/{id}", api.save)
 	mux.HandleFunc("DELETE /v1/focus/templates/{id}", api.delete)
+	mux.HandleFunc("GET /v1/focus/templates/{id}/versions", api.versions)
+	mux.HandleFunc("POST /v1/focus/templates/{id}/versions/{n}/restore", api.restore)
+	mux.HandleFunc("GET /v1/focus/templates/proposals", api.proposals)
+	mux.HandleFunc("POST /v1/focus/templates/proposals/{id}/apply", api.applyProposal)
+	mux.HandleFunc("POST /v1/focus/templates/proposals/{id}/dismiss", api.dismissProposal)
+	mux.HandleFunc("POST /v1/focus/templates/proposals/{id}/rollback", api.rollbackProposal)
+	mux.HandleFunc("PUT /v1/focus/templates/{id}/auto-apply", api.autoApply)
+	mux.HandleFunc("PUT /v1/focus/template-default", api.setDefaultTemplate)
 	return mux
 }
 

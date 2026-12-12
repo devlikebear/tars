@@ -59,8 +59,8 @@ func TestEasySetupWritesClaudeCodeAndRestarts(t *testing.T) {
 			t.Fatalf("%s = %+v", tier, b)
 		}
 	}
-	if cfg.Console.DefaultMode != config.ConsoleModeEasy {
-		t.Fatalf("default mode = %q, want easy", cfg.Console.DefaultMode)
+	if cfg.Console.DefaultMode != config.ConsoleModeFocus {
+		t.Fatalf("default mode = %q, want focus", cfg.Console.DefaultMode)
 	}
 	// The workspace the skeleton named is kept.
 	if raw, _ := os.ReadFile(path); !strings.Contains(string(raw), "workspace_dir") {
@@ -90,8 +90,8 @@ func TestEasySetupWithoutAConfigFile(t *testing.T) {
 	if err != nil || config.NeedsSetup(cfg) {
 		t.Fatalf("not set up: %v", err)
 	}
-	if cfg.Console.DefaultMode != config.ConsoleModeEasy {
-		t.Fatalf("default mode = %q, want easy", cfg.Console.DefaultMode)
+	if cfg.Console.DefaultMode != config.ConsoleModeFocus {
+		t.Fatalf("default mode = %q, want focus", cfg.Console.DefaultMode)
 	}
 }
 
@@ -102,7 +102,7 @@ func TestEasySetupKeepsAChosenMode(t *testing.T) {
 	t.Cleanup(func() { restartRuntimeGOOS = prevGOOS })
 
 	path := filepath.Join(t.TempDir(), "tars.config.yaml")
-	if err := os.WriteFile(path, []byte("console:\n  default_mode: focus\n"), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte("console:\n  default_mode: easy\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	handler := NewConfigHandler(path, config.Config{}, "", nil, zerolog.Nop())
@@ -115,8 +115,8 @@ func TestEasySetupKeepsAChosenMode(t *testing.T) {
 	if err != nil || config.NeedsSetup(cfg) {
 		t.Fatalf("not set up: %v", err)
 	}
-	if cfg.Console.DefaultMode != config.ConsoleModeFocus {
-		t.Fatalf("default mode = %q, want focus", cfg.Console.DefaultMode)
+	if cfg.Console.DefaultMode != config.ConsoleModeEasy {
+		t.Fatalf("default mode = %q, want easy", cfg.Console.DefaultMode)
 	}
 }
 

@@ -48,7 +48,7 @@ const COMPANION_ASK_LIGHT_RECOMMENDATION: ChatTierRecommendationRequest = {
 // "resume provider's hidden context" / tars#857, #1236 review). Every call
 // already carries its own --model, so resuming the *same* kind on a
 // different tier/model is safe; only a mismatched kind is not.
-const CLI_RESUME_KINDS: ReadonlySet<string> = new Set(['claude-code-cli', 'antigravity-cli'])
+const CLI_RESUME_KINDS: ReadonlySet<string> = new Set(['claude-code-cli', 'antigravity-cli', 'codex-cli'])
 
 function tierKindOf(tierName: string, tierOptions: readonly Pick<AgentRuntimeTierOption, 'name' | 'kind'>[]): string {
   const name = tierName.trim()

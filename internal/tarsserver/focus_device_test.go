@@ -6,10 +6,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/devlikebear/tars/internal/apihandlers"
 	"github.com/devlikebear/tars/internal/consoleauth"
+	"github.com/devlikebear/tars/internal/focuspipeline"
+	"github.com/devlikebear/tars/internal/ops"
 	"github.com/devlikebear/tars/internal/serverauth"
 	"github.com/rs/zerolog"
 )
@@ -68,7 +71,6 @@ func TestFocusDeviceCreateRefusesAdminOptions(t *testing.T) {
 	cwd := `"cwd":` + jsonString(f.repo)
 
 	for _, extra := range []string{
-		`"goal_mode":true`,
 		`"goal_mode_after_plan":true`,
 		`"handed_off":{"from":"claude-code"}`,
 		`"kind":"release"`,
@@ -76,11 +78,17 @@ func TestFocusDeviceCreateRefusesAdminOptions(t *testing.T) {
 		`"harness_proposal":true`,
 		`"verify_promotion":true`,
 		`"checks":{"verify":["make test"]}`,
+		`"tier":"heavy"`,
+		`"exec_tier":"light"`,
+		`"second_opinion":{"tier":"light"}`,
 		`"extra_dirs":[` + jsonString(t.TempDir()) + `]`,
 	} {
-		body := `{"goal":"g",` + cwd + `,` + extra + `}`
-		if rec := focusRequestAs(t, h, http.MethodPost, "/v1/focus/pipelines", body, serverauth.RoleFocus); rec.Code != http.StatusForbidden {
-			t.Fatalf("%s: %d %s", extra, rec.Code, rec.Body.String())
+		// Goal mode, which a phone may ask for (D10), lets none of them through.
+		for _, goal := range []string{``, `"goal_mode":true,`} {
+			body := `{"goal":"g",` + goal + cwd + `,` + extra + `}`
+			if rec := focusRequestAs(t, h, http.MethodPost, "/v1/focus/pipelines", body, serverauth.RoleFocus); rec.Code != http.StatusForbidden {
+				t.Fatalf("%s%s: %d %s", goal, extra, rec.Code, rec.Body.String())
+			}
 		}
 	}
 	if list, _ := f.store.List(); len(list) != 0 {
@@ -93,6 +101,75 @@ func TestFocusDeviceCreateRefusesAdminOptions(t *testing.T) {
 	body := `{"goal":"g",` + cwd + `,"extra_dirs":[` + jsonString(extra) + `]}`
 	if rec := focusRequestAs(t, h, http.MethodPost, "/v1/focus/pipelines", body, serverauth.RoleFocus); rec.Code != http.StatusCreated {
 		t.Fatalf("registered extra folder: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// D10: a phone may start a task in goal mode in a registered folder, and
+// such a task always holds at a critical stop — the request cannot turn
+// that off, since nobody is at the desk.
+func TestFocusDeviceCreatesInGoalMode(t *testing.T) {
+	isolateGitEnv(t)
+	f := newWorktreeFixture(t)
+	d, _ := createFocusDriver(t, f.store, focusPlanReply)
+	var mu sync.Mutex
+	var audited []ops.AutomationAuditEntry
+	d.audit = func(e ops.AutomationAuditEntry) {
+		mu.Lock()
+		audited = append(audited, e)
+		mu.Unlock()
+	}
+	h := newFocusPipelineHandler(f.store, f.c, d, zerolog.Nop())
+	extra := t.TempDir()
+	unregistered := t.TempDir()
+	registerDeviceFolders(t, f, f.repo, extra)
+	cwd := `"cwd":` + jsonString(f.repo)
+
+	// An extra folder that is not registered still refuses goal mode.
+	body := `{"goal":"g","goal_mode":true,` + cwd + `,"extra_dirs":[` + jsonString(extra) + `,` + jsonString(unregistered) + `]}`
+	if rec := focusRequestAs(t, h, http.MethodPost, "/v1/focus/pipelines", body, serverauth.RoleFocus); rec.Code != http.StatusForbidden {
+		t.Fatalf("unregistered extra folder: %d %s", rec.Code, rec.Body.String())
+	}
+
+	body = `{"goal":"finish it alone","goal_mode":true,"goal_max_pushes":7,"critical_stops":false,` + cwd + `,"extra_dirs":[` + jsonString(extra) + `]}`
+	rec := focusRequestAs(t, h, http.MethodPost, "/v1/focus/pipelines", body, serverauth.RoleFocus)
+	var out focusCreated
+	decodeInto(t, rec, &out)
+	if rec.Code != http.StatusCreated || !out.Started {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
+	}
+	if out.Pipeline.GoalMode == nil || !out.Pipeline.GoalMode.Enabled || out.Pipeline.GoalMode.MaxPushes != 7 || !out.Pipeline.CriticalStops {
+		t.Fatalf("goal mode %+v critical stops %v", out.Pipeline.GoalMode, out.Pipeline.CriticalStops)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(audited) == 0 || audited[0].Action != "focus_goal_mode" || audited[0].Result != "started" || audited[0].Details["by"] != focuspipeline.AnswerPhone {
+		t.Fatalf("audit = %+v", audited)
+	}
+}
+
+func TestCheckDeviceCreateGoalMode(t *testing.T) {
+	ws := t.TempDir()
+	repo, extra := t.TempDir(), t.TempDir()
+	store := consoleauth.NewStore(ws)
+	if _, err := store.SetDeviceFolders([]string{repo, extra}); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name string
+		req  focusCreateRequest
+		want int
+	}{
+		{"goal mode in registered folders", focusCreateRequest{Goal: "g", Cwd: repo, ExtraDirs: []string{extra}, GoalMode: true, GoalMaxPushes: 5}, 0},
+		{"goal mode with an unregistered extra folder", focusCreateRequest{Goal: "g", Cwd: repo, ExtraDirs: []string{t.TempDir()}, GoalMode: true}, http.StatusForbidden},
+		{"goal mode after the plan", focusCreateRequest{Goal: "g", Cwd: repo, GoalModeAfterPlan: true}, http.StatusForbidden},
+		{"goal mode and an execution tier", focusCreateRequest{Goal: "g", Cwd: repo, GoalMode: true, ExecTier: "light"}, http.StatusForbidden},
+		{"goal mode and a second opinion", focusCreateRequest{Goal: "g", Cwd: repo, GoalMode: true, SecondOpinion: &focusSecondOpinionRequest{Tier: "light"}}, http.StatusForbidden},
+		{"goal mode and pinned checks", focusCreateRequest{Goal: "g", Cwd: repo, GoalMode: true, Checks: &focuspipeline.PinnedChecks{}}, http.StatusForbidden},
+	}
+	for _, tc := range cases {
+		if status, msg := checkDeviceCreate(store, tc.req); status != tc.want {
+			t.Errorf("%s: %d %q, want %d", tc.name, status, msg, tc.want)
+		}
 	}
 }
 
@@ -136,7 +213,8 @@ func TestFocusFoldersList(t *testing.T) {
 	h := newFocusPipelineHandler(f.store, f.c, nil, zerolog.Nop())
 
 	rec := focusRequestAs(t, h, http.MethodGet, "/v1/focus/folders", "", serverauth.RoleFocus)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"folders":[]`) {
+	// goal_mode tells the phone this desk takes goal mode from it (D10).
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"folders":[]`) || !strings.Contains(rec.Body.String(), `"goal_mode":true`) {
 		t.Fatalf("empty: %d %s", rec.Code, rec.Body.String())
 	}
 

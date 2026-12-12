@@ -78,6 +78,8 @@ The link is the device's own Tailscale HTTPS address and the console's focus pat
 
 ### 8. A device chat session, not the workbench
 
+> **Replaced by focus chats (2026-12-11).** The app's chat is now a focus chat (`focus-first-autonomy.md` §10): any number per desk, listed on the board, reachable from the phone and the desk alike. The one-per-device sessions described below were moved into focus chats once at server start (`created_by: phone`, the device id kept, permission mode left as it was), and `/v1/remote/chat/*` stays for older apps — a session it creates is recorded as a focus chat too. The rest of this section is kept as the record of the first design.
+
 The developer wants a plain question answered from the phone without opening a focus task for it (2026-11-18). This is one chat session per paired device, not the chat workbench: no session list, no switching sessions, no history beyond that one session, no tier pin, no memory or config screens.
 
 - **One session per device, server-chosen.** `POST /v1/remote/chat/session` returns the device's session, creating it on first use (title `Phone · <device name>`, permission mode `manual`/Ask) and recording the mapping in `<workspace>/auth/device-chats.json` (device id → session id). If that session was deleted or auto-archived past recovery, the server makes a new one and updates the mapping — the phone never names a session id. This is not the main session: it is never `kind: main`, so it never receives initiative's greet/check-in traffic or CASE's hidden-worker turns, and auto-archive/auto-delete (`runtime.session.auto_archive_days`/`auto_delete_days`) applies to it exactly as to any other non-main session.

@@ -244,6 +244,7 @@ func (d *focusDriver) applyPRProbe(sessionID string, probe focuspipeline.PRProbe
 		log.Warn().Err(err).Msg("focus: apply PR probe")
 		return prev, updated, false
 	}
+	d.irreversibleProbe(d.ctx, sessionID, prev, probe)
 	// Outside the store's lock: announcing and finishing the worktree reach
 	// the session store.
 	d.announce(sessionID, prev, updated)
@@ -305,6 +306,8 @@ func (d *focusDriver) pipelineFinished(sessionID string, prev, next focuspipelin
 	d.harnessAfterFinish(sessionID, next)
 	d.promotionAfterFinish(sessionID, next)
 	d.saveVersionAfterFinish(sessionID, next)
+	// Before the worktree is cleaned up: the scripts are read from it.
+	d.recordScriptsAfterFinish(sessionID, next)
 	if next.Plan == nil || !slices.Contains(next.Plan.Stages, focuspipeline.StageMerge) {
 		return
 	}
@@ -456,6 +459,9 @@ func (d *focusDriver) announce(sessionID string, prev, next focuspipeline.Pipeli
 	message := next.Goal
 	if next.PR != nil && next.PR.Number > 0 {
 		message = fmt.Sprintf("#%d %s", next.PR.Number, next.Goal)
+	}
+	if title == "Pipeline finished" {
+		message += goalDismissedNote(next)
 	}
 	evt := newNotificationEvent(focusNotifyCategory, severity, title, message)
 	evt.SessionID = sessionID

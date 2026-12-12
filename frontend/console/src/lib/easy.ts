@@ -643,6 +643,8 @@ export function engineName(kind: string | undefined): string {
       return 'Claude Code'
     case 'antigravity-cli':
       return 'Antigravity'
+    case 'codex-cli':
+      return 'Codex'
     default:
       return 'AI'
   }

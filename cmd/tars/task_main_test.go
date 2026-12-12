@@ -580,3 +580,148 @@ func TestTaskFactsShowACriticalStopAndTheLimitWait(t *testing.T) {
 		t.Fatalf("critical shown while not held: %+v", f.Critical)
 	}
 }
+
+// goalDismissedCard is a finding card goal mode (by) dismissed.
+func goalDismissedCard(t *testing.T, id, by string, f focuspipeline.Finding) focuspipeline.Card {
+	t.Helper()
+	raw, err := json.Marshal(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return focuspipeline.Card{
+		ID: id, Kind: focuspipeline.CardFinding, Stage: focuspipeline.StageReview, Title: f.Title, Payload: raw,
+		State: focuspipeline.CardDecided, Decision: focuspipeline.DecisionDismiss, DecidedBy: by,
+	}
+}
+
+func TestTaskFactsListFindingsGoalModeDismissed(t *testing.T) {
+	p := focuspipeline.Pipeline{SessionID: "s1", Goal: "g", Cards: []focuspipeline.Card{
+		goalDismissedCard(t, "c1", focuspipeline.AnswerGoal, focuspipeline.Finding{Severity: "Low", File: "a.go", Line: 12, Title: "pid reuse"}),
+		goalDismissedCard(t, "c2", focuspipeline.AnswerDesk, focuspipeline.Finding{Severity: "low", File: "b.go", Line: 1, Title: "a person's"}),
+		goalDismissedCard(t, "c3", focuspipeline.AnswerGoal, focuspipeline.Finding{Severity: "low", Title: "no place"}),
+	}}
+	f := taskFactsOf(p, "t", nil, false)
+	if len(f.GoalDismissed) != 2 || f.GoalDismissed[0].ID != "c1" || f.GoalDismissed[0].Severity != "low" || f.GoalDismissed[1].ID != "c3" {
+		t.Fatalf("goal dismissed = %+v", f.GoalDismissed)
+	}
+	var out bytes.Buffer
+	writeTaskFacts(&out, f, false)
+	for _, want := range []string{"dismissed by goal mode (2):\n", "  [low] a.go:12 — pid reuse\n", "  [low] no place\n"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output lacks %q:\n%s", want, out.String())
+		}
+	}
+	if strings.Contains(out.String(), "a person's") {
+		t.Errorf("a person's dismissal listed:\n%s", out.String())
+	}
+	raw, _ := json.Marshal(f)
+	if !strings.Contains(string(raw), `"goal_dismissed":[{"id":"c1","stage":"review","severity":"low","file":"a.go","line":12,"title":"pid reuse"}`) {
+		t.Fatalf("json = %s", raw)
+	}
+	// None: the output and the JSON say nothing about it.
+	none := taskFactsOf(focuspipeline.Pipeline{SessionID: "s1", Goal: "g"}, "t", nil, false)
+	out.Reset()
+	writeTaskFacts(&out, none, false)
+	raw, _ = json.Marshal(none)
+	if strings.Contains(out.String(), "dismissed") || strings.Contains(string(raw), "goal_dismissed") {
+		t.Fatalf("none shown: %s %s", out.String(), raw)
+	}
+}
+
+func TestTaskStartQueue(t *testing.T) {
+	withFakeGit(t, dirtyRepoGit())
+	api := &fakeTaskAPI{answers: map[string]string{
+		"POST /v1/focus/queue": `{"queued":true,"queue_id":"q_1","entry":{"position":2}}`,
+	}}
+	var out bytes.Buffer
+	opts := defaultTaskStart()
+	opts.goal, opts.cwd, opts.queue = "g", t.TempDir(), true
+	if err := runTaskStart(context.Background(), &out, nil, api, opts, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := api.sent["POST /v1/focus/queue"].(taskStartRequest); !ok {
+		t.Fatalf("sent = %v", api.sent)
+	}
+	for _, want := range []string{"task queued (q_1), position 2", "HEAD moves"} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("output lacks %q:\n%s", want, out.String())
+		}
+	}
+	out.Reset()
+	if err := runTaskStart(context.Background(), &out, nil, api, opts, true); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), `"queue_id": "q_1"`) {
+		t.Fatalf("json = %s", out.String())
+	}
+	// A free slot starts it at once: the started report as before.
+	api.answers["POST /v1/focus/queue"] = `{"queued":false,"session_id":"abc","worktree_base":{"commit":"1111111111111111111111111111111111111111"}}`
+	out.Reset()
+	if err := runTaskStart(context.Background(), &out, nil, api, opts, false); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "task abc started") {
+		t.Fatalf("output:\n%s", out.String())
+	}
+}
+
+func TestTaskStartTiers(t *testing.T) {
+	withFakeGit(t, dirtyRepoGit())
+	answer := `{"session_id":"abc","worktree_base":{"commit":"` + fakeHead + `","carried":"` + fakeCarry + `"}}`
+	start := func(opts taskStartOptions) (map[string]any, error) {
+		api := &fakeTaskAPI{answers: map[string]string{"POST /v1/focus/pipelines": answer}}
+		opts.goal, opts.cwd = "g", t.TempDir()
+		if opts.goalMode == "" {
+			opts.goalMode = taskGoalOn
+		}
+		if err := runTaskStart(context.Background(), &bytes.Buffer{}, nil, api, opts, true); err != nil {
+			return nil, err
+		}
+		raw, err := json.Marshal(api.sent["POST /v1/focus/pipelines"])
+		if err != nil {
+			t.Fatal(err)
+		}
+		var body map[string]any
+		if err := json.Unmarshal(raw, &body); err != nil {
+			t.Fatal(err)
+		}
+		return body, nil
+	}
+
+	body, err := start(taskStartOptions{tier: " Heavy ", execTier: "light"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body["tier"] != "heavy" || body["exec_tier"] != "light" {
+		t.Fatalf("body = %v, want tier heavy and exec_tier light", body)
+	}
+	body, err = start(taskStartOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := body["tier"]; ok {
+		t.Fatalf("no --tier sent a tier: %v", body)
+	}
+	if _, ok := body["exec_tier"]; ok {
+		t.Fatalf("no --exec-tier sent an exec_tier: %v", body)
+	}
+
+	for want, opts := range map[string]taskStartOptions{
+		"--tier must be heavy, standard or light":      {tier: "opus"},
+		"--exec-tier must be heavy, standard or light": {execTier: "max"},
+	} {
+		if _, err := start(opts); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("%q: %v", want, err)
+		}
+	}
+}
+
+func TestTaskFactsShowChecksNotRun(t *testing.T) {
+	p := mergedPipeline()
+	p.HandoffChecks.Results = append(p.HandoffChecks.Results, focuspipeline.HandoffCheck{Command: "make console-e2e", NotRun: true})
+	var out bytes.Buffer
+	writeTaskFacts(&out, taskFactsOf(p, "", nil, false), false)
+	if text := out.String(); !strings.Contains(text, "not run (stopped early)  make console-e2e") {
+		t.Fatalf("output lacks the not-run check:\n%s", text)
+	}
+}

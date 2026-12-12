@@ -213,6 +213,10 @@ type MergeSummary struct {
 	Dismissed  int         `json:"dismissed"`
 	Undecided  int         `json:"undecided"`
 	MergeState string      `json:"merge_state,omitempty"`
+	// GoalDismissed counts the findings goal mode itself dismissed, in any
+	// stage (GoalDismissedFindings), so a person who reads only G4 sees
+	// what was not fixed. Zero, and absent, without goal mode.
+	GoalDismissed int `json:"goal_dismissed,omitempty"`
 }
 
 // CountChecks counts checks by state; skipped counts as passed.
@@ -818,7 +822,7 @@ func (p Pipeline) findingKeys() map[string]bool {
 // (a new head commit).
 func (p Pipeline) dismissedKey(key string) bool {
 	for _, c := range p.Cards {
-		if c.Kind != CardFinding || c.State != CardDecided || c.Decision != FindingDismiss {
+		if c.Kind != CardFinding || c.State != CardDecided || c.Decision != FindingDismiss || c.Reversed() {
 			continue
 		}
 		var f PRFinding
@@ -868,7 +872,7 @@ func (p Pipeline) prReviewGreen(probe PRProbe, now time.Time) bool {
 		return false
 	}
 	for i, c := range p.Cards {
-		if c.Kind != CardFinding || c.Stage != StagePRReview {
+		if c.Kind != CardFinding || c.Stage != StagePRReview || c.Reversed() {
 			continue
 		}
 		if c.State != CardDecided || (i >= p.PRFixCursor && c.Decision == FindingFix) {
@@ -915,7 +919,7 @@ func (p Pipeline) prFindingDecided(now time.Time) (Pipeline, Action) {
 	}
 	var fix []Card
 	for i, c := range p.Cards {
-		if i < p.PRFixCursor || c.Kind != CardFinding || c.Stage != StagePRReview {
+		if i < p.PRFixCursor || c.Kind != CardFinding || c.Stage != StagePRReview || c.Reversed() {
 			continue
 		}
 		if c.State != CardDecided {
@@ -1018,7 +1022,7 @@ func (p Pipeline) mergeSummary() MergeSummary {
 		s.MergeState = pr.MergeState
 	}
 	for _, c := range p.Cards {
-		if c.Kind != CardFinding || c.Stage != StagePRReview {
+		if c.Kind != CardFinding || c.Stage != StagePRReview || c.Reversed() {
 			continue
 		}
 		switch {
@@ -1030,6 +1034,7 @@ func (p Pipeline) mergeSummary() MergeSummary {
 			s.Dismissed++
 		}
 	}
+	s.GoalDismissed = len(GoalDismissedFindings(p))
 	return s
 }
 

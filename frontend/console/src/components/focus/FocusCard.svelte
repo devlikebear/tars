@@ -20,7 +20,8 @@
   } from '../../lib/types'
   import { botName } from '../../lib/focusBots'
   import { decider } from '../../lib/focusCritical'
-  import { e2ePassedNotice, excerptLines, execTierNotice, findingReviewBadges, harnessNotice, promotionNotice, reportCardText, secondOpinionNotice, stageKindOf, stageLabel } from '../../lib/focus'
+  import { isGoalDismissed } from '../../lib/focusDecided'
+  import { e2ePassedNotice, e2eScriptNotice, engineSwitchNotice, excerptLines, execTierNotice, findingReviewBadges, harnessNotice, promotionNotice, reportCardText, secondOpinionNotice, stageKindOf, stageLabel } from '../../lib/focus'
   import { mergeSummary, prDraftOf } from '../../lib/focusPR'
   import FocusChangeCard from './FocusChangeCard.svelte'
   import FocusMergeSummary from './FocusMergeSummary.svelte'
@@ -41,9 +42,41 @@
     onAsk?: () => void
     // The card's pipeline: a template's stages and their names.
     pipeline?: FocusPipeline | null
+    // Takes the card's decision back (note: a question's own answer);
+    // absent (a phone) hides it. Whether it can be is the server's word
+    // (pipeline.reopen).
+    onReopen?: (card: FocusCard, note?: string) => void
+    // Sends a note about the card with the next turn; absent hides it.
+    onNote?: (card: FocusCard, note: string) => void
   }
 
-  let { card, openGate, busy, onGate, onDecide, onAsk, onFresh, pipeline = null }: Props = $props()
+  let { card, openGate, busy, onGate, onDecide, onAsk, onFresh, pipeline = null, onReopen, onNote }: Props = $props()
+
+  // Taking back and noting (focus-first 1b): the server says per card
+  // whether it can be taken back now ("") or why not.
+  let reopenReason = $derived(pipeline?.reopen?.[card.id])
+  let reversedWho = $derived(card.reversed_by ? decider({ ...card, decided_by: card.reversed_by }, $t.focus.card.decider) : '')
+  let writing = $state<'' | 'note' | 'answer'>('')
+  let cardNote = $state('')
+
+  function takeBack() {
+    if (!onReopen) return
+    if (card.kind === 'decision') {
+      writing = 'answer'
+      return
+    }
+    if (card.kind === 'gate' && !confirm($t.focus.card.reopenPlanConfirm)) return
+    onReopen(card)
+  }
+
+  function sendWritten() {
+    const text = cardNote.trim()
+    if (!text) return
+    if (writing === 'answer') onReopen?.(card, text)
+    else onNote?.(card, text)
+    cardNote = ''
+    writing = ''
+  }
 
   function freshConversation(bot: string) {
     const name = pipeline ? botName(pipeline, bot) : bot
@@ -72,8 +105,11 @@
   // A verify promotion's notices (tars#1292), titled the same way.
   let pNotice = $derived(promotionNotice(card, $t.focus.notice))
   let etNotice = $derived(execTierNotice(card, $t.focus.notice))
+  // The engine switch (focus-first phase 4).
+  let esNotice = $derived(engineSwitchNotice(card, $t.focus.notice))
   // Passing end-to-end goals (each goal and the checker's last lines).
   let e2eNotice = $derived(e2ePassedNotice(card, $t.focus.notice))
+  let e2eScript = $derived(e2eScriptNotice(card, $t.focus.notice))
   let reportText = $derived(
     card.kind === 'report' && !isDraft(card.payload)
       ? reportCardText(card.title, (card.payload as FocusReport | undefined)?.summary)
@@ -100,9 +136,13 @@
                   ? pNotice.title
                   : etNotice
                     ? etNotice.title
+                    : esNotice
+                      ? esNotice.title
                     : e2eNotice
                       ? e2eNotice.title
-                      : card.title,
+                      : e2eScript
+                        ? e2eScript.title
+                        : card.title,
   )
   // The heading's hover text: the whole summary when the heading is the label.
   let hoverTitle = $derived(reportText && reportText.heading === null ? reportText.body : title)
@@ -139,6 +179,8 @@
         return $t.focus.gate.blockedReason.repeated
       case 'no_progress':
         return $t.focus.gate.blockedReason.no_progress
+      case 'checker_incomplete':
+        return $t.focus.gate.blockedReason.checker_incomplete
       case 'pr_missing':
       case 'pr_closed':
       case 'not_merged':
@@ -193,6 +235,8 @@
         return $t.focus.gate.retry
       case 'instruct':
         return $t.focus.gate.instruct
+      case 'skip_check':
+        return $t.focus.gate.skipCheck
       case 'acknowledged':
         return $t.focus.card.acknowledged
       case 'fix':
@@ -262,6 +306,9 @@
             <div class="actions">
               <button type="button" class="btn btn-primary" disabled={busy} onclick={() => onGate('blocked', 'retry')} data-testid="focus-blocked-retry">{$t.focus.gate.retry}</button>
               <button type="button" class="btn btn-secondary" disabled={busy} onclick={() => { asking = true }} data-testid="focus-blocked-instruct">{$t.focus.gate.instruct}</button>
+              {#if b.reason === 'checker_incomplete'}
+                <button type="button" class="btn btn-secondary" disabled={busy} onclick={() => onGate('blocked', 'skip_check')} data-testid="focus-blocked-skip-check">{$t.focus.gate.skipCheck}</button>
+              {/if}
               <button type="button" class="btn btn-danger" disabled={busy} onclick={() => onGate('blocked', 'stop')}>{$t.focus.gate.stop}</button>
             </div>
             {#if b.bot_session_missing && onFresh}
@@ -332,8 +379,10 @@
         {/if}
         {#if f?.file}<span class="mono" data-content data-testid="focus-finding-loc">{f.file}{f.line ? `:${f.line}` : ''}</span>{/if}
         {#if f?.source === 'developer'}<span class="badge badge-accent" data-testid="focus-finding-developer">{$t.focus.finding.fromDeveloper}</span>{/if}
+        {#if f?.source === 'e2e'}<span class="badge badge-accent" data-testid="focus-finding-e2e">{$t.focus.finding.fromE2E}</span>{/if}
         {#if findingReviewBadges(f).secondOpinion}<span class="badge badge-accent" data-testid="focus-finding-second-opinion">{$t.focus.finding.fromSecondOpinion}</span>{/if}
         {#if findingReviewBadges(f).confirmed}<span class="badge badge-accent" data-testid="focus-finding-confirmed">{$t.focus.finding.confirmedBySecondOpinion}</span>{/if}
+        {#if isGoalDismissed(card)}<span class="badge badge-warning" data-testid="focus-finding-goal-dismissed">{$t.focus.goalDismissed.label}</span>{/if}
       </p>
       {#if f?.scenario}
         <h4 class="label">{$t.focus.finding.scenario}</h4>
@@ -386,11 +435,22 @@
       {@const errors = errorsOf(card.payload)}
       {#if soNotice}<p class="prose" data-testid="focus-second-opinion-notice">{soNotice.body}</p>{/if}
       {#if etNotice}<p class="prose" data-testid="focus-exec-tier-notice">{etNotice.body}</p>{/if}
+      {#if esNotice}<p class="prose" data-testid="focus-engine-switch-notice">{esNotice.body}</p>{/if}
       {#if e2eNotice}
         <ul class="risks" data-testid="focus-e2e-passed">
           {#each e2eNotice.checks as check, i (i)}
             <li><span class="mono" data-content>{check.goal}</span>{#if check.summary}<pre class="mono" data-content>{check.summary}</pre>{/if}</li>
           {/each}
+        </ul>
+      {/if}
+      {#if e2eScript}
+        <ul class="risks" data-testid="focus-e2e-script">
+          <li>
+            <span class="mono" data-content>{e2eScript.goal}</span>
+            {#if e2eScript.script}<pre class="mono" data-content data-testid="focus-e2e-script-file">{e2eScript.script}</pre>{/if}
+            {#if e2eScript.command}<pre class="mono" data-content>{e2eScript.command}</pre>{/if}
+            {#if e2eScript.reason}<p class="prose" data-testid="focus-e2e-script-reason">{e2eScript.reason}</p>{/if}
+          </li>
         </ul>
       {/if}
       {#if hNotice}
@@ -419,6 +479,36 @@
       <p class="decided-line" data-testid="focus-decided-line" data-decided-by={card.decided_by ?? ''}>{who ? $t.focus.card.decidedBy(who, decisionLabel(card.decision)) : $t.focus.card.decided(decisionLabel(card.decision))}</p>
     {:else if decided && who}
       <p class="decided-line" data-testid="focus-decided-line" data-decided-by={card.decided_by ?? ''}>{who}</p>
+    {/if}
+
+    {#if card.reversed_at}
+      <p class="decided-line" data-testid="focus-reversed-line">{$t.focus.card.reversed(reversedWho)}</p>
+    {/if}
+    {#if card.notes?.length}
+      <ul class="card-notes" data-testid="focus-card-notes">
+        {#each card.notes as n, i (i)}<li data-content>{n.note}</li>{/each}
+      </ul>
+    {/if}
+    {#if decided && !card.reversed_at && (onReopen || onNote)}
+      <div class="actions take-back">
+        {#if onReopen && reopenReason === ''}
+          <button type="button" class="btn btn-ghost btn-sm" disabled={busy} onclick={takeBack} data-testid="focus-reopen">{card.kind === 'decision' ? $t.focus.card.answerYourself : $t.focus.card.takeBack}</button>
+        {:else if onReopen && reopenReason}
+          <span class="reopen-reason" data-testid="focus-reopen-reason" data-reason={reopenReason}>{$t.focus.card.reopenReason[reopenReason] ?? ''}</span>
+        {/if}
+        {#if onNote}
+          <button type="button" class="btn btn-ghost btn-sm" disabled={busy} onclick={() => { writing = 'note' }} data-testid="focus-card-note">{$t.focus.card.addNote}</button>
+        {/if}
+      </div>
+      {#if writing}
+        <form class="card-note-form" onsubmit={(e) => { e.preventDefault(); sendWritten() }}>
+          <textarea rows="2" bind:value={cardNote} placeholder={writing === 'answer' ? $t.focus.card.answerPlaceholder : $t.focus.card.notePlaceholder} data-testid="focus-card-note-input"></textarea>
+          <div class="actions">
+            <button type="submit" class="btn btn-secondary btn-sm" disabled={busy || !cardNote.trim()} data-testid="focus-card-note-send">{$t.focus.screen.send}</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick={() => { writing = ''; cardNote = '' }}>{$t.focus.card.cancelNote}</button>
+          </div>
+        </form>
+      {/if}
     {/if}
   </div>
 </article>
@@ -515,6 +605,40 @@
   }
 
   .muted,
+  .card-notes {
+    margin: 0;
+    padding-left: var(--space-4);
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+  }
+
+  .take-back {
+    align-items: center;
+  }
+
+  .reopen-reason {
+    color: var(--text-tertiary);
+    font-size: 0.8125rem;
+  }
+
+  .card-note-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .card-note-form textarea {
+    width: 100%;
+    box-sizing: border-box;
+    resize: vertical;
+    font: inherit;
+    padding: var(--space-2);
+    background: var(--surface-elevated);
+    color: var(--text-primary);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+  }
+
   .decided-line {
     margin: 0;
     font-size: var(--text-xs);
@@ -527,10 +651,27 @@
     gap: var(--space-2);
   }
 
+  /* `.btn` is one line (nowrap); an option is a sentence, so it wraps and
+     never gets wider than the card. The number badge stays at the top left
+     of the text. */
   .option {
     justify-content: flex-start;
+    align-items: flex-start;
     gap: var(--space-2);
+    max-width: 100%;
+    min-width: 0;
     text-align: left;
+    white-space: normal;
+  }
+
+  .option kbd {
+    flex: 0 0 auto;
+  }
+
+  .option > span {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   kbd {
@@ -548,6 +689,7 @@
   .answer input,
   textarea {
     flex: 1;
+    min-width: 0;
     padding: var(--space-2);
     background: var(--surface-inset);
     border: 1px solid var(--border-default);
@@ -573,6 +715,12 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
+  }
+
+  /* A label longer than the card's line wraps instead of running past it. */
+  .actions :global(.btn) {
+    max-width: 100%;
+    white-space: normal;
   }
 
   /* A finding's diff excerpt: one line per span, the finding line marked. */

@@ -53,6 +53,9 @@ const (
 	CriticalRetry    = "retry"    // go on as it was
 	CriticalStop     = "stop"     // stop the task
 	CriticalApprove  = "approve"  // approve the gate it stands on
+	// CriticalSkipCheck goes on without the end-to-end check no checker
+	// answered (C6): the stage's delegated checks are not run again.
+	CriticalSkipCheck = "skip_check"
 )
 
 // Reasons goal mode holds on that it never ended on before: they exist
@@ -97,8 +100,11 @@ type Critical struct {
 	PR       int    `json:"pr,omitempty"`
 	// Detail is the question asked again, the bot that cannot run, or the
 	// first line of the error, as the server recorded it.
-	Detail string    `json:"detail,omitempty"`
-	At     time.Time `json:"at"`
+	Detail string `json:"detail,omitempty"`
+	// Hits are the places a secret check found (C2): file and line, never
+	// the value.
+	Hits []SecretHit `json:"hits,omitempty"`
+	At   time.Time   `json:"at"`
 	// Text is the stop's three lines (critical_text.go), written when it
 	// was raised. NotifiedAt is when its alert was sent: once per stop.
 	Text       *CriticalText `json:"text,omitempty"`
@@ -145,9 +151,15 @@ func CriticalOf(p Pipeline, reason string) *Critical {
 		} else if i := p.openQuestion(); i >= 0 {
 			c.CardID, c.Detail = p.Cards[i].ID, clip(p.Cards[i].Title, maxCriticalDetail)
 		}
-	case GoalEndNoProgress, GoalEndE2EFailed:
+	case GoalEndNoProgress, GoalEndE2EFailed, GoalEndSecondEngineFailed:
 		c.Kind = CriticalRepetition
 		c.Actions = []string{CriticalInstruct, CriticalRetry, CriticalStop}
+	case GoalEndCheckerIncomplete:
+		c.Kind = CriticalChecker
+		c.Actions = []string{CriticalRetry, CriticalSkipCheck, CriticalStop}
+		if f := fact.Failure; f != nil {
+			c.Detail = clip(firstLine(checkerIncompleteDetail(*f)), maxCriticalDetail)
+		}
 	case GoalEndRepeatedQuestion:
 		c.Kind = CriticalRepetition
 		c.Actions = []string{CriticalInstruct, CriticalStop}
@@ -225,6 +237,10 @@ func HoldGoal(p Pipeline, c Critical, now time.Time) Pipeline {
 	c.Actions = append([]string(nil), c.Actions...)
 	next.Critical = &c
 	next.GoalMode.Held = true
+	next.Criticals = append(next.Criticals, CriticalMark{Kind: c.Kind, Reason: c.Reason, Stage: next.Current, Count: c.Count, At: c.At})
+	if extra := len(next.Criticals) - CriticalMarksMax; extra > 0 {
+		next.Criticals = append([]CriticalMark(nil), next.Criticals[extra:]...)
+	}
 	next.UpdatedAt = now.UTC()
 	return next
 }
@@ -288,7 +304,7 @@ func ReleaseCritical(p Pipeline, now time.Time) Pipeline {
 		switch reason {
 		case GoalEndExhausted:
 			g.Pushes = 0
-		case GoalEndNoProgress:
+		case GoalEndNoProgress, GoalEndSecondEngineFailed:
 			g.LastRetry, g.EmptyRetries = nil, 0
 		}
 	}

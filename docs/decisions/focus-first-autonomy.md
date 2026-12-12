@@ -60,7 +60,7 @@ The console has one mode, focus. `/console` opens the focus board.
 
 - **Hidden, not removed**: vibe mode, the chat workbench, CASE and initiative screens, memory/sysprompt/pulse/reflection/ops/extension screens. Hidden screens keep their routes and keep working, and the features behind them keep running.
 - **The setting is the existing `console.expert_mode`**, shown as "Show all screens". **Its meaning changes**: today `false` means vibe mode only; it will mean focus only, and `true` stays everything. A workspace that used only vibe mode opens in focus after the upgrade and reaches its projects by turning the setting on. The desktop shell reads the same field and changes with it. `/v1/healthz` sends `console_default_mode` always, not only during setup. The skeleton config stops writing `default_mode: easy`.
-- **Stays visible**: the focus board and pipeline screens, the new-task screen, templates, a focus settings screen (engines, tiers, phones, remote access, autonomy defaults), and readiness.
+- **Stays visible**: the focus board and pipeline screens, the new-task screen, templates, focus chats (§10), a focus settings screen (engines, tiers, phones, remote access, autonomy defaults), and readiness.
 - **The phone app changes tabs.** Its Projects tab reads vibe projects only today, and a pipeline opens only from a link. The tab becomes a task list (pipelines, what waits on the person first); vibe projects stay readable from the desk where they were made.
 - No new mode switch is built: the vibe-only redirect is replaced by a focus-only one with the same allow-list rule.
 
@@ -129,12 +129,13 @@ A checker answers with a fixed last line, `VERDICT: PASS` or `VERDICT: FAIL: <sc
 - **No answer is not a pass.** A rate limit, an Aside model error or a timeout is `Incomplete`: retried twice, handed to another checker if there is one, then C6. Today it is skipped and counted as passed.
 - **It runs by default** for pipelines whose template touches a web UI (`touchesWebUI`) when a checker is installed. The old reasons for keeping e2e off (driving the developer's real desktop, accessibility trees blind to images, goal mode retrying an impossible goal) do not hold for an incognito Aside window on a local address with a retry cap.
 
-**5b. A pass leaves a script.** Started only after 5a's false-alarm count and run time are measured; not built if 5a is enough.
+**5b. A pass leaves a script.** Built (2026-12-06). Started only after 5a's false-alarm count and run time are measured; not built if 5a is enough.
 
 - Aside is a browser agent and cannot write into the repository. After a PASS the server sends **the implementing engine** one turn with the checker's recorded steps, asking for a Playwright test or agent-browser script.
 - The server adds the script to the pipeline's check list through a server-only append (tightening-only, like `RepoVerify`; there is no such API today), runs it, and only its exit code passes the stage. The next review round reads the script as part of the diff.
 - A goal that has a script runs the script alone afterwards.
 - Known gap: the server cannot prove the script checks what the checker saw. Who writes it is confirmed again when 5b starts.
+- As built: the engine also writes `.tars/e2e-scripts.json` (goal → script → command); the server accepts a script only if its file is new in the work tree, names the goal's start URL and its command exits 0 when run once, then adds it with `AppendCheckByServer`. The next task reads the file like `.tars/verify.json`, keeps only entries the server accepted before (a server-side ledger of goal, script, command and content hash in the repository's harness library folder, written when the accepting task finishes so a later fix to the script is what gets trusted), and runs those scripts instead of asking the checker. Every script turn is followed by one uncounted review round, which is told to have refused scripts removed. No Playwright and no agent-browser: the checker's PASS stands and a notice says the script was not left.
 
 Verify promotion (ADR §5.4) keeps deciding which recurring checks become permanent.
 
@@ -144,6 +145,7 @@ Splitting one task across agents costs context and money and often time. Pipelin
 
 - A **task queue** holds tasks the developer started. Up to N hold a running slot (default 2, setting 1 to 4), each in its own worktree and session.
 - A slot is held by a task whose turn or checks run. A task waiting on CI, held on a critical stop, or resting on a usage limit frees its slot. When it needs a turn again it goes ahead of new tasks.
+- **A focus chat takes no slot** (§10, C3). Its turns are short and a person waits on them; a chat never makes a task wait, and several can run beside the running tasks.
 - **Two tasks that touch the same files are not ordered in the first version.** A plan names no files. The later merge gets the existing conflict finding and merges the base. How often that happens is measured before the plan format grows a file list.
 
 ### 7. Templates that learn
@@ -171,11 +173,36 @@ Next milestone after the queue: a **daily summary** in three lines, morning and 
 | Area | Class |
 | --- | --- |
 | Focus pipeline, goal mode, checks, templates, bots on stages, second opinion, execution tier, harness and verify promotion | Core |
-| Task queue, critical list, reopen and step in, push guard and outgoing secret scan, CI log fetch, Codex CLI engine and engine switch, delegated end-to-end checks, template versions | Core (new) |
+| Task queue, critical list, reopen and step in, push guard and outgoing secret scan, CI log fetch, Codex CLI engine and engine switch, delegated end-to-end checks, template versions, focus chats | Core (new) |
 | `tars task`, `/tars` | Core: the side door |
 | Unattended approvals, desktop tray, phone app, Telegram | Core |
 | Settings, readiness, onboarding, `tars doctor` | Maintained |
 | Chat workbench, vibe mode, CASE, initiative, memory and system screens | **Hidden**. Code stays, tests stay, nothing new |
+
+### 10. Focus chats
+
+Added 2026-12-11 (plan: `docs/plans/focus-chat`, six steps). A developer often wants to ask and argue before there is a task: why does this warn twice, is the same bug elsewhere. The board gets a **Chats** group: each item is one plain visible chat session with no stages, gates, checks or goal mode. It works the same on the desk (`/console/focus/chat/<id>`) and the phone (the Tasks tab's Chats group, + New's task/chat switch).
+
+**Why not a template.** A template is a stage machine that moves on facts: the first stage is a plan with a gate, a stage ends on an approved plan, an exit code, a triage or a PR probe, and goal mode pushes turns into a stage that has nothing left to do. A conversation has no fact that says it is over. A "chat" stage kind would be exactly the new kind of transition §7 and the template rules forbid. So a chat is its own board item, and it meets the template world in one place only.
+
+**The only way to a task is a button a person presses.** **Make a task** sends one read-only draft turn in the same chat (resumed, so it is cheap) and opens the New task sheet filled with a goal and a short background; the person edits it and starts it. The draft is **writing, not judging**: no model ever decides that a chat has become a task, and nothing starts by itself. The task carries `from_chat`; its first turn gets the background once, as a `<from-chat>` block, never the whole transcript. The chat stays open with a card for each task it made.
+
+Decisions (C1–C12, all taken as recommended):
+
+| | Decision |
+| --- | --- |
+| C1 | A chat reads by default (session permission mode `plan`); turning edits on makes it Ask (`manual`). `auto` is never offered. |
+| C2 | A chat never isolates itself: it works in its folder, and only the usual write-lease rule moves it into a worktree. |
+| C3 | A chat takes no task-queue slot (§6). |
+| C4 | The task's goal comes from one draft turn in the same chat, edited by the person; with no usable draft, the person's last message is the goal. |
+| C5 | A task gets the goal and up to 2,000 characters of background, once, on its first turn. |
+| C6 | Making a task leaves the chat open; one chat can make several tasks, each shown as a card. |
+| C7 | A paired phone reaches every focus chat, whoever started it — like pipelines — but never deletes one. |
+| C8 | A phone answers a permission question with once / for this chat / deny; never always, never a plan-mode switch. |
+| C9 | A reply is shown only as an unread dot on the board and the phone's Tasks tab; no Telegram message. |
+| C10 | The ordinary session retention applies (archive after 7 idle days, delete 30 days after archiving); pinning keeps one. |
+| C11 | The older one-per-device "Phone · <device>" chat sessions are moved into focus chats once, at server start. |
+| C12 | A new chat picks its tier; during a chat only an engine of the same kind can take over, because a CLI engine cannot resume another kind's conversation. |
 
 ## Phases
 
@@ -230,7 +257,7 @@ The first four were open in the draft. The rest came up while reading the code.
 | D7 | Secret scan tool | gitleaks when installed, else the built-in patterns |
 | D8 | Spend limit per task | None by default, optional on the new-task screen. A subscription limit rests and resumes |
 | D9 | The "Show all screens" setting | The existing `console.expert_mode`, with its new meaning |
-| D10 | Tasks started from the phone | Goal mode allowed in registered folders |
+| D10 | Tasks started from the phone | Goal mode allowed in registered folders, with critical stops forced on. Built: the + New sheet's **Finish by itself** switch (`checkDeviceCreate`) |
 | D11 | Tasks touching the same files | Left to the conflict fix in the first version |
 | D12 | Who writes the script after a PASS | The implementing engine, from the checker's steps. Confirmed again when 5b starts |
 | D13 | Proposals for the built-in `dev` | The first one applied makes a copy that becomes the default |

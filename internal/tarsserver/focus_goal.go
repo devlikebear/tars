@@ -3,6 +3,7 @@ package tarsserver
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -157,6 +158,10 @@ func (d *focusDriver) goalStep(sessionID string) {
 	if step.Kind == focuspipeline.GoalGate && step.Gate == focuspipeline.GateBlocked {
 		step = focuspipeline.GoalCheckRetry(p, step, d.goalWorkTree(p), d.now())
 	}
+	if trigger := focuspipeline.EngineSwitchTrigger(p, step); trigger != "" && d.switchEngine(sessionID, p, trigger) {
+		return // the next tick retries on the second engine
+	}
+	step = focuspipeline.EngineSwitchStep(p, step)
 	log := d.logger.With().Str("session_id", sessionID).Str("step", step.Kind).Logger()
 	switch step.Kind {
 	case focuspipeline.GoalWait:
@@ -183,6 +188,10 @@ func (d *focusDriver) goalStep(sessionID string) {
 		}
 		return
 	case focuspipeline.GoalGate:
+		// What goes out with the PR or the merge is scanned first (C2).
+		if d.secretAtGate(sessionID, p, step) {
+			return
+		}
 		req := focusGateRequest{Action: step.Action, Note: step.Note, CardID: step.CardID, By: focuspipeline.AnswerGoal}
 		if _, _, _, err := focusApplyGate(d.ctx, d.sessions, d, d.logger, d.now, sessionID, step.Gate, req, serverauth.RoleAdmin); err != nil {
 			// A person decided it first, or the PR head moved under G4: the
@@ -270,6 +279,13 @@ func (d *focusDriver) goalWorkTree(p focuspipeline.Pipeline) string {
 // the auto permission mode (remembering what it had) and watches it. It
 // returns the pipeline as stored.
 func (d *focusDriver) goalStarted(sessionID string, p focuspipeline.Pipeline) focuspipeline.Pipeline {
+	return d.goalStartedBy(sessionID, p, "")
+}
+
+// goalStartedBy is goalStarted with who turned goal mode on, for the audit:
+// "phone" when a paired phone's create asked for it (D10), "" otherwise —
+// which writes exactly what goalStarted always wrote.
+func (d *focusDriver) goalStartedBy(sessionID string, p focuspipeline.Pipeline, by string) focuspipeline.Pipeline {
 	if d == nil || d.sessions == nil {
 		return p
 	}
@@ -284,7 +300,11 @@ func (d *focusDriver) goalStarted(sessionID string, p focuspipeline.Pipeline) fo
 			}
 		}
 	}
-	d.auditGoal(sessionID, "started", map[string]any{"max_pushes": p.GoalMode.MaxPushes})
+	details := map[string]any{"max_pushes": p.GoalMode.MaxPushes}
+	if by != "" {
+		details["by"] = by
+	}
+	d.auditGoal(sessionID, "started", details)
 	d.watchGoal(sessionID)
 	return p
 }
@@ -347,10 +367,25 @@ func (d *focusDriver) announceGoalEnd(sessionID string, p focuspipeline.Pipeline
 	default:
 		return // the developer's own stop needs no announcement
 	}
-	evt := newNotificationEvent(focusNotifyCategory, severity, title, p.Goal)
+	message := p.Goal
+	if reason == focuspipeline.GoalEndFinished {
+		message += goalDismissedNote(p)
+	}
+	evt := newNotificationEvent(focusNotifyCategory, severity, title, message)
 	evt.SessionID = sessionID
 	evt.OpenPath = "/console/focus/" + sessionID
 	d.notify(d.ctx, evt)
+}
+
+// goalDismissedNote is what a finish notification adds when goal mode
+// dismissed findings on the task: their count, so a person who reads only
+// the end still sees what was not fixed. Empty when there are none.
+func goalDismissedNote(p focuspipeline.Pipeline) string {
+	n := len(focuspipeline.GoalDismissedFindings(p))
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" · %d finding(s) dismissed by goal mode", n)
 }
 
 // auditGoal records a goal-mode event in the ops automation audit: goal

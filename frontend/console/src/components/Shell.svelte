@@ -14,9 +14,9 @@
     zenActive?: boolean
     // Focus mode hides the app sidebar (ADR §3); the header stays.
     hideNav?: boolean
-    // Expert mode off: the header leaves out everything that leads into
+    // Focus mode only: the header leaves out everything that leads into
     // the workbench (Header.svelte).
-    vibeOnly?: boolean
+    focusOnly?: boolean
     onNavigate: (path: string) => void
     onUnreadChange?: (count: number) => void
     onLogout?: () => void
@@ -40,7 +40,7 @@
     authRole = '',
     zenActive = false,
     hideNav = false,
-    vibeOnly = false,
+    focusOnly = false,
     onNavigate,
     onUnreadChange,
     onLogout,
@@ -81,7 +81,7 @@
   {/if}
   <div class="shell-main" class:no-nav={needsSetup || zenActive || hideNav}>
     {#if !zenActive}
-      <Header {serverHealth} {unreadCount} {onUnreadChange} {onNavigate} {navOpen} {authRole} {onLogout} {vibeOnly} onToggleNav={toggleNav} />
+      <Header {serverHealth} {unreadCount} {onUnreadChange} {onNavigate} {navOpen} {authRole} {onLogout} {focusOnly} onToggleNav={toggleNav} />
     {/if}
     {#if needsSetup}
       <div class="setup-only-banner" role="alert">
@@ -100,7 +100,7 @@
       </div>
     {/if}
     {#if appHandoff}
-      <AppHandoff link={appHandoff} onDismiss={onDismissAppHandoff} />
+      <AppHandoff link={appHandoff} project={/^\/console\/easy(\/|\?|$)/.test(currentPath)} onDismiss={onDismissAppHandoff} />
     {/if}
     <main class="shell-content" class:zen={zenActive}>
       {@render children()}

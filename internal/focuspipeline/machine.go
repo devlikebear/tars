@@ -160,6 +160,7 @@ func Apply(p Pipeline, ev Event, now time.Time) (Pipeline, Action, error) {
 	}
 	next, act = afterPREvent(p, next, ev, act, now.UTC())
 	next = recordBotFacts(next, ev, now)
+	next = recordGateSaid(next, ev, now)
 	next = recordHandoffChecks(p, next, ev)
 	return owe(stampFinished(next, now), act), act, nil
 }
@@ -216,6 +217,8 @@ func applyEvent(p Pipeline, ev Event, now time.Time) (Pipeline, Action, error) {
 		return applySecondOpinionEvent(p, ev, now.UTC())
 	case EventResume:
 		return applyResume(p, now.UTC())
+	case EventReopen:
+		return applyReopen(p, ev, now.UTC())
 	case EventStop:
 		if !p.Active() && p.OpenGate != GateBlocked {
 			return p, noAction, ErrNotActive
@@ -468,7 +471,7 @@ func supersedeOpenGate(p *Pipeline) {
 
 func applyGate(p Pipeline, ev Event, now time.Time) (Pipeline, Action, error) {
 	switch ev.Action {
-	case GateApprove, GateRequestChanges, GateStop, GateRetry, GateInstruct:
+	case GateApprove, GateRequestChanges, GateStop, GateRetry, GateInstruct, GateSkipCheck:
 	default:
 		return p, noAction, ErrInvalidAction
 	}
@@ -498,7 +501,7 @@ func applyGate(p Pipeline, ev Event, now time.Time) (Pipeline, Action, error) {
 		return applyBlockedGate(&p, ev, decide)
 	}
 	switch ev.Action {
-	case GateRetry, GateInstruct:
+	case GateRetry, GateInstruct, GateSkipCheck:
 		return p, noAction, fmt.Errorf("%w: %s is only for the blocked gate", ErrInvalidAction, ev.Action)
 	case GateStop:
 		p.setStatus(p.Current, StatusBlocked)
@@ -576,6 +579,15 @@ func (p Pipeline) fitPlan(plan Plan) Plan {
 	want := map[StageID]bool{StagePlan: true}
 	for _, id := range plan.Stages {
 		want[StageID(strings.TrimSpace(string(id)))] = true
+	}
+	if p.DelegatedE2E() && len(plan.E2E) > 0 {
+		// The delegated checks run in the review stage: a plan that lists
+		// them cannot leave it out.
+		for _, s := range p.Stages {
+			if s.KindOf() == StageReview {
+				want[s.ID] = true
+			}
+		}
 	}
 	all := len(plan.Stages) == 0
 	stages := make([]StageID, 0, len(p.Stages))

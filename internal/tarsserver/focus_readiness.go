@@ -23,6 +23,7 @@ func newFocusReadinessHandler(cfg config.Config) http.Handler {
 		ModelKind: func() string { return chatProviderKind(cfg) },
 		FindCLI:   findProviderCLI,
 		GH:        focusprobe.GHAuthState,
+		Codex:     func(ctx context.Context) llm.CodexCLIState { return llm.ProbeCodexCLI(ctx, nil) },
 		Tailscale: func(ctx context.Context) (remoteaccess.Status, error) {
 			ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 			defer cancel()
@@ -47,6 +48,8 @@ func findProviderCLI(kind string) error {
 		_, err = llm.FindClaudeCodeCLIPath()
 	case "antigravity-cli":
 		_, err = llm.FindAntigravityCLIPath()
+	case "codex-cli":
+		_, err = llm.FindCodexCLIPath()
 	}
 	return err
 }

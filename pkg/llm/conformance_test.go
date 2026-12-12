@@ -191,6 +191,7 @@ func TestEveryProviderKindDeclaresCapabilities(t *testing.T) {
 		"openai-codex",
 		"claude-code-cli",
 		"antigravity-cli",
+		"codex-cli",
 	}
 	for _, kind := range constructible {
 		if _, declared := CapabilitiesFor(kind); !declared {

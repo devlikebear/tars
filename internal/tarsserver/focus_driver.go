@@ -12,6 +12,7 @@ import (
 	"github.com/devlikebear/tars/internal/focuspipeline"
 	"github.com/devlikebear/tars/internal/focusprobe"
 	"github.com/devlikebear/tars/internal/ops"
+	"github.com/devlikebear/tars/internal/procscope"
 	"github.com/devlikebear/tars/internal/serverauth"
 	"github.com/devlikebear/tars/internal/session"
 	"github.com/devlikebear/tars/internal/usage"
@@ -60,11 +61,22 @@ type focusDriver struct {
 	verify   focusVerifier
 	// e2e runs one of the plan's end-to-end items through computer use
 	// (focus_e2e.go); nil only in a test that never calls bind.
-	e2e      focusE2ERunner
-	feeds    *chatTurnFeeds
-	activity *chatActivity
-	cancels  *chatCancelRegistry
-	qaTurn   focusQATurnRunner
+	e2e focusE2ERunner
+	// delegatedE2E runs the end-to-end goals of a pipeline whose checks go
+	// to a checker (focus_e2e_delegated.go); nil falls back to e2e.
+	delegatedE2E focusE2ERunner
+	// e2eCheckers names the checker a new pipeline's delegated checks go
+	// to first, "" when none is installed; nil offers none.
+	e2eCheckers func() string
+	feeds       *chatTurnFeeds
+	activity    *chatActivity
+	cancels     *chatCancelRegistry
+	qaTurn      focusQATurnRunner
+	// chatTurn sends a focus chat's first message for the person who
+	// typed it (focus_chat.go).
+	chatTurn focusChatTurnRunner
+	// chatDraft runs a focus chat's "Make a task" turn and returns its reply.
+	chatDraft focusChatDraftRunner
 	// secondOpinionTurn runs a second opinion review turn
 	// (focus_second_opinion.go); secondOpinionTiers checks its tier against
 	// the configuration. Without both, pipelines cannot opt in.
@@ -96,6 +108,17 @@ type focusDriver struct {
 	// criticalTelegram sends a critical stop's lines to Telegram
 	// (focus_critical.go); nil sends none.
 	criticalTelegram func(ctx context.Context, sessionID, text string) error
+	// irreversibleExtra are the person's own command patterns
+	// (focus.critical.extra_commands) and hookBin finds the binary git's
+	// hooks call back into (focus_irreversible.go); nil turns no hooks on.
+	irreversibleExtra []string
+	// engines picks the engine a pipeline switches to
+	// (focus_engine_switch.go); nil never switches.
+	engines *focusEngineSetup
+	hookBin func() (string, error)
+	// findGitleaks finds the gitleaks binary secret scans use
+	// (focus_secret.go); nil searches the usual places.
+	findGitleaks func() string
 	// goalTick is how often the goal watcher looks; audit records its
 	// decisions in the ops automation audit (nil records none).
 	goalTick       time.Duration
@@ -106,6 +129,12 @@ type focusDriver struct {
 	// why a merged pipeline's worktree must be kept ("" = safe to discard).
 	localBranch  func(ctx context.Context, dir string) string
 	discardCheck func(ctx context.Context, dir, head string) string
+	// treeState reads a session's working tree fingerprint for the
+	// verification pass cache (focus_verify_order.go); nil reads it with
+	// focusprobe.WorkTreeState in the session's folder.
+	treeState func(ctx context.Context, sessionID string) (string, error)
+	// verifyPasses are the verify commands that passed on an exact tree.
+	verifyPasses focusVerifyPasses
 
 	mu   sync.Mutex
 	runs map[string]*focusRun
@@ -119,12 +148,27 @@ type focusDriver struct {
 	// (focus_goal.go); goalWatching says their watcher runs.
 	goals        map[string]bool
 	goalWatching bool
+	// turnAllowed is the one-time allowance a guarded turn runs with, so
+	// its after-turn check does not stop on what the person allowed.
+	turnAllowed map[string]focuspipeline.AllowOnce
+	// turnArmed is the worktree a guarded turn armed TARS's git hooks in
+	// (focus_irreversible.go), so the turn's end disarms that one.
+	turnArmed map[string]string
+	// turnHeads are the heads of the remotes' default branches when a
+	// guarded turn started (remote → branch → commit, "" for none), so the
+	// turn's end can tell whether a push to one really moved it. Absent when
+	// they could not be read.
+	turnHeads map[string]map[string]map[string]string
 	// harnessBusy holds the sessions whose harness proposal runs now.
 	harnessBusy map[string]bool
 	// promotion runs verify promotions (focus_promotion.go); nil when
 	// this host cannot (no checkpoints or no OS sandbox).
 	promotion *focusPromotion
 	wg        sync.WaitGroup
+	// queue is the task queue (focus_queue.go) and maxRunning its cap
+	// (focus.max_running, 0 = the default).
+	queue      *focusQueue
+	maxRunning int
 	// closers run when the driver closes, after its runs: what the focus
 	// API started beside the pipelines (easy-mode previews).
 	closers []func()
@@ -167,6 +211,9 @@ type focusRun struct {
 	ctx       context.Context
 	cancel    context.CancelFunc
 	done      chan struct{}
+	// answered: a person's gate or card answer started the run, so its
+	// first step does not wait for a running slot (focuspipeline.SlotWaitSkip).
+	answered bool
 
 	mu        sync.Mutex
 	queue     []focuspipeline.Action
@@ -306,10 +353,20 @@ func (d *focusDriver) bind(deps chatHandlerDeps) {
 		}
 		// A pipeline with bots: the saved worker's own conversation, or no
 		// turn at all.
-		if ctx, err = focusTurnContext(ctx, deps.store, p); err != nil {
-			return err
+		var tier string
+		if p.EngineActive() {
+			// The second engine works on the stage it switched for, in its
+			// own conversation (focus_engine_switch.go).
+			if ctx, err = focusEngineTurnContext(ctx, deps.store, p); err != nil {
+				return err
+			}
+			tier = p.EngineSwitched.ToTier
+		} else {
+			if ctx, err = focusTurnContext(ctx, deps.store, p); err != nil {
+				return err
+			}
+			tier = d.execTierFor(p, d.logger.With().Str("session_id", sessionID).Logger())
 		}
-		tier := d.execTierFor(p, d.logger.With().Str("session_id", sessionID).Logger())
 		_, err = runServerChatTurnOnTier(withFocusTurnOwner(ctx, sessionID), deps, sessionID, message, tier)
 		return err
 	}
@@ -325,6 +382,8 @@ func (d *focusDriver) bind(deps chatHandlerDeps) {
 		_, err = runServerChatTurnAs(ctx, deps, qaSessionID, question, consoleContext, chatTurnOrigin{unattended: focusQASource, readOnly: true})
 		return err
 	}
+	d.chatTurn = focusChatTurnFor(deps)
+	d.chatDraft = focusChatDraftFor(deps)
 	d.secondOpinionTurn = func(ctx context.Context, sessionID, prompt string) (string, error) {
 		owner, _ := ctx.Value(focusTurnOwnerKey{}).(string)
 		ctx, err := focusSideTurnContext(ctx, deps.store, owner, session.PrivateSecondOpinion)
@@ -334,17 +393,7 @@ func (d *focusDriver) bind(deps chatHandlerDeps) {
 		resp, err := runServerChatTurnAs(ctx, deps, sessionID, prompt, "", chatTurnOrigin{unattended: focusSecondOpinionSource, readOnly: true})
 		return resp.Message.Content, err
 	}
-	d.verify = func(ctx context.Context, sessionID, command string) (focuspipeline.VerificationResult, error) {
-		results, _, err := runTaskVerificationCommands(ctx, deps.store, sessionID, "", []string{command}, focusVerifyTimeout, focusprobe.FailureExcerpt)
-		if err != nil || len(results) == 0 {
-			return focuspipeline.VerificationResult{Command: command}, err
-		}
-		r := results[0]
-		return focuspipeline.VerificationResult{
-			Command: command, ExitCode: r.ExitCode, TimedOut: r.TimedOut,
-			Passed: r.Status == "passed", Excerpt: r.Output,
-		}, nil
-	}
+	d.verify = focusVerifyCommand(deps.store)
 	// Pipelines a restart left waiting on PR facts poll again.
 	if n := d.resumePRPolls(); n > 0 {
 		d.logger.Info().Int("count", n).Msg("focus: resumed PR polls")
@@ -398,6 +447,17 @@ func (d *focusDriver) canRunTurns() bool {
 // one is going, else in a new run. role is the role of the person whose
 // action led here; the run's turns run as that role.
 func (d *focusDriver) start(sessionID string, act focuspipeline.Action, role string) {
+	d.startRun(sessionID, act, role, false)
+}
+
+// startAnswered is start for an action a gate or card answer led to; by is
+// where the answer came from. A new run started by a person's answer (not
+// goal mode's) lets its first step past the running-slot wait.
+func (d *focusDriver) startAnswered(sessionID string, act focuspipeline.Action, role, by string) {
+	d.startRun(sessionID, act, role, by == focuspipeline.AnswerDesk || by == focuspipeline.AnswerPhone)
+}
+
+func (d *focusDriver) startRun(sessionID string, act focuspipeline.Action, role string, answered bool) {
 	d.watchPR(sessionID)
 	if d == nil || act.Kind == focuspipeline.ActionNone || strings.TrimSpace(sessionID) == "" || d.runTurn == nil {
 		return
@@ -414,7 +474,7 @@ func (d *focusDriver) start(sessionID string, act focuspipeline.Action, role str
 		return
 	}
 	ctx, cancel := context.WithCancel(d.ctx)
-	run := &focusRun{sessionID: sessionID, role: role, cancel: cancel, done: make(chan struct{}), queue: []focuspipeline.Action{act}}
+	run := &focusRun{sessionID: sessionID, role: role, cancel: cancel, done: make(chan struct{}), answered: answered, queue: []focuspipeline.Action{act}}
 	run.ctx = context.WithValue(serverauth.WithRoleContext(ctx, role), focusRunKey{}, run)
 	d.runs[sessionID] = run
 	d.wg.Add(1)
@@ -432,7 +492,12 @@ func (d *focusDriver) start(sessionID string, act focuspipeline.Action, role str
 func (d *focusDriver) afterTurn(ctx context.Context, sessionID string, act focuspipeline.Action, role string) {
 	d.watchPR(sessionID)
 	d.probeEarlyPR(sessionID)
-	if d == nil || act.Kind == focuspipeline.ActionNone {
+	if d == nil {
+		return
+	}
+	if act.Kind == focuspipeline.ActionNone {
+		// Nothing owed: the developer's waiting notes go as their own turn.
+		d.flushNotes(sessionID, role)
 		return
 	}
 	if run := focusRunFrom(ctx); run != nil && run.sessionID == sessionID {
@@ -482,13 +547,32 @@ func (d *focusDriver) loop(run *focusRun, after <-chan struct{}) {
 			return
 		}
 	}
+	defer d.queue.give(run.sessionID)
 	log := d.logger.With().Str("session_id", run.sessionID).Logger()
 	busy := 0
+	holding, first := false, true
 	for {
 		act, ok := run.pop()
 		if !ok {
-			return
+			// Notes the developer sent while the run worked go out as a
+			// turn of their own once nothing else is owed.
+			if !d.notesWaiting(run.sessionID) {
+				return
+			}
+			if allowed, err := d.stepAllowed(run.sessionID, focuspipeline.Action{Kind: focuspipeline.ActionSendTurn}); err != nil || !allowed {
+				return
+			}
+			act = focuspipeline.Action{Kind: focuspipeline.ActionSendTurn}
 		}
+		if !holding {
+			// A task the queue started waits here for a running slot,
+			// unless its step is a short finishing one.
+			var proceed bool
+			if proceed, holding = d.slotFor(run, first && run.answered, log); !proceed {
+				return
+			}
+		}
+		first = false
 		if !d.waitIdle(run) {
 			return
 		}
@@ -511,6 +595,12 @@ func (d *focusDriver) loop(run *focusRun, after <-chan struct{}) {
 		}
 		switch act.Kind {
 		case focuspipeline.ActionSendTurn:
+			if len(act.Answers) == 0 {
+				act.Prompt = d.withQueuedNotes(run.sessionID, act.Prompt)
+			}
+			if strings.TrimSpace(act.Prompt) == "" {
+				continue
+			}
 			err := d.runTurn(withFocusQuestionGate(run.ctx, act.QuestionGate), run.sessionID, act.Prompt)
 			if errors.Is(err, errChatTurnBusy) && busy < focusBusyRetries {
 				busy++
@@ -570,6 +660,11 @@ func (d *focusDriver) stepAllowed(sessionID string, act focuspipeline.Action) (b
 		return focuspipeline.AnswersMayRun(p), nil
 	}
 	if !p.Active() || p.OpenGate != focuspipeline.GateNone {
+		return false, nil
+	}
+	// Held at an irreversible action, nothing goes on until a person
+	// answers; whatever was owed comes back through the interrupted gate.
+	if c := focusHeldCritical(p); c != nil && c.Kind == focuspipeline.CriticalIrreversible {
 		return false, nil
 	}
 	switch act.Kind {
@@ -697,7 +792,15 @@ func (d *focusDriver) runVerification(run *focusRun, log zerolog.Logger) (focusp
 	if err != nil || !found || !p.AwaitingVerification {
 		return none, true
 	}
-	verifyCmds, e2eGoals := focusVerifyCommands(p)
+	// After a script turn the server first decides which scripts count
+	// (focus_e2e_script.go); an accepted one stands for its goal in this
+	// very verification.
+	scriptAdds, scriptRefused := d.checkScripts(run.ctx, p, log)
+	planned := p
+	for _, s := range scriptAdds {
+		planned = focuspipeline.AppendCheckByServer(planned, 0, s.Goal, s.Command, s.Script, d.now())
+	}
+	verifyCmds, e2eGoals := focusVerifyCommands(planned)
 	setup, teardown := focusE2ESetup(p, e2eGoals)
 	total := len(verifyCmds) + len(setup) + len(e2eGoals)
 
@@ -708,38 +811,99 @@ func (d *focusDriver) runVerification(run *focusRun, log zerolog.Logger) (focusp
 	stream.feed = feed
 	stream.status("stream_open", "stream connected", "", "", "", "")
 
-	v := focuspipeline.Verification{Passed: true, Results: make([]focuspipeline.VerificationResult, 0, total)}
+	// Everything this run's commands start — an e2e_setup server, a test
+	// runner's browsers — belongs to one scope that is stopped when the run
+	// ends, after the teardown below: the setup's server must live through
+	// the goals, and nothing may outlive the run to hold its ports.
+	scope := procscope.New("focus-verify")
+	defer scope.Close(context.WithoutCancel(run.ctx), procscope.DefaultGrace)
+	verifyCtx := withVerifyScope(run.ctx, scope)
+
 	i := 0
-	// runOne reports false on a cancelled run (verification stops there);
+	// step reports false on a cancelled run (verification stops there);
 	// true otherwise, whichever way the step itself came out.
-	runOne := func(command string, call func() (focuspipeline.VerificationResult, error)) bool {
+	step := func(command string, call func() (focuspipeline.VerificationResult, error)) (focuspipeline.VerificationResult, bool) {
 		i++
 		stream.focusProgress("verifying", command, i, total, nil)
 		started := time.Now()
 		result, err := call()
 		if run.ctx.Err() != nil {
 			stream.cancelled()
-			return false
+			return result, false
 		}
 		if err != nil {
 			// A command that could not run at all is a failed fact, not a
 			// reason to guess: the loop sees the error as its output.
 			result = focuspipeline.VerificationResult{Command: command, ExitCode: -1, Excerpt: err.Error()}
 		}
+		logE2EResult(log, result, time.Since(started))
+		stream.focusProgress("verified", command, i, total, &result)
+		return result, true
+	}
+
+	// A re-verification (the last one failed) runs last time's failures
+	// first and stops when one fails again; a first verification runs every
+	// command. Either reuses a pass on exactly this working tree, which the
+	// driver keeps only after a failed verification — so a blocked gate's
+	// retry (which clears the last failure) skips what passed on a tree
+	// nothing changed (focuspipeline/verify_order.go).
+	last := p.ReverifyResults()
+	tree := d.workTreeState(run.ctx, run.sessionID)
+	unchanged := d.verifyPasses.on(run.sessionID, tree)
+	schedule := focuspipeline.ScheduleVerify(verifyCmds, last, unchanged)
+	for idx, command := range verifyCmds {
+		if reason := schedule.Reused[idx]; reason != "" {
+			i++
+			stream.focusProgress("reused", command, i, total, &focuspipeline.VerificationResult{Command: command, Passed: true, Reused: reason})
+		}
+	}
+	ran := make(map[int]focuspipeline.VerificationResult, len(schedule.Order))
+	anyFailed := false
+	for k, idx := range schedule.Order {
+		command := verifyCmds[idx]
+		result, ok := step(command, func() (focuspipeline.VerificationResult, error) {
+			return d.verify(verifyCtx, run.sessionID, command)
+		})
+		if !ok {
+			return none, true
+		}
+		ran[idx] = result
+		anyFailed = anyFailed || !result.Passed
+		if schedule.StopAfter(k+1, anyFailed) {
+			break
+		}
+	}
+	v := focuspipeline.AssembleVerification(verifyCmds, ran, schedule.Reused)
+	v.ScriptAdds, v.ScriptRefused = scriptAdds, scriptRefused
+	for _, r := range v.Results {
+		if r.NotRun {
+			i++
+			stream.focusProgress("not_run", r.Command, i, total, &r)
+		}
+	}
+	// The passes are kept for the next re-verification only when nothing
+	// changed the tree while the commands ran (read before the end-to-end
+	// setup, which builds and launches the app); a passing verification
+	// ends the round, and the next one runs everything.
+	commandsOnly := v
+	treeKept := tree != "" && d.workTreeState(run.ctx, run.sessionID) == tree
+	defer func() {
+		if v.Passed || !treeKept {
+			d.verifyPasses.forget(run.sessionID)
+			return
+		}
+		d.verifyPasses.record(run.sessionID, tree, commandsOnly)
+	}()
+	runOne := func(command string, call func() (focuspipeline.VerificationResult, error)) bool {
+		result, ok := step(command, call)
+		if !ok {
+			return false
+		}
 		if !result.Passed {
 			v.Passed = false
 		}
 		v.Results = append(v.Results, result)
-		logE2EResult(log, result, time.Since(started))
-		stream.focusProgress("verified", command, i, total, &result)
 		return true
-	}
-	for _, command := range verifyCmds {
-		if !runOne(command, func() (focuspipeline.VerificationResult, error) {
-			return d.verify(run.ctx, run.sessionID, command)
-		}) {
-			return none, true
-		}
 	}
 	// The end-to-end goals check this folder's build, not whatever copy of
 	// the app happens to be on screen: the plan's setup commands build and
@@ -747,11 +911,11 @@ func (d *focusDriver) runVerification(run *focusRun, log zerolog.Logger) (focusp
 	// verify or setup command — it would only report on a stale screen.
 	if v.Passed && len(e2eGoals) > 0 {
 		if len(teardown) > 0 {
-			defer d.e2eTeardown(run.sessionID, teardown, log)
+			defer d.e2eTeardown(run.sessionID, teardown, scope, log)
 		}
 		for _, command := range setup {
 			if !runOne(command, func() (focuspipeline.VerificationResult, error) {
-				return d.verify(run.ctx, run.sessionID, command)
+				return d.verify(verifyCtx, run.sessionID, command)
 			}) {
 				return none, true
 			}
@@ -763,8 +927,12 @@ func (d *focusDriver) runVerification(run *focusRun, log zerolog.Logger) (focusp
 			if !v.Passed {
 				break
 			}
+			runner := d.e2e
+			if p.DelegatedE2E() && d.delegatedE2E != nil {
+				runner = d.delegatedE2E
+			}
 			if !runOne(goal, func() (focuspipeline.VerificationResult, error) {
-				return d.e2e(run.ctx, run.sessionID, goal)
+				return runner(run.ctx, run.sessionID, goal)
 			}) {
 				return none, true
 			}
@@ -824,8 +992,14 @@ func focusVerifyCommands(p focuspipeline.Pipeline) (verify, e2e []string) {
 		return nil, nil
 	}
 	verify = cleanedCommands(p.Plan.Verify)
-	if p.E2E && p.CurrentKind() == focuspipeline.StageReview {
-		e2e = cleanedCommands(p.Plan.E2E)
+	if p.E2E && p.CurrentKind() == focuspipeline.StageReview && !p.E2ESkippedHere() {
+		// A goal a script stands for runs as that script (a verify
+		// command by now): the checker is asked only about new goals.
+		for _, goal := range cleanedCommands(p.Plan.E2E) {
+			if _, covered := p.ScriptFor(goal); !covered {
+				e2e = append(e2e, goal)
+			}
+		}
 	}
 	return verify, e2e
 }
@@ -846,9 +1020,9 @@ const focusE2ETeardownTimeout = 2 * time.Minute
 // goals, whatever their result and also when the run was cancelled — what
 // the setup launched must not outlive the check. A failing teardown is
 // logged, never a verification fact.
-func (d *focusDriver) e2eTeardown(sessionID string, commands []string, log zerolog.Logger) {
+func (d *focusDriver) e2eTeardown(sessionID string, commands []string, scope *procscope.Scope, log zerolog.Logger) {
 	for _, command := range commands {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(d.ctx), focusE2ETeardownTimeout)
+		ctx, cancel := context.WithTimeout(withVerifyScope(context.WithoutCancel(d.ctx), scope), focusE2ETeardownTimeout)
 		result, err := d.verify(ctx, sessionID, command)
 		cancel()
 		if err != nil || !result.Passed {
@@ -865,4 +1039,22 @@ func cleanedCommands(list []string) []string {
 		}
 	}
 	return out
+}
+
+// focusVerifyCommand runs one verify command in the session's folder as the
+// pipeline's verification does. What it starts is stopped when it returns,
+// or added to the verification run's scope (withVerifyScope) when there is
+// one.
+func focusVerifyCommand(store *session.Store) func(ctx context.Context, sessionID, command string) (focuspipeline.VerificationResult, error) {
+	return func(ctx context.Context, sessionID, command string) (focuspipeline.VerificationResult, error) {
+		results, _, err := runTaskVerificationCommands(ctx, store, sessionID, "", []string{command}, focusVerifyTimeout, focusprobe.FailureExcerpt)
+		if err != nil || len(results) == 0 {
+			return focuspipeline.VerificationResult{Command: command}, err
+		}
+		r := results[0]
+		return focuspipeline.VerificationResult{
+			Command: command, ExitCode: r.ExitCode, TimedOut: r.TimedOut,
+			Passed: r.Status == "passed", Excerpt: r.Output,
+		}, nil
+	}
 }

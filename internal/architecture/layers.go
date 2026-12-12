@@ -35,6 +35,9 @@ var CorePackages = []string{
 	"aside",
 	"atomicwrite",
 	"auth",
+	// bashedithook decides whether a claude-code-cli Bash call edits a file
+	// the shell way; `tars claude-hook bash` runs it as a PreToolUse hook.
+	"bashedithook",
 	"config",
 	"execsandbox",
 	"exepath",
@@ -69,6 +72,9 @@ var AppPackages = []string{
 	"easyproject",
 	"embodiment",
 	"extensions",
+	// focuschat keeps the record of focus chats: board items with no stages,
+	// one plain chat session each.
+	"focuschat",
 	"focuspipeline",
 	"focusprobe",
 	"goal",
@@ -119,6 +125,9 @@ var SharedPackages = []string{
 	// keepawake holds the OS's stay-awake assertion (macOS caffeinate);
 	// standard library only.
 	"keepawake",
+	// procscope marks the processes a turn or verification run starts and
+	// stops what they leave running; standard library only.
+	"procscope",
 	"scheduleexpr",
 	"shellexec",
 	"sysprompt",

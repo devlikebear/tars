@@ -179,6 +179,9 @@ func TestFocusEndpointTable(t *testing.T) {
 		{http.MethodPost, "/v1/focus/pipelines/s1/qa"},
 		{http.MethodPost, "/v1/focus/pipelines/s1/goal"},
 		{http.MethodPost, "/v1/focus/pipelines/s1/plan?x=1"},
+		{http.MethodPost, "/v1/focus/pipelines/s1/critical"},
+		{http.MethodPost, "/v1/focus/pipelines/s1/instruct"},
+		{http.MethodPost, "/v1/focus/pipelines/s1/cards/c1/reopen"},
 		{http.MethodGet, "/v1/focus/templates"},
 		{http.MethodGet, "/v1/focus/readiness"},
 		{http.MethodPost, "/v1/remote/chat/session"},
@@ -303,5 +306,43 @@ func TestFocusEndpointTableVibeRoutes(t *testing.T) {
 		if EndpointAllowsRole(tc.method, tc.path, RoleFocus) {
 			t.Errorf("focus must not reach %s %s", tc.method, tc.path)
 		}
+	}
+}
+
+func TestFocusEndpointTableChatRoutes(t *testing.T) {
+	allowed := []struct{ method, path string }{
+		{http.MethodGet, "/v1/focus/chats"},
+		{http.MethodGet, "/v1/focus/chats?archived=1"},
+		{http.MethodPost, "/v1/focus/chats"},
+		{http.MethodGet, "/v1/focus/chats/c1"},
+		{http.MethodPatch, "/v1/focus/chats/c1"},
+		{http.MethodPost, "/v1/focus/chats/c1/seen"},
+		{http.MethodGet, "/v1/focus/chats/c1/history"},
+		{http.MethodPost, "/v1/focus/chats/c1/draft-task"},
+	}
+	for _, tc := range allowed {
+		if !EndpointAllowsRole(tc.method, tc.path, RoleFocus) {
+			t.Errorf("focus must reach %s %s", tc.method, tc.path)
+		}
+		if !EndpointAllowsRole(tc.method, tc.path, RoleUser) {
+			t.Errorf("user must reach %s %s", tc.method, tc.path)
+		}
+	}
+	denied := []struct{ method, path string }{
+		{http.MethodDelete, "/v1/focus/chats/c1"},
+		{http.MethodPut, "/v1/focus/chats/c1"},
+		{http.MethodPatch, "/v1/focus/chats"},
+		{http.MethodGet, "/v1/focus/chats/c1/seen"},
+		{http.MethodGet, "/v1/focus/chats/c1/draft-task"},
+		{http.MethodPost, "/v1/focus/chats/c1/other"},
+		{http.MethodPost, "/v1/focus/chats/c1/history"},
+	}
+	for _, tc := range denied {
+		if EndpointAllowsRole(tc.method, tc.path, RoleFocus) {
+			t.Errorf("focus must not reach %s %s", tc.method, tc.path)
+		}
+	}
+	if !EndpointAllowsRole(http.MethodDelete, "/v1/focus/chats/c1", RoleUser) {
+		t.Error("the desk's user deletes a chat")
 	}
 }

@@ -14,12 +14,16 @@
   import { FocusStore, type FocusStoreApi } from '../../lib/stores/focusStore.svelte'
   import { focusViewedSession } from '../../lib/stores/focusViewedSession.svelte'
   import type { PipelineChanges } from '../../lib/mobile/desktopEvents'
-  import type { FocusCard, FocusGateAction, FocusPlan, FocusPRDraft, FocusStageId } from '../../lib/types'
+  import type { FocusCard, FocusGateAction, FocusInstructWhen, FocusPlan, FocusPRDraft, FocusStageId } from '../../lib/types'
   import FocusAddFinding from './FocusAddFinding.svelte'
   import FocusCritical from './FocusCritical.svelte'
   import FocusDeck from './FocusDeck.svelte'
+  import FocusDecided from './FocusDecided.svelte'
+  import FocusGoalDismissed from './FocusGoalDismissed.svelte'
   import FocusGraph from './FocusGraph.svelte'
   import FocusStepper from './FocusStepper.svelte'
+  import { consoleMode } from '../../lib/stores/consoleMode.svelte'
+  import { focusChatsAPI } from '../../lib/api/focusChats'
 
   interface Props {
     sessionId: string
@@ -34,9 +38,12 @@
     // A change reads at once; while the stream is open the timer reads
     // only every pollLiveEvery-th tick.
     changes?: PipelineChanges
+    // Reads the focus chat a task was made from, on the desk that holds it
+    // (the phone passes its desk's call); without it the desk's own.
+    readChat?: (id: string) => Promise<unknown>
   }
 
-  let { sessionId, onNavigate, remoteApi, remote = false, changes }: Props = $props()
+  let { sessionId, onNavigate, remoteApi, remote = false, changes, readChat }: Props = $props()
 
   // One API for the screen's life: the mobile app remounts the screen
   // ({#key}) to open another pipeline or desktop.
@@ -60,6 +67,8 @@
     cleanup: api.focusCleanup,
     goal: api.setFocusGoal,
     critical: api.focusCritical,
+    instruct: api.focusInstruct,
+    reopen: api.focusReopen,
     ask: api.askFocusQuestion,
     activity: api.getChatActivity,
   }, typeof localStorage === 'undefined' ? null : localStorage)
@@ -106,6 +115,22 @@
   let showGraph = $state(false)
 
   let pipeline = $derived(store.pipeline)
+  // W6: a task made from a focus chat links back to it — on this desk only;
+  // a chat deleted since reads grey, without a link.
+  let fromChat = $derived(pipeline?.from_chat ?? '')
+  let fromChatState = $state<'unknown' | 'link' | 'deleted'>('unknown')
+  $effect(() => {
+    const id = fromChat
+    fromChatState = 'unknown'
+    // The phone reads the chat on its own desk (readChat); the desk here.
+    const read = readChat ?? (remote ? null : (chat: string) => focusChatsAPI(null).get(chat))
+    if (!id || !read) return
+    let live = true
+    read(id)
+      .then(() => { if (live) fromChatState = 'link' })
+      .catch((err) => { if (live && err instanceof api.APIRequestError && err.status === 404) fromChatState = 'deleted' })
+    return () => { live = false }
+  })
   let phase = $derived(pipeline ? pipelinePhase(pipeline) : 'active')
   let steps = $derived(pipeline ? stepperItems(pipeline, $t.focus.stages, $t.focus.templates, $t.focus.bots) : [])
   // A pipeline with bots: who works now, who a message goes to, and the
@@ -174,9 +199,20 @@
     })
   }
 
-  async function sendInstruction() {
+  // While a turn runs, a note goes to the pipeline (POST …/instruct) instead
+  // of the chat queue: after this turn, or now by stopping the turn. Goal
+  // mode stays on either way.
+  const midTurn = $derived(store.running && store.canInstruct)
+  const queuedNotes = $derived(store.pipeline?.queued_notes ?? [])
+
+  async function sendInstruction(when: FocusInstructWhen = 'after_turn') {
     const text = instruction.trim()
-    if (!text || store.running) return
+    if (!text) return
+    if (store.running) {
+      if (!store.canInstruct) return
+      if (await store.instruct(text, when)) instruction = ''
+      return
+    }
     instruction = ''
     await store.send(text)
   }
@@ -243,6 +279,13 @@
     <button type="button" class="btn btn-ghost btn-sm" onclick={() => onNavigate('/console/focus')}>← {$t.focus.screen.back}</button>
     <div class="focus-title">
       <h2 data-content>{store.session?.title || pipeline?.goal || sessionId}</h2>
+      {#if fromChat}
+        {#if fromChatState === 'link'}
+          <button type="button" class="badge badge-accent from-chat" onclick={() => onNavigate(`/console/focus/chat/${encodeURIComponent(fromChat)}`)} data-testid="focus-from-chat">{$t.focusChat.task.startedFromChat}</button>
+        {:else if fromChatState === 'deleted'}
+          <span class="badge badge-default from-chat deleted" data-testid="focus-from-chat-deleted">{$t.focusChat.task.chatDeleted}</span>
+        {/if}
+      {/if}
       {#if cwd || worktree}
         <span class="where">
           <!-- One line; a long path loses its start (rtl ellipsis), the full
@@ -256,7 +299,7 @@
       {/if}
     </div>
     <div class="focus-header-actions">
-      {#if !remote}
+      {#if !remote && consoleMode.expert}
         <button
           type="button"
           class="btn btn-secondary btn-sm"
@@ -326,7 +369,7 @@
       <FocusCritical
         {critical}
         busy={store.busy}
-        onAnswer={remote ? undefined : (action, note) => void store.answerCritical(action, note)}
+        onAnswer={remote && !remoteApi?.critical ? undefined : (action, note) => void store.answerCritical(action, note)}
       />
     {:else if resumeAt}
       <p class="banner" data-testid="focus-limit-wait">{$t.focus.critical.limitWait(resumeAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</p>
@@ -409,9 +452,26 @@
       qaError={store.qaError}
       onAsk={(id, question) => store.ask(id, question)}
       onPromote={promote}
+      onReopen={store.canReopen ? (card, note) => void store.reopen(card.id, note) : undefined}
+      onNote={store.canInstruct ? (card, note) => void store.noteOnCard(card.id, note) : undefined}
       triage={triageProgress(pipeline)}
       {pipeline}
     />
+
+    {#if pipeline}
+      <FocusGoalDismissed
+        {pipeline}
+        busy={store.busy}
+        onReopen={store.canReopen ? (card) => void store.reopen(card.id) : undefined}
+      />
+      <FocusDecided
+        {pipeline}
+        busy={store.busy}
+        compact={remote}
+        onReopen={store.canReopen ? (card, note) => void store.reopen(card.id, note) : undefined}
+        onNote={store.canInstruct ? (card, note) => void store.noteOnCard(card.id, note) : undefined}
+      />
+    {/if}
 
     {#if addFindingTo}
       <FocusAddFinding kind={addFindingTo} busy={store.busy} onAdd={(finding) => store.addFinding(finding)} />
@@ -430,11 +490,28 @@
           bind:value={instruction}
           placeholder={$t.focus.screen.instructionPlaceholder}
           onkeydown={onInstructionKeydown}
-          disabled={store.running}
+          disabled={store.running && !midTurn}
           data-testid="focus-instruction"
         ></textarea>
-        <button type="submit" class="btn btn-secondary" disabled={store.running || !instruction.trim()}>{$t.focus.screen.send}</button>
+        {#if midTurn}
+          <div class="instruction-actions">
+            <button type="submit" class="btn btn-secondary" disabled={store.busy || !instruction.trim()} title={$t.focus.screen.sendAfterTurnTitle} data-testid="focus-instruct-after">{$t.focus.screen.sendAfterTurn}</button>
+            <button type="button" class="btn btn-ghost" disabled={store.busy || !instruction.trim()} title={$t.focus.screen.stopAndSendTitle} onclick={() => void sendInstruction('now')} data-testid="focus-instruct-now">{$t.focus.screen.stopAndSend}</button>
+          </div>
+        {:else}
+          <button type="submit" class="btn btn-secondary" disabled={store.running || !instruction.trim()}>{$t.focus.screen.send}</button>
+        {/if}
       </div>
+      {#if queuedNotes.length > 0}
+        <div class="queued-notes" data-testid="focus-queued-notes">
+          <p class="label">{$t.focus.screen.queuedNotes(queuedNotes.length)}</p>
+          <ul>
+            {#each queuedNotes as note (note.at + note.note)}
+              <li>{note.note}{#if note.cut}<span class="cut">{$t.focus.screen.queuedCut}</span>{/if}</li>
+            {/each}
+          </ul>
+        </div>
+      {/if}
     </form>
   {/if}
 </div>
@@ -481,6 +558,19 @@
     gap: 2px;
   }
 
+  .from-chat {
+    align-self: flex-start;
+    border: none;
+    cursor: pointer;
+    font: inherit;
+    font-size: var(--text-xs);
+  }
+
+  .from-chat.deleted {
+    cursor: default;
+    opacity: 0.7;
+  }
+
   .focus-title h2 {
     margin: 0;
     font-size: var(--text-lg);
@@ -514,9 +604,13 @@
     color: var(--text-tertiary);
   }
 
+  /* Shrinks to the screen's width so its buttons wrap at phone width
+     instead of running past the right edge. */
   .focus-header-actions {
     display: flex;
-    flex: 0 0 auto;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
@@ -687,6 +781,25 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
+  }
+
+  .instruction-actions {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .queued-notes ul {
+    margin: var(--space-1) 0 0;
+    padding-left: var(--space-4);
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+  }
+
+  .queued-notes .cut {
+    margin-left: var(--space-2);
+    color: var(--text-tertiary);
+    font-size: 0.75rem;
   }
 
   .instruction-row {

@@ -103,6 +103,9 @@ func Schema() []FieldMeta {
 		f("pulse_timezone", "Automation", "string", "Pulse Timezone", "Timezone for pulse active hours"),
 		fsel("pulse_min_severity", "Automation", "Pulse Min Severity", "Minimum severity for notifications", []string{"info", "warn", "error", "critical"}),
 		fsel("pulse_decider", "Automation", "Pulse Decider", "How a tick with signals is classified: rules (no model) or llm", []string{"rules", "llm"}),
+		f("focus_max_running", "Automation", "int", "Focus Tasks At Once", "How many queued focus tasks run at once, 1 to 4 (empty: 2)"),
+		f("focus_second_engine", "Automation", "string", "Focus Second Engine", "Tier a focus task switches to once after repeated failures on one step (empty: Codex when installed, else a fresh conversation; off: never)"),
+		f("focus_critical_extra_commands_json", "Automation", "string_list", "Focus Irreversible Commands", "Extra command patterns a focus pipeline in goal mode stops to ask about"),
 		f("pulse_allowed_autofixes_json", "Automation", "string_list", "Pulse Autofix Allowlist", "Autofixes the decider may invoke"),
 		f("pulse_notify_telegram", "Automation", "bool", "Pulse Notify Telegram", "Forward pulse notifications to telegram"),
 		f("pulse_notify_session_events", "Automation", "bool", "Pulse Notify Session Events", "Forward pulse notifications to the session event stream"),
@@ -217,7 +220,7 @@ func Schema() []FieldMeta {
 
 		// ── Console ──────────────────────────────
 		fsel("console_default_mode", "Console", "Default Mode", "Console mode /console opens in: easy (say what to make), focus (development pipeline) or advanced (workbench); empty means advanced", []string{ConsoleModeAdvanced, ConsoleModeFocus, ConsoleModeEasy}),
-		f("console_expert_mode", "Console", "bool", "Expert Mode", "Make the workbench and focus mode reachable; off, the console shows vibe mode only"),
+		f("console_expert_mode", "Console", "bool", "Show all screens", "Make the workbench, vibe mode and the system screens reachable; off, the console shows focus mode only"),
 
 		// ── Companion ────────────────────────────
 		f("companion_enabled", "Companion", "bool", "Enabled", "Show the floating TARS companion in the Console"),
@@ -397,6 +400,12 @@ func extractValue(yamlKey string, cfg Config) any {
 		return cfg.PulseMinSeverity
 	case "pulse_decider":
 		return cfg.PulseDecider
+	case "focus_max_running":
+		return cfg.FocusMaxRunning
+	case "focus_second_engine":
+		return cfg.FocusSecondEngine
+	case "focus_critical_extra_commands_json":
+		return cfg.FocusCriticalExtraCommands
 	case "pulse_allowed_autofixes_json":
 		return cfg.PulseAllowedAutofixes
 	case "pulse_notify_telegram":

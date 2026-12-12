@@ -64,6 +64,15 @@ export class IdeaStore {
     await this.#save(withoutIdea(this.ideas, id))
   }
 
+  // markSent records that a saved idea went to a desktop as a focus task
+  // (the + New tab sends it itself, through the task API).
+  async markSent(ideaID: string, desktop: PairedDesktop, sessionID: string, text: string): Promise<void> {
+    const idea = this.ideas.find((i) => i.id === ideaID)
+    if (!idea || idea.sent) return
+    const sent: SentIdea = { desktopID: desktop.id, desktopName: desktop.name, sessionID, at: this.#now().toISOString() }
+    await this.#save(withIdea(this.ideas, { ...idea, text: text.trim() || idea.text, sent }))
+  }
+
   // send hands a saved idea to desktop's team as a new project, and
   // remembers where it went.
   async send(desktop: PairedDesktop, ideaID: string): Promise<SentIdea | null> {

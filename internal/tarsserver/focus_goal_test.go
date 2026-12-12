@@ -448,6 +448,17 @@ func TestFocusTemplatesAPI(t *testing.T) {
 	if !p.GoalActive() || p.GoalMode.MaxPushes != 4 {
 		t.Fatalf("goal mode of the created pipeline = %+v", p.GoalMode)
 	}
+	// A file never saved through TARS is recorded as found, version 1.
+	if ref := p.TemplateVersion; ref == nil || ref.ID != "blog" || ref.Version != 1 || ref.Builtin || len(ref.Hash) != 64 {
+		t.Fatalf("template version = %+v", p.TemplateVersion)
+	}
+	var versioned struct {
+		Versions map[string]int `json:"versions"`
+	}
+	decodeInto(t, focusRequest(t, h, http.MethodGet, "/v1/focus/templates", "", false), &versioned)
+	if versioned.Versions["blog"] != 1 {
+		t.Fatalf("listed versions = %+v", versioned.Versions)
+	}
 	var list []focusListItem
 	decodeInto(t, focusRequest(t, h, http.MethodGet, "/v1/focus/pipelines", "", false), &list)
 	if len(list) != 1 || list[0].Template != "blog" || !list[0].GoalMode || list[0].CurrentLabel != "" {

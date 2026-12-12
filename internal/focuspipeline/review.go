@@ -63,6 +63,15 @@ type ReviewState struct {
 	// already, and triage or verification follows the second opinion's
 	// result (EventSecondOpinion).
 	SecondOpinionOwed bool `json:"second_opinion_owed,omitempty"`
+	// ScriptChecks are the passed delegated goals that owe a script, set
+	// by the verification that passed (e2e_script.go). ScriptTurn is set
+	// while the script turn is owed or running, ScriptGoals the goals it
+	// was asked about, and ScriptCheck until the verification after it has
+	// told which scripts the server accepted.
+	ScriptChecks []E2ECheck `json:"script_checks,omitempty"`
+	ScriptTurn   bool       `json:"script_turn,omitempty"`
+	ScriptGoals  []string   `json:"script_goals,omitempty"`
+	ScriptCheck  bool       `json:"script_check,omitempty"`
 }
 
 // DismissedFinding identifies a dismissed finding across rounds.
@@ -75,6 +84,8 @@ type DismissedFinding struct {
 func (r ReviewState) clone() ReviewState {
 	r.Triage = append([]string(nil), r.Triage...)
 	r.Dismissed = append([]DismissedFinding(nil), r.Dismissed...)
+	r.ScriptChecks = slices.Clone(r.ScriptChecks)
+	r.ScriptGoals = slices.Clone(r.ScriptGoals)
 	return r
 }
 
@@ -123,6 +134,13 @@ func reviewTurnAction(p *Pipeline, b Blocks, turn int, now time.Time, fixUnchang
 	if p.Review.Fixing {
 		if b.Report != nil && len(b.Report.Decisions) > 0 {
 			return noAction // a question pauses the loop; its answer is the next fix turn
+		}
+		if p.Review.ScriptTurn {
+			// The script turn changed no code under review: it is not a
+			// fix, and the verification after it looks at its scripts.
+			p.Review.Fixing, p.Review.ScriptTurn, p.Review.ScriptCheck = false, false, true
+			p.AwaitingVerification = true
+			return Action{Kind: ActionRunVerification}
 		}
 		instructed := p.Review.FixingInstructed
 		p.Review.Fixing = false
@@ -193,6 +211,9 @@ func closeTriage(p *Pipeline) Action {
 			continue
 		}
 		c := p.Cards[i]
+		if c.Reversed() {
+			continue
+		}
 		if c.State != CardDecided {
 			return noAction
 		}
@@ -257,6 +278,9 @@ func (p Pipeline) reviewVerificationPassed(turn int, now time.Time) (Pipeline, A
 			// The developer added a finding while this verification ran:
 			// the stage does not end past it.
 			return p, p.openTriage(), nil
+		}
+		if len(p.Review.ScriptChecks) > 0 {
+			return p, p.scriptTurn(), nil
 		}
 		stage := p.advance()
 		return p, Action{Kind: ActionSendTurn, Prompt: reviewDonePrompt(stage)}, nil

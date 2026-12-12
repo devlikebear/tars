@@ -24,6 +24,18 @@ export function splitConsoleContext(text: string): { text: string; context: stri
   return { text: text.slice(0, start), context: inner.trim() }
 }
 
+// <from-chat> (focus chat step 4): what a chat settled, carried once at the
+// end of a task's first message. The bubble and the title show the goal.
+const fromChatOpen = '<from-chat>'
+const fromChatClose = '</from-chat>'
+
+export function splitFromChat(text: string): { text: string; context: string } {
+  const start = text.lastIndexOf(`\n\n${fromChatOpen}\n`)
+  if (start < 0 || !text.trimEnd().endsWith(fromChatClose)) return { text, context: '' }
+  const inner = text.trimEnd().slice(start + 2 + fromChatOpen.length, -fromChatClose.length)
+  return { text: text.slice(0, start), context: inner.trim() }
+}
+
 export function splitInitiativeContext(text: string): { text: string; context: string } {
   const start = text.lastIndexOf(`\n\n${initiativeContextOpen}\n`)
   if (start < 0 || !text.trimEnd().endsWith(initiativeContextClose)) return { text, context: '' }
@@ -35,7 +47,8 @@ export function splitInitiativeContext(text: string): { text: string; context: s
 // console context, the initiative hidden note, the focus stage guidance, or
 // the review notes block. The server appends them in that order: message,
 // <console-context>, <initiative-context>, <focus-stage>, <review-notes> —
-// stripped here innermost-last, so outermost (review notes) first.
+// stripped here innermost-last, so outermost (review notes) first. A task's
+// first message may end in <from-chat> before all of them.
 export function userVisibleText(text: string): string {
-  return splitConsoleContext(splitInitiativeContext(stripFocusStage(splitReviewNotes(text).text)).text).text
+  return splitFromChat(splitConsoleContext(splitInitiativeContext(stripFocusStage(splitReviewNotes(text).text)).text).text).text
 }

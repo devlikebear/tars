@@ -169,6 +169,15 @@ type Card struct {
 	// Bot is the bot whose turn added the card (ApplyBotTurn); empty for a
 	// card no bot's turn added, and in a pipeline without bots.
 	Bot string `json:"bot,omitempty"`
+	// ReversedBy and ReversedAt say the developer took the decision back
+	// (EventReopen); the decision itself stays. Reopens, on a finding,
+	// names the reversed card whose new decision this card carries.
+	ReversedBy string     `json:"reversed_by,omitempty"`
+	ReversedAt *time.Time `json:"reversed_at,omitempty"`
+	Reopens    string     `json:"reopens,omitempty"`
+	// Notes are what the developer said about the card; each went to the
+	// agent with the card's title on the next turn.
+	Notes []CardNote `json:"notes,omitempty"`
 }
 
 // Where a card was decided.
@@ -269,8 +278,18 @@ type Pipeline struct {
 	FreshConversations []string `json:"fresh_conversations,omitempty"`
 	// GateNotes and LastChecks keep, for the handoff (handoff.go), a
 	// person's notes at the gates and the latest checks.
-	GateNotes  []GateNote  `json:"gate_notes,omitempty"`
-	LastChecks *LastChecks `json:"last_checks,omitempty"`
+	GateNotes []GateNote `json:"gate_notes,omitempty"`
+	// QueuedNotes are instructions the developer sent while a turn ran,
+	// waiting for the next turn (notes.go).
+	QueuedNotes []QueuedNote `json:"queued_notes,omitempty"`
+	// Said are the words a person added to the task — instructions sent
+	// while it ran, notes on cards, a note with a gate's answer — and
+	// Criticals every critical stop it held at, kept for its template's
+	// evidence (template_evidence.go). Nil on a pipeline nobody said
+	// anything to and that never held.
+	Said       []SaidNote     `json:"said,omitempty"`
+	Criticals  []CriticalMark `json:"criticals,omitempty"`
+	LastChecks *LastChecks    `json:"last_checks,omitempty"`
 	// TurnSeq counts the turns completed while the pipeline was active,
 	// stamped on every card as Card.Seq.
 	TurnSeq int `json:"turn_seq,omitempty"`
@@ -325,12 +344,26 @@ type Pipeline struct {
 	// Template is the id of the template the stages came from (template.go);
 	// empty is the development template.
 	Template string `json:"template,omitempty"`
+	// TemplateVersion is the template and version the stages were copied
+	// from (template_versions.go). Set by the server when it creates the
+	// pipeline; nil on pipelines from before versions, and on ones made
+	// with New in tests.
+	TemplateVersion *TemplateRef `json:"template_version,omitempty"`
 	// E2E opts the pipeline in to end-to-end goals: the plan may list them
 	// (e2e, e2e_setup, e2e_teardown) and review runs them through
 	// computer_use after the verification commands. Off by default — the
 	// shell commands in verify are the checks; a plan's end-to-end fields
 	// are dropped and never run.
 	E2E bool `json:"e2e_enabled,omitempty"`
+	// E2EChecker is the checker a pipeline's delegated end-to-end checks
+	// go to first (e2e_delegated.go): CheckerAside or CheckerClaudeChrome,
+	// chosen by the server when the pipeline was created. Empty on every
+	// pipeline that never asked for delegated checks, which keep the
+	// computer_use path above.
+	E2EChecker string `json:"e2e_checker,omitempty"`
+	// E2ESkipped are the stages a person let go on without their delegated
+	// checks after the checker gave no answer (GateSkipCheck).
+	E2ESkipped []StageID `json:"e2e_skipped,omitempty"`
 	// GoalMode is the pipeline's goal mode (goal.go): the server decides
 	// every gate itself and pushes the pipeline to its end.
 	GoalMode *GoalMode `json:"goal_mode,omitempty"`
@@ -340,6 +373,17 @@ type Pipeline struct {
 	// every pipeline that did not ask for it — ends goal mode as before.
 	CriticalStops bool      `json:"critical_stops,omitempty"`
 	Critical      *Critical `json:"critical,omitempty"`
+	// AllowOnce is the irreversible action a person let through once at a
+	// critical stop (irreversible.go): the next turn runs without the rule
+	// or the hook check that refused it, and the server clears it then.
+	AllowOnce *AllowOnce `json:"allow_once,omitempty"`
+	// SecretsAllowed are the fingerprints of secret-check hits a person
+	// said are not secrets (secret.go): they stop the task no more.
+	SecretsAllowed []string `json:"secrets_allowed,omitempty"`
+	// CriticalSeen are the fingerprints of irreversible-action facts the
+	// server already answered (critical_facts.go): a stop raised, or one
+	// not raised, for the same facts is not answered again.
+	CriticalSeen []string `json:"critical_seen,omitempty"`
 	// SecondOpinion opts the pipeline in to the second opinion review
 	// (second_opinion.go): another tier reviews the first round of each
 	// review-kind stage. Nil — every pipeline that did not ask for it —
@@ -350,6 +394,13 @@ type Pipeline struct {
 	// (exec_tier.go). Nil — every pipeline that did not ask for it — runs
 	// every turn on the session's tier.
 	ExecTier *ExecTier `json:"exec_tier,omitempty"`
+	// SecondEngine opts the pipeline in to the engine switch
+	// (engine_switch.go): SecondEngineAuto or a tier name, set by the server
+	// at create for a pipeline with critical stops. Empty — every pipeline
+	// that did not opt in — never switches. EngineSwitched is the switch it
+	// made, at most one.
+	SecondEngine   string        `json:"second_engine,omitempty"`
+	EngineSwitched *EngineSwitch `json:"engine_switched,omitempty"`
 	// Harness opts the pipeline in to a harness proposal once it finishes
 	// with its work merged (harness.go). Nil — every pipeline that did not
 	// ask for it — is off. HarnessFrom marks a pipeline that is itself a
@@ -368,6 +419,17 @@ type Pipeline struct {
 	// (MergeRepoVerify). Empty — a repository without the file — changes
 	// nothing.
 	RepoVerify []string `json:"repo_verify,omitempty"`
+	// E2EScripts are the scripts the server accepted for delegated
+	// end-to-end goals in this task (AppendCheckByServer), RepoE2EScripts
+	// those the repository already had when the task was created
+	// (.tars/e2e-scripts.json), E2EScriptTool how a new one is written
+	// (ScriptToolPlaywright, ScriptToolAgentBrowser; empty: no tool, no
+	// script) and E2EScriptAsked the goals already asked about
+	// (e2e_script.go). All empty on a pipeline without delegated checks.
+	E2EScripts     []E2EScript `json:"e2e_scripts,omitempty"`
+	RepoE2EScripts []E2EScript `json:"repo_e2e_scripts,omitempty"`
+	E2EScriptTool  string      `json:"e2e_script_tool,omitempty"`
+	E2EScriptAsked []string    `json:"e2e_script_asked,omitempty"`
 	// BrowserCheck is how a shell in the session's folder runs the
 	// scripted-browser CLI (agent-browser), found when the pipeline was
 	// created (browser_check.go): the plan stage is then taught to prove a
@@ -409,6 +471,11 @@ type Pipeline struct {
 	// pipeline, which changes nothing.
 	HandedOff     *HandedOff  `json:"handed_off,omitempty"`
 	HandoffChecks *LastChecks `json:"handoff_checks,omitempty"`
+	// FromChat is the focus chat the task was made from ("Make a task",
+	// docs/plans/focus-chat W4/W6): the chat's session id. It stays when the
+	// chat is deleted; the screen then says so. Empty for every other
+	// pipeline, which changes nothing.
+	FromChat string `json:"from_chat,omitempty"`
 }
 
 // KindRelease marks a release pipeline, which the release train never lists.
@@ -572,10 +639,28 @@ func (p Pipeline) clone() Pipeline {
 	out.UsedBots = append([]string(nil), p.UsedBots...)
 	out.FreshConversations = append([]string(nil), p.FreshConversations...)
 	out.GateNotes = append([]GateNote(nil), p.GateNotes...)
+	out.QueuedNotes = append([]QueuedNote(nil), p.QueuedNotes...)
+	out.Said = append([]SaidNote(nil), p.Said...)
+	out.Criticals = append([]CriticalMark(nil), p.Criticals...)
+	out.E2ESkipped = append([]StageID(nil), p.E2ESkipped...)
 	if p.LastChecks != nil {
 		lc := *p.LastChecks
 		lc.Results = append([]HandoffCheck(nil), p.LastChecks.Results...)
 		out.LastChecks = &lc
+	}
+	if p.AllowOnce != nil {
+		a := *p.AllowOnce
+		out.AllowOnce = &a
+	}
+	if p.EngineSwitched != nil {
+		sw := *p.EngineSwitched
+		out.EngineSwitched = &sw
+	}
+	out.SecretsAllowed = append([]string(nil), p.SecretsAllowed...)
+	out.CriticalSeen = append([]string(nil), p.CriticalSeen...)
+	if p.TemplateVersion != nil {
+		ref := *p.TemplateVersion
+		out.TemplateVersion = &ref
 	}
 	if p.HandedOff != nil {
 		h := *p.HandedOff
@@ -645,6 +730,7 @@ func (p Pipeline) clone() Pipeline {
 	if p.Critical != nil {
 		c := *p.Critical
 		c.Actions = append([]string(nil), p.Critical.Actions...)
+		c.Hits = append([]SecretHit(nil), p.Critical.Hits...)
 		if p.Critical.NotifiedAt != nil {
 			at := *p.Critical.NotifiedAt
 			c.NotifiedAt = &at
@@ -684,6 +770,9 @@ func (p Pipeline) clone() Pipeline {
 	if p.RepoVerify != nil {
 		out.RepoVerify = append([]string(nil), p.RepoVerify...)
 	}
+	out.E2EScripts = slices.Clone(p.E2EScripts)
+	out.RepoE2EScripts = slices.Clone(p.RepoE2EScripts)
+	out.E2EScriptAsked = slices.Clone(p.E2EScriptAsked)
 	if p.Checks != nil {
 		c := PinnedChecks{
 			Verify: slices.Clone(p.Checks.Verify), E2E: slices.Clone(p.Checks.E2E),

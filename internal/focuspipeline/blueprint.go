@@ -212,6 +212,9 @@ func (p *Pipeline) recordCheckResults(v Verification, now time.Time) {
 			continue
 		}
 		r := v.Results[idx]
+		if r.NotRun {
+			continue // stopped early: this round says nothing about it
+		}
 		c.At = &at
 		if r.Passed {
 			c.State = CheckPassed

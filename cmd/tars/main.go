@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -12,14 +13,27 @@ import (
 
 func main() {
 	bootstrapEnv()
-	exitCode := 0
 	runOnMainThread(func() {
-		if err := newRootCommand(os.Stdin, os.Stdout, os.Stderr).Execute(); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			exitCode = 1
-		}
+		// Exit here, inside fn: on macOS mainthread.Init calls os.Exit(0)
+		// as soon as fn returns, so a code set for after it never reached
+		// the caller and every failing command exited 0 — git's pre-push
+		// hook and Claude Code's hooks included.
+		os.Exit(exitStatus(newRootCommand(os.Stdin, os.Stdout, os.Stderr).Execute(), os.Stderr))
 	})
-	os.Exit(exitCode)
+}
+
+// exitStatus turns the root command's error into the process's exit code,
+// printing the error unless the command chose its own code.
+func exitStatus(err error, stderr io.Writer) int {
+	if err == nil {
+		return 0
+	}
+	var coded exitCodeError
+	if errors.As(err, &coded) {
+		return coded.code
+	}
+	_, _ = fmt.Fprintln(stderr, err)
+	return 1
 }
 
 func bootstrapEnv() {
@@ -67,6 +81,8 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 	cmd.AddCommand(newMCPCommand(stdout, stderr))
 	cmd.AddCommand(newTemplateCommand(stdout, stderr))
 	cmd.AddCommand(newTaskCommand(stdout, stderr))
+	cmd.AddCommand(newFocusCommand(stderr))
+	cmd.AddCommand(newClaudeHookCommand(stderr))
 	cmd.AddCommand(newInitiativeCommand(stdout, stderr))
 	cmd.AddCommand(newEmbedCommand(stdout))
 	cmd.AddCommand(newPackCommand(stdin, stdout, stderr))

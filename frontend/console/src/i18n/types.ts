@@ -7,6 +7,7 @@ import type { SessionConfigTranslations } from './sections/sessionConfig.ts'
 import type { GitInspectorTranslations } from './sections/gitInspector.ts'
 import type { ChangesTranslations } from './sections/changes.ts'
 import type { SideSessionTranslations } from './sections/sideSession.ts'
+import type { FocusChatTranslations } from './sections/focusChat.ts'
 import type { SessionWorktreeTranslations } from './sections/sessionWorktree.ts'
 import type { NewChatFolderTranslations } from './sections/newChatFolder.ts'
 import type { ProviderTestTranslations } from './sections/providerTest.ts'
@@ -1470,6 +1471,7 @@ export type Translations = {
   gitInspector: GitInspectorTranslations
   changes: ChangesTranslations
   sideSession: SideSessionTranslations
+  focusChat: FocusChatTranslations
   sessionWorktree: SessionWorktreeTranslations
   newChatFolder: NewChatFolderTranslations
   setupDiscovery: SetupDiscoveryTranslations

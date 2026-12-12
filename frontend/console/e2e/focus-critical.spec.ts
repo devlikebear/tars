@@ -39,6 +39,12 @@ test('a task held at a critical stop is answered from the board or its own scree
   const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal: '[e2e:focus-plan] Add a greeting', cwd: repo, start: true } })).json()
   const id: string = created.session_id
   const path = `/v1/focus/pipelines/${encodeURIComponent(id)}`
+  // The first turn (start: true) runs on the server; a turn's stream sends
+  // the real pipeline when it ends, without what this spec lays over it.
+  // Wait for that turn to end at the plan gate before laying anything over.
+  await expect
+    .poll(async () => ((await (await page.request.get(path)).json()) as { open_gate?: string }).open_gate, { timeout: 30_000 })
+    .toBe('plan')
 
   let held = true
   const answers: unknown[] = []

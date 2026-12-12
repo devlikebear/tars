@@ -34,6 +34,7 @@ var supportedLiveModelProviders = []string{
 	"kimi",
 	"claude-code-cli",
 	"antigravity-cli",
+	"codex-cli",
 	"gemini",
 	"gemini-native",
 	"anthropic",
@@ -117,6 +118,8 @@ func findProviderCLIPath(kind string) (string, error) {
 		return llm.FindClaudeCodeCLIPath()
 	case llmdefaults.ProviderAntigravityCLI:
 		return llm.FindAntigravityCLIPath()
+	case llmdefaults.ProviderCodexCLI:
+		return llm.FindCodexCLIPath()
 	default:
 		return "", fmt.Errorf("llm provider %s is not CLI-backed", kind)
 	}
@@ -368,7 +371,7 @@ func (s *providerModelsService) supportsProvider(provider string) bool {
 
 func providerSupportsLiveModels(provider string) bool {
 	switch normalizeProviderValue(provider) {
-	case llmdefaults.ProviderAntigravityCLI:
+	case llmdefaults.ProviderAntigravityCLI, llmdefaults.ProviderCodexCLI:
 		return false
 	default:
 		return true

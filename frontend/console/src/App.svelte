@@ -14,8 +14,8 @@
   import { loadRouteComponent } from './lib/routeComponents'
   import { canSignOut, loginRequiredFor } from './lib/authGate'
   import { APIRequestError, getAuthWhoami, getConfigSchema, getEventsHistory, getHealthz, logoutAuth, patchConfigValues, streamEvents } from './lib/api'
-  import { defaultModeRedirect, expertModeFromHealth, focusChromeHidden, focusOwnsShortcut, onboardingModeUpdate, setupRedirect, vibeOnlyRedirect } from './lib/focus'
-  import { runLinkAddress, runLinkSession } from './lib/vibeRunLink'
+  import { chatLinkSession, defaultModeRedirect, expertModeFromHealth, focusChromeHidden, focusOnlyRedirect, focusOwnsShortcut, onboardingModeUpdate, setupRedirect } from './lib/focus'
+  import { chatLinkAddress, focusChatAddress } from './lib/focusChatLink'
   import { consoleMode } from './lib/stores/consoleMode.svelte'
   import { getOwnConsoleBuild, shouldShowUpdateNotice } from './lib/consoleUpdate'
   import type { AuthWhoamiResponse } from './lib/types'
@@ -55,8 +55,8 @@
   let authLoading = $state(true)
   let authInfo = $state<AuthWhoamiResponse | null>(null)
   let loginRequired = $state(false)
-  // On an iPhone, the page a Telegram alert's link leads to (a pipeline's,
-  // or its vibe project's) offers to open it in the TARS app; closing the
+  // On an iPhone, the page a Telegram alert's link leads to (a pipeline's)
+  // offers to open it in the TARS app; closing the
   // offer keeps it closed.
   let appHandoffClosed = $state(false)
   const appHandoff = $derived(
@@ -102,13 +102,17 @@
   let consoleBuildTabHidden = false
   let authRole = $derived(authInfo?.auth_role ?? '')
   let zenActive = $derived(zenMode.active && route.view === 'chat' && !needsSetup && !loginRequired)
-  // A run's link (an alert's) whose vibe project is still to be found.
-  let pendingRun = $derived(runLinkSession(consoleMode.expert, needsSetup, route))
+  // A chat address whose pipeline is still to be found (focus mode only).
+  // A chat address that came from outside the console (loaded, typed, a
+  // desktop link) rather than from a click in it: with every screen shown,
+  // only such an address is checked for a focus chat (chatLinkSession).
+  let chatFromOutside = $state(true)
+  let pendingChat = $derived(chatLinkSession(consoleMode.expert, needsSetup, route, chatFromOutside))
   let focusChrome = $derived(focusChromeHidden(route, consoleMode.expert))
   // CASE shows on focus routes too (tars#1247) — only the sidebar stays
   // hidden there (hideNav, below). Settings off, onboarding, login and zen
   // still hide it, same as before.
-  let showCompanion = $derived(shouldShowCompanion({ enabled: companionEnabled, needsSetup, loginRequired, zenActive, vibeOnly: !consoleMode.expert }))
+  let showCompanion = $derived(shouldShowCompanion({ enabled: companionEnabled, needsSetup, loginRequired, zenActive, focusOnly: !consoleMode.expert }))
   // The session the chat route has on screen right now — same signal
   // sessionActivity.setViewing uses to mark a session as seen (#971).
   // CASE leaves this session's own pending approval and running turn out
@@ -133,9 +137,10 @@
 
   function navigate(path: string) {
     landing = false
-    // Without expert mode, a workbench or focus address opens vibe mode.
-    const vibe = modeKnown ? vibeOnlyRedirect(consoleMode.expert, resolveRoute(path)) : null
-    if (vibe) path = vibe
+    chatFromOutside = false
+    // With focus mode only, a workbench or system address opens the board.
+    const focusOnly = modeKnown ? focusOnlyRedirect(consoleMode.expert, resolveRoute(path)) : null
+    if (focusOnly) path = focusOnly
     if (path === currentPath) return
     window.history.pushState(null, '', path)
     currentPath = path
@@ -154,25 +159,31 @@
   function syncFromBrowser() {
     currentPath = window.location.pathname + window.location.search
     route = resolveRoute(currentPath)
-    // An address typed in, a link or the back button: without expert mode
-    // anything outside vibe mode is replaced by vibe mode's address. A
-    // run's link keeps its own until its project is found (pendingRun).
-    const vibe = modeKnown && !runLinkSession(consoleMode.expert, needsSetup, route) ? vibeOnlyRedirect(consoleMode.expert, route) : null
-    if (vibe) {
-      window.history.replaceState(null, '', vibe)
-      currentPath = vibe
-      route = resolveRoute(vibe)
+    // An address typed in, a link or the back button: with focus mode only
+    // anything focus mode does not keep is replaced by the board's address.
+    // A chat address naming a session keeps its own until its pipeline is
+    // looked up (pendingChat).
+    const focusOnly = modeKnown ? focusOnlyRedirect(consoleMode.expert, route) : null
+    if (focusOnly) {
+      window.history.replaceState(null, '', focusOnly)
+      currentPath = focusOnly
+      route = resolveRoute(focusOnly)
     }
   }
 
-  // Opens the project of a run's link, once the projects can be read:
-  // after signing in, when that is needed.
+  // Opens the pipeline of a chat address (or the board), once it can be
+  // read: after signing in, when that is needed.
   $effect(() => {
-    const session = pendingRun
+    const session = pendingChat
     if (!session || authLoading || loginRequired) return
     let left = false
-    void runLinkAddress(session).then((address) => {
+    // With every screen shown only a focus chat moves (to its own screen);
+    // any other session stays in the workbench, and is looked up once.
+    const lookup = consoleMode.expert ? focusChatAddress(session) : chatLinkAddress(session)
+    void lookup.then((address) => {
       if (left) return
+      chatFromOutside = false
+      if (!address) return
       window.history.replaceState(null, '', address)
       syncFromBrowser()
     })
@@ -269,13 +280,13 @@
       modeKnown = true
       needsSetup = !!health.needs_setup
       syncFromBrowser()
-      // Easy mode sets itself up (EasySetup.svelte), and a new install
-      // opens there; every other screen goes to the wizard.
+      // The focus board sets TARS up (FocusSetup.svelte), and a new install
+      // opens there; easy mode sets itself up; the wizard otherwise.
       const redirect = needsSetup ? setupRedirect(health.console_default_mode, route, consoleMode.expert) : null
       if (redirect) navigate(redirect)
     } catch {
       // healthz fetch failed — let the SSE stream surface the disconnect.
-      // Expert mode stays off: vibe mode is the default.
+      // "Show all screens" stays off: focus mode only is the default.
       modeKnown = true
       syncFromBrowser()
     }
@@ -341,8 +352,8 @@
     needsSetup = false
     let toFocus = false
     if (!consoleMode.expert) {
-      // Vibe mode only: no default mode to write, and easy mode is home.
-      navigate('/console/easy')
+      // Focus mode only: no default mode to write, and the board is home.
+      navigate('/console/focus')
       void refreshAuth().then(loadConsoleNotifications)
       return
     }
@@ -536,7 +547,7 @@
   function onGlobalKeydown(event: KeyboardEvent) {
     if (needsSetup || loginRequired) return
     // The palette, shortcut help and every shortcut lead into the
-    // workbench: vibe mode only has none of them.
+    // workbench: focus mode only has none of them.
     if (!consoleMode.expert) return
     const match = matchShortcut(event)
     if (match) {
@@ -619,7 +630,7 @@
   <div class="app-loading">Connecting to TARS...</div>
 {:else if loginRequired && !(needsSetup && route.view === 'onboarding')}
   {#if appHandoff}
-    <AppHandoff link={appHandoff} top onDismiss={() => (appHandoffClosed = true)} />
+    <AppHandoff link={appHandoff} top project={route.view === 'easy'} onDismiss={() => (appHandoffClosed = true)} />
   {/if}
   <Login onLogin={handleLogin} />
 {:else}
@@ -627,11 +638,11 @@
     {currentPath}
     {serverHealth}
     {unreadCount}
-    needsSetup={needsSetup && route.view !== 'easy'}
+    needsSetup={needsSetup && route.view !== 'easy' && route.view !== 'focus'}
     {authRole}
     {zenActive}
     hideNav={focusChrome}
-    vibeOnly={!consoleMode.expert}
+    focusOnly={!consoleMode.expert}
     onNavigate={navigate}
     onUnreadChange={(count) => { unreadCount = count }}
     onLogout={canSignOut(authInfo) ? handleLogout : undefined}
@@ -647,7 +658,7 @@
       <SessionBoard onNavigate={navigate} onNewChat={() => requestChat({ kind: 'new-session' })} />
     {:else if route.view === 'home'}
       <Home onNavigate={navigate} />
-    {:else if pendingRun}
+    {:else if pendingChat}
       <div class="route-loading">Loading...</div>
     {:else if route.view === 'focus'}
       <!-- Every focus screen (home/new task, pipeline, release train,
@@ -672,7 +683,7 @@
           <div class="route-loading">Loading...</div>
         {:then module}
           {@const FocusRoute = module.default}
-          <FocusRoute sessionId={route.sessionId} release={route.release === true} templates={route.templates === true} onNavigate={navigate} />
+          <FocusRoute sessionId={route.sessionId} chatId={route.chatId} release={route.release === true} templates={route.templates === true} settings={route.settings === true} {needsSetup} onNavigate={navigate} />
         {:catch}
           <div class="route-error">Could not load console page.</div>
         {/await}

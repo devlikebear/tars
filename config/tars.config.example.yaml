@@ -202,6 +202,12 @@ llm:
     # mcp_servers_extra) and the TARS tool bridge. Turn it on only if you
     # want every TARS run, unattended ones included, to reach those.
     inherit_mcp: false
+    # Refuse file edits made through Bash (sed -i, heredocs or echo into a
+    # file, inline python/perl/node/ruby scripts that write) and a leading cd
+    # into the folder the command already runs in, telling the model to use
+    # Edit/Write instead. A PreToolUse hook that runs `tars claude-hook bash`,
+    # passed only in the run's own --settings file. false turns it off.
+    file_edit_hook: true
 
 memory:
   semantic:
@@ -308,6 +314,28 @@ console:
   # default_mode then picks where /console lands.
   # (docs/decisions/vibe-coder-identity.md, 2026-11-24)
   # expert_mode: true
+
+focus:
+  # How many focus tasks put in the queue run at once (1 to 4, default 2).
+  # A task waiting on its pull request, held at a critical stop or resting
+  # on a usage limit gives its slot up. (docs/decisions/focus-first-autonomy.md §6)
+  # max_running: 2
+  # The engine a focus task with critical stops switches to, once, when one
+  # step keeps failing in goal mode (the same failure again, a fix-round
+  # limit, retries that change nothing). Empty: a codex-cli tier when the
+  # Codex CLI is installed and signed in, else a fresh conversation on the
+  # session's own engine. A tier name picks that tier; "off" never switches.
+  # The switched turns run in a conversation of their own until the step
+  # passes. (docs/decisions/focus-first-autonomy.md, D4)
+  second_engine: ""
+  critical:
+    # Command patterns (Claude Code Bash rule globs, "*" matches anything)
+    # that a focus pipeline in goal mode with critical stops may not run
+    # without asking, on top of TARS's own list (force push, deleting a
+    # remote branch, pushing the default branch, publishing, deploying,
+    # closing a PR). A guardrail, not a security boundary.
+    extra_commands: []
+    # extra_commands: ["*psql*prod*", "*aws s3 rm*"]
 
 companion:
   # Shows CASE, the always-floating Console companion: it badges and opens

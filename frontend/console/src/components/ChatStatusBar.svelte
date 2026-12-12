@@ -33,9 +33,9 @@
   let effectiveTier = $derived(pinnedTier ?? lastTier)
   let effectiveKind = $derived(tierOptions.find((option) => option.name === effectiveTier)?.kind ?? '')
   // Permission modes (#970) apply to every provider that can ask in the
-  // conversation. antigravity-cli runs its own tools under its own policy.
+  // conversation. antigravity-cli and codex-cli run their own tools under their own policy.
   let permission = $derived(chatSession.permission)
-  let cliPolicyOnly = $derived(effectiveKind === 'antigravity-cli')
+  let cliPolicyOnly = $derived(effectiveKind === 'antigravity-cli' || effectiveKind === 'codex-cli')
   let modeValue = $derived(permission?.mode ?? '')
   // An inheriting session runs under different defaults per provider.
   let shownMode = $derived(

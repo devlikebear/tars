@@ -12,7 +12,7 @@ async function overHTTPS(page: Page, server: string) {
   await page.route(`${origin}/**`, async (route) => {
     const url = new URL(route.request().url())
     // Streams would hold the proxy open; the page works without them.
-    if (url.pathname.endsWith('/stream')) return route.abort()
+    if (url.pathname.endsWith('/stream') || url.pathname.endsWith('/events')) return route.abort()
     const response = await route.fetch({ url: `${server}${url.pathname}${url.search}` })
     await route.fulfill({ response })
   })

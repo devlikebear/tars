@@ -11,20 +11,35 @@
   import { onDestroy, onMount, tick } from 'svelte'
   import { t } from '../../i18n'
   import { botRefusal, templateTeam } from '../../lib/focusBots'
-  import { APIRequestError, checkSessionFolder, createFocusPipeline, listAgentRuntimeSubagents, listFocusTemplates, listRecentSessionFolders, type SessionFolder } from '../../lib/api'
+  import { APIRequestError, addFocusQueue, checkSessionFolder, createFocusPipeline, listAgentRuntimeSubagents, listFocusTemplates, listRecentSessionFolders, type SessionFolder } from '../../lib/api'
   import { autonomyRequest, FOCUS_AUTONOMY_LEVELS, defaultExecTier, defaultSecondOpinionTier, execTierChoices, secondOpinionTierChoices, stageLabel, templateText, type ExecTierChoice, type FocusAutonomy, type SecondOpinionTierChoice } from '../../lib/focus'
   import { shortCwdLabel } from '../../lib/sessionLabels'
   import { clipboardImageFiles, filesToAttachments } from '../../lib/chatAttachments'
   import { stashKickoffAttachments } from '../../lib/focusKickoff'
-  import type { FocusTemplate } from '../../lib/types'
+  import { freeSlots } from '../../lib/focusQueue'
+  import type { FocusQueue as FocusQueueState, FocusTemplate } from '../../lib/types'
   import FolderPickerDialog from '../FolderPickerDialog.svelte'
+  import type { FocusTaskFromChat } from '../../lib/focusChat'
 
   interface Props {
     onCreated: (sessionId: string) => void
     onCancel: () => void
+    // The desk's task queue (focus-first phase 6). With it the task goes
+    // through the queue: it starts now when a running slot is free and
+    // waits its turn when none is. Without it (an older desk) the task is
+    // created at once, as before.
+    queue?: FocusQueueState | null
+    onQueued?: () => void
+    // "Make a task" from a focus chat (docs/plans/focus-chat W4): the
+    // chat's folder, the drafted goal and background, filled in for the
+    // person to edit before they start it.
+    fromChat?: FocusTaskFromChat | null
   }
 
-  let { onCreated, onCancel }: Props = $props()
+  let { onCreated, onCancel, queue = null, onQueued, fromChat = null }: Props = $props()
+
+  let free = $derived(queue ? freeSlots(queue) : 0)
+  let queueing = $derived(!!queue && free === 0)
 
   type Check =
     | { state: 'idle' }
@@ -35,6 +50,8 @@
   let recent = $state<SessionFolder[]>([])
   let path = $state('')
   let goal = $state('')
+  let background = $state('')
+  let backgroundOpen = $state(true)
   let isolate = $state(false)
   let templates = $state<FocusTemplate[]>([])
   let templatesSkipped = $state(0)
@@ -45,6 +62,9 @@
   let autonomy = $state<FocusAutonomy>('auto')
   // End-to-end goals (computer_use or @Browser) are opt-in per task.
   let e2e = $state(false)
+  // Delegated web screen checks: on by default. The server turns them on only
+  // when the template touches a web UI and a checker is installed ("auto").
+  let screenChecks = $state(true)
   // The second opinion review is opt-in per task, on a tier picked here.
   let secondOpinion = $state(false)
   let harnessProposal = $state(false)
@@ -189,11 +209,23 @@
   }
 
   onMount(async () => {
+    if (fromChat) {
+      goal = fromChat.goal
+      background = fromChat.background
+      backgroundOpen = !!fromChat.background
+      if (fromChat.cwd) {
+        path = fromChat.cwd
+        void runCheck(fromChat.cwd)
+      }
+    }
     void listRecentSessionFolders().then((list) => { recent = list }).catch(() => { recent = [] })
     try {
       const listed = await listFocusTemplates()
       templates = listed.templates
       templatesSkipped = listed.diagnostics.length
+      // Preselect the template chosen for new tasks (a built-in's copy,
+      // focus-first 3b), when it is listed.
+      if (listed.default && listed.templates.some((item) => item.id === listed.default)) templateId = listed.default
     } catch {
       // An older server: only the development pipeline.
       templates = []
@@ -367,19 +399,35 @@
       const extraPaths = extraDirs
         .map((row) => row.path.trim())
         .filter((p) => p !== '')
-      const created = await createFocusPipeline({
+      const request = {
         goal: goal.trim(),
         cwd: folder.path,
         isolate: isolate && !!folder.repo_root,
         ...(extraPaths.length > 0 ? { extra_dirs: extraPaths } : {}),
-        ...(template && template.id !== 'dev' ? { template: template.id } : {}),
+        // Always named: a server with a chosen default would otherwise start
+        // the task from that one, not from the template shown here.
+        ...(template ? { template: template.id } : {}),
         ...autonomyRequest(autonomy),
-        ...(e2e ? { e2e: true } : {}),
+        ...(e2e ? { e2e: true } : screenChecks ? { e2e: 'auto' as const } : {}),
         ...(secondOpinion && secondOpinionChoice ? { second_opinion: { tier: secondOpinionChoice.name } } : {}),
         ...(harnessProposal ? { harness_proposal: true } : {}),
         ...(verifyPromotion ? { verify_promotion: true } : {}),
         ...(execTierOn && execChoice ? { exec_tier: execChoice.name } : {}),
-      })
+        ...(fromChat ? { from_chat: fromChat.sessionId, ...(background.trim() ? { from_chat_background: background.trim() } : {}) } : {}),
+      }
+      if (queue) {
+        // The server decides: started now (this console sends the first
+        // turn, images included) or queued (the server sends it later).
+        const added = await addFocusQueue(request)
+        if (added.queued || !added.session_id) {
+          onQueued?.()
+          return
+        }
+        if (attachments) stashKickoffAttachments(added.session_id, attachments)
+        onCreated(added.session_id)
+        return
+      }
+      const created = await createFocusPipeline(request)
       if (attachments) stashKickoffAttachments(created.session_id, attachments)
       onCreated(created.session_id)
     } catch (err) {
@@ -393,6 +441,14 @@
 
 <form class="new-task" aria-label={$t.focus.newTask.title} data-testid="focus-new-task" onsubmit={(e) => { e.preventDefault(); void start() }}>
   <h3>{$t.focus.newTask.title}</h3>
+  {#if fromChat}
+    <p class="from-chat">
+      <span class="badge badge-default" data-testid="focus-new-from-chat" data-content>{$t.focusChat.task.fromChat(fromChat.title)}</span>
+    </p>
+    {#if fromChat.fallback}
+      <p class="status" data-testid="focus-new-from-chat-fallback">{$t.focusChat.task.fallback}</p>
+    {/if}
+  {/if}
 
   {#if recent.length > 0}
     <div class="field">
@@ -478,6 +534,14 @@
     {/if}
   </div>
 
+  {#if fromChat}
+    <details class="field background" bind:open={backgroundOpen}>
+      <summary class="label">{$t.focusChat.task.background}</summary>
+      <p class="status">{$t.focusChat.task.backgroundHint}</p>
+      <textarea rows="5" bind:value={background} maxlength="2000" aria-label={$t.focusChat.task.background} data-testid="focus-new-background"></textarea>
+    </details>
+  {/if}
+
   {#if templates.length > 1}
     <div class="field">
       <label class="label" for="focus-new-template">{$t.focus.newTask.template}</label>
@@ -517,6 +581,14 @@
       </label>
     {/each}
     <p class="status" data-testid="focus-new-autonomy-hint">{$t.focus.newTask.autonomy.hint[autonomy]}</p>
+  </div>
+
+  <div class="field">
+    <label class="check">
+      <input type="checkbox" bind:checked={screenChecks} disabled={e2e} data-testid="focus-new-screen-checks" />
+      {$t.focus.newTask.screenChecks}
+    </label>
+    {#if screenChecks && !e2e}<p class="status" data-testid="focus-new-screen-checks-hint">{$t.focus.newTask.screenChecksHint}</p>{/if}
   </div>
 
   <div class="field">
@@ -587,9 +659,14 @@
 
   {#if error}<p class="status error">{error}</p>{/if}
 
+  {#if queue}
+    <p class="status" data-testid="focus-new-slots">{queueing ? $t.focus.newTask.slotsFull(queue.max_running) : $t.focus.newTask.slotFree(free)}</p>
+    {#if queueing && images.length > 0}<p class="status" data-testid="focus-new-queue-images">{$t.focus.newTask.queueImages}</p>{/if}
+  {/if}
+
   <div class="actions">
-    <button type="submit" class="btn btn-primary" disabled={!canStart} data-testid="focus-new-start">{busy ? $t.focus.newTask.starting : $t.focus.newTask.start}</button>
-    <button type="button" class="btn btn-ghost" onclick={onCancel}>{$t.focus.newTask.cancel}</button>
+    <button type="submit" class="btn btn-primary" disabled={!canStart} data-testid="focus-new-start">{busy ? $t.focus.newTask.starting : queueing ? $t.focus.newTask.queueAdd : $t.focus.newTask.start}</button>
+    <button type="button" class="btn btn-ghost" onclick={onCancel} data-testid="focus-new-cancel">{$t.focus.newTask.cancel}</button>
   </div>
 </form>
 

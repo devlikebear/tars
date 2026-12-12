@@ -16,7 +16,7 @@
   import { totalFileChanges } from '../lib/toolFileChanges'
   import { buildSubagentProgress } from '../lib/subagentProgress'
   import { splitReviewNotes } from '../lib/changes'
-  import { splitConsoleContext, splitInitiativeContext } from '../lib/consoleContext'
+  import { splitConsoleContext, splitFromChat, splitInitiativeContext } from '../lib/consoleContext'
   import { stripFocusBlocks, stripFocusStage } from '../lib/focus'
 
   interface StreamingStatus {
@@ -156,7 +156,7 @@
       {/if}
     {:else}
       {@const split = splitReviewNotes(message.text)}
-      {@const typed = splitConsoleContext(splitInitiativeContext(stripFocusStage(split.text)).text).text}
+      {@const typed = splitFromChat(splitConsoleContext(splitInitiativeContext(stripFocusStage(split.text)).text).text).text}
       <div class="chat-text">{typed || '\u2026'}</div>
       {#if split.count > 0}
         <details class="review-notes-fold">

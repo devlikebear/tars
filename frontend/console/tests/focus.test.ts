@@ -30,9 +30,11 @@ import {
   secondOpinionTierChoices,
   harnessNotice,
   e2ePassedNotice,
+  e2eScriptNotice,
   promotionNotice,
   defaultExecTier,
   execTierChoices,
+  engineSwitchNotice,
   execTierNotice,
 } from '../src/lib/focus.ts'
 import { userVisibleText } from '../src/lib/consoleContext.ts'
@@ -294,6 +296,8 @@ test('routes: /console/focus is the focus home, /console/focus/<id> a pipeline',
   assert.deepEqual(resolveRoute('/console/focus/'), { view: 'focus' })
   assert.deepEqual(resolveRoute('/console/focus/abc%20d'), { view: 'focus', sessionId: 'abc d' })
   assert.deepEqual(resolveRoute('/console/focus/abc/x'), { view: 'focus', sessionId: 'abc' })
+  assert.deepEqual(resolveRoute('/console/focus/chat/s%201'), { view: 'focus', chatId: 's 1' })
+  assert.deepEqual(resolveRoute('/console/focus/chat'), { view: 'focus' })
 })
 
 test('defaultModeRedirect lands /console on the focus home only when focus is the default', async () => {
@@ -307,27 +311,34 @@ test('defaultModeRedirect lands /console on the focus home only when focus is th
   assert.equal(defaultModeRedirect('easy', { view: 'chat' }), null)
 })
 
-test('setupRedirect opens a new install in easy mode and anything else in the wizard', async () => {
+test('setupRedirect sets up on the focus board for a new install, easy mode for easy, the wizard otherwise', async () => {
   const { setupRedirect } = await import('../src/lib/focus.ts')
+  assert.equal(setupRedirect('focus', { view: 'board' }), '/console/focus')
+  assert.equal(setupRedirect('focus', { view: 'chat' }), '/console/focus')
+  assert.equal(setupRedirect('focus', { view: 'focus', sessionId: 's1' }), '/console/focus')
+  assert.equal(setupRedirect('focus', { view: 'focus', templates: true }), '/console/focus')
   assert.equal(setupRedirect('easy', { view: 'board' }), '/console/easy')
   assert.equal(setupRedirect('easy', { view: 'chat' }), '/console/easy')
   assert.equal(setupRedirect(undefined, { view: 'board' }), '/console/onboarding')
   assert.equal(setupRedirect('advanced', { view: 'board' }), '/console/onboarding')
   // Each stays where it is.
+  assert.equal(setupRedirect('focus', { view: 'focus' }), null)
   assert.equal(setupRedirect('easy', { view: 'onboarding' }), null)
   assert.equal(setupRedirect(undefined, { view: 'easy' }), null)
 })
 
-test('setupRedirect without expert mode sets up in easy mode whatever the default mode', async () => {
+test('setupRedirect with focus mode only sets up on the focus board whatever the default mode', async () => {
   const { setupRedirect } = await import('../src/lib/focus.ts')
-  assert.equal(setupRedirect(undefined, { view: 'board' }, false), '/console/easy')
-  assert.equal(setupRedirect('advanced', { view: 'chat' }, false), '/console/easy')
-  assert.equal(setupRedirect('focus', { view: 'focus' }, false), '/console/easy')
+  assert.equal(setupRedirect(undefined, { view: 'board' }, false), '/console/focus')
+  assert.equal(setupRedirect('advanced', { view: 'chat' }, false), '/console/focus')
+  assert.equal(setupRedirect('easy', { view: 'board' }, false), '/console/focus')
+  assert.equal(setupRedirect('easy', { view: 'focus', release: true }, false), '/console/focus')
+  assert.equal(setupRedirect('easy', { view: 'focus' }, false), null)
   assert.equal(setupRedirect(undefined, { view: 'easy' }, false), null)
   assert.equal(setupRedirect(undefined, { view: 'onboarding' }, false), null)
 })
 
-test('expertModeFromHealth opens the workbench only on an explicit true', async () => {
+test('expertModeFromHealth shows every screen only on an explicit true', async () => {
   const { expertModeFromHealth } = await import('../src/lib/focus.ts')
   assert.equal(expertModeFromHealth({ console_expert_mode: true }), true)
   assert.equal(expertModeFromHealth({ console_expert_mode: false }), false)
@@ -337,25 +348,58 @@ test('expertModeFromHealth opens the workbench only on an explicit true', async 
   assert.equal(expertModeFromHealth(undefined), false)
 })
 
-test('vibeOnlyRedirect sends every workbench and focus address to easy mode without expert mode', async () => {
-  const { vibeOnlyRedirect } = await import('../src/lib/focus.ts')
+test('focusOnlyRedirect sends every workbench and system address to the focus board', async () => {
+  const { focusOnlyRedirect } = await import('../src/lib/focus.ts')
   const { resolveRoute } = await import('../src/lib/router.ts')
   const outside = [
-    '/console', '/console/system', '/console/chat', '/console/chat/abc', '/console/focus', '/console/focus/abc',
-    '/console/focus/release', '/console/focus/templates', '/console/memory', '/console/config', '/console/ops',
+    '/console', '/console/system', '/console/chat', '/console/memory', '/console/config', '/console/ops',
     '/console/cron', '/console/logs', '/console/analytics', '/console/extensions', '/console/pulse',
     '/console/reflection', '/console/channels', '/console/tasks', '/console/agentruntime', '/console/sysprompt',
     '/console/no-such-page',
   ]
   for (const path of outside) {
-    assert.equal(vibeOnlyRedirect(false, resolveRoute(path)), '/console/easy', path)
-    // Expert mode on: the console is as it was.
-    assert.equal(vibeOnlyRedirect(true, resolveRoute(path)), null, path)
+    assert.equal(focusOnlyRedirect(false, resolveRoute(path)), '/console/focus', path)
+    // "Show all screens" on: the console is as it was.
+    assert.equal(focusOnlyRedirect(true, resolveRoute(path)), null, path)
   }
-  // Easy mode itself, and the setup wizard its Start screen can open, stay.
-  for (const path of ['/console/easy', '/console/easy/p1', '/console/onboarding', '/console/onboarding?reentry=1']) {
-    assert.equal(vibeOnlyRedirect(false, resolveRoute(path)), null, path)
+  // Focus mode's own screens, the wizard the setup panel opens, and vibe
+  // mode by its address (frozen, nothing links to it) stay. A chat address
+  // naming a session is looked up by App.svelte (chatLinkAddress).
+  for (const path of [
+    '/console/focus', '/console/focus/abc', '/console/focus/release', '/console/focus/templates',
+    '/console/onboarding', '/console/onboarding?reentry=1', '/console/easy', '/console/easy/p1', '/console/chat/abc',
+  ]) {
+    assert.equal(focusOnlyRedirect(false, resolveRoute(path)), null, path)
   }
+})
+
+test('chatLinkSession names a chat address\'s session only with focus mode only, once set up', async () => {
+  const { chatLinkSession } = await import('../src/lib/focus.ts')
+  assert.equal(chatLinkSession(false, false, { view: 'chat', sessionId: 's1' }), 's1')
+  assert.equal(chatLinkSession(true, false, { view: 'chat', sessionId: 's1' }), '')
+  assert.equal(chatLinkSession(false, true, { view: 'chat', sessionId: 's1' }), '')
+  assert.equal(chatLinkSession(false, false, { view: 'chat' }), '')
+  assert.equal(chatLinkSession(false, false, { view: 'focus', sessionId: 's1' }), '')
+  // Every screen shown: only an address from outside the console is checked.
+  assert.equal(chatLinkSession(true, false, { view: 'chat', sessionId: 's1' }, true), 's1')
+  assert.equal(chatLinkSession(true, false, { view: 'chat', sessionId: 's1' }, false), '')
+  assert.equal(chatLinkSession(true, true, { view: 'chat', sessionId: 's1' }, true), '')
+})
+
+test('focusChatAddress moves only a focus chat to its own screen with every screen shown', async () => {
+  const { focusChatAddress } = await import('../src/lib/focusChatLink.ts')
+  assert.equal(await focusChatAddress('c 1', 8000, async () => ({ session_id: 'c 1' })), '/console/focus/chat/c%201')
+  assert.equal(await focusChatAddress('s1', 8000, async () => { throw new Error('404') }), null)
+  assert.equal(await focusChatAddress('s1', 5, () => new Promise(() => {})), null)
+})
+
+test('chatLinkAddress opens the session\'s pipeline, its focus chat, or the board when it is neither', async () => {
+  const { chatLinkAddress } = await import('../src/lib/focusChatLink.ts')
+  const noChat = async () => { throw new Error('404') }
+  assert.equal(await chatLinkAddress('a b', async () => ({ session_id: 'a b' }), 8000, noChat), '/console/focus/a%20b')
+  assert.equal(await chatLinkAddress('s1', async () => { throw new Error('404') }, 8000, noChat), '/console/focus')
+  assert.equal(await chatLinkAddress('s1', () => new Promise(() => {}), 5, noChat), '/console/focus')
+  assert.equal(await chatLinkAddress('c 1', async () => { throw new Error('404') }, 8000, async () => ({ session_id: 'c 1' })), '/console/focus/chat/c%201')
 })
 
 test('deckCursor keeps the card being read; only a new card that outranks it takes the screen', async () => {
@@ -431,6 +475,7 @@ test('routes: /console/focus/release is the release train, not a session', async
   const { resolveRoute } = await import('../src/lib/router.ts')
   assert.deepEqual(resolveRoute('/console/focus/release'), { view: 'focus', release: true })
   assert.deepEqual(resolveRoute('/console/focus/release/'), { view: 'focus', release: true })
+  assert.deepEqual(resolveRoute('/console/focus/settings'), { view: 'focus', settings: true })
   assert.deepEqual(resolveRoute('/console/focus/releases'), { view: 'focus', sessionId: 'releases' })
 })
 
@@ -459,6 +504,35 @@ test('progressLine marks a skipped end-to-end goal (no computer_use backend), no
   assert.equal(
     progressLine(events, { stage: 'review', text: focusKo.progress }),
     '리뷰 중 · 검증 중 (1/1, computer_use 미설정 — 건너뜀)',
+  )
+})
+
+test('progressLine says a command a re-verification stopped before was not run, never passed', () => {
+  const events: ChatEvent[] = [
+    { type: 'focus_progress', phase: 'verified', command: 'make test', index: 1, total: 2, passed: false, exit_code: 1 },
+    { type: 'focus_progress', phase: 'not_run', command: 'make console-e2e', index: 2, total: 2, passed: false },
+  ]
+  assert.equal(
+    progressLine(events, { stage: 'review' }),
+    'Reviewing · make console-e2e: not run (stopped early) (2/2)',
+  )
+  assert.equal(
+    progressLine(events, { stage: 'review', text: focusKo.progress }),
+    '리뷰 중 · make console-e2e: 실행 안 함 (먼저 실패해 중단) (2/2)',
+  )
+})
+
+test('progressLine says a command passed on the unchanged work tree was skipped', () => {
+  const events: ChatEvent[] = [
+    { type: 'focus_progress', phase: 'reused', command: 'make lint', index: 1, total: 2, passed: true },
+  ]
+  assert.equal(
+    progressLine(events, { stage: 'build' }),
+    'Implementing · make lint: skipped, passed on this unchanged work tree (1/2)',
+  )
+  assert.equal(
+    progressLine(events, { stage: 'build', text: focusKo.progress }),
+    '구현 중 · make lint: 건너뜀, 바뀌지 않은 작업 트리에서 이미 통과 (1/2)',
   )
 })
 
@@ -765,4 +839,51 @@ test('a new task runs to the end by default, and goal mode always comes with cri
   assert.deepEqual(autonomyRequest('auto'), { goal_mode: true, critical_stops: true })
   assert.deepEqual(autonomyRequest('plan'), { goal_mode_after_plan: true, critical_stops: true })
   assert.deepEqual(autonomyRequest('ask'), {})
+})
+
+test('engineSwitchNotice: the engine switch in the console language', () => {
+  const card = { kind: 'notice' as const, title: 'engine switched', payload: { reason: 'repeated', from: 'claude-code-cli', to: 'codex-cli', to_tier: 'codex', fresh: false } }
+  assert.equal(engineSwitchNotice(card)?.title, 'Engine switched')
+  assert.match(engineSwitchNotice(card)?.body ?? '', /same failure came back.*codex-cli \(codex\) instead of claude-code-cli, in a new conversation/)
+  assert.equal(engineSwitchNotice(card, focusKo.notice)?.title, '엔진을 바꿈')
+  const fresh = { kind: 'notice' as const, title: 'engine switched', payload: { reason: 'odd', to: 'anthropic', fresh: true } }
+  assert.match(engineSwitchNotice(fresh)?.body ?? '', /\(odd\).*anthropic in a new conversation/)
+  assert.match(engineSwitchNotice({ kind: 'notice', title: 'engine switched', payload: null })?.body ?? '', /another engine instead of the first engine/)
+  assert.equal(engineSwitchNotice({ kind: 'notice', title: 'execution tier not used', payload: {} }), null)
+  assert.equal(engineSwitchNotice({ kind: 'report', title: 'engine switched', payload: {} }), null)
+})
+
+test('e2eScriptNotice: the script added and why one was not left', () => {
+  const added = {
+    kind: 'notice' as const,
+    title: 'end-to-end script added',
+    payload: { goal: '@Browser http://127.0.0.1:1/ list', script: 'e2e/list.spec.ts', command: 'npx playwright test e2e/list.spec.ts' },
+  }
+  assert.deepEqual(e2eScriptNotice(added), {
+    title: 'End-to-end script added',
+    goal: '@Browser http://127.0.0.1:1/ list',
+    script: 'e2e/list.spec.ts',
+    command: 'npx playwright test e2e/list.spec.ts',
+    reason: '',
+  })
+  assert.equal(e2eScriptNotice(added, focusKo.notice)?.title, '종단 검증 스크립트 추가됨')
+  const left = { kind: 'notice' as const, title: 'end-to-end script not left', payload: { goal: 'g', reason: 'no_tool' } }
+  assert.match(e2eScriptNotice(left)?.reason ?? '', /neither Playwright nor agent-browser/)
+  assert.match(e2eScriptNotice(left, focusKo.notice)?.reason ?? '', /Playwright도 agent-browser도 없어서/)
+  for (const reason of ['missing', 'not_new', 'no_url', 'failed']) {
+    assert.notEqual(e2eScriptNotice({ ...left, payload: { goal: 'g', reason } })?.reason, reason)
+  }
+  assert.equal(e2eScriptNotice({ ...left, payload: { goal: 'g', reason: 'other' } })?.reason, 'other')
+  assert.equal(e2eScriptNotice({ ...left, payload: null })?.goal, '')
+  assert.equal(e2eScriptNotice({ kind: 'notice', title: 'plan edited', payload: {} }), null)
+  assert.equal(e2eScriptNotice({ kind: 'report', title: 'end-to-end script added', payload: {} }), null)
+})
+
+test('userVisibleText hides the <from-chat> block of a task made from a chat', async () => {
+  const { userVisibleText, splitFromChat } = await import('../src/lib/consoleContext.ts')
+  const first = 'Drop the counter\n\n<from-chat>\nThe fingerprint has a count.\n</from-chat>'
+  assert.equal(userVisibleText(first), 'Drop the counter')
+  assert.deepEqual(splitFromChat(first), { text: 'Drop the counter', context: 'The fingerprint has a count.' })
+  assert.equal(userVisibleText(`${first}\n\n<console-context>\nx\n</console-context>`), 'Drop the counter')
+  assert.equal(splitFromChat('plain').text, 'plain')
 })

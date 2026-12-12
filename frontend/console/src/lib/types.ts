@@ -831,6 +831,10 @@ export type APIErrorPayload = {
   code?: string
   checks?: unknown
   sandbox_report?: SkillSandboxReport
+  // A refused change of a template's bots (code bot_changes_unconfirmed):
+  // what would change, to confirm and send back.
+  bot_changes?: FocusBotChange[]
+  base_version?: string
 }
 
 export type ChatEvent = {
@@ -933,7 +937,9 @@ export type ChatEvent = {
   // turn the server suggests sending next ('' when none).
   pipeline?: FocusPipeline
   // focus_progress: the focus driver's verification step (P2) — phase
-  // "verifying" before command index/total runs, "verified" after it.
+  // "verifying" before command index/total runs, "verified" after it,
+  // "not_run" for a command a re-verification stopped before, "reused" for
+  // one that passed on this unchanged work tree already.
   command?: string
   index?: number
   total?: number
@@ -2558,7 +2564,7 @@ export type FocusCardKind = 'gate' | 'decision' | 'finding' | 'failure' | 'repor
 export type FocusCardState = 'unseen' | 'seen' | 'decided'
 export type FocusGate = '' | 'plan' | 'triage' | 'pr' | 'merge' | 'blocked'
 // retry and instruct answer only the blocked gate.
-export type FocusGateAction = 'approve' | 'request_changes' | 'stop' | 'retry' | 'instruct'
+export type FocusGateAction = 'approve' | 'request_changes' | 'stop' | 'retry' | 'instruct' | 'skip_check'
 
 export type FocusStage = {
   id: FocusStageId
@@ -2628,6 +2634,119 @@ export type FocusTemplateList = {
   // version; dir is the workspace focus-templates folder.
   hub?: Record<string, string>
   dir?: string
+  // versions maps each user template's id to the version its current
+  // content is; 0 when not recorded yet (focuspipeline/template_versions.go).
+  versions?: Record<string, number>
+  // The template a new task starts from when it names none.
+  default?: string
+}
+
+// One template version's numbers, from the evidence of the ended tasks
+// that ran it (GET /v1/focus/templates/{id}/versions).
+export type FocusTemplateVersionStats = {
+  version: number
+  hash?: string
+  tasks: number
+  merged: number
+  finished: number
+  stopped: number
+  goal_ended: number
+  mean_retries: number
+  criticals: number
+}
+// A recorded version of a template. A built-in template has one row per
+// build it ran in (n 0, reason "builtin"); n 0 on a user template is the
+// tasks from before versions were recorded.
+export type FocusTemplateVersion = {
+  n: number
+  hash?: string
+  at?: string
+  reason?: 'saved' | 'restored' | 'found' | 'builtin' | 'proposal'
+  restored_from?: number
+  // The proposal a "proposal" version applied.
+  proposal?: string
+  current?: boolean
+  stats?: FocusTemplateVersionStats
+}
+export type FocusTemplateVersions = {
+  id: string
+  builtin: boolean
+  current: number
+  hash: string
+  versions: FocusTemplateVersion[]
+}
+
+// A proposed change to one stage's instructions (focus-first 3b,
+// focuspipeline/template_proposal.go). before is the field's text when the
+// proposal was made — the kind's default guidance when before_default.
+export type FocusTemplateEdit = {
+  stage: string
+  field: 'instructions' | 'fix_instructions'
+  before: string
+  before_default?: boolean
+  after: string
+  evidence: string[]
+  why?: string
+  key: string
+}
+// A fact the server collected from an ended task (template_evidence.go).
+export type FocusTemplateEvidenceItem = {
+  id: string
+  kind: string
+  stage?: string
+  card_id?: string
+  count?: number
+  command?: string
+  exit_code?: number
+  timed_out?: boolean
+  check?: string
+  title?: string
+  decision?: string
+  severity?: string
+  text?: string
+  by?: string
+  critical?: string
+  reason?: string
+}
+export type FocusTemplateProposalState = 'pending' | 'applied' | 'dismissed' | 'rolled_back'
+export type FocusTemplateProposal = {
+  id: string
+  template_id: string
+  base: { id: string; version: number; hash: string; builtin?: boolean }
+  session_id: string
+  goal?: string
+  summary?: string
+  edits: FocusTemplateEdit[]
+  evidence: FocusTemplateEvidenceItem[]
+  stats?: FocusTemplateVersionStats
+  state: FocusTemplateProposalState
+  created_at: string
+  decided_at?: string
+  decided_by?: 'desk' | 'auto'
+  // The template the edits went into (a built-in's -custom copy), the
+  // version they made, and the version a rollback restores.
+  applied_to?: string
+  applied_version?: number
+  rollback_to?: number
+  copied_from?: string
+  edited?: boolean
+  rolled_back_version?: number
+}
+export type FocusTemplateProposals = {
+  // Newest first.
+  proposals: FocusTemplateProposal[]
+  // Pending proposals by template id; templates that apply by themselves;
+  // the template a new task starts from when it names none.
+  pending: Record<string, number>
+  auto: Record<string, boolean>
+  default: string
+}
+export type FocusTemplateProposalApplied = {
+  proposal: FocusTemplateProposal
+  template: FocusTemplate
+  version: FocusTemplateVersion
+  // The edits went into a new copy of a built-in template.
+  copied?: boolean
 }
 
 // AI-assisted template editing (natural language → draft → PUT/DELETE,
@@ -2852,7 +2971,22 @@ export type FocusCard = {
   decided_at?: string
   // The bot whose turn added the card; turn is then that bot's own turn.
   bot?: string
+  // The developer took the decision back (POST …/reopen): the decision
+  // stays, these say who and when. reopens, on a finding, is the reversed
+  // card whose new decision this one carries.
+  reversed_by?: 'phone' | 'desk' | 'goal'
+  reversed_at?: string
+  reopens?: string
+  // What the developer said about the card; each went with the next turn.
+  notes?: FocusCardNote[]
 }
+
+export type FocusCardNote = { note: string; by?: string; at: string }
+
+// Why the server refuses to take a decided card back (CanReopen).
+export type FocusReopenReason =
+  | 'not_found' | 'not_decided' | 'already_reversed' | 'not_active' | 'not_a_decision'
+  | 'stage_passed' | 'fix_sent' | 'gate_open' | 'pr_opened' | 'merged' | 'note_required'
 
 // The PR stages (P4): the latest gh probe's checks, normalized by the server.
 export type FocusPRCheckState = 'pass' | 'fail' | 'pending' | 'skipped'
@@ -2880,7 +3014,21 @@ export type FocusMergeSummary = {
   dismissed: number
   undecided: number
   merge_state?: string
+  // Findings goal mode itself dismissed, in any stage; absent when none.
+  goal_dismissed?: number
 }
+
+// A note the developer sent while a turn ran (POST …/instruct): it rides on
+// the next turn the pipeline sends. cut says the turn was stopped for it.
+export type FocusQueuedNote = {
+  note: string
+  card_id?: string
+  by?: string
+  cut?: boolean
+  at: string
+}
+
+export type FocusInstructWhen = 'after_turn' | 'now'
 
 export type FocusPipeline = {
   version: number
@@ -2925,6 +3073,11 @@ export type FocusPipeline = {
   // Critical stops: the opt-in, and the stop goal mode is held at.
   critical_stops?: boolean
   critical?: FocusCritical
+  // What the developer said while a turn ran, waiting for the next turn.
+  queued_notes?: FocusQueuedNote[]
+  // For each decided card the server read: "" when it can be taken back
+  // now, else why not. Computed on every read, never stored.
+  reopen?: Record<string, FocusReopenReason | ''>
   second_opinion?: FocusSecondOpinion
   // The harness proposal (tars#1291): the opt-in and how it ended, and on a
   // pipeline that is itself a proposal, where it came from.
@@ -2937,6 +3090,8 @@ export type FocusPipeline = {
   // The execution tier (tars#1293): build and fix turns run on it, and the
   // label the execution tier report groups by.
   exec_tier?: FocusExecTier
+  // The focus chat the task was made from (its session id).
+  from_chat?: string
   // A blueprint pipeline (webapp) and its checks' latest results.
   blueprint?: boolean
   check_results?: FocusCheckResult[]
@@ -2978,6 +3133,12 @@ export type FocusListItem = {
   phase?: 'active' | 'blocked' | 'stopped' | 'finished'
   // The critical stop goal mode is held at.
   critical?: FocusCritical
+  // The pull request the task found, with its latest check counts. Absent
+  // before one is found, and from servers before focus-first phase 2.
+  pr?: { number: number; url?: string; state?: string; checks: { passed: number; failed: number; pending: number } }
+  // What a task the queue started does with a running slot; absent for
+  // a task created without the queue.
+  slot?: FocusSlot
 }
 
 // GET /v1/focus/answer-report: gate and card answers by where they were
@@ -3055,4 +3216,39 @@ export interface LocalEmbedState {
     done?: number
     total?: number
   }
+}
+
+// --- The focus task queue (focus-first phase 6) ---
+export type FocusSlot = 'running' | 'waiting_slot' | 'waiting_facts' | 'held' | 'done'
+
+export type FocusQueueItem = {
+  id: string
+  state: 'queued' | 'failed'
+  // 1 = next to start; absent for a task that failed to start.
+  position?: number
+  goal: string
+  title: string
+  cwd: string
+  template?: string
+  queued_at: string
+  error?: string
+}
+
+export type FocusQueue = {
+  max_running: number
+  // Tasks the queue started that hold a slot, and those waiting for one.
+  running: number
+  waiting_slot: number
+  resting_limit: boolean
+  entries: FocusQueueItem[]
+}
+
+// POST /v1/focus/queue: started at once (as creating a task answers) or
+// queued.
+export type FocusQueueAddResult = {
+  queued: boolean
+  queue_id: string
+  session_id?: string
+  pipeline?: FocusPipeline
+  entry?: FocusQueueItem
 }

@@ -44,6 +44,7 @@ pkg/agentloop field RunOptions.BeforeTool
 pkg/agentloop field RunOptions.BlockedTools
 pkg/agentloop field RunOptions.CacheKey
 pkg/agentloop field RunOptions.ClaudeCodeDisableAutoMemory
+pkg/agentloop field RunOptions.ClaudeCodeEnv
 pkg/agentloop field RunOptions.ClaudeCodeMCPServers
 pkg/agentloop field RunOptions.ClaudeCodePermissionAllow
 pkg/agentloop field RunOptions.ClaudeCodePermissionDeny
@@ -53,6 +54,7 @@ pkg/agentloop field RunOptions.ClaudeCodeSkills
 pkg/agentloop field RunOptions.ClaudeCodeTurnHold
 pkg/agentloop field RunOptions.MaxIterations
 pkg/agentloop field RunOptions.OnDelta
+pkg/agentloop field RunOptions.OnProcessStart
 pkg/agentloop field RunOptions.OnReasoningDelta
 pkg/agentloop field RunOptions.OnTurnEnd
 pkg/agentloop field RunOptions.PersistUpstreamSession
@@ -116,6 +118,7 @@ pkg/llm const CapSessionResume
 pkg/llm const CapStreaming
 pkg/llm const CapThinkingRoundTrip
 pkg/llm const CapToolCalling
+pkg/llm const CodexCLIMinVersion
 pkg/llm const ImageAspectLandscape
 pkg/llm const ImageAspectPortrait
 pkg/llm const ImageAspectSquare
@@ -156,6 +159,7 @@ pkg/llm field ChatMessage.ToolCalls
 pkg/llm field ChatOptions.AddDirs
 pkg/llm field ChatOptions.CacheKey
 pkg/llm field ChatOptions.ClaudeCodeDisableAutoMemory
+pkg/llm field ChatOptions.ClaudeCodeEnv
 pkg/llm field ChatOptions.ClaudeCodeHarness
 pkg/llm field ChatOptions.ClaudeCodeMCPServers
 pkg/llm field ChatOptions.ClaudeCodePermissionAllow
@@ -165,6 +169,7 @@ pkg/llm field ChatOptions.ClaudeCodePermissionMode
 pkg/llm field ChatOptions.ClaudeCodeSkills
 pkg/llm field ChatOptions.ClaudeCodeTurnHold
 pkg/llm field ChatOptions.OnDelta
+pkg/llm field ChatOptions.OnProcessStart
 pkg/llm field ChatOptions.OnProviderTool
 pkg/llm field ChatOptions.OnReasoningDelta
 pkg/llm field ChatOptions.OnToolCallStart
@@ -185,6 +190,7 @@ pkg/llm field ChatResponse.Turns
 pkg/llm field ChatResponse.Usage
 pkg/llm field ClaudeCodeHarnessOptions.AllowedTools
 pkg/llm field ClaudeCodeHarnessOptions.DisableChrome
+pkg/llm field ClaudeCodeHarnessOptions.EnableChrome
 pkg/llm field ClaudeCodeHarnessOptions.IsolateEnvironment
 pkg/llm field ClaudeCodeHarnessOptions.MaxBudgetUSD
 pkg/llm field ClaudeCodeHarnessOptions.MaxTurns
@@ -224,6 +230,10 @@ pkg/llm field ClientConfig.MaxTokens
 pkg/llm field ClientConfig.ReasoningEffort
 pkg/llm field ClientConfig.ServiceTier
 pkg/llm field ClientConfig.ThinkingBudget
+pkg/llm field CodexCLIState.Installed
+pkg/llm field CodexCLIState.Path
+pkg/llm field CodexCLIState.SignedIn
+pkg/llm field CodexCLIState.Version
 pkg/llm field CodexRateLimitSnapshot.CapturedAt
 pkg/llm field CodexRateLimitSnapshot.Primary
 pkg/llm field CodexRateLimitSnapshot.RawHeaders
@@ -260,6 +270,7 @@ pkg/llm field ProviderOptions.AuthConfig
 pkg/llm field ProviderOptions.AuthMode
 pkg/llm field ProviderOptions.BaseURL
 pkg/llm field ProviderOptions.BetaFeatures
+pkg/llm field ProviderOptions.ClaudeCodeFileEditHook
 pkg/llm field ProviderOptions.ClaudeCodeInheritMCP
 pkg/llm field ProviderOptions.MaxTokens
 pkg/llm field ProviderOptions.Model
@@ -339,10 +350,12 @@ pkg/llm func DeclaredProviderKinds
 pkg/llm func DefaultClientConfig
 pkg/llm func FindAntigravityCLIPath
 pkg/llm func FindClaudeCodeCLIPath
+pkg/llm func FindCodexCLIPath
 pkg/llm func MergeClaudeCodeCLIModels
 pkg/llm func NewAnthropicClient
 pkg/llm func NewAntigravityCLIClient
 pkg/llm func NewClaudeCodeCLIClient
+pkg/llm func NewCodexCLIClient
 pkg/llm func NewFakeRouter
 pkg/llm func NewGeminiClient
 pkg/llm func NewGeminiNativeClient
@@ -351,11 +364,13 @@ pkg/llm func NewOpenAIClient
 pkg/llm func NewOpenAICodexClient
 pkg/llm func NewProvider
 pkg/llm func NewRouter
+pkg/llm func ParseCodexLoginStatus
 pkg/llm func ParseRole
 pkg/llm func ParseRoleOrKeep
 pkg/llm func ParseTier
 pkg/llm func ParseTierOrKeep
 pkg/llm func PartialUsageFromError
+pkg/llm func ProbeCodexCLI
 pkg/llm func ReadClaudeCodeCLIModelCache
 pkg/llm func RecommendTierForTask
 pkg/llm func SelectionMetadataFromContext
@@ -374,9 +389,14 @@ pkg/llm method AntigravityCLIClient.Ask
 pkg/llm method AntigravityCLIClient.Chat
 pkg/llm method ClaudeCodeCLIClient.Ask
 pkg/llm method ClaudeCodeCLIClient.Chat
+pkg/llm method ClaudeCodeCLIClient.WithFileEditHook
 pkg/llm method ClaudeCodeCLIClient.WithInheritedMCP
 pkg/llm method Client.Ask
 pkg/llm method Client.Chat
+pkg/llm method CodexCLIClient.Ask
+pkg/llm method CodexCLIClient.Chat
+pkg/llm method CodexCLIState.Ready
+pkg/llm method CodexCLIState.VersionOld
 pkg/llm method CodexRateLimitSource.LastCodexRateLimit
 pkg/llm method FakeClient.Ask
 pkg/llm method FakeClient.Chat
@@ -423,6 +443,8 @@ pkg/llm type ClaudeCodePermissionRequest
 pkg/llm type ClaudeCodeSkill
 pkg/llm type Client
 pkg/llm type ClientConfig
+pkg/llm type CodexCLIClient
+pkg/llm type CodexCLIState
 pkg/llm type CodexRateLimitSnapshot
 pkg/llm type CodexRateLimitSource
 pkg/llm type CodexRateLimitWindow
@@ -695,6 +717,7 @@ pkg/session const PlanStatusExecuting
 pkg/session const PlanStatusPaused
 pkg/session const PlanStatusProposed
 pkg/session const PrivateBot
+pkg/session const PrivateEngine
 pkg/session const PrivateQA
 pkg/session const PrivateSecondOpinion
 pkg/session const SessionCriticStatusExhausted

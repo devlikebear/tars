@@ -102,7 +102,7 @@ func (a *focusAPI) critical(w http.ResponseWriter, r *http.Request) {
 	}
 	c := focusHeldCritical(p)
 	if c == nil {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "the pipeline is not held at a critical stop", "pipeline": p})
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "the pipeline is not held at a critical stop", "pipeline": focusView(p)})
 		return
 	}
 	action, note := strings.TrimSpace(req.Action), strings.TrimSpace(req.Note)
@@ -115,7 +115,7 @@ func (a *focusAPI) critical(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if a.driver.turnRunning(id) {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "a turn is running on the session", "pipeline": p})
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "a turn is running on the session", "pipeline": focusView(p)})
 		return
 	}
 	if action == focuspipeline.CriticalStop {
@@ -131,6 +131,31 @@ func (a *focusAPI) critical(w http.ResponseWriter, r *http.Request) {
 	by, role := focusAnswerSource(r), serverauth.RoleFromRequest(r)
 	act := focuspipeline.Action{Kind: focuspipeline.ActionNone}
 	var err error
+	if secretStopTakes(c, action) {
+		// A secret on its way out: remove it, or the person says it is
+		// none (focus_secret.go).
+		p, act, err = a.driver.secretAnswer(r.Context(), id, *c, p, action, role, by)
+		if err != nil {
+			writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "pipeline": focusView(p)})
+			return
+		}
+		a.driver.watchGoal(id)
+		writeJSON(w, http.StatusOK, focusActionResponse(p, act))
+		return
+	}
+	if c.Kind == focuspipeline.CriticalIrreversible && c.CardID == "" && p.OpenGate == focuspipeline.GateNone &&
+		(action == focuspipeline.CriticalAllowOnce || action == focuspipeline.CriticalRetry) {
+		// An irreversible action: the person allows it once or says go on
+		// without it; either way a turn tells the agent.
+		p, act, err = a.driver.irreversibleAnswer(id, *c, action, role)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		a.driver.watchGoal(id)
+		writeJSON(w, http.StatusOK, focusActionResponse(p, act))
+		return
+	}
 	switch {
 	case action == focuspipeline.CriticalApprove:
 		// The one approval goal mode leaves to a person: the gate the
@@ -141,6 +166,9 @@ func (a *focusAPI) critical(w http.ResponseWriter, r *http.Request) {
 		gate := focusGateRequest{Action: focuspipeline.GateRetry, CardID: c.CardID, By: by}
 		if action == focuspipeline.CriticalInstruct {
 			gate.Action, gate.Note = focuspipeline.GateInstruct, note
+		}
+		if action == focuspipeline.CriticalSkipCheck {
+			gate.Action = focuspipeline.GateSkipCheck
 		}
 		// A bot whose conversation is gone starts a new one only when a
 		// person asks: this answer is that.
@@ -160,10 +188,10 @@ func (a *focusAPI) critical(w http.ResponseWriter, r *http.Request) {
 		return // the request ended while the head was checked: nothing applied
 	case errors.Is(err, focuspipeline.ErrGateNotOpen), errors.Is(err, focuspipeline.ErrHeadMoved), errors.Is(err, focuspipeline.ErrCardDecided), errors.Is(err, focuspipeline.ErrCardNotFound):
 		// Answered by hand meanwhile: the watcher releases the stop.
-		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "pipeline": p})
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "pipeline": focusView(p)})
 		return
 	case errors.Is(err, focuspipeline.ErrInvalidAction), errors.Is(err, focuspipeline.ErrInvalidCardState):
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error(), "pipeline": p})
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error(), "pipeline": focusView(p)})
 		return
 	case err != nil:
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})

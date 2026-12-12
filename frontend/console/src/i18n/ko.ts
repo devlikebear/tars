@@ -8,6 +8,7 @@ import { sessionConfigKo } from './sections/sessionConfig.ts'
 import { gitInspectorKo } from './sections/gitInspector.ts'
 import { changesKo } from './sections/changes.ts'
 import { sideSessionKo } from './sections/sideSession.ts'
+import { focusChatKo } from './sections/focusChat.ts'
 import { sessionWorktreeKo } from './sections/sessionWorktree.ts'
 import { newChatFolderKo } from './sections/newChatFolder.ts'
 import { providerTestKo } from './sections/providerTest.ts'
@@ -1523,6 +1524,7 @@ export const ko = {
   gitInspector: gitInspectorKo,
   changes: changesKo,
   sideSession: sideSessionKo,
+  focusChat: focusChatKo,
   sessionWorktree: sessionWorktreeKo,
   newChatFolder: newChatFolderKo,
   setupDiscovery: setupDiscoveryKo,

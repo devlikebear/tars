@@ -4,18 +4,26 @@ import type {
   FocusAnswerReport,
   FocusCardState,
   FocusCriticalAction,
+  FocusInstructWhen,
   FocusFindingInput,
   FocusGateAction,
   FocusListItem,
   FocusPipeline,
   FocusPlan,
   FocusPRDraft,
+  FocusQueue,
+  FocusQueueAddResult,
   FocusQAResult,
   FocusStageId,
   FocusTemplate,
   FocusTemplateDraftRequest,
   FocusTemplateDraftResponse,
   FocusTemplateList,
+  FocusTemplateProposalApplied,
+  FocusTemplateProposal,
+  FocusTemplateProposals,
+  FocusTemplateVersion,
+  FocusTemplateVersions,
   ReleaseTrain,
   SessionMessage,
 } from '../types'
@@ -85,7 +93,7 @@ export type FocusCreateRequest = {
   // instead of ending goal mode.
   critical_stops?: boolean
   // Opt in to end-to-end goals run through computer use; off when absent.
-  e2e?: boolean
+  e2e?: boolean | 'auto'
   // Opt in to the second opinion review on a pinnable tier; off when absent.
   second_opinion?: { tier: string }
   // Opt in to a harness proposal once the pipeline finishes merged; off when absent.
@@ -94,6 +102,10 @@ export type FocusCreateRequest = {
   verify_promotion?: boolean
   // Opt in to running build and fix turns on heavy|standard|light; off when absent.
   exec_tier?: string
+  // The focus chat the task is made from ("Make a task"), and what the chat
+  // settled, carried once on the first turn as a <from-chat> block.
+  from_chat?: string
+  from_chat_background?: string
   // A release's list and the cut-off it started from (the group's since).
   release_items?: string[]
   release_since?: string
@@ -195,6 +207,20 @@ export function focusCritical(sessionId: string, action: FocusCriticalAction, no
   return postAction(`${pipelinePath(sessionId)}/critical`, note ? { action, note } : { action })
 }
 
+// focusInstruct gives the pipeline a note while a turn may be running:
+// after_turn keeps it for the next turn, now stops the running turn first.
+// Goal mode stays on either way. 409 once the pipeline is finished or the
+// queue is full.
+export function focusInstruct(sessionId: string, note: string, when: FocusInstructWhen, cardId?: string): Promise<FocusActionResult> {
+  return postAction(`${pipelinePath(sessionId)}/instruct`, cardId ? { note, when, card_id: cardId } : { note, when })
+}
+
+// focusReopen takes a decided card's decision back. A refusal is an
+// APIRequestError whose payload carries the reason code.
+export function focusReopen(sessionId: string, cardId: string, note?: string): Promise<FocusActionResult> {
+  return postAction(`${pipelinePath(sessionId)}/cards/${encodeURIComponent(cardId)}/reopen`, note ? { note } : {})
+}
+
 // focusCleanup finishes a stopped or finished pipeline's session worktree
 // by hand: "keep" (the default) commits what it gathered to its branch and
 // removes the folder, "discard" removes the folder and its branch. 409
@@ -246,6 +272,82 @@ export function deleteFocusTemplate(id: string): Promise<{ deleted: boolean }> {
   return requestJSON<{ deleted: boolean }>(templatePath(id), { method: 'DELETE' })
 }
 
+// A template's versions, newest first, each with the numbers of the ended
+// tasks that ran it.
+export function getFocusTemplateVersions(id: string): Promise<FocusTemplateVersions> {
+  return requestJSON<FocusTemplateVersions>(`${templatePath(id)}/versions`)
+}
+
+// restoreFocusTemplateVersion saves version n's content again as a new
+// version (admin). confirmed carries the bot changes a 409 showed.
+export function restoreFocusTemplateVersion(
+  id: string,
+  n: number,
+  confirmed?: Pick<FocusTemplateDraftResponse, 'bot_changes' | 'base_version'>,
+): Promise<{ template: FocusTemplate; version: FocusTemplateVersion }> {
+  const bots = confirmed?.bot_changes?.length ? { bot_changes: confirmed.bot_changes, base_version: confirmed.base_version ?? '' } : {}
+  return requestJSON(`${templatePath(id)}/versions/${encodeURIComponent(String(n))}/restore`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(bots),
+  })
+}
+
+// --- Template proposals (focus-first 3b, focus_template_proposals.go) ---
+// All admin: the server proposes edits to stage instructions from ended
+// tasks' evidence, and a person applies, edits, dismisses or rolls back.
+
+function proposalPath(id: string): string {
+  return `/v1/focus/templates/proposals/${encodeURIComponent(id)}`
+}
+
+export function listFocusTemplateProposals(): Promise<FocusTemplateProposals> {
+  return requestJSON<FocusTemplateProposals>('/v1/focus/templates/proposals')
+}
+
+// applyFocusTemplateProposal makes a new template version from the
+// proposal. edits replaces the proposed text of the stages it names
+// ("Edit and apply").
+export function applyFocusTemplateProposal(
+  id: string,
+  edits?: { stage: string; field: string; text: string }[],
+): Promise<FocusTemplateProposalApplied> {
+  return requestJSON<FocusTemplateProposalApplied>(`${proposalPath(id)}/apply`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(edits?.length ? { edits } : {}),
+  })
+}
+
+export function dismissFocusTemplateProposal(id: string): Promise<{ proposal: FocusTemplateProposal }> {
+  return requestJSON(`${proposalPath(id)}/dismiss`, { method: 'POST' })
+}
+
+// rollbackFocusTemplateProposal restores the version before an applied
+// proposal, as a new version.
+export function rollbackFocusTemplateProposal(
+  id: string,
+): Promise<{ proposal: FocusTemplateProposal; template: FocusTemplate; version: FocusTemplateVersion }> {
+  return requestJSON(`${proposalPath(id)}/rollback`, { method: 'POST' })
+}
+
+export function setFocusTemplateAutoApply(id: string, enabled: boolean): Promise<{ id: string; auto_apply: boolean }> {
+  return requestJSON(`${templatePath(id)}/auto-apply`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled }),
+  })
+}
+
+// setDefaultFocusTemplate names the template a new task starts from.
+export function setDefaultFocusTemplate(id: string): Promise<{ default: string }> {
+  return requestJSON('/v1/focus/template-default', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id }),
+  })
+}
+
 // setFocusGoal turns a pipeline's goal mode on or off. Turning it on needs
 // the admin token.
 export function setFocusGoal(sessionId: string, enabled: boolean): Promise<FocusActionResult> {
@@ -270,4 +372,48 @@ export function askFocusQuestion(sessionId: string, cardId: string, question: st
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ card_id: cardId, question }),
   })
+}
+
+// The engines a focus task may switch to (GET /v1/focus/readiness's
+// engines; codex-cli today): ok, missing, signed_out or unknown.
+export type FocusReadinessEngine = { id: string; state: string; version?: string }
+
+export async function getFocusEngines(): Promise<FocusReadinessEngine[]> {
+  const answer = await requestJSON<{ engines?: FocusReadinessEngine[] }>('/v1/focus/readiness')
+  return Array.isArray(answer.engines) ? answer.engines : []
+}
+
+// --- The task queue (focus-first phase 6) ---
+
+const queueBase = '/v1/focus/queue'
+
+export function getFocusQueue(): Promise<FocusQueue> {
+  return requestJSON<FocusQueue>(queueBase)
+}
+
+// addFocusQueue puts a task in the queue; with a slot free it starts at
+// once and the answer carries its session, as createFocusPipeline's does.
+export function addFocusQueue(request: FocusCreateRequest): Promise<FocusQueueAddResult> {
+  return requestJSON(queueBase, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(request),
+  })
+}
+
+export function moveFocusQueue(id: string, position: number): Promise<{ ok: boolean }> {
+  return requestJSON(`${queueBase}/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ position }),
+  })
+}
+
+export function cancelFocusQueue(id: string): Promise<{ ok: boolean }> {
+  return requestJSON(`${queueBase}/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+// startFocusQueue starts a queued task now, past the limit once.
+export function startFocusQueue(id: string): Promise<{ session_id: string }> {
+  return requestJSON(`${queueBase}/${encodeURIComponent(id)}/start`, { method: 'POST' })
 }

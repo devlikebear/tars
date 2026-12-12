@@ -318,8 +318,9 @@ func TestParsedFindingsNeverClaimTheDeveloper(t *testing.T) {
 	}
 }
 
-// Goal mode's policy is unchanged for the developer's findings: low is
-// dismissed, anything else fixed; in pr_review they are fixed.
+// Goal mode's policy is the same for the developer's findings: a low one
+// is fixed while the review has a fix round left (round 1 of 2 here),
+// anything else fixed; in pr_review they are fixed.
 func TestNextGoalStepDecidesDeveloperFindings(t *testing.T) {
 	p := goalBuilding(t, StagePlan, StageBuild, StageReview)
 	p, _ = turn(p, t, &Report{Summary: "done", TasksDone: true})
@@ -331,7 +332,7 @@ func TestNextGoalStepDecidesDeveloperFindings(t *testing.T) {
 		t.Fatalf("step before triage = %+v", step)
 	}
 	p, _ = reviewTurn(t, p, []Finding{})
-	want := map[string]string{low: DecisionDismiss, high: DecisionFix}
+	want := map[string]string{low: DecisionFix, high: DecisionFix}
 	var act Action
 	for range 2 {
 		step := NextGoalStep(p, t0)
@@ -340,7 +341,7 @@ func TestNextGoalStepDecidesDeveloperFindings(t *testing.T) {
 		}
 		p, act = decide(t, p, step.CardID, step.Decision)
 	}
-	if act.Kind != ActionSendTurn || !strings.Contains(act.Prompt, "crash") || strings.Contains(act.Prompt, "nit") {
+	if act.Kind != ActionSendTurn || !strings.Contains(act.Prompt, "crash") || !strings.Contains(act.Prompt, "nit") {
 		t.Fatalf("fix turn = %+v", act)
 	}
 

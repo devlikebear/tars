@@ -70,6 +70,8 @@ type (
 		Passed   bool   `json:"passed"`
 		ExitCode int    `json:"exit_code"`
 		Label    string `json:"label,omitempty"`
+		// NotRun is a command the round stopped before (verify_order.go).
+		NotRun bool `json:"not_run,omitempty"`
 	}
 	HandoffFinding struct {
 		Severity string `json:"severity,omitempty"`
@@ -145,7 +147,7 @@ func recordBotFacts(next Pipeline, ev Event, now time.Time) Pipeline {
 		stage, _ := next.Stage(next.Current)
 		last := &LastChecks{Stage: stage.ID, Round: stage.Iteration}
 		for _, r := range ev.Verification.Results {
-			last.Results = append(last.Results, HandoffCheck{Command: handoffClip(r.Command, handoffCheckChars), Passed: r.Passed, ExitCode: r.ExitCode})
+			last.Results = append(last.Results, HandoffCheck{Command: handoffClip(r.Command, handoffCheckChars), Passed: r.Passed, ExitCode: r.ExitCode, NotRun: r.NotRun})
 		}
 		next.LastChecks = last
 	}

@@ -228,7 +228,7 @@ type ChatOptions struct {
 	// sends nothing. Providers without the capability ignore it.
 	CacheKey string
 	// ResumeSessionID, when non-empty, asks providers that expose a resumable
-	// upstream session (currently claude-code-cli and antigravity-cli) to continue that
+	// upstream session (currently claude-code-cli, antigravity-cli and codex-cli) to continue that
 	// session instead of replaying the full transcript. The caller is
 	// expected to read ChatResponse.SessionID on the first turn and feed it
 	// back here on subsequent turns. Providers that don't support resume
@@ -314,6 +314,18 @@ type ChatOptions struct {
 	// from settings a repository can carry. Other providers ignore this
 	// field.
 	ClaudeCodePermissionAllow []string
+	// ClaudeCodeEnv are KEY=VALUE pairs added to the claude-code-cli
+	// process's environment after its own, so a repeated key takes this
+	// value. A focus pipeline uses it to point git at TARS's hooks for one
+	// turn. codex-cli adds them to its process too (Codex passes them on to
+	// the commands it runs); other providers ignore this field.
+	ClaudeCodeEnv []string
+	// OnProcessStart, when set, is called with the pid of each CLI process
+	// a CLI provider (claude-code-cli, codex-cli, antigravity-cli) starts
+	// for this call, right after it starts. The server uses it to stop what
+	// the turn left running once the turn ends; other providers never call
+	// it.
+	OnProcessStart func(pid int)
 }
 
 // ClaudeCodeHarnessOptions is intentionally limited to authority-reducing
@@ -328,9 +340,13 @@ type ClaudeCodeHarnessOptions struct {
 	// MCP servers given with --mcp-config, so an embedding app can switch the
 	// person's own setup off while still handing Claude Code its own tools;
 	// pair it with StrictMCP to drop every other MCP configuration.
-	Restricted         bool
-	StrictMCP          bool
-	DisableChrome      bool
+	Restricted    bool
+	StrictMCP     bool
+	DisableChrome bool
+	// EnableChrome passes --chrome: Claude in Chrome, the person's own
+	// signed-in browser. Only a delegated end-to-end check sets it, and
+	// never together with DisableChrome.
+	EnableChrome       bool
 	IsolateEnvironment bool
 	Tools              []string
 	AllowedTools       []string
@@ -467,6 +483,11 @@ type ProviderOptions struct {
 	// loads only the servers named in ChatOptions.ClaudeCodeMCPServers.
 	// Other providers ignore this field.
 	ClaudeCodeInheritMCP bool
+	// ClaudeCodeFileEditHook is a command a claude-code-cli call that can
+	// use file tools runs as a PreToolUse hook on Bash, to refuse file edits
+	// made through the shell (ClaudeCodeCLIClient.WithFileEditHook). Empty
+	// adds no hook. Other providers ignore this field.
+	ClaudeCodeFileEditHook string
 }
 
 // NewProvider builds a Client for the requested provider kind.
@@ -514,7 +535,7 @@ func NewProvider(opts ProviderOptions) (Client, error) {
 		if err != nil {
 			return nil, err
 		}
-		return client.WithInheritedMCP(opts.ClaudeCodeInheritMCP), nil
+		return client.WithInheritedMCP(opts.ClaudeCodeInheritMCP).WithFileEditHook(opts.ClaudeCodeFileEditHook), nil
 	}
 	// antigravity-cli authenticates through the CLI's own Google login, so it
 	// is constructed before ResolveProviderCredential — there is no TARS-held
@@ -522,6 +543,11 @@ func NewProvider(opts ProviderOptions) (Client, error) {
 	if provider == "antigravity-cli" {
 		zlog.Debug().Str("provider", provider).Msg("llm provider ready")
 		return NewAntigravityCLIClient(opts.WorkDir, opts.Model)
+	}
+	// codex-cli, likewise, signs in through Codex's own login.
+	if provider == "codex-cli" {
+		zlog.Debug().Str("provider", provider).Msg("llm provider ready")
+		return NewCodexCLIClient(opts.WorkDir, opts.Model)
 	}
 
 	cred, err := auth.ResolveProviderCredential(authConfig)

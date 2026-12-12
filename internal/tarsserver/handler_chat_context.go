@@ -353,6 +353,9 @@ func buildSessionChatRunStateIn(
 		deps.tooling.Case.turnContext(sessionID),
 		// A bot's turn: what the team recorded so far (focus_bot_handoff.go).
 		focusBotHandoff(conv, reqStore, sessionID, sessionCurrentDir),
+		// The second engine's first turn: what it takes over
+		// (focus_engine_switch.go).
+		focusEngineHandoff(conv, reqStore, sessionID, len(history) == 0),
 	)
 	llmMessages := buildLLMMessagesWithTail(systemPrompt, turnContext, history, userMessage, contentBlocks)
 	resolvedTools := resolveInjectedToolPolicyFor(registry, authRole, deps.tooling.ToolsAllowHighRiskUser, deps.tooling.WorkScheduler != nil, sessionToolConfigs...)
@@ -622,7 +625,7 @@ func prepareChatRunState(r *http.Request, req chatRequestPayload, deps chatHandl
 		// Origin marks a turn the server started on its own, not typed by a
 		// person (tars#1249) — the initiative observer's activity reader
 		// (readSessionActivity) excludes it from LastUserAt/Busy/RecentUser.
-		Origin: strings.TrimSpace(origin.unattended),
+		Origin: origin.messageOrigin(),
 	}
 	// Known before saving, so the turn's checkpoint and the console can
 	// refer to this message.

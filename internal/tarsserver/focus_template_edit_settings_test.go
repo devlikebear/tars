@@ -105,7 +105,7 @@ func TestFocusTemplateEdit_WebAppCopyStartsTheSamePipeline(t *testing.T) {
 	const second = `{"action":"save","id":"webapp-custom","name":"My small web app",` + draftStagesJSON + `,"summary":"s"}`
 	f := newWorktreeFixture(t)
 	router := focusTemplateEditRouter(t, &sequencedChatClient{responses: []llm.ChatResponse{chatResponse(first), chatResponse(second)}})
-	edit := newFocusTemplateEditHandler(f.store, router, zerolog.Nop())
+	edit := newFocusTemplateEditHandler(f.store, router, zerolog.Nop(), nil)
 	focus := newFocusPipelineHandler(f.store, f.c, nil, zerolog.Nop())
 
 	var resp focusTemplateDraftResponse

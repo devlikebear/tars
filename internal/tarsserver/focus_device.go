@@ -12,10 +12,16 @@ import (
 
 // A paired phone (role focus, docs/decisions/mobile-remote.md §4) may start
 // a focus pipeline, but only in a folder the desktop's admin registered for
-// phones, and only with the options that do not reach past that pipeline:
-// no goal mode (turning it on is admin-only everywhere), no release, no
-// computer use on the desktop's screen, and no follow-up pipelines or
-// sandbox runs opened by the server on its own.
+// phones, and only with the options that do not reach past that pipeline.
+// It may start it in goal mode (focus-first D10): the folders are ones the
+// owner chose for this, and create forces critical stops on, so the task
+// holds and says so at anything that needs a person. Turning goal mode on
+// later (POST …/goal) stays admin-only, and so does goal mode after the
+// plan. Still refused: a release, computer use on the desktop's screen,
+// follow-up pipelines or sandbox runs opened by the server on its own,
+// pinned check commands, and the options that spend more model calls than
+// the owner chose at the desk (a session tier, an execution tier, a second
+// opinion).
 
 var errDeviceCreateOption = errors.New("this option needs the admin token")
 
@@ -33,11 +39,12 @@ func checkDeviceCreate(store *consoleauth.Store, req focusCreateRequest) (int, s
 	switch {
 	case strings.TrimSpace(req.Kind) != "":
 		return http.StatusForbidden, "a phone cannot start a release"
-	case req.GoalMode, req.GoalModeAfterPlan:
-		return http.StatusForbidden, "goal mode needs the admin token"
+	case req.GoalModeAfterPlan:
+		return http.StatusForbidden, "goal mode after the plan needs the admin token"
 	case req.HandedOff != nil:
 		return http.StatusForbidden, errDeviceCreateOption.Error()
-	case req.E2E, req.HarnessProposal, req.VerifyPromotion, req.Checks != nil:
+	case req.e2eAsked(), req.HarnessProposal, req.VerifyPromotion, req.Checks != nil, strings.TrimSpace(req.Tier) != "",
+		strings.TrimSpace(req.ExecTier) != "", req.SecondOpinion != nil:
 		return http.StatusForbidden, errDeviceCreateOption.Error()
 	}
 	if store == nil {
@@ -70,5 +77,8 @@ func (a *focusAPI) folders(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to read registered folders"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"folders": views})
+	// goal_mode says this desk takes goal mode from a phone's create (D10):
+	// a phone shows its switch only when the field is there, since an older
+	// desk refuses it.
+	writeJSON(w, http.StatusOK, map[string]any{"folders": views, "goal_mode": true})
 }

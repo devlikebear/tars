@@ -412,7 +412,7 @@ func TestSaveTemplateRoundTripsThroughLoadTemplates(t *testing.T) {
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("file not written: %v", err)
 	}
-	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+	if entries := templateDirFiles(dir); len(entries) != 1 {
 		t.Fatalf("a leftover .tmp file: %v", entries)
 	}
 	tpl, ok := FindTemplate(dir, "novel")
@@ -608,13 +608,22 @@ func TestDeleteTemplateAfterEditingAMismatchedFilenameDoesNotResurrectIt(t *test
 	if len(diags) != 0 {
 		t.Fatalf("a stale file left a diagnostic: %+v", diags)
 	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(entries) != 0 {
+	if entries := templateDirFiles(dir); len(entries) != 0 {
 		t.Fatalf("files left behind: %v", entries)
 	}
+}
+
+// templateDirFiles lists dir without the versions folder, which a save
+// creates on purpose (template_versions.go) and a delete keeps.
+func templateDirFiles(dir string) []string {
+	entries, _ := os.ReadDir(dir)
+	var out []string
+	for _, e := range entries {
+		if e.Name() != TemplateVersionsDirName {
+			out = append(out, e.Name())
+		}
+	}
+	return out
 }
 
 // TestRemoveTemplateFilesRejectsAnUnsafeID documents the guard CodeQL's

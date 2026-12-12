@@ -40,7 +40,7 @@ func recordHandoffChecks(prev, next Pipeline, ev Event) Pipeline {
 	stage, _ := prev.Stage(prev.Current)
 	last := &LastChecks{Stage: stage.ID, Round: stage.Iteration}
 	for _, r := range ev.Verification.Results {
-		last.Results = append(last.Results, HandoffCheck{Command: handoffClip(r.Command, handoffCheckChars), Passed: r.Passed, ExitCode: r.ExitCode})
+		last.Results = append(last.Results, HandoffCheck{Command: handoffClip(r.Command, handoffCheckChars), Passed: r.Passed, ExitCode: r.ExitCode, NotRun: r.NotRun})
 	}
 	next.HandoffChecks = last
 	return next

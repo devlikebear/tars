@@ -1,48 +1,61 @@
 <script lang="ts">
-  // The TARS iPhone app (docs/decisions/mobile-remote.md, docs/plans/vibe-
-  // mode-redesign unit 8): vibe mode on every paired desktop, driven from
-  // the phone. Three tabs — Projects (what waits on the person first), +
-  // New (an idea to a desk's team, or kept here while no desk is on) and
-  // Computers (each desk in plain words, and pairing). A project opens its
-  // own screen (MobileProject). The earlier Waiting, Ideas and Chat tabs
-  // are folded into these: what waits leads Projects, ideas are what + New
-  // keeps, and a project's team conversation replaces the chat.
+  // The TARS iPhone app (docs/decisions/mobile-remote.md, focus-first
+  // phase 2 W10): focus mode on every paired desktop, driven from the
+  // phone. Three tabs — Tasks (every focus task in the desk board's groups,
+  // critical stops answered in place), + New (a task sent to a computer, or
+  // kept here while none answers) and Computers (each desk, and pairing).
+  // A task opens its pipeline screen (MobilePipeline). Vibe projects left
+  // the list in phase 2; their screen (MobileProject) still opens.
   //
   // Scanning a desk's QR code with the camera opens a tars-mobile://pair
   // link, which lands here and opens the pairing sheet filled in. A
-  // tars-mobile://focus link (an alert's "open in app") opens the project
-  // whose run it names, or that run's own screen when it is not a vibe
-  // project.
+  // tars-mobile://focus link (an alert's "open in app") opens the pipeline
+  // it names.
   import { onDestroy, onMount } from 'svelte'
   import { t } from '../i18n'
   import type { PairingTarget } from '../lib/devicePairing'
   import type { DesktopStore } from '../lib/mobile/desktopStore.svelte'
   import type { ProjectStore } from '../lib/mobile/projectStore.svelte'
   import type { IdeaStore } from '../lib/mobile/ideaStore.svelte'
+  import type { TaskStore } from '../lib/mobile/taskStore.svelte'
+  import type { ChatListStore } from '../lib/mobile/chatListStore.svelte'
+  import { inMemoryStore, type SecureStore } from '../lib/mobile/secureStore'
+  import { taskAPI, type TaskAPI } from '../lib/mobile/taskApi'
+  import { tasksWaiting } from '../lib/mobile/tasks'
   import { isDemoDesktop } from '../lib/mobile/demoDesk'
   import type { AppLinks } from '../lib/mobile/appLinks'
-  import type { DesktopChange, DesktopEvents } from '../lib/mobile/desktopEvents'
+  import { touchesPipelines, type DesktopChange, type DesktopEvents } from '../lib/mobile/desktopEvents'
   import type { PairedDesktop } from '../lib/mobile/desktops'
-  import { waitingCount } from '../lib/mobile/projects'
   import MobileProject from './MobileProject.svelte'
   import MobilePipeline from './MobilePipeline.svelte'
   import PairSheet from './PairSheet.svelte'
   import ConfirmSheet from './ConfirmSheet.svelte'
-  import ProjectsView from './ProjectsView.svelte'
-  import NewView from './NewView.svelte'
+  import TasksView from './TasksView.svelte'
+  import NewTaskView from './NewTaskView.svelte'
   import ComputersView from './ComputersView.svelte'
+  import NewChatView from './NewChatView.svelte'
+  import MobileChat from './MobileChat.svelte'
 
   interface Props {
     store: DesktopStore
     projects: ProjectStore
     ideas: IdeaStore
+    tasks: TaskStore
+    // The task calls; tests pass their own.
+    taskApi?: TaskAPI
     // The desktops' event streams; optional so a screen built without them
     // still reads on its timer.
     events?: DesktopEvents
     links: AppLinks
+    // Focus chats (docs/plans/focus-chat W1, W5), and where a message the
+    // desk did not take waits; both optional for screens built without them.
+    chats?: ChatListStore
+    storage?: SecureStore
   }
 
-  let { store, projects, ideas, events, links }: Props = $props()
+  let { store, projects, ideas, tasks, taskApi = taskAPI, events, links, chats, storage = inMemoryStore() }: Props = $props()
+  // + New makes a task or a chat.
+  let newKind = $state<'task' | 'chat'>('task')
 
   // While the app is open it reads again this often: for desktops that wake
   // or sleep, and for desktops too old for the event stream. A desktop
@@ -52,7 +65,7 @@
   let tab = $state<'projects' | 'new' | 'computers'>('projects')
   // What is open on screen: a project, or (from a link) a run that is not
   // a vibe project.
-  let opened = $state<{ desktopID: string; projectID?: string; sessionID?: string } | null>(null)
+  let opened = $state<{ desktopID: string; projectID?: string; sessionID?: string; chatID?: string } | null>(null)
   const openedDesktop = $derived(opened ? store.desktops.find((d) => d.id === opened!.desktopID) ?? null : null)
   let checking = $state(false)
   let pairOpen = $state(false)
@@ -63,7 +76,7 @@
 
   const isOnline = (d: PairedDesktop) => store.statuses[d.id]?.state === 'online'
   const onlineDesktops = $derived(store.desktops.filter(isOnline))
-  const waiting = $derived(waitingCount(projects.projects))
+  const waiting = $derived(tasksWaiting(tasks.tasks))
   const unsentIdeas = $derived(ideas.ideas.filter((i) => !i.sent).length)
 
   function say(text: string, warns = false) {
@@ -110,7 +123,7 @@
       await store.refresh()
       const online = store.desktops.filter(isOnline)
       events?.watch(online)
-      await projects.refresh(online)
+      await Promise.all([tasks.refresh(online), projects.refresh(online), chats?.refresh(online)])
     } finally {
       checking = false
     }
@@ -121,10 +134,22 @@
     store.desktops
       .filter((d) => {
         const state = store.statuses[d.id]?.state
-        return (state && state !== 'online' && state !== 'checking') || projects.failed.includes(d.id)
+        return (state && state !== 'online' && state !== 'checking') || tasks.failed.includes(d.id)
       })
       .map((d) => d.name),
   )
+
+  function openTask(desktopID: string, sessionID: string) {
+    notice = ''
+    opened = { desktopID, sessionID }
+    window.scrollTo(0, 0)
+  }
+
+  function openChat(desktopID: string, chatID: string) {
+    notice = ''
+    opened = { desktopID, chatID }
+    window.scrollTo(0, 0)
+  }
 
   function openProject(desktopID: string, projectID: string) {
     notice = ''
@@ -137,7 +162,10 @@
   function onDesktopChanged(change: DesktopChange) {
     if (opened) return
     const desktop = store.desktops.find((d) => d.id === change.desktopID)
-    if (desktop) void projects.refreshDesktop(desktop)
+    if (!desktop) return
+    if (chats && (change.all || change.chats.length > 0)) void chats.refreshDesktop(desktop)
+    // A change only to focus chats leaves the task lists as they are.
+    if (touchesPipelines(change)) void tasks.refreshDesktop(desktop)
   }
 
   // Back from a project goes to the Projects list, wherever the project was
@@ -175,10 +203,7 @@
       say($t.phone.computers.notPaired(hostOf(focus.target.baseURL)), true)
       return
     }
-    const desktop = focus.desktop
-    if (isOnline(desktop) && !projects.byDesk[desktop.id]) await projects.refreshDesktop(desktop)
-    const project = projects.findBySession(desktop.id, focus.target.sessionID)
-    opened = project ? { desktopID: desktop.id, projectID: project.id } : { desktopID: desktop.id, sessionID: focus.target.sessionID }
+    opened = { desktopID: focus.desktop.id, sessionID: focus.target.sessionID }
   }
 
   onMount(() => {
@@ -212,6 +237,19 @@
       onClose={close}
     />
   {/key}
+{:else if opened && openedDesktop && opened.chatID}
+  {#key `${opened.desktopID}\n${opened.chatID}`}
+    <MobileChat
+      desktop={openedDesktop}
+      sessionId={opened.chatID}
+      api={taskApi}
+      {storage}
+      {events}
+      onOpenTask={(sessionID) => (opened = { desktopID: openedDesktop.id, sessionID })}
+      onNotice={(text) => say(text)}
+      onClose={close}
+    />
+  {/key}
 {:else if opened && openedDesktop && opened.sessionID}
   {#key `${opened.desktopID}\n${opened.sessionID}`}
     <MobilePipeline
@@ -219,6 +257,7 @@
       sessionId={opened.sessionID}
       {events}
       onOpen={(sessionID) => (opened = { desktopID: openedDesktop.id, sessionID })}
+      onOpenChat={(chatID) => (opened = { desktopID: openedDesktop.id, chatID })}
       onClose={close}
     />
   {/key}
@@ -229,12 +268,20 @@
     {/if}
 
     {#if tab === 'projects'}
-      <ProjectsView {projects} desktops={store.desktops} {missing} onOpen={openProject} onNotice={(text) => say(text)} />
+      <TasksView {tasks} desktops={store.desktops} {missing} onOpen={openTask} {chats} onOpenChat={openChat} />
       {#if store.loaded && store.desktops.length === 0}
         <button type="button" class="btn btn-primary first" onclick={() => (tab = 'computers')}>{$t.phone.computers.add}</button>
       {/if}
     {:else if tab === 'new'}
-      <NewView {projects} {ideas} desktops={store.desktops} online={isOnline} onOpen={openProject} onNotice={(text) => say(text)} />
+      <div class="kind" role="tablist" aria-label={$t.phone.tabs.new}>
+        <button type="button" role="tab" aria-selected={newKind === 'task'} class:active={newKind === 'task'} onclick={() => (newKind = 'task')} data-testid="phone-new-kind-task">{$t.phone.chats.kind.task}</button>
+        <button type="button" role="tab" aria-selected={newKind === 'chat'} class:active={newKind === 'chat'} onclick={() => (newKind = 'chat')} data-testid="phone-new-kind-chat">{$t.phone.chats.kind.chat}</button>
+      </div>
+      {#if newKind === 'chat'}
+        <NewChatView api={taskApi} online={onlineDesktops} onOpen={openChat} />
+      {:else}
+        <NewTaskView api={taskApi} {ideas} online={onlineDesktops} readiness={store.readiness} onOpen={openTask} onNotice={(text) => say(text)} />
+      {/if}
     {:else}
       <ComputersView
         {store}
@@ -252,7 +299,7 @@
 
   <nav class="tabbar" aria-label={$t.phone.tabsLabel}>
     <button type="button" class:active={tab === 'projects'} aria-current={tab === 'projects' ? 'page' : undefined} onclick={() => (tab = 'projects')} data-testid="mobile-tab-projects">
-      {$t.phone.tabs.projects}
+      {$t.mobileApp.tasks.title}
       {#if waiting > 0}<span class="badge" data-testid="mobile-waiting-count">{waiting}</span>{/if}
     </button>
     <button type="button" class:active={tab === 'new'} aria-current={tab === 'new' ? 'page' : undefined} onclick={() => (tab = 'new')} data-testid="mobile-tab-new">
@@ -299,6 +346,30 @@
 
   .notice.warns {
     color: var(--warning);
+  }
+
+  .kind {
+    display: flex;
+    padding: 2px;
+    border-radius: var(--radius-md);
+    background: var(--surface-inset);
+  }
+
+  .kind button {
+    flex: 1;
+    min-height: 40px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: var(--text-sm);
+  }
+
+  .kind button.active {
+    background: var(--surface);
+    color: var(--text-primary);
+    font-weight: 600;
   }
 
   .first {

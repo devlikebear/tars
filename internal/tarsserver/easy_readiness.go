@@ -78,6 +78,9 @@ func findEngineCLI(kind string) (string, error) {
 	if kind == "antigravity-cli" {
 		return llm.FindAntigravityCLIPath()
 	}
+	if kind == "codex-cli" {
+		return llm.FindCodexCLIPath()
+	}
 	return llm.FindClaudeCodeCLIPath()
 }
 

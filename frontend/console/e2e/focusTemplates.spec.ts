@@ -83,18 +83,20 @@ test('a writing task in goal mode runs outline, draft and revise to the end with
   expect(p.finished_at).toBeTruthy()
   expect(p.goal_mode?.enabled).toBe(false)
   expect(p.goal_mode?.pushes).toBe(0)
-  // The plan was approved and the findings triaged by policy.
+  // The plan was approved and the findings triaged by policy: in the
+  // review's first round, with a fix round left, the low finding is fixed
+  // too — goal mode dismisses a low one only in the last allowed round.
   expect(p.cards.filter((c) => c.kind === 'gate').map((c) => c.decision)).toEqual(['approve'])
   expect(p.cards.filter((c) => c.kind === 'finding').map((c) => [c.stage, c.decision])).toEqual([
     ['revise', 'fix'],
-    ['revise', 'dismiss'],
+    ['revise', 'fix'],
   ])
   // The session has its own permission mode back.
   expect((await (await page.request.get(`/v1/admin/sessions/${encodeURIComponent(id)}/permission-mode`)).json()).mode ?? '').toBe('')
 
   await expect(page.getByTestId('focus-step-revise')).toHaveAttribute('data-status', 'done', { timeout: 15_000 })
   await page.goto('/console/focus')
-  await expect(page.getByTestId('focus-task').first()).toContainText('Revise')
+  await expect(page.locator(`[data-testid="focus-task"][data-session="${id}"]`)).toContainText('Revise')
 })
 
 test('a workspace template file is offered, and goal mode can be turned on and off on a running task', async ({ page }) => {
@@ -314,6 +316,39 @@ test('a user template offers share commands for the TARS Hub, and the hub is one
     await expect(page).toHaveURL(/\/console\/extensions\?tab=hub$/)
   } finally {
     await page.request.delete('/v1/focus/templates/share-me')
+  }
+})
+
+test('a template keeps its versions and can go back to an earlier one', async ({ page }) => {
+  const id = 'versioned'
+  const v1 = { id, name: 'Versioned', stages: [{ id: 'plan' }, { id: 'build' }] }
+  const v2 = { ...v1, stages: [{ id: 'plan' }, { id: 'build', instructions: 'second version' }] }
+  expect((await page.request.put(`/v1/focus/templates/${id}`, { data: { template: v1 } })).ok()).toBe(true)
+  expect((await page.request.put(`/v1/focus/templates/${id}`, { data: { template: v2, original_id: id } })).ok()).toBe(true)
+  try {
+    await page.goto('/console/focus/templates')
+    const row = page.locator(`[data-testid="focus-templates-row"][data-template-id="${id}"]`)
+    await expect(row.getByTestId('focus-templates-version-badge')).toHaveText('v2')
+    await row.getByTestId('focus-templates-versions-toggle').click()
+    const versions = row.getByTestId('focus-templates-version')
+    await expect(versions).toHaveCount(2)
+    await expect(versions.first()).toHaveAttribute('data-version', '2')
+    await expect(versions.first().getByTestId('focus-templates-version-stats')).toHaveText('no task has ended on it yet')
+    // The current version cannot be gone back to; the earlier one can.
+    await expect(versions.first().getByTestId('focus-templates-restore')).toHaveCount(0)
+    await versions.nth(1).getByTestId('focus-templates-restore').click()
+    await row.getByTestId('focus-templates-confirm-restore').click()
+    await expect(row.getByTestId('focus-templates-restored')).toHaveText('Went back to v1, saved as v3.')
+    await expect(row.getByTestId('focus-templates-version-badge')).toHaveText('v3')
+    await expect(row.getByTestId('focus-templates-version')).toHaveCount(3)
+
+    // A built-in template cannot go back, and says so.
+    const dev = page.locator('[data-testid="focus-templates-row"][data-template-id="dev"]')
+    await dev.getByTestId('focus-templates-versions-toggle').click()
+    await expect(dev.getByTestId('focus-templates-version')).toHaveCount(1)
+    await expect(dev.getByTestId('focus-templates-restore')).toHaveCount(0)
+  } finally {
+    await page.request.delete(`/v1/focus/templates/${id}`)
   }
 })
 

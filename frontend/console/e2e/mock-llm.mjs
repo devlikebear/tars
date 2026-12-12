@@ -419,6 +419,40 @@ function bridgeReply(messages, text) {
     '{"kind":"focus","id":"made-up","title":"Invented","severity":"block"}]</case-cards>'
 }
 
+// Template proposals (focus-first 3b): the server asks the focus_harness
+// role to improve a template from one ended task's evidence. Only a
+// template whose id starts with e2e-proposal gets an edit (the review
+// stage's instructions, citing the evidence the e2e hook wrote); any other
+// template gets none, so no spec sees a proposal it did not ask for.
+function focusTemplateProposalReply(text) {
+  if (!text.startsWith('You improve a TARS focus pipeline template')) return null
+  if (!/Template "e2e-proposal[^"]*"/.test(text)) return JSON.stringify({ edits: [], summary: 'nothing to learn' })
+  return JSON.stringify({
+    edits: [{
+      stage: 'review',
+      field: 'instructions',
+      text: 'Report findings only. Do not edit files in this turn.\nWhen a test spawns git, set core.autocrlf=false in its own repository.',
+      evidence: ['E1'],
+      why: 'windows-test failed on line endings.',
+    }],
+    summary: 'Add a line-ending rule to the review stage.',
+  })
+}
+
+// A focus chat's "Make a task" (focus chat step 4): the server's draft turn
+// starts with this lead. A chat where a person wrote [e2e:focus-chat-draft]
+// gets a <focus-task-draft> block; any other chat a plain answer, so the
+// server falls back to the person's last message.
+const FOCUS_CHAT_DRAFT = '[e2e:focus-chat-draft]'
+function focusChatDraftReply(messages, text) {
+  if (!text.startsWith('Turn what this conversation has settled into one task for a focus pipeline.')) return null
+  // Only what was typed counts: recall in <turn-context> can carry another
+  // chat's marker.
+  const asked = messages.some((m) => m?.role === 'user' && typeof m.content === 'string' && m.content.split('<turn-context>')[0].includes(FOCUS_CHAT_DRAFT))
+  if (!asked) return 'I would start with the fingerprint.'
+  return 'Here is the task.\n<focus-task-draft>{"goal":"Drop the counter from the pulse fingerprint","background":"Pulse warns twice because its fingerprint carries a count, so every tick looks new."}</focus-task-draft>'
+}
+
 function replyFor(body) {
   const decision = computerUseDecision(body.messages ?? [])
   if (decision) return decision
@@ -429,8 +463,12 @@ function replyFor(body) {
   const text = lastUserText(body.messages ?? []).trim()
   const bridge = bridgeReply(body.messages ?? [], text)
   if (bridge) return bridge
+  const chatDraft = focusChatDraftReply(body.messages ?? [], text)
+  if (chatDraft) return chatDraft
   const templateDraft = focusTemplateDraftReply(text)
   if (templateDraft) return templateDraft
+  const templateProposal = focusTemplateProposalReply(text)
+  if (templateProposal) return templateProposal
   const secondOpinion = secondOpinionReply(text)
   if (secondOpinion) return secondOpinion
   const focus = focusReply(text)

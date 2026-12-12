@@ -90,7 +90,12 @@ type serveAPIRuntime struct {
 	keepAwake *deskKeepAwake
 	// focusEvents tells GET /v1/focus/events clients which pipeline changed
 	// (focus_events.go).
-	focusEvents           *focusEventHub
+	focusEvents *focusEventHub
+	// templateEvidence writes each ended focus pipeline's evidence about
+	// its template (focus_template_evidence.go).
+	templateEvidence *templateEvidenceRecorder
+	// templateProposals proposes template edits from that evidence (phase 3b).
+	templateProposals     *templateProposer
 	workScheduler         *workscheduler.Scheduler
 	telegramPoller        *telegramUpdatePoller
 	remoteAccessRunner    remoteaccess.Runner
@@ -549,15 +554,28 @@ func buildAPIMux(
 	// tools.computer_use.enabled (that flag only gates the chat tool's
 	// registration): it never fails to construct, answering "unavailable"
 	// itself when no backend or driver is configured.
-	focusDriver.e2e = withBrowserE2E(
-		aside.Client{Path: cfg.ToolsAsidePath}.Verify,
-		newFocusE2ERunner(newComputerUseEngine(cfg, deps.llmRouter, deps.usageTracker)),
-	)
+	computerUseE2E := newFocusE2ERunner(newComputerUseEngine(cfg, deps.llmRouter, deps.usageTracker))
+	focusDriver.e2e = withBrowserE2E(aside.Client{Path: cfg.ToolsAsidePath}.Verify, computerUseE2E)
+	focusDriver.delegatedE2E = withDelegatedE2E([]delegatedChecker{
+		{name: checkerAside, check: asideDelegatedCheck(aside.Client{Path: cfg.ToolsAsidePath})},
+		{name: checkerClaudeChrome, check: claudeChromeDelegatedCheck(runClaudeChromeTurn)},
+	}, computerUseE2E)
+	focusDriver.e2eCheckers = func() string { return focusAvailableChecker(cfg.ToolsAsidePath) }
 	focusDriver.secondOpinionTiers = newFocusSecondOpinionTiers(cfg)
 	focusDriver.tierKind = newFocusTierKind(cfg)
 	focusDriver.execCosts = focusExecCosts(deps.usageTracker)
 	focusDriver.harnessLLM = newFocusHarnessLLM(deps.llmRouter)
 	focusDriver.harnessCost = focusHarnessCost(deps.usageTracker)
+	templateProposals := newTemplateProposer(cfg.WorkspaceDir, focusDriver.harnessLLM, logger)
+	templateProposals.sendText = focusHarnessSendsText(cfg)
+	templateProposals.notify = dispatcher.Emit
+	templateProposals.audit = auditTo(opsManager)
+	templateEvidence := newTemplateEvidenceRecorder(sessionStore, logger)
+	templateEvidence.onRecord = templateProposals.kick
+	focusDriver.irreversibleExtra = cfg.FocusCriticalExtraCommands
+	focusDriver.engines = newFocusEngineSetup(cfg)
+	focusDriver.maxRunning = cfg.FocusMaxRunning
+	focusDriver.hookBin = focusHookBin
 	chatTooling.Focus = focusDriver
 	chatTooling.Case = caseBridge
 	chatTooling.OverrideService = overrideService
@@ -569,6 +587,7 @@ func buildAPIMux(
 	attachSessionDeleteHooks(sessionStore,
 		checkpointCleanup(checkpointStore, sessionStore, logger),
 		focusPipelineCleanup(sessionStore, logger),
+		focusChatCleanup(sessionStore, logger),
 		workLedgerSessionCleanup(workLedger, logger),
 	)
 	retention := &sessionRetention{
@@ -747,6 +766,7 @@ func buildAPIMux(
 	consoleAuthStore := consoleauth.NewStore(cfg.WorkspaceDir)
 	devicesHandler := apihandlers.NewDevicesHandler(consoleAuthStore, logger, apihandlers.WithKeepAwake(keepAwake))
 	remoteChatHandler := apihandlers.NewRemoteChatHandler(sessionStore, consoleAuthStore, logger)
+	migrateDeviceChats(sessionStore, consoleAuthStore, logger)
 	resolvedConfigPath := config.ResolveConfigPath(opts.ConfigPath)
 	remoteAccessHandler := apihandlers.NewRemoteAccessHandler(apihandlers.RemoteAccessOptions{
 		Config:         cfg,
@@ -859,7 +879,7 @@ func buildAPIMux(
 		worktrees:         newSessionWorktreeHandler(sessionWorktrees),
 		sessionFolders:    newSessionFoldersHandler(sessionWorktrees),
 		focus:             newFocusPipelineHandler(sessionStore, sessionWorktrees, focusDriver, logger),
-		focusTemplateEdit: newFocusTemplateEditHandler(sessionStore, deps.llmRouter, logger),
+		focusTemplateEdit: newFocusTemplateEditHandler(sessionStore, deps.llmRouter, logger, templateProposals),
 		bots:              botsHandler,
 		focusRelease:      newFocusReleaseHandler(sessionStore, logger),
 		focusReads:        apihandlers.NewFocusReadsHandler(sessionStore, checkpointStore, logger),
@@ -912,7 +932,7 @@ func buildAPIMux(
 		codexUsage:      codexUsageHandler,
 	})
 	// Empty outside an `-tags e2e` build (see e2e_hooks.go/e2e_events.go).
-	applyE2ERouteHooks(mux, e2eRouteDeps{Broker: broker, InitiativeRuntime: initiativeSetup.Runtime, Presence: presenceStore, Brief: initiativeSetup.Brief, ConsoleBuild: consoleBuildTracker})
+	applyE2ERouteHooks(mux, e2eRouteDeps{Broker: broker, InitiativeRuntime: initiativeSetup.Runtime, Presence: presenceStore, Brief: initiativeSetup.Brief, ConsoleBuild: consoleBuildTracker, TemplateProposals: templateProposals})
 
 	server := &http.Server{
 		Addr:    opts.APIAddr,
@@ -961,6 +981,8 @@ func buildAPIMux(
 		sessionRetention:            retention,
 		focusAlerts:                 focusAlerts,
 		focusEvents:                 focusEvents,
+		templateEvidence:            templateEvidence,
+		templateProposals:           templateProposals,
 		keepAwake:                   keepAwake,
 	}, nil
 }
@@ -1018,13 +1040,18 @@ func registerAPIRoutes(mux *http.ServeMux, handlers apiRouteHandlers) {
 		mux.Handle("/v1/focus/pipelines/", handlers.focus)
 		mux.Handle("/v1/focus/templates", handlers.focus)
 		mux.Handle("/v1/focus/folders", handlers.focus)
+		mux.Handle("/v1/focus/queue", handlers.focus)
+		mux.Handle("/v1/focus/queue/", handlers.focus)
 		mux.Handle("/v1/focus/exec-report", handlers.focus)
 		mux.Handle("/v1/focus/answer-report", handlers.focus)
+		mux.Handle("/v1/focus/chats", handlers.focus)
+		mux.Handle("/v1/focus/chats/", handlers.focus)
 		mux.Handle("/v1/easy/projects", handlers.focus)
 		mux.Handle("/v1/easy/projects/", handlers.focus)
 	}
 	if handlers.focusTemplateEdit != nil {
 		mux.Handle("/v1/focus/templates/", handlers.focusTemplateEdit)
+		mux.Handle("/v1/focus/template-default", handlers.focusTemplateEdit)
 	}
 	registerBotRoutes(mux, handlers.bots)
 	if handlers.focusRelease != nil {
@@ -1208,6 +1235,8 @@ func startBackgrounds(ctx context.Context, runtime *serveAPIRuntime, logger zero
 	runtime.sessionRetentionWait = runtime.sessionRetention.start(ctx)
 	startFocusAlerts(ctx, runtime)
 	runtime.focusEvents.start(ctx)
+	runtime.templateProposals.start(ctx)
+	runtime.templateEvidence.start(ctx)
 	runtime.keepAwake.start(ctx)
 	startLocalEmbed(ctx, runtime, logger)
 

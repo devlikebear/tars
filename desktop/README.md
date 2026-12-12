@@ -29,30 +29,31 @@ a window of their own. The server runs on its own, so closing the window
 (it only hides) or quitting the shell never stops a chat, a cron job, or
 pulse.
 
-## Vibe mode
+## Focus mode only
 
-The server's `console.expert_mode` decides whether the console has chats at
-all. The shell reads it from every health check (`console_expert_mode`) and
-follows a change at the next one. Only an explicit `false` is vibe mode: a
-server too old to send the field had only the workbench. What this README
-says about chats is expert mode; in vibe mode:
+The server's `console.expert_mode` (**Show all screens** in the console)
+decides whether the console has chats at all. The shell reads it from every
+health check (`console_expert_mode`) and follows a change at the next one.
+Only an explicit `false` is focus mode only: a server too old to send the
+field had only the workbench. What this README says about chats is expert
+mode; in focus mode only:
 
 - Running work, approvals, and clicks on both kinds of approval
-  notification open the session's project (`/console/easy/<id>`), or the
-  list of projects when none matches. The projects come from
-  `GET /v1/easy/projects` (the user token is enough), read again at the
-  click; when they cannot be read, the last list is used. Answering an
-  approval is the same in both modes.
-- The menu has **Recent projects**, **New project**, and **All projects** in
-  place of **Recent chats**, **Open in new window**, and
-  **New chat in folder…**.
-- `tars://session/<id>` opens that session's project the same way, in the
+  notification open the session's focus task (`/console/focus/<id>`, matched
+  on the task's session or its Q&A session), or the focus board when none
+  matches. The tasks come from `GET /v1/focus/pipelines` (the user token is
+  enough), read again at the click; when they cannot be read, the last list
+  is used. Answering an approval is the same in both modes.
+- The menu has **Recent tasks** and **Focus board** in place of
+  **Recent chats**, **Open in new window**, and **New chat in folder…**.
+- `tars://session/<id>` opens that session's task the same way, in the
   console window even with `?window=new`. `tars://new` and a dropped folder
-  start nothing: a message says that each project gets a folder of its own.
+  start nothing: a message says to start a task with **New task** on the
+  focus board, where its folder is chosen.
 - Saved chat windows stay closed and stay in `window.json`. Windows open
-  when expert mode is turned off close the same way. They come back when it
-  is on again, at once or on the next start (after a `--hidden` start, on
-  the next start that shows the window).
+  when Show all screens is turned off close the same way. They come back
+  when it is on again, at once or on the next start (after a `--hidden`
+  start, on the next start that shows the window).
 
 Until the server first answers, the mode is unknown: the saved chat windows
 wait, and a session link, `tars://new`, or dropped folder shows the console
@@ -297,8 +298,8 @@ job warns). For such a build, clear the quarantine flag yourself:
 |------|------|
 | `main.go`, `shell.go` | Wails wiring: window, tray, notifications, hotkey, links, updater |
 | `internal/server` | server URL, health probe, how to start the server |
-| `internal/activity` | API client: activity, chat and unattended approvals, sessions, vibe mode projects, event stream |
-| `internal/consolemode` | expert or vibe mode, and where entries, links, and saved chat windows go in each |
+| `internal/activity` | API client: activity, chat and unattended approvals, sessions, focus tasks, event stream |
+| `internal/consolemode` | expert or focus mode only, and where entries, links, and saved chat windows go in each |
 | `internal/tray` | tray state, menu model, which approvals to notify |
 | `internal/deeplink` | `tars://` parsing |
 | `internal/links` | opening the console's outbound links in the browser |

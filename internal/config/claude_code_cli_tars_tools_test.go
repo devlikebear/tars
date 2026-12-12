@@ -34,6 +34,26 @@ func TestClaudeCodeCLITarsToolsDefaultAndOverrides(t *testing.T) {
 	}
 }
 
+func TestClaudeCodeCLIFileEditHookDefaultAndOverrides(t *testing.T) {
+	cfg, err := Load("")
+	if err != nil || !cfg.ClaudeCodeCLIFileEditHook {
+		t.Fatalf("the file edit hook must be on by default: %v %v", cfg.ClaudeCodeCLIFileEditHook, err)
+	}
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte("llm:\n  claude_code_cli:\n    file_edit_hook: false\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = Load(path)
+	if err != nil || cfg.ClaudeCodeCLIFileEditHook {
+		t.Fatalf("an explicit false must win over the default: %v %v", cfg.ClaudeCodeCLIFileEditHook, err)
+	}
+	t.Setenv("TARS_CLAUDE_CODE_CLI_FILE_EDIT_HOOK", "true")
+	cfg, err = Load(path)
+	if err != nil || !cfg.ClaudeCodeCLIFileEditHook {
+		t.Fatalf("env override: %v %v", cfg.ClaudeCodeCLIFileEditHook, err)
+	}
+}
+
 func TestClaudeCodeCLIInheritMCPIsOffUnlessAsked(t *testing.T) {
 	cfg, err := Load("")
 	if err != nil || cfg.ClaudeCodeCLIInheritMCP {

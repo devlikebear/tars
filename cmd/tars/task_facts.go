@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -34,7 +35,11 @@ type taskFacts struct {
 	Checks      *focuspipeline.LastChecks `json:"checks,omitempty"`
 	LastFailure *taskFailure              `json:"last_failure,omitempty"`
 	GoalMode    *taskGoalMode             `json:"goal_mode,omitempty"`
-	Critical    *taskCritical             `json:"critical,omitempty"`
+	// GoalDismissed is every finding goal mode itself dismissed and nobody
+	// took back (focuspipeline.GoalDismissedFindings), so it is never
+	// silent.
+	GoalDismissed []taskFinding `json:"goal_dismissed,omitempty"`
+	Critical      *taskCritical `json:"critical,omitempty"`
 	// Now says what the task is doing right now, from the pipeline and the
 	// server's chat activity. Phase keeps the console's rule and is not
 	// changed by it. Nil only where no activity was looked at (task list).
@@ -56,6 +61,35 @@ type taskCard struct {
 	Kind  string `json:"kind"`
 	Stage string `json:"stage"`
 	Title string `json:"title"`
+}
+
+// taskFinding is a finding card's facts: its card, severity, place and
+// title.
+type taskFinding struct {
+	ID       string `json:"id"`
+	Stage    string `json:"stage"`
+	Severity string `json:"severity,omitempty"`
+	File     string `json:"file,omitempty"`
+	Line     int    `json:"line,omitempty"`
+	Title    string `json:"title"`
+}
+
+// taskGoalDismissed reads the findings goal mode dismissed.
+func taskGoalDismissed(p focuspipeline.Pipeline) []taskFinding {
+	var out []taskFinding
+	for _, c := range focuspipeline.GoalDismissedFindings(p) {
+		var f focuspipeline.Finding
+		_ = json.Unmarshal(c.Payload, &f)
+		title := strings.TrimSpace(f.Title)
+		if title == "" {
+			title = c.Title
+		}
+		out = append(out, taskFinding{
+			ID: c.ID, Stage: string(c.Stage), Severity: strings.ToLower(strings.TrimSpace(f.Severity)),
+			File: strings.TrimSpace(f.File), Line: f.Line, Title: title,
+		})
+	}
+	return out
 }
 
 type taskWorktree struct {
@@ -152,6 +186,7 @@ func taskFactsOf(p focuspipeline.Pipeline, title string, wt *taskWorktree, withE
 	} else if p.GoalAfterPlan {
 		f.GoalMode = &taskGoalMode{AfterPlan: true}
 	}
+	f.GoalDismissed = taskGoalDismissed(p)
 	if c := p.Critical; c != nil && p.GoalHeld() {
 		f.Critical = &taskCritical{Kind: c.Kind, Reason: c.Reason, Actions: c.Actions}
 		if c.Text != nil {

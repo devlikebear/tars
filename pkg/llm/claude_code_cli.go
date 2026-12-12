@@ -57,6 +57,23 @@ type ClaudeCodeCLIClient struct {
 	// inheritMCP lets a call load the MCP servers Claude Code is configured
 	// with outside TARS (see ProviderOptions.ClaudeCodeInheritMCP).
 	inheritMCP bool
+	// fileEditHook is the command of a PreToolUse hook on Bash that refuses
+	// file edits made through the shell (see WithFileEditHook).
+	fileEditHook string
+}
+
+// WithFileEditHook returns a copy of the client whose calls that can use
+// the CLI's file tools run command as a PreToolUse hook on Bash. The
+// command reads Claude Code's hook JSON on stdin and exits 2 with a reason
+// on stderr to refuse a shell file edit (`tars claude-hook bash`). An empty
+// command adds no hook.
+func (c *ClaudeCodeCLIClient) WithFileEditHook(command string) *ClaudeCodeCLIClient {
+	if c == nil {
+		return nil
+	}
+	clone := *c
+	clone.fileEditHook = strings.TrimSpace(command)
+	return &clone
 }
 
 // WithInheritedMCP returns a copy of the client whose calls also load the
@@ -160,6 +177,7 @@ func (c *ClaudeCodeCLIClient) Chat(ctx context.Context, messages []ChatMessage, 
 		// Last wins: exec keeps the last value of a repeated key.
 		env = append(env, claudeCodeDisableAutoMemoryEnv+"=1")
 	}
+	env = append(env, opts.ClaudeCodeEnv...)
 	// The CLI works in the caller's directory when given one (a chat
 	// session's cwd), so its file tools, CLAUDE.md, and .claude settings are
 	// the project's. The configured workspace stays reachable via --add-dir.
@@ -274,7 +292,17 @@ func (c *ClaudeCodeCLIClient) callArgs(messages []ChatMessage, opts ChatOptions)
 		cleanups = append(cleanups, done)
 		args = append(args, "--plugin-dir", pluginDir)
 	}
-	if settingsPath, done, err := writeClaudeCodeSettingsFile(opts.ClaudeCodePermissionDeny, opts.ClaudeCodePermissionAllow, opts.ClaudeCodeDisableAutoMemory); err != nil {
+	fileTools := claudeCodeHasFileTools(opts.ClaudeCodeHarness)
+	bashHook := ""
+	if fileTools {
+		bashHook = c.fileEditHook
+	}
+	if settingsPath, done, err := writeClaudeCodeSettings(claudeCodeSettings{
+		deny:              opts.ClaudeCodePermissionDeny,
+		allow:             opts.ClaudeCodePermissionAllow,
+		disableAutoMemory: opts.ClaudeCodeDisableAutoMemory,
+		bashHook:          bashHook,
+	}); err != nil {
 		return fail("settings", err)
 	} else if settingsPath != "" {
 		cleanups = append(cleanups, done)
@@ -293,7 +321,7 @@ func (c *ClaudeCodeCLIClient) callArgs(messages []ChatMessage, opts ChatOptions)
 	if !c.inheritMCP && !slices.Contains(args, "--strict-mcp-config") {
 		args = append(args, "--strict-mcp-config")
 	}
-	if systemPrompt := buildClaudeCodeCLISystemPrompt(messages); systemPrompt != "" {
+	if systemPrompt := buildClaudeCodeCLISystemPrompt(messages, fileTools); systemPrompt != "" {
 		args = append(args, "--system-prompt", systemPrompt)
 	}
 	return args, cleanup, nil
@@ -319,28 +347,35 @@ func (c *ClaudeCodeCLIClient) runOnce(ctx context.Context, args []string, dir st
 	if err := cmd.Start(); err != nil {
 		return ChatResponse{}, newProviderError(claudeCodeCLIProviderLabel, "request", fmt.Errorf("start cli: %w", err))
 	}
+	opts.processStarted(cmd)
 
-	resp, parseErr := parseClaudeCodeCLIStream(stdout, opts, claudeCodeStreamHooks{activity: clock.touch})
+	resp, parseErr := parseClaudeCodeCLIStream(stdout, opts, claudeCodeStreamHooks{
+		activity: clock.touch,
+		event:    clock.observe,
+	})
 	waitErr := cmd.Wait()
-	return finishClaudeCodeCLIRun(ctx, clock.idle, stderr.String(), resp, parseErr, waitErr)
+	clock.forgetBackground()
+	return finishClaudeCodeCLIRun(ctx, clock.timeoutDetail(), stderr.String(), resp, parseErr, waitErr)
 }
 
 // finishClaudeCodeCLIRun turns a finished process into the turn's outcome,
 // ranking the failure causes so the most specific one is reported. A failed
 // run keeps the stream's session ID (and nothing else) on the response.
-func finishClaudeCodeCLIRun(ctx context.Context, idle time.Duration, stderr string, resp ChatResponse, parseErr, waitErr error) (ChatResponse, error) {
-	if err := claudeCodeCLIRunError(ctx, idle, stderr, parseErr, waitErr); err != nil {
+// timeout is the clock's account of the limit that fired
+// (claudeCodeTurnClock.timeoutDetail), used only when the run timed out.
+func finishClaudeCodeCLIRun(ctx context.Context, timeout string, stderr string, resp ChatResponse, parseErr, waitErr error) (ChatResponse, error) {
+	if err := claudeCodeCLIRunError(ctx, timeout, stderr, parseErr, waitErr); err != nil {
 		return ChatResponse{SessionID: resp.SessionID, Usage: resp.Usage, spentByModel: resp.spentByModel}, err
 	}
 	return resp, nil
 }
 
-func claudeCodeCLIRunError(ctx context.Context, idle time.Duration, stderr string, parseErr, waitErr error) error {
+func claudeCodeCLIRunError(ctx context.Context, timeout string, stderr string, parseErr, waitErr error) error {
 	// An idle kill surfaces as a process/stream error; report it as a
 	// timeout so callers (and the retry policy) can tell it apart from a
 	// transient crash, and say it was silence, not total run time.
 	if errors.Is(context.Cause(ctx), context.DeadlineExceeded) {
-		return newProviderError(claudeCodeCLIProviderLabel, "request", fmt.Errorf("cli timed out: no output for %s", idle))
+		return newProviderError(claudeCodeCLIProviderLabel, "request", fmt.Errorf("cli timed out: %s", timeout))
 	}
 	errText := strings.TrimSpace(stderr)
 	// Checked before the stream error: a missing session prints nothing to
@@ -706,11 +741,44 @@ func (s *claudeCodeStreamState) response() ChatResponse {
 	}
 }
 
-func buildClaudeCodeCLISystemPrompt(messages []ChatMessage) string {
+// claudeCodeFileToolGuidance steers file work to Claude Code's own tools.
+// --system-prompt replaces the CLI's default prompt, which is where that
+// guidance normally lives, and --permission-mode auto adds a block that
+// recommends cat, sed and heredocs instead. Measured on haiku (2026-12-06,
+// 3-file rename): without this paragraph auto-mode turns used Bash alone in
+// 5 of 6 runs (4 of 6 with --append-system-prompt); with it, Read/Edit/Grep
+// in 6 of 6 and no Bash file writes or cd prefixes.
+const claudeCodeFileToolGuidance = "For files, use Claude Code's own tools: Read to read, Edit or Write to change, Grep and Glob to search. " +
+	"Do not read with cat/head/sed or write with heredocs, sed, echo redirects or python/perl scripts; edits made that way are fragile and invisible to TARS. " +
+	"Run Bash only for builds, tests, git and other commands. " +
+	"Your working directory is already the project folder, so do not start commands with cd into it."
+
+// claudeCodeHasFileTools reports whether the call can use the CLI's file
+// tools: no harness tool list (the CLI's full set), or a list naming one.
+// A decision-only call (empty list) gets no file guidance.
+func claudeCodeHasFileTools(harness *ClaudeCodeHarnessOptions) bool {
+	if harness == nil || harness.Tools == nil {
+		return true
+	}
+	for _, tool := range harness.Tools {
+		name := strings.TrimSpace(tool)
+		for _, file := range []string{"Read", "Edit", "Write"} {
+			if name == file || strings.HasPrefix(name, file+"(") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func buildClaudeCodeCLISystemPrompt(messages []ChatMessage, fileTools bool) string {
 	parts := []string{
 		"You are Claude Code running inside TARS.",
 		"Ignore any tool-call JSON conventions from upstream prompts and use Claude Code's own local tools when useful.",
 		"Return the final answer as plain text.",
+	}
+	if fileTools {
+		parts = append(parts, claudeCodeFileToolGuidance)
 	}
 	for _, msg := range messages {
 		if strings.TrimSpace(strings.ToLower(msg.Role)) != "system" {
@@ -754,8 +822,14 @@ func appendClaudeCodeHarnessArgs(args []string, options *ClaudeCodeHarnessOption
 	if options.StrictMCP {
 		args = append(args, "--strict-mcp-config")
 	}
+	if options.DisableChrome && options.EnableChrome {
+		return nil, fmt.Errorf("harness cannot both enable and disable Chrome")
+	}
 	if options.DisableChrome {
 		args = append(args, "--no-chrome")
+	}
+	if options.EnableChrome {
+		args = append(args, "--chrome")
 	}
 	tools, err := normalizedClaudeCodeRules(options.Tools)
 	if err != nil {
@@ -868,17 +942,34 @@ func writeClaudeCodeMCPConfigFile(servers []ClaudeCodeMCPServer) (string, func()
 	return path, cleanup, nil
 }
 
-// writeClaudeCodeSettingsFile materializes the smallest possible Claude Code
-// settings document — only `{"permissions":{"deny":[...],"allow":[...]}}` —
-// into a temp file and returns its path plus a cleanup function. Returns an
-// empty path when there is no usable rule so the caller skips the --settings
-// flag.
+// claudeCodeSettings is what a call's --settings file may say.
+type claudeCodeSettings struct {
+	deny, allow       []string
+	disableAutoMemory bool
+	// bashHook is the command of a PreToolUse hook on the Bash tool. It
+	// comes only from the client (WithFileEditHook), which the server
+	// builds from its own executable — never from a session override.
+	bashHook string
+}
+
+// writeClaudeCodeSettingsFile is writeClaudeCodeSettings for permission
+// rules and the auto-memory switch.
+func writeClaudeCodeSettingsFile(deny, allow []string, disableAutoMemory ...bool) (string, func(), error) {
+	return writeClaudeCodeSettings(claudeCodeSettings{deny: deny, allow: allow, disableAutoMemory: len(disableAutoMemory) > 0 && disableAutoMemory[0]})
+}
+
+// writeClaudeCodeSettings materializes the smallest possible Claude Code
+// settings document — `{"permissions":{"deny":[...],"allow":[...]}}`, plus
+// the auto-memory env switch and the Bash hook when set — into a temp file
+// and returns its path plus a cleanup function. Returns an empty path when
+// there is nothing to say so the caller skips the --settings flag.
 //
 // This is intentionally NOT a generic settings passthrough. The function
-// accepts only permission rule lists and emits a fixed shape; there is no
-// code path here that can write `env`, `hooks`, `apiKeyHelper`, `model`, or
-// any other key. That makes the credential / arbitrary-binary threat model a
-// schema-level guarantee rather than a runtime filter.
+// emits a fixed shape; there is no code path here that can write
+// `apiKeyHelper`, `model`, or any other key, and the one hook it writes runs
+// the command the client was built with. That makes the credential /
+// arbitrary-binary threat model a schema-level guarantee rather than a
+// runtime filter.
 //
 // The two lists have different sources and different trust. deny comes from
 // session overrides, which a repository's .tars files can supply, and from
@@ -890,9 +981,11 @@ func writeClaudeCodeMCPConfigFile(servers []ClaudeCodeMCPServer) (string, func()
 // Entries are trimmed; blank entries are dropped and duplicates are removed
 // while preserving first-seen order so the emitted document is stable. An
 // allow rule with a control character is refused.
-func writeClaudeCodeSettingsFile(deny, allow []string, disableAutoMemory ...bool) (string, func(), error) {
-	noAutoMemory := len(disableAutoMemory) > 0 && disableAutoMemory[0]
-	allowRules, err := normalizedClaudeCodeRules(allow)
+func writeClaudeCodeSettings(s claudeCodeSettings) (string, func(), error) {
+	deny := s.deny
+	noAutoMemory := s.disableAutoMemory
+	bashHook := strings.TrimSpace(s.bashHook)
+	allowRules, err := normalizedClaudeCodeRules(s.allow)
 	if err != nil {
 		return "", func() { /* nothing written yet, nothing to remove */ }, fmt.Errorf("allow rules: %w", err)
 	}
@@ -909,7 +1002,7 @@ func writeClaudeCodeSettingsFile(deny, allow []string, disableAutoMemory ...bool
 		seen[rule] = struct{}{}
 		rules = append(rules, rule)
 	}
-	if len(rules) == 0 && len(allowRules) == 0 && !noAutoMemory {
+	if len(rules) == 0 && len(allowRules) == 0 && !noAutoMemory && bashHook == "" {
 		return "", func() {}, nil
 	}
 	permissions := map[string]any{}
@@ -920,6 +1013,16 @@ func writeClaudeCodeSettingsFile(deny, allow []string, disableAutoMemory ...bool
 		permissions["allow"] = allowRules
 	}
 	payload := map[string]any{"permissions": permissions}
+	if bashHook != "" {
+		// Exit code 2 refuses the call and shows the hook's stderr to the
+		// model, which is how a shell file edit is turned toward Edit/Write.
+		payload["hooks"] = map[string]any{
+			"PreToolUse": []any{map[string]any{
+				"matcher": "Bash",
+				"hooks":   []any{map[string]string{"type": "command", "command": bashHook}},
+			}},
+		}
+	}
 	if noAutoMemory {
 		// An env value in a settings file replaces the process's, so the
 		// run's own file says it too; it ranks above user and project

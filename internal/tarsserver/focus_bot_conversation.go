@@ -32,6 +32,9 @@ type botConversation struct {
 	// bot and role are the bot and its own instructions, read for its turn
 	// (focusBotIdentity); never set by a caller.
 	bot, role string
+	// engine marks the second engine's conversation
+	// (focus_engine_switch.go).
+	engine bool
 }
 
 type botConversationKey struct{}
@@ -128,6 +131,14 @@ func turnConversation(ctx context.Context, store *session.Store, sessionID strin
 	if sess.OwnerSessionID == sessionID && sess.PrivatePurpose == session.PrivateBot {
 		return &conv, nil
 	}
+	if sess.PrivatePurpose == session.PrivateEngine {
+		// The second engine's conversation, only while it works on the
+		// pipeline that owns it.
+		if !engineConversation(store, sess, sessionID) {
+			return nil, errBotConversation
+		}
+		return &conv, nil
+	}
 	owner, _ := ctx.Value(focusTurnOwnerKey{}).(string)
 	if sess.OwnerSessionID != owner || sess.PrivatePurpose == session.PrivateBot {
 		return nil, errBotConversation
@@ -204,6 +215,8 @@ func privateTitle(purpose session.PrivatePurpose, bot, ownerTitle string) string
 		name = "Q&A"
 	case session.PrivateSecondOpinion:
 		name = "Second opinion"
+	case session.PrivateEngine:
+		name = "Second engine"
 	}
 	if t := strings.TrimSpace(ownerTitle); t != "" {
 		return name + " · " + t

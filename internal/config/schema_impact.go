@@ -153,6 +153,15 @@ var configFieldImpactHints = map[string][]string{
 	"pulse_decider": {
 		"rules classifies each tick in Go at no cost; llm asks the pulse_decider role's tier once per change in the signals.",
 	},
+	"focus_max_running": {
+		"Changing this number changes how many queued focus tasks hold a running slot at once: more tasks finish sooner and use the subscription faster.",
+	},
+	"focus_second_engine": {
+		"Changing the second engine changes which engine a focus task in goal mode switches to after repeated failures on one step: empty picks Codex when it is installed and signed in, else a fresh conversation on the same engine; off never switches.",
+	},
+	"focus_critical_extra_commands_json": {
+		"Changing this list changes which commands a focus pipeline in goal mode stops and asks about before running.",
+	},
 	"pulse_allowed_autofixes_json": {
 		"Changing the Pulse autofix allowlist controls which deterministic autofix actions may run.",
 	},

@@ -7,10 +7,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, devices } from '@playwright/test'
-import { mockLLMWebServer, tarsServeWebServer } from './e2e/webServers.ts'
+import { resolveE2EPorts } from './e2e/ports.ts'
+import { isolateGitConfig, mockLLMWebServer, tarsServeWebServer } from './e2e/webServers.ts'
 
-const tarsPort = Number(process.env.TARS_E2E_PORT || 43290)
-const mockPort = Number(process.env.TARS_E2E_MOCK_LLM_PORT || 43291)
+isolateGitConfig()
+
+// Explicit TARS_E2E_PORT / TARS_E2E_MOCK_LLM_PORT are used as given; unset
+// ones are free loopback ports, chosen once here and inherited by workers.
+const { tarsPort, mockPort } = resolveE2EPorts()
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url))
 
 // The config is evaluated in the runner and again in each worker. Create the

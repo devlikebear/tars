@@ -37,7 +37,7 @@ type Pipeline = {
   open_gate?: string
   plan?: { stages: string[]; verify: string[] }
   stages: { id: string; status: string; iteration?: number }[]
-  cards: { id: string; kind: string; state: string; decision?: string; payload?: unknown }[]
+  cards: { id: string; kind: string; state: string; decision?: string; payload?: unknown; reopens?: string; reversed_at?: string }[]
   review?: { triage?: string[] }
   e2e_enabled?: boolean
   goal?: string
@@ -125,7 +125,8 @@ test('the new task goal field takes multiple lines: Enter adds a line, ⌘/Ctrl+
 
   // Control+Enter starts the task (the handler also accepts Meta, for
   // macOS's ⌘), carrying the full multi-line goal as the first turn.
-  const created = page.waitForRequest((req) => req.method() === 'POST' && new URL(req.url()).pathname === '/v1/focus/pipelines')
+  // The form sends a task through the queue (focus-first phase 6).
+  const created = page.waitForRequest((req) => req.method() === 'POST' && new URL(req.url()).pathname === '/v1/focus/queue')
   await goalField.press('Control+Enter')
   const body = (await created).postDataJSON() as { goal: string }
   expect(body.goal).toBe(multiline)
@@ -513,6 +514,46 @@ test('the review loop: findings are triaged one at a time, a fix turn and verifi
   // A stale tab deciding again gets 409 and the current pipeline.
   const again = await page.request.post(`/v1/focus/pipelines/${encodeURIComponent(id)}/cards/${findings[0].id}`, { data: { state: 'decided', decision: 'dismiss' } })
   expect(again.status()).toBe(409)
+})
+
+// Taking a decision back (focus-first 1b): a finding fixed in an open
+// triage is dismissed instead, the reversed card keeps its decision, and a
+// note on a card is kept on it and goes with the next turn.
+test('the review loop: a decided finding is taken back in the open triage, and a card keeps a note', async ({ page }) => {
+  const id = await startReview(page, false)
+  const finding = page.locator('[data-testid="focus-card"][data-kind="finding"]')
+  await expect(finding).toBeVisible()
+  const first = await finding.getAttribute('data-card-id')
+  await finding.getByTestId('focus-finding-fix').click()
+  await expect(page.getByTestId('focus-triage-progress')).toHaveText('1 / 2 decided')
+
+  // Back to the fixed card: the server says it can be taken back.
+  await page.getByTestId('focus-deck-prev').click()
+  const fixed = page.locator(`[data-testid="focus-card"][data-card-id="${first}"]`)
+  await expect(fixed.getByTestId('focus-reopen')).toBeVisible()
+  await fixed.getByTestId('focus-card-note').click()
+  await fixed.getByTestId('focus-card-note-input').fill('the label is on purpose')
+  await fixed.getByTestId('focus-card-note-send').click()
+  await expect(fixed.getByTestId('focus-card-notes')).toContainText('the label is on purpose')
+  await fixed.getByTestId('focus-reopen').click()
+  // The new decision is a new card in the same triage; the deck shows it.
+  await expect.poll(async () => (await pipelineOf(page, id)).cards.some((c) => c.reopens === first)).toBe(true)
+  const replaced = (await pipelineOf(page, id)).cards.find((c) => c.reopens === first)!
+  await page.locator(`[data-testid="focus-card"][data-card-id="${replaced.id}"]`).getByTestId('focus-decided-line').waitFor()
+  // The reversed card says so, and offers nothing more.
+  for (let i = 0; i < 10 && !(await fixed.isVisible()); i++) await page.getByTestId('focus-deck-prev').click()
+  await expect(fixed.getByTestId('focus-reversed-line')).toBeVisible()
+  await expect(fixed.getByTestId('focus-reopen')).toHaveCount(0)
+
+  const p = await pipelineOf(page, id)
+  const reversed = p.cards.find((c) => c.id === first)!
+  expect(reversed.decision).toBe('fix')
+  expect(reversed.reversed_at).toBeTruthy()
+  const replacement = p.cards.find((c) => c.reopens === first)!
+  expect(replacement.decision).toBe('dismiss')
+  expect(p.open_gate).toBe('triage')
+  expect(p.review?.triage).toContain(replacement.id)
+  expect(p.review?.triage).not.toContain(first)
 })
 
 // The developer's own finding (#1196): added during triage as "fix", it is a

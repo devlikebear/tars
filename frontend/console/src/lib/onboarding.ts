@@ -16,6 +16,7 @@ export type ProviderKind =
   | 'kimi'
   | 'claude-code-cli'
   | 'antigravity-cli'
+  | 'codex-cli'
 
 export const providerKinds: ProviderKind[] = [
   'anthropic',
@@ -26,6 +27,7 @@ export const providerKinds: ProviderKind[] = [
   'kimi',
   'claude-code-cli',
   'antigravity-cli',
+  'codex-cli',
 ]
 
 export type AuthMode = 'api-key' | 'oauth' | 'cli'
@@ -368,6 +370,8 @@ export function defaultBaseURLForKind(kind: ProviderKind | ''): string {
       return ''
     case 'antigravity-cli':
       return ''
+    case 'codex-cli':
+      return ''
     default:
       return ''
   }
@@ -390,6 +394,8 @@ export function availableAuthModesForKind(kind: ProviderKind | ''): AuthMode[] {
     case 'claude-code-cli':
       return ['cli']
     case 'antigravity-cli':
+      return ['cli']
+    case 'codex-cli':
       return ['cli']
     case 'anthropic':
       return ['api-key', 'oauth']

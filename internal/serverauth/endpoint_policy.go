@@ -75,7 +75,18 @@ var defaultEndpointPolicyRules = []EndpointPolicyRule{
 	// turn it off.
 	userRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/goal", "focus goal mode"),
 	userRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/critical", "focus critical stop answer"),
+	// The task queue (focus-first phase 6); changing it is admin-only in
+	// the handler, as creating a task is.
+	userRule([]string{http.MethodGet, http.MethodPost}, "/v1/focus/queue", "focus task queue list/add"),
+	userRule([]string{http.MethodPatch, http.MethodDelete}, "/v1/focus/queue/:id", "focus queued task move/cancel"),
+	userRule([]string{http.MethodPost}, "/v1/focus/queue/:id/start", "focus queued task start now"),
 	userRule([]string{http.MethodGet}, "/v1/focus/templates", "focus template list"),
+	// Focus chats: creating one in a folder is admin-only in the handler.
+	userRule([]string{http.MethodGet, http.MethodPost}, "/v1/focus/chats", "focus chat list/create"),
+	userRule([]string{http.MethodGet, http.MethodPatch, http.MethodDelete}, "/v1/focus/chats/:id", "focus chat read/rename/archive/edit/delete"),
+	userRule([]string{http.MethodPost}, "/v1/focus/chats/:id/seen", "focus chat seen"),
+	userRule([]string{http.MethodGet}, "/v1/focus/chats/:id/history", "focus chat transcript"),
+	userRule([]string{http.MethodPost}, "/v1/focus/chats/:id/draft-task", "focus chat task draft"),
 	userRule([]string{http.MethodGet}, "/v1/focus/folders", "folders registered for phones"),
 	userRule([]string{http.MethodGet}, "/v1/focus/readiness", "whether a focus task can run here end to end"),
 	userRule([]string{http.MethodGet}, "/v1/focus/events", "which focus pipeline changed, as it changes"),
@@ -155,6 +166,13 @@ var focusEndpointRules = []EndpointPolicyRule{
 	focusRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/qa", "focus Q&A"),
 	focusRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/goal", "focus goal mode"),
 	focusRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/plan", "focus plan edit"),
+	// Focus-first phase 2 (W10): a phone answers a critical stop, sends an
+	// instruction while a turn runs, and takes a decision back. Each names
+	// its pipeline in the path, and the handler loads that pipeline first;
+	// the answer is recorded as the phone's (focusAnswerSource).
+	focusRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/critical", "focus critical stop answer"),
+	focusRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/instruct", "focus instruction while a turn runs"),
+	focusRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/cards/:card/reopen", "focus decision taken back"),
 	// What the pipeline screen reads besides the pipeline, scoped by the
 	// pipeline in the path (internal/apihandlers/focus_reads.go): never the
 	// /v1/admin/sessions routes the desktop console reads them from.
@@ -167,7 +185,16 @@ var focusEndpointRules = []EndpointPolicyRule{
 	focusRule([]string{http.MethodGet}, "/v1/focus/readiness", "whether a focus task can run here end to end"),
 	// Session ids only, of pipelines the phone can list anyway
 	// (internal/tarsserver/focus_events.go) — not /v1/events/stream.
-	focusRule([]string{http.MethodGet}, "/v1/focus/events", "which focus pipeline changed, as it changes"),
+	focusRule([]string{http.MethodGet}, "/v1/focus/events", "which focus pipeline or chat changed, as it changes"),
+	// Focus chats (docs/plans/focus-chat, C7): every chat, never DELETE. A
+	// phone creates one only in a registered folder and never with a tier
+	// (the handler checks). Its turns go through the chat routes below,
+	// held to focus sessions by focusDeviceScope.
+	focusRule([]string{http.MethodGet, http.MethodPost}, "/v1/focus/chats", "focus chat list/create"),
+	focusRule([]string{http.MethodGet, http.MethodPatch}, "/v1/focus/chats/:id", "focus chat read, rename, archive, edit"),
+	focusRule([]string{http.MethodPost}, "/v1/focus/chats/:id/seen", "focus chat seen"),
+	focusRule([]string{http.MethodGet}, "/v1/focus/chats/:id/history", "focus chat transcript"),
+	focusRule([]string{http.MethodPost}, "/v1/focus/chats/:id/draft-task", "focus chat task draft"),
 	// The device's one chat session for a plain question outside a focus
 	// task (docs/decisions/mobile-remote.md §8). Neither route takes a
 	// session id — the handler resolves "my session" from the device id on

@@ -286,6 +286,10 @@ export function progressLine(
       parts.push(text.secondOpinion(verify.command ?? ''))
     } else if (verify.phase === 'verifying') {
       parts.push(text.verifying(verify.command ?? '', at, of))
+    } else if (verify.phase === 'not_run') {
+      parts.push(text.notRun(verify.command ?? '', at, of))
+    } else if (verify.phase === 'reused') {
+      parts.push(text.reused(verify.command ?? '', at, of))
     } else if (verify.e2e_skipped) {
       parts.push(text.verifiedSkipped(at, of))
     } else {
@@ -582,33 +586,63 @@ export function defaultModeRedirect(mode: unknown, route: { view: string }): str
   return null
 }
 
-// setupRedirect is where a server that still needs setup sends the console:
-// a new install (console_default_mode easy, from the skeleton config) to
-// easy mode, which sets itself up; anything else to the wizard. Easy mode
-// and the wizard themselves stay where they are. Without expert mode the
-// console has only easy mode, so that is where setup happens.
-export function setupRedirect(mode: unknown, route: { view: string }, expert = true): string | null {
-  if (route.view === 'onboarding' || route.view === 'easy') return null
-  return mode === 'easy' || !expert ? '/console/easy' : '/console/onboarding'
+// focusHomeRoute: the focus board itself — not a pipeline, a chat, the release train,
+// the templates or the settings screen.
+function focusHomeRoute(route: { view: string; sessionId?: string; chatId?: string; release?: boolean; templates?: boolean; settings?: boolean }): boolean {
+  return route.view === 'focus' && !route.sessionId && !route.chatId && !route.release && !route.templates && !route.settings
 }
 
-// --- Vibe mode only ---
+// setupRedirect is where a server that still needs setup sends the console.
+// The focus board sets TARS up (FocusSetup.svelte, the easy setup route): a
+// new install (console_default_mode focus, from the skeleton config) and a
+// console showing focus mode only open there. With every screen shown, easy
+// mode still sets itself up, and any other mode goes to the wizard. The
+// wizard and easy mode stay where they are.
+export function setupRedirect(
+  mode: unknown,
+  route: { view: string; sessionId?: string; release?: boolean; templates?: boolean; settings?: boolean },
+  expert = true,
+): string | null {
+  if (route.view === 'onboarding' || route.view === 'easy') return null
+  if (!expert || mode === 'focus') return focusHomeRoute(route) ? null : '/console/focus'
+  return mode === 'easy' ? '/console/easy' : '/console/onboarding'
+}
 
-// expertModeFromHealth reads console_expert_mode from /v1/healthz. Only an
-// explicit true opens the workbench: a missing field (or an unreadable
-// health check) is vibe mode only, the default since 2026-11-24.
+// --- Focus mode only ---
+
+// expertModeFromHealth reads console_expert_mode ("Show all screens") from
+// /v1/healthz. Only an explicit true shows every screen: a missing field (or
+// an unreadable health check) is focus mode only, the default since
+// 2026-12 (docs/decisions/focus-first-autonomy.md §2; before, off meant vibe
+// mode only).
 export function expertModeFromHealth(health: { console_expert_mode?: unknown } | null | undefined): boolean {
   return health?.console_expert_mode === true
 }
 
-// vibeOnlyRedirect is where the console goes when expert mode is off and the
-// route is not vibe mode's: every workbench and focus address opens
-// /console/easy. The setup wizard stays reachable — easy mode's Start screen
-// sends someone there to choose an AI when none is set.
-export function vibeOnlyRedirect(expert: boolean, route: { view: string }): string | null {
+// focusOnlyRedirect is where the console goes when "Show all screens" is off
+// and the route is not one focus mode keeps: every workbench and system
+// address opens /console/focus. The setup wizard stays reachable (the focus
+// board's setup offers it), and so does vibe mode by its own address: it is
+// frozen, not removed, and nothing links to it. A chat address naming a
+// session is left alone here: App.svelte opens that session's pipeline, or
+// the board when it has none (chatLinkAddress).
+export function focusOnlyRedirect(expert: boolean, route: { view: string; sessionId?: string }): string | null {
   if (expert) return null
-  if (route.view === 'easy' || route.view === 'onboarding') return null
-  return '/console/easy'
+  if (route.view === 'focus' || route.view === 'onboarding' || route.view === 'easy') return null
+  if (route.view === 'chat' && route.sessionId) return null
+  return '/console/focus'
+}
+
+// chatLinkSession is the session a chat address names when the console has
+// to look it up: with focus mode only, every chat address on a server that
+// is set up; with every screen shown, only one that came from outside the
+// console (loaded, typed, a desktop link — `fromOutside`), since a focus
+// chat opens on its own screen in both modes. A session picked from the
+// workbench's own list stays in the workbench. '' for every other address.
+export function chatLinkSession(expert: boolean, needsSetup: boolean, route: { view: string; sessionId?: string }, fromOutside = false): string {
+  if (needsSetup || route.view !== 'chat') return ''
+  if (expert && !fromOutside) return ''
+  return route.sessionId ?? ''
 }
 
 // --- Deck cursor ---
@@ -670,7 +704,7 @@ export function focusOwnsShortcut(action: string, route: { view: string; session
 
 export function focusChromeHidden(route: { view: string }, expert = true): boolean {
   // Easy mode hides the workbench's navigation too: its one way out is its
-  // own "expert mode" link, shown only in expert mode. Without expert mode
+  // own "expert mode" link, shown only in expert mode. With focus mode only
   // there is no workbench navigation to show on any route.
   return !expert || route.view === 'focus' || route.view === 'easy'
 }
@@ -767,14 +801,14 @@ export function reportCardText(title: string, summary: string | undefined | null
 // The tiers a pipeline's second opinion can run on (the pinnable ones), each
 // with its provider and model, and whether that is the chat default's own
 // provider and model — a second look from the same model adds little. A tier
-// that does not resolve, or runs on antigravity-cli (which cannot keep the
+// that does not resolve, or runs on antigravity-cli or codex-cli (which cannot keep the
 // review read-only), is left out: the server would refuse it.
 export type SecondOpinionTierChoice = { name: string; provider: string; model: string; sameAsChat: boolean }
 
 const secondOpinionTiers = ['heavy', 'standard', 'light']
 
 export function secondOpinionTierChoices(options: readonly AgentRuntimeTierOption[], defaultTier: string): SecondOpinionTierChoice[] {
-  const usable = (o: AgentRuntimeTierOption | undefined): o is AgentRuntimeTierOption => !!o && !o.error && o.kind !== 'antigravity-cli'
+  const usable = (o: AgentRuntimeTierOption | undefined): o is AgentRuntimeTierOption => !!o && !o.error && o.kind !== 'antigravity-cli' && o.kind !== 'codex-cli'
   const chat = options.find((o) => o.name === defaultTier.trim())
   const out: SecondOpinionTierChoice[] = []
   for (const name of secondOpinionTiers) {
@@ -864,7 +898,7 @@ export function secondOpinionNotice(card: Pick<FocusCard, 'kind' | 'title' | 'pa
 // nothing as configured.
 export type ExecTierChoice = { name: string; provider: string; model: string; resumeRisk: boolean }
 
-const resumeProviderKinds = new Set(['claude-code-cli', 'antigravity-cli'])
+const resumeProviderKinds = new Set(['claude-code-cli', 'antigravity-cli', 'codex-cli'])
 
 export function execTierChoices(options: readonly AgentRuntimeTierOption[], defaultTier: string): ExecTierChoice[] {
   const chat = options.find((o) => o.name === defaultTier.trim())
@@ -898,6 +932,17 @@ export function execTierNotice(card: Pick<FocusCard, 'kind' | 'title' | 'payload
   return { title: text.execTierFallback, body: text.execTierFallbackReason[reason](str(p.tier), str(p.session_provider), str(p.exec_provider)) }
 }
 
+// The notice the engine switch leaves (focuspipeline's NoticeEngineSwitched),
+// localized; null for any other card.
+export function engineSwitchNotice(card: Pick<FocusCard, 'kind' | 'title' | 'payload'>, text: FocusTranslations['notice'] = focusEn.notice): { title: string; body: string } | null {
+  if (card.kind !== 'notice' || card.title !== 'engine switched') return null
+  const p = (card.payload ?? {}) as { reason?: unknown; from?: unknown; to?: unknown; to_tier?: unknown; fresh?: unknown }
+  const str = (v: unknown) => (typeof v === 'string' ? v : '')
+  const reason = text.engineSwitchReasons[str(p.reason)] ?? str(p.reason)
+  const to = [str(p.to), str(p.to_tier) ? `(${str(p.to_tier)})` : ''].filter(Boolean).join(' ')
+  return { title: text.engineSwitched, body: text.engineSwitchedBody(str(p.from), to, reason, p.fresh === true) }
+}
+
 // The notice a passing verification that ran end-to-end goals leaves
 // (focuspipeline's NoticeE2EPassed): each goal with the checker's last lines,
 // or that it was skipped; null for any other card.
@@ -911,6 +956,28 @@ export function e2ePassedNotice(card: Pick<FocusCard, 'kind' | 'title' | 'payloa
     return [{ goal: check.goal, summary }]
   })
   return { title: text.e2ePassed, checks }
+}
+
+// The notices the script step leaves (focuspipeline's NoticeE2EScriptAdded
+// and NoticeE2EScriptNotLeft), localized: the goal, and either the script and
+// the command that runs it, or why none was left. null for any other card.
+export function e2eScriptNotice(
+  card: Pick<FocusCard, 'kind' | 'title' | 'payload'>,
+  text: FocusTranslations['notice'] = focusEn.notice,
+): { title: string; goal: string; script: string; command: string; reason: string } | null {
+  if (card.kind !== 'notice') return null
+  const added = card.title === 'end-to-end script added'
+  if (!added && card.title !== 'end-to-end script not left') return null
+  const p = (card.payload ?? {}) as { goal?: unknown; script?: unknown; command?: unknown; reason?: unknown }
+  const str = (v: unknown) => (typeof v === 'string' ? v : '')
+  const reason = added ? '' : (text.e2eScriptReasons[str(p.reason)] ?? str(p.reason))
+  return {
+    title: added ? text.e2eScriptAdded : text.e2eScriptNotLeft,
+    goal: str(p.goal),
+    script: str(p.script),
+    command: str(p.command),
+    reason,
+  }
 }
 
 // How much a new task decides by itself (the new-task screen's choice).

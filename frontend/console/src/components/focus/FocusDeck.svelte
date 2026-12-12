@@ -41,6 +41,9 @@
     triage?: { decided: number; total: number } | null
     // The pipeline the cards belong to: its stages name a template's.
     pipeline?: FocusPipeline | null
+    // Taking a decision back and noting a card (FocusCard); absent hides.
+    onReopen?: (card: Card, note?: string) => void
+    onNote?: (card: Card, note: string) => void
   }
 
   let {
@@ -64,6 +67,8 @@
     triage = null,
     pipeline = null,
     onPromote,
+    onReopen,
+    onNote,
   }: Props = $props()
 
   // The drawer stays open across cards once opened; `?` opens and focuses it.
@@ -183,7 +188,7 @@
     </div>
 
     {#key current.id}
-      <FocusCard card={current} {openGate} {busy} {onGate} {onFresh} {pipeline} onDecide={decide} onAsk={onAsk && qaThread ? openAsk : undefined} />
+      <FocusCard card={current} {openGate} {busy} {onGate} {onFresh} {pipeline} {onReopen} {onNote} onDecide={decide} onAsk={onAsk && qaThread ? openAsk : undefined} />
     {/key}
 
     {#if showRaw}

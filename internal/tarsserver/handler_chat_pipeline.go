@@ -174,6 +174,18 @@ type chatTurnOrigin struct {
 	// write lease, so they never push the session holding it, or
 	// themselves, into a worktree.
 	readOnly bool
+	// personTyped marks an unattended turn whose message a person wrote
+	// (the first message of a focus chat, which the server sends for
+	// them): it is the person's activity, so it carries no Origin.
+	personTyped bool
+}
+
+// messageOrigin is the Origin the turn's user message is saved with.
+func (o chatTurnOrigin) messageOrigin() string {
+	if o.personTyped {
+		return ""
+	}
+	return strings.TrimSpace(o.unattended)
 }
 
 // errChatTurnRejected is a turn that never started: its error answer was
@@ -359,6 +371,7 @@ func runChatTurn(w http.ResponseWriter, r *http.Request, req chatRequestPayload,
 	chatResp, deltaSent, toolCalls, err := executeChatLoop(chatCtx, deps, state, stream)
 	// Before the outcome branches: an error or a cancel leaves edits on disk too.
 	endChatCheckpoint(chatCtx, checkpointTurn, stream, deps.logger, state.sessionID)
+	deps.tooling.Focus.irreversibleAfterTurn(state.sessionID, toolCalls)
 	if err != nil {
 		if chatCtx.Err() == context.Canceled {
 			persistInterruptedTurn(state, req.Message, chatResp, toolCalls, deps.logger)

@@ -13,6 +13,7 @@ import pkgllm "github.com/devlikebear/tars/pkg/llm"
 type (
 	AnthropicClient          = pkgllm.AnthropicClient
 	AntigravityCLIClient     = pkgllm.AntigravityCLIClient
+	CodexCLIState            = pkgllm.CodexCLIState
 	Capability               = pkgllm.Capability
 	ChatMessage              = pkgllm.ChatMessage
 	ChatOptions              = pkgllm.ChatOptions
@@ -67,6 +68,7 @@ type (
 
 const (
 	CapCacheUsageReporting   = pkgllm.CapCacheUsageReporting
+	CodexCLIMinVersion       = pkgllm.CodexCLIMinVersion
 	CapJSONSchemaResponse    = pkgllm.CapJSONSchemaResponse
 	CapMultimodalInput       = pkgllm.CapMultimodalInput
 	CapPromptCacheKey        = pkgllm.CapPromptCacheKey
@@ -111,6 +113,9 @@ var (
 	DefaultClientConfig          = pkgllm.DefaultClientConfig
 	FindAntigravityCLIPath       = pkgllm.FindAntigravityCLIPath
 	FindClaudeCodeCLIPath        = pkgllm.FindClaudeCodeCLIPath
+	FindCodexCLIPath             = pkgllm.FindCodexCLIPath
+	ProbeCodexCLI                = pkgllm.ProbeCodexCLI
+	ParseCodexLoginStatus        = pkgllm.ParseCodexLoginStatus
 	NewAnthropicClient           = pkgllm.NewAnthropicClient
 	NewAntigravityCLIClient      = pkgllm.NewAntigravityCLIClient
 	NewClaudeCodeCLIClient       = pkgllm.NewClaudeCodeCLIClient

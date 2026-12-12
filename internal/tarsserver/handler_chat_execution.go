@@ -100,6 +100,10 @@ func executeChatLoop(
 		}
 	}
 	permissionDeny = easyPublishDeny(permissionDeny, state.store, deps.logger, state.cwd, state.sessionID)
+	// A focus pipeline in goal mode with critical stops: irreversible
+	// commands are refused and git pushes go through TARS's hook.
+	guard := deps.tooling.Focus.irreversibleGuard(ctx, state.sessionID, state.cwd)
+	permissionDeny = append(permissionDeny, guard.deny...)
 
 	runOptions := agent.RunOptions{
 		MaxIterations:   deps.maxIters,
@@ -149,6 +153,9 @@ func executeChatLoop(
 		ClaudeCodePermissionAllow:   chatClaudeCodeAlwaysRules(deps, state),
 		ToolAuthorizer:              chatToolGateFor(deps, state, stream, gateMode),
 	}
+	// What the turn's CLI starts (a dev server, a test runner) is stopped
+	// when the turn ends: bridge.close above.
+	bridge.applyScope(&runOptions.ClaudeCodeEnv, &runOptions.OnProcessStart)
 	if state.unattendedSource != "" {
 		// No console answers this turn's prompts: like a cron turn, the
 		// session's mode decides and questions wait in the ops queue.
