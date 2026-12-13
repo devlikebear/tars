@@ -160,7 +160,7 @@ func Apply(p Pipeline, ev Event, now time.Time) (Pipeline, Action, error) {
 	}
 	next, act = afterPREvent(p, next, ev, act, now.UTC())
 	next = recordBotFacts(next, ev, now)
-	next = recordGateSaid(next, ev, now)
+	next = recordGateSaid(p, next, ev, now)
 	next = recordHandoffChecks(p, next, ev)
 	return owe(stampFinished(next, now), act), act, nil
 }
@@ -534,7 +534,17 @@ func applyGate(p Pipeline, ev Event, now time.Time) (Pipeline, Action, error) {
 	}
 	decide()
 	next := p.advance()
-	return p, Action{Kind: ActionSendTurn, Prompt: p.approvedPrompt(gate, next)}, nil
+	return p, Action{Kind: ActionSendTurn, Prompt: withApprovalNote(p.approvedPrompt(gate, next), ev.Note)}, nil
+}
+
+// withApprovalNote adds the developer's note given with an approval to the
+// turn it starts; no note leaves the prompt as it was.
+func withApprovalNote(prompt, note string) string {
+	note = strings.TrimSpace(note)
+	if note == "" {
+		return prompt
+	}
+	return prompt + "\n\nNote from the developer: " + note
 }
 
 func requestChangesPrompt(gate, note string) string {
