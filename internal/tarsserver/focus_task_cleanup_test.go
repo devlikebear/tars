@@ -285,3 +285,55 @@ func TestFocusTasksToolWanted(t *testing.T) {
 		t.Fatal("an ordinary chat does not")
 	}
 }
+
+func TestFocusTaskCleanupRefusals(t *testing.T) {
+	f, h := cleanupFixture(t)
+	id := cleanupTask(t, f, h, "MERGED")
+	ctx := context.Background()
+	base := "/v1/focus/pipelines/" + id
+
+	if rec := focusRequest(t, h, http.MethodGet, "/v1/focus/pipelines/nope/cleanup-plan?action=archive", "", true); rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown task: %d", rec.Code)
+	}
+	if rec := focusRequest(t, h, http.MethodPost, base+"/unarchive", "", true); rec.Code != http.StatusConflict {
+		t.Fatalf("unarchive a live task: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := focusRequest(t, h, http.MethodPost, base+"/archive", `{"token":"stale","force":true}`, true); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "plan_changed") {
+		t.Fatalf("stale token: %d %s", rec.Code, rec.Body.String())
+	}
+
+	tool := apptool.NewFocusTasksTool(newFocusTaskTool(f.store, f.c, nil, zerolog.Nop()))
+	run := func(params string) apptool.Result {
+		t.Helper()
+		res, err := tool.Execute(ctx, json.RawMessage(params))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	if res := run(`{"action":"plan","session_id":"nope"}`); !res.IsError {
+		t.Fatalf("plan of an unknown task: %s", res.Text())
+	}
+	if res := run(`{"action":"archive","session_id":"` + id + `","token":"stale","force":true}`); !res.IsError || !strings.Contains(res.Text(), "token") {
+		t.Fatalf("stale token through the tool: %s", res.Text())
+	}
+	plan := getCleanupPlan(t, h, id, "archive")
+	if res := run(`{"action":"archive","session_id":"` + id + `","token":"` + plan.Token + `","force":true}`); res.IsError || !strings.Contains(res.Text(), `"archived":true`) {
+		t.Fatalf("archive: %s", res.Text())
+	}
+	if rec := focusRequest(t, h, http.MethodGet, base+"/cleanup-plan?action=archive", "", true); rec.Code != http.StatusConflict {
+		t.Fatalf("archive twice: %d", rec.Code)
+	}
+	if rec := focusRequest(t, h, http.MethodPost, base+"/resume", "", true); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "archived") {
+		t.Fatalf("resume an archived task: %d %s", rec.Code, rec.Body.String())
+	}
+	if res := run(`{"action":"list","archived":true}`); res.IsError || !strings.Contains(res.Text(), id) {
+		t.Fatalf("archived list: %s", res.Text())
+	}
+	if res := run(`{"action":"unarchive","session_id":"` + id + `"}`); res.IsError || !strings.Contains(res.Text(), `"archived":false`) {
+		t.Fatalf("unarchive: %s", res.Text())
+	}
+	if res := run(`{"action":"unarchive","session_id":"` + id + `"}`); !res.IsError {
+		t.Fatalf("unarchive twice: %s", res.Text())
+	}
+}
