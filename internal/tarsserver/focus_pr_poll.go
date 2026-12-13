@@ -303,6 +303,7 @@ func (d *focusDriver) pipelineFinished(sessionID string, prev, next focuspipelin
 	if d == nil || d.sessions == nil || focuspipeline.Finished(prev) || !focuspipeline.Finished(next) {
 		return
 	}
+	d.endReservation(sessionID, next)
 	d.harnessAfterFinish(sessionID, next)
 	d.promotionAfterFinish(sessionID, next)
 	d.memoryAfterFinish(sessionID, next)

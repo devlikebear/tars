@@ -408,6 +408,17 @@ type Pipeline struct {
 	// made, at most one.
 	SecondEngine   string        `json:"second_engine,omitempty"`
 	EngineSwitched *EngineSwitch `json:"engine_switched,omitempty"`
+	// Engine is the engine the task runs on when it named one (engine.go):
+	// nil — every task on Auto — runs on the tiers. EngineLog is every
+	// engine switch the task made, manual or automatic, in one form.
+	Engine    *EngineChoice  `json:"engine,omitempty"`
+	EngineLog []EngineSwitch `json:"engine_log,omitempty"`
+	// EngineReservation is a person's handoff to another engine, waiting
+	// for its boundary or what became of it, and HandoffFacts the working
+	// tree as the server read it when the handoff was applied
+	// (engine_handoff.go).
+	EngineReservation *EngineReservation `json:"engine_reservation,omitempty"`
+	HandoffFacts      *HandoffFacts      `json:"handoff_facts,omitempty"`
 	// Harness opts the pipeline in to a harness proposal once it finishes
 	// with its work merged (harness.go). Nil — every pipeline that did not
 	// ask for it — is off. HarnessFrom marks a pipeline that is itself a
@@ -470,6 +481,10 @@ type Pipeline struct {
 	// whose owner cannot judge a reviewer's finding. Goal mode is otherwise
 	// turned on by an admin only.
 	GoalAfterPlan bool `json:"goal_after_plan,omitempty"`
+	// PlanHold keeps the session in the plan permission mode until a person
+	// approves the plan (plan_hold.go): set by the server for a task proposed
+	// from the focus board's input. Nil for every other pipeline.
+	PlanHold *PlanHold `json:"plan_hold,omitempty"`
 	// Checks are the checks the pipeline's creator pinned (pinned.go):
 	// every plan carries them and no edit removes them. Nil — every
 	// pipeline started without them — changes nothing.
@@ -675,6 +690,20 @@ func (p Pipeline) clone() Pipeline {
 	if p.EngineSwitched != nil {
 		sw := *p.EngineSwitched
 		out.EngineSwitched = &sw
+	}
+	if p.Engine != nil {
+		e := *p.Engine
+		out.Engine = &e
+	}
+	out.EngineLog = append([]EngineSwitch(nil), p.EngineLog...)
+	if p.EngineReservation != nil {
+		r := *p.EngineReservation
+		out.EngineReservation = &r
+	}
+	if p.HandoffFacts != nil {
+		f := *p.HandoffFacts
+		f.Files = append([]string(nil), f.Files...)
+		out.HandoffFacts = &f
 	}
 	out.SecretsAllowed = append([]string(nil), p.SecretsAllowed...)
 	out.CriticalSeen = append([]string(nil), p.CriticalSeen...)

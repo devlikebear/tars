@@ -19,7 +19,7 @@
     // The gate is open and the card undecided: the plan can be edited.
     open: boolean
     busy: boolean
-    onApprove: (edits: FocusPlan) => void
+    onApprove: (edits: FocusPlan, note?: string) => void
     onRequestChanges: (note: string) => void
     onStop: () => void
     // The pipeline: the stages of its template can be skipped, plan cannot.
@@ -40,6 +40,9 @@
   let verify = $state('')
   let asking = $state(false)
   let note = $state('')
+  // why: the developer's own reason for approving, sent with the approval
+  // (it reaches the agent and development memory keeps it as theirs).
+  let why = $state('')
   let seededFor: string | null = null
 
   $effect(() => {
@@ -53,6 +56,7 @@
     verify = (plan?.verify ?? []).join('\n')
     asking = false
     note = ''
+    why = ''
   }
 
   function toggle(stage: FocusStageId) {
@@ -66,7 +70,7 @@
     if (!plan) return
     // Stages the plan did not list but the developer ticked are added back.
     const withAll = { ...plan, stages: ['plan', ...optionalStages] as FocusStageId[] }
-    onApprove(planEdits(withAll, { skipped, verify }))
+    onApprove(planEdits(withAll, { skipped, verify }), why.trim() || undefined)
   }
 
   function sendChanges() {
@@ -156,6 +160,8 @@
           </div>
         </div>
       {:else}
+        <label class="label" for="focus-plan-why">{$t.focus.gate.approveNote}</label>
+        <textarea id="focus-plan-why" rows="2" bind:value={why} placeholder={$t.focus.gate.approveNotePlaceholder} disabled={busy} data-testid="focus-plan-approve-note"></textarea>
         <div class="actions">
           <button type="button" class="btn btn-primary" disabled={busy} onclick={approve} data-testid="focus-gate-approve">{$t.focus.gate.approve}</button>
           <button type="button" class="btn btn-secondary" disabled={busy} onclick={() => { asking = true }} data-testid="focus-gate-request-changes">{$t.focus.gate.requestChanges}</button>

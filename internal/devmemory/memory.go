@@ -48,6 +48,32 @@ type MemorySource struct {
 	// RepoKey is the repository a developer memory's source came from
 	// (empty in a repository's own memory).
 	RepoKey string `json:"repo_key,omitempty"`
+
+	// The internal source's own fields (Tool ToolTARS, internal_source.go;
+	// empty on a log's source). SessionID is then the task's pipeline
+	// session and SessionEnd when the fact was written.
+	//
+	// Origin is who wrote the quote (OriginPerson, OriginModel); Fact what
+	// it is (FactApprovalNote, …); Ref where in the pipeline it is and
+	// Version a hash of its text, so the same fact is stored once and a
+	// changed one replaces it; Context what it is about (the gate, the
+	// card's title, the question); Task the task's title; By who answered
+	// or approved; Stage the pipeline stage.
+	Origin  string `json:"origin,omitempty"`
+	Fact    string `json:"fact,omitempty"`
+	Ref     string `json:"ref,omitempty"`
+	Version string `json:"version,omitempty"`
+	Context string `json:"context,omitempty"`
+	Task    string `json:"task,omitempty"`
+	By      string `json:"by,omitempty"`
+	Stage   string `json:"stage,omitempty"`
+	// Root is the repository's main checkout, Commit its HEAD when the
+	// fact was recorded and Files what the task changed (at most
+	// MaxTaskFiles): after a restart the server compares them with HEAD
+	// (CheckRevalidation).
+	Root   string   `json:"root,omitempty"`
+	Commit string   `json:"commit,omitempty"`
+	Files  []string `json:"files,omitempty"`
 }
 
 // MemoryLink points a developer memory at one repository memory.
@@ -65,7 +91,10 @@ type Memory struct {
 	// TextTool is the tool whose session the current text came from: a
 	// matching call goes to that tool's vendor only, so a memory is shown
 	// only to a model of the same vendor (decision M3).
-	TextTool    Tool           `json:"text_tool,omitempty"`
+	TextTool Tool `json:"text_tool,omitempty"`
+	// TextOrigin is who wrote the text of a memory from the internal
+	// source (OriginPerson, OriginModel); empty for a log's.
+	TextOrigin  string         `json:"text_origin,omitempty"`
 	State       string         `json:"state"`
 	Pinned      bool           `json:"pinned"`
 	Stale       bool           `json:"stale,omitempty"`
@@ -83,6 +112,11 @@ type Memory struct {
 	// the repository itself (MarkInRepo). The first-turn selection and the
 	// template evidence skip it, since the repository already says it.
 	InRepo bool `json:"in_repo,omitempty"`
+	// Revalidate marks a memory from the internal source whose task's
+	// files changed since it was recorded, or that could not be checked
+	// (CheckRevalidation): the code now may say otherwise, so a first turn
+	// leaves it out and recall says so.
+	Revalidate bool `json:"revalidate,omitempty"`
 	// Promoted is the latest "promote to rule" pipeline opened for this
 	// memory (RecordPromotion).
 	Promoted *Promotion `json:"promoted,omitempty"`

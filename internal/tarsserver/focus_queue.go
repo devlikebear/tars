@@ -69,12 +69,15 @@ const (
 const focusSlotWaiting = "waiting_slot"
 
 type focusQueueEntry struct {
-	ID       string             `json:"id"`
-	State    string             `json:"state"`
-	Request  focusCreateRequest `json:"request"`
-	Role     string             `json:"role"`
-	AtDesk   bool               `json:"at_desk,omitempty"`
-	QueuedAt time.Time          `json:"queued_at"`
+	ID      string             `json:"id"`
+	State   string             `json:"state"`
+	Request focusCreateRequest `json:"request"`
+	Role    string             `json:"role"`
+	AtDesk  bool               `json:"at_desk,omitempty"`
+	// BoardProposed is a task proposed from the board (focus_board_task.go):
+	// it opens held in plan mode. Set by the server, like AtDesk.
+	BoardProposed bool      `json:"board_proposed,omitempty"`
+	QueuedAt      time.Time `json:"queued_at"`
 	// SessionID and StartedAt are set once the task is opened.
 	SessionID string     `json:"session_id,omitempty"`
 	StartedAt *time.Time `json:"started_at,omitempty"`
@@ -464,7 +467,7 @@ func (q *focusQueue) open(ctx context.Context, id string, serverStarts bool) (in
 		return http.StatusConflict, map[string]any{"error": "the task already started", "session_id": e.SessionID}
 	}
 	req := e.Request
-	req.atDesk = e.AtDesk
+	req.atDesk, req.boardProposed = e.AtDesk, e.BoardProposed
 	if serverStarts {
 		req.Start = true
 	}
@@ -507,7 +510,7 @@ func newFocusQueueID() string {
 // task waits ahead, opens it now (with the caller's own start: the console
 // sends the first turn itself, with the goal's attachments).
 func (q *focusQueue) add(ctx context.Context, req focusCreateRequest, role string) (int, map[string]any) {
-	e := focusQueueEntry{ID: newFocusQueueID(), State: focusQueueQueued, Request: req, Role: role, AtDesk: req.atDesk, QueuedAt: q.now().UTC()}
+	e := focusQueueEntry{ID: newFocusQueueID(), State: focusQueueQueued, Request: req, Role: role, AtDesk: req.atDesk, BoardProposed: req.boardProposed, QueuedAt: q.now().UTC()}
 	e.Request.Start = false
 	q.startMu.Lock()
 	defer q.startMu.Unlock()
@@ -688,12 +691,22 @@ func (a *focusAPI) queueAdd(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSONBody(w, r, &req) {
 		return
 	}
-	if refuseFocusTier(w, r, req) {
+	if refuseFocusTier(w, r, req) || refuseFocusEngine(w, r, req) {
 		return
 	}
 	if _, status, err := a.driver.checkSessionTier(req); err != nil {
 		writeJSON(w, status, map[string]string{"error": err.Error()})
 		return
+	}
+	engine, status, err := a.driver.checkTaskEngine(req, false)
+	if err != nil {
+		writeJSON(w, status, map[string]string{"error": err.Error()})
+		return
+	}
+	if engine != nil {
+		// The engine is the one chosen now, not whatever the default is
+		// when the task's turn comes.
+		req.Engine = engine.Ref
 	}
 	if strings.TrimSpace(req.Goal) == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "goal is required"})

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 
 import {
   dropItem,
+  askMemory,
+  evidencePath,
   forgetMemory,
   memoryDay,
   memoryEmpty,
@@ -14,6 +16,7 @@ import {
   repoChoices,
   runLine,
   saveMemorySettings,
+  sourceLine,
   splitMemoryItems,
 } from '../src/lib/focusMemoryScreen.ts'
 import { DEVELOPER_REPO, type FocusMemoryAPI, type MemoryItem, type MemoryOverview } from '../src/lib/api/focusMemory.ts'
@@ -71,6 +74,13 @@ function fakeAPI() {
     async promote(id, repo) {
       calls.push(`promote ${id} ${repo}`)
       return { pipeline_session_id: 'p1', item: item({ id, promoted: { pipeline_session_id: 'p1', at: '2026-12-12T00:00:00Z', open: true } }) }
+    },
+    async recall(repo, q) {
+      calls.push(`recall ${repo} ${q}`)
+      return {
+        answer: { kind: 'reason', hits: [] },
+        text: { en: 'You wrote "keep the API" in the approval note.', ko: '승인 메모에 “API 유지”라고 남겼어요.' },
+      }
     },
     async settings(patch) {
       calls.push(`settings ${JSON.stringify(patch)}`)
@@ -183,4 +193,49 @@ test('the Korean strings match the English keys', () => {
   // Forgetting developer memory also forgets its linked repository memories.
   assert.match(memoryScreenEn.forgetDeveloperConfirm, /linked/)
   assert.match(memoryScreenKo.forgetDeveloperConfirm, /연결된 저장소 기억/)
+})
+
+// A task fact TARS recorded: a person's approval note on a focus task.
+const personSource = {
+  tool: 'tars',
+  session_id: 'pipe-1',
+  session_end: '2026-12-10T09:00:00Z',
+  quote: 'keep the API so the mobile app stays compatible',
+  origin: 'person',
+  fact: 'approval_note',
+  task: 'TARS server refactor',
+  context: 'Plan 1',
+  by: 'desk',
+}
+
+test("a person's source reads person, what it was, the task and where", () => {
+  assert.equal(sourceLine(personSource, memoryScreenEn), 'person · approval note · TARS server refactor · Plan 1')
+  assert.equal(sourceLine(personSource, memoryScreenKo), '사람 · 승인 메모 · TARS server refactor · Plan 1')
+  assert.equal(
+    sourceLine({ ...personSource, origin: 'model', fact: 'plan', context: '' }, memoryScreenKo),
+    '계획(모델) · 승인된 계획 · TARS server refactor',
+  )
+  // A log source keeps the old line: tool · day · session.
+  assert.equal(sourceLine(item().sources[0], memoryScreenEn), 'claude_code · 12-01 · s1')
+})
+
+test("only a TARS task's source opens its task", () => {
+  assert.equal(evidencePath(personSource), '/console/focus/pipe-1')
+  assert.equal(evidencePath(item().sources[0]), '')
+  assert.equal(evidencePath({ ...personSource, session_id: '' }), '')
+})
+
+test('a question is asked of the chosen repository and answered in the screen language', async () => {
+  const { api, calls } = fakeAPI()
+  assert.equal(await askMemory(api, '/r/app', '  why did we keep the API? ', 'ko'), '승인 메모에 “API 유지”라고 남겼어요.')
+  assert.equal(await askMemory(api, '/r/app', 'why?', 'en'), 'You wrote "keep the API" in the approval note.')
+  assert.equal(await askMemory(api, '/r/app', '   ', 'en'), '')
+  assert.deepEqual(calls, ['recall /r/app why did we keep the API?', 'recall /r/app why?'])
+})
+
+test('the memory strings name a person and a re-check', () => {
+  assert.equal(memoryScreenKo.origins.person, '사람')
+  assert.equal(memoryScreenKo.revalidate, '재검증 필요')
+  assert.equal(memoryScreenEn.revalidate, 'needs a re-check')
+  assert.deepEqual(Object.keys(memoryScreenKo.facts).sort(), Object.keys(memoryScreenEn.facts).sort())
 })

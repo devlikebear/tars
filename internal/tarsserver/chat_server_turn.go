@@ -28,17 +28,23 @@ func runServerChatTurn(ctx context.Context, deps chatHandlerDeps, sessionID, mes
 // runServerChatTurnAs is runServerChatTurn for another origin (a Q&A turn
 // is read-only and named focus_qa).
 func runServerChatTurnAs(ctx context.Context, deps chatHandlerDeps, sessionID, message, consoleContext string, origin chatTurnOrigin) (llm.ChatResponse, error) {
-	return runServerChatTurnWith(ctx, deps, sessionID, message, consoleContext, origin, nil)
+	return runServerChatTurnWith(ctx, deps, sessionID, message, consoleContext, origin, nil, "")
 }
 
 // runServerChatTurnOnTier is runServerChatTurn on another tier for this
 // turn only ("" is the session's own): a focus pipeline's execution turn
 // (focus_exec_tier.go). The session's tier pin is never changed.
 func runServerChatTurnOnTier(ctx context.Context, deps chatHandlerDeps, sessionID, message, tier string) (llm.ChatResponse, error) {
-	return runServerChatTurnWith(ctx, deps, sessionID, message, "", chatTurnOrigin{unattended: focusTurnSource}, focusExecTierRequest(tier))
+	return runServerChatTurnWith(ctx, deps, sessionID, message, "", chatTurnOrigin{unattended: focusTurnSource}, focusExecTierRequest(tier), "")
 }
 
-func runServerChatTurnWith(ctx context.Context, deps chatHandlerDeps, sessionID, message, consoleContext string, origin chatTurnOrigin, tier *chatTierRecommendationPayload) (llm.ChatResponse, error) {
+// runServerChatTurnOnEngine is runServerChatTurn on a registered engine
+// for this turn (focus_engines.go): the engine or nothing.
+func runServerChatTurnOnEngine(ctx context.Context, deps chatHandlerDeps, sessionID, message, engine string) (llm.ChatResponse, error) {
+	return runServerChatTurnWith(ctx, deps, sessionID, message, "", chatTurnOrigin{unattended: focusTurnSource}, nil, engine)
+}
+
+func runServerChatTurnWith(ctx context.Context, deps chatHandlerDeps, sessionID, message, consoleContext string, origin chatTurnOrigin, tier *chatTierRecommendationPayload, engine string) (llm.ChatResponse, error) {
 	sessionID = strings.TrimSpace(sessionID)
 	if sessionID == "" {
 		// An empty or stale id would start a new session.
@@ -54,7 +60,7 @@ func runServerChatTurnWith(ctx context.Context, deps chatHandlerDeps, sessionID,
 	if err != nil {
 		return llm.ChatResponse{}, err
 	}
-	req := chatRequestPayload{SessionID: sessionID, Message: message, ConsoleContext: consoleContext, TierRecommendation: tier}
+	req := chatRequestPayload{SessionID: sessionID, Message: message, ConsoleContext: consoleContext, TierRecommendation: tier, engineRef: engine}
 	return runChatTurn(discardResponseWriter{header: http.Header{}}, r, req, deps, origin)
 }
 

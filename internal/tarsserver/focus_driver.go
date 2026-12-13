@@ -11,6 +11,7 @@ import (
 
 	"github.com/devlikebear/tars/internal/focuspipeline"
 	"github.com/devlikebear/tars/internal/focusprobe"
+	"github.com/devlikebear/tars/internal/llmengine"
 	"github.com/devlikebear/tars/internal/ops"
 	"github.com/devlikebear/tars/internal/procscope"
 	"github.com/devlikebear/tars/internal/serverauth"
@@ -115,7 +116,12 @@ type focusDriver struct {
 	// engines picks the engine a pipeline switches to
 	// (focus_engine_switch.go); nil never switches.
 	engines *focusEngineSetup
-	hookBin func() (string, error)
+	// engineReg are the registered engines a task can run on by ref and
+	// engineDefaults the role defaults (focus_engines.go); nil registers
+	// none, and every task is Auto.
+	engineReg      *llmengine.Registry
+	engineDefaults focusEngineDefaults
+	hookBin        func() (string, error)
 	// findGitleaks finds the gitleaks binary secret scans use
 	// (focus_secret.go); nil searches the usual places.
 	findGitleaks func() string
@@ -351,23 +357,50 @@ func (d *focusDriver) bind(deps chatHandlerDeps) {
 		if err != nil {
 			return err
 		}
+		// A person's handoff to another engine takes effect here, before
+		// the turn and never during one (focus_engine_handoff.go).
+		p = d.applyDueHandoff(ctx, sessionID, p)
 		// A pipeline with bots: the saved worker's own conversation, or no
 		// turn at all.
-		var tier string
-		if p.EngineActive() {
+		var tier, engine string
+		gen := 0
+		switch {
+		case p.EngineActive():
 			// The second engine works on the stage it switched for, in its
-			// own conversation (focus_engine_switch.go).
+			// own conversation (focus_engine_switch.go). A switch recorded
+			// before engine refs names a tier.
 			if ctx, err = focusEngineTurnContext(ctx, deps.store, p); err != nil {
 				return err
 			}
-			tier = p.EngineSwitched.ToTier
-		} else {
+			engine, tier = p.EngineSwitched.ToRef, p.EngineSwitched.ToTier
+		case p.Engine != nil:
+			// The task's engine (focus_engines.go); a later generation in
+			// its own conversation.
+			ref, own := p.TurnEngine()
+			if own {
+				if ctx, err = focusGenTurnContext(ctx, deps.store, p); err != nil {
+					return err
+				}
+				gen = p.EngineGen()
+			} else if ctx, err = focusTurnContext(ctx, deps.store, p); err != nil {
+				return err
+			}
+			engine = ref
+		default:
 			if ctx, err = focusTurnContext(ctx, deps.store, p); err != nil {
 				return err
 			}
 			tier = d.execTierFor(p, d.logger.With().Str("session_id", sessionID).Logger())
 		}
-		_, err = runServerChatTurnOnTier(withFocusTurnOwner(ctx, sessionID), deps, sessionID, message, tier)
+		ctx = withFocusTurnOwner(ctx, sessionID)
+		if engine != "" {
+			_, err = runServerChatTurnOnEngine(ctx, deps, sessionID, message, engine)
+		} else {
+			_, err = runServerChatTurnOnTier(ctx, deps, sessionID, message, tier)
+		}
+		if err == nil {
+			d.confirmHandoff(sessionID, gen)
+		}
 		return err
 	}
 	// For a bot pipeline, a question or second opinion runs in a private

@@ -33,15 +33,17 @@ type focusEngineSetup struct {
 	optIn string
 	// chatTier is the tier a session without a pin runs on.
 	chatTier string
-	// tiers maps every configured tier to its provider kind.
+	// tiers maps every configured tier to its provider kind, refs to the
+	// engine it is bound to (focus_engines.go).
 	tiers map[string]string
+	refs  map[string]string
 	// codex reports the Codex CLI's state; nil reads it as missing.
 	codex func(ctx context.Context) llm.CodexCLIState
 }
 
 // newFocusEngineSetup reads the engine switch's setup from cfg.
 func newFocusEngineSetup(cfg config.Config) *focusEngineSetup {
-	setup := &focusEngineSetup{optIn: strings.TrimSpace(cfg.FocusSecondEngine), tiers: map[string]string{}}
+	setup := &focusEngineSetup{optIn: strings.TrimSpace(cfg.FocusSecondEngine), tiers: map[string]string{}, refs: map[string]string{}}
 	setup.chatTier = strings.TrimSpace(cfg.LLMRoleDefaults[string(llm.RoleChatMain)])
 	if setup.chatTier == "" {
 		setup.chatTier = strings.TrimSpace(cfg.LLMDefaultTier)
@@ -49,6 +51,7 @@ func newFocusEngineSetup(cfg config.Config) *focusEngineSetup {
 	for name := range cfg.LLMTiers {
 		if resolved, err := config.ResolveLLMTier(&cfg, name); err == nil {
 			setup.tiers[name] = resolved.Kind
+			setup.refs[name] = config.LLMEngineRef(resolved.ProviderAlias, resolved.Model)
 		}
 	}
 	setup.codex = func(ctx context.Context) llm.CodexCLIState { return llm.ProbeCodexCLI(ctx, nil) }
@@ -73,10 +76,16 @@ func (s *focusEngineSetup) pipelineOptIn() string {
 // pickSecondEngine is the engine p switches to from the session's tier
 // (its pin, else the chat tier): ok is false when none can be used (an
 // unknown tier, nothing configured). codexReady is read only when needed.
-func pickSecondEngine(optIn, sessionTier string, tiers map[string]string, codexReady func() bool) (focuspipeline.EngineSwitch, bool) {
-	fromKind, known := tiers[sessionTier]
-	if !known {
-		return focuspipeline.EngineSwitch{}, false
+//
+// fromKind, when set, is the kind of the engine the task runs on by ref
+// (its sessionTier is then ""): a fresh conversation stays on that engine.
+func pickSecondEngine(optIn, sessionTier, fromKind string, tiers map[string]string, codexReady func() bool) (focuspipeline.EngineSwitch, bool) {
+	if fromKind == "" {
+		kind, known := tiers[sessionTier]
+		if !known {
+			return focuspipeline.EngineSwitch{}, false
+		}
+		fromKind = kind
 	}
 	sw := focuspipeline.EngineSwitch{From: fromKind, FromTier: sessionTier}
 	to := ""
@@ -109,8 +118,32 @@ func pickSecondEngine(optIn, sessionTier string, tiers map[string]string, codexR
 		}
 	}
 	sw.To, sw.ToTier = tiers[to], to
+	if to == "" {
+		sw.To = fromKind
+	}
 	sw.Fresh = sw.To == sw.From
 	return sw, true
+}
+
+// engineSwitchRefs records sw's engines as engine refs, the form every
+// switch is recorded in: the tiers it was picked by are left out once
+// their engines are known (fromRef is the task's own engine, if any). A
+// setup that knows no refs keeps the tiers, which old switches name too.
+func engineSwitchRefs(sw focuspipeline.EngineSwitch, refs map[string]string, fromRef string) focuspipeline.EngineSwitch {
+	if fromRef == "" {
+		fromRef = refs[sw.FromTier]
+	}
+	toRef := refs[sw.ToTier]
+	if sw.ToTier == "" {
+		toRef = fromRef
+	}
+	if fromRef == "" || toRef == "" {
+		return sw
+	}
+	sw.FromRef, sw.ToRef = fromRef, toRef
+	sw.FromTier, sw.ToTier = "", ""
+	sw.Kind = focuspipeline.EngineSwitchStuck
+	return sw
 }
 
 // switchEngine records the switch the step on p called for (trigger is its
@@ -131,9 +164,21 @@ func (d *focusDriver) switchEngine(sessionID string, p focuspipeline.Pipeline, t
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	sw, ok := pickSecondEngine(p.SecondEngine, sessionTier, setup.tiers, func() bool {
+	fromKind, fromRef := "", ""
+	if p.Engine != nil {
+		// The task runs on an engine by ref: switch from that one.
+		fromRef = p.Engine.Ref
+		if e, ok := d.engineReg.Get(fromRef); ok {
+			fromKind = e.Kind
+		}
+		sessionTier = ""
+	}
+	sw, ok := pickSecondEngine(p.SecondEngine, sessionTier, fromKind, setup.tiers, func() bool {
 		return setup.codex != nil && setup.codex(ctx).Ready()
 	})
+	if ok {
+		sw = engineSwitchRefs(sw, setup.refs, fromRef)
+	}
 	log := d.logger.With().Str("session_id", sessionID).Logger()
 	if !ok {
 		log.Warn().Str("second_engine", p.SecondEngine).Str("tier", sessionTier).Msg("focus goal: no second engine to switch to")
@@ -153,9 +198,10 @@ func (d *focusDriver) switchEngine(sessionID string, p focuspipeline.Pipeline, t
 		}
 		return false
 	}
-	log.Info().Str("reason", trigger).Str("from", sw.From).Str("to", sw.To).Str("to_tier", sw.ToTier).Bool("fresh", sw.Fresh).Msg("focus goal: switched engines")
+	log.Info().Str("reason", trigger).Str("from", sw.From).Str("to", sw.To).Str("from_ref", sw.FromRef).Str("to_ref", sw.ToRef).Str("to_tier", sw.ToTier).Bool("fresh", sw.Fresh).Msg("focus goal: switched engines")
 	d.auditGoal(sessionID, "engine_switched", map[string]any{
-		"reason": trigger, "from": sw.From, "from_tier": sw.FromTier, "to": sw.To, "to_tier": sw.ToTier, "fresh": sw.Fresh,
+		"kind": focuspipeline.EngineSwitchStuck, "reason": trigger, "from": sw.From, "from_ref": sw.FromRef, "to": sw.To, "to_ref": sw.ToRef,
+		"to_tier": sw.ToTier, "fresh": sw.Fresh,
 	})
 	return true
 }
@@ -171,25 +217,42 @@ func focusEngineTurnContext(ctx context.Context, store *session.Store, p focuspi
 	return withBotConversation(ctx, conv), nil
 }
 
-// focusEngineHandoff is what the second engine's first turn in its
-// conversation is told (focuspipeline.EngineHandoff); "" for any other turn.
+// focusEngineHandoff is what the first turn of the second engine, or of a
+// generation a person handed the task to, is told in its own
+// conversation (focuspipeline.EngineHandoff, ManualHandoffText); "" for any
+// other turn.
 func focusEngineHandoff(conv *botConversation, store *session.Store, sessionID string, firstTurn bool) string {
-	if conv == nil || !conv.engine || !firstTurn {
+	if conv == nil || (!conv.engine && conv.gen == 0) || !firstTurn {
 		return ""
 	}
 	p, ok, err := readTurnPipeline(store, sessionID)
 	if err != nil || !ok {
 		return ""
 	}
+	if conv.gen > 0 {
+		// A generation a person handed the task to (focus_engine_handoff.go).
+		if p.EngineGen() != conv.gen {
+			return ""
+		}
+		return focuspipeline.ManualHandoffText(p)
+	}
 	return focuspipeline.EngineHandoff(p)
 }
 
 // engineConversation reports whether sess is p's second engine
-// conversation and the engine still works on p.
+// conversation and the engine still works on p, or the conversation of
+// the generation p's engine is on now (focus_engines.go).
 func engineConversation(store *session.Store, sess session.Session, sessionID string) bool {
 	if sess.OwnerSessionID != sessionID || sess.PrivatePurpose != session.PrivateEngine {
 		return false
 	}
 	p, ok, err := readTurnPipeline(store, sessionID)
-	return err == nil && ok && p.EngineActive()
+	if err != nil || !ok {
+		return false
+	}
+	if sess.BotID == "" {
+		return p.EngineActive()
+	}
+	ref, own := p.TurnEngine()
+	return ref != "" && own && !p.EngineActive() && sess.BotID == engineGenKey(p.Engine.Gen)
 }
