@@ -255,7 +255,10 @@ type AutomationConfig struct {
 
 	// Pulse is the system-surface watchdog. All fields default to
 	// conservative values so it runs silently until signals appear.
-	PulseEnabled     bool
+	PulseEnabled bool
+	// pulseEnabledSet records that a config layer named pulse_enabled, so
+	// an explicit false overrides the default true when layers merge.
+	pulseEnabledSet  bool
 	PulseInterval    string // duration string, e.g. "1m"
 	PulseTimeout     string // duration string, e.g. "2m"
 	PulseActiveHours string
@@ -292,7 +295,9 @@ type AutomationConfig struct {
 	PulseReflectionFailureThreshold int
 
 	// Reflection is the nightly batch runner (memory + KB cleanup).
-	ReflectionEnabled             bool
+	ReflectionEnabled bool
+	// reflectionEnabledSet: as pulseEnabledSet, for reflection_enabled.
+	reflectionEnabledSet          bool
 	ReflectionSleepWindow         string // "HH:MM-HH:MM" in ReflectionTimezone
 	ReflectionTimezone            string
 	ReflectionTickInterval        string // duration string, e.g. "5m"
