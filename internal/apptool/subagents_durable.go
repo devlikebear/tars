@@ -137,14 +137,26 @@ func executeDurableSubagentFlow(ctx context.Context, runtime *agentruntime.Runti
 	projection, err := scheduler.Wait(waitCtx, work.ID)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
-			accepted["timed_out"] = true
-			accepted["message"] = "work continues in the durable scheduler"
-			return JSONTextResult(accepted, false), nil
+			return durableFlowAfterDeadline(ctx, scheduler, contract, work.ID, accepted), nil
 		}
 		return JSONTextResult(map[string]any{"message": err.Error(), "flow_id": flowID, "work_id": work.ID}, true), nil
 	}
 	payload, failed := durableFlowOutput(contract, projection)
 	return JSONTextResult(payload, failed), nil
+}
+
+// durableFlowAfterDeadline answers a wait that stopped early. The wait's
+// deadline can pass while it is still reading a flow that already finished (a
+// slow read under load), so the work is read once more with the caller's own
+// context: a finished flow is reported as finished, never as still running.
+func durableFlowAfterDeadline(ctx context.Context, scheduler *workscheduler.Scheduler, contract durableSubagentContract, workID string, accepted map[string]any) Result {
+	if projection, err := scheduler.Projection(ctx, workID); err == nil && workscheduler.IsTerminalForWait(projection.Work.State) {
+		payload, failed := durableFlowOutput(contract, projection)
+		return JSONTextResult(payload, failed)
+	}
+	accepted["timed_out"] = true
+	accepted["message"] = "work continues in the durable scheduler"
+	return JSONTextResult(accepted, false)
 }
 
 // durableFlowIdempotencyKey scopes a flow_id to the session that submitted

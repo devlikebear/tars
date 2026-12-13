@@ -339,6 +339,54 @@ func TestWorkLedgerAPIWaitWatchAndCancelDurableWork(t *testing.T) {
 	}
 }
 
+// A wait whose deadline passes while it reads (a slow read under load) must
+// still report work that is already finished as finished. The fallback used to
+// answer 202 "not terminal" without looking at the state it re-read, so a
+// cancelled work looked as if it were still running.
+func TestWorkLedgerWaitTimeoutReportsTerminalWork(t *testing.T) {
+	t.Parallel()
+
+	store := openWorkLedgerHandlerTestStore(t)
+	cancelled := createWorkLedgerHandlerTestWork(t, store, "workspace-a", "wait-timeout-cancelled", workstore.WorkStateCancelled)
+	ready := createWorkLedgerHandlerTestWork(t, store, "workspace-a", "wait-timeout-ready", workstore.WorkStateReady)
+
+	for _, testCase := range []struct {
+		workID   string
+		status   int
+		contains string
+	}{
+		{cancelled.ID, http.StatusOK, `"state":"cancelled"`},
+		{ready.ID, http.StatusAccepted, `"terminal":false`},
+		{"missing", http.StatusNotFound, "work not found"},
+	} {
+		recorder := httptest.NewRecorder()
+		request := httptest.NewRequest(http.MethodGet, "/v1/work/works/"+testCase.workID+"/wait", nil)
+		writeWorkLedgerWaitTimeout(recorder, request, store, "workspace-a", testCase.workID, zerolog.Nop())
+		if recorder.Code != testCase.status || !strings.Contains(recorder.Body.String(), testCase.contains) {
+			t.Errorf("work %s: status=%d body=%s want %d containing %s", testCase.workID, recorder.Code, recorder.Body.String(), testCase.status, testCase.contains)
+		}
+	}
+	var projection workstore.WorkProjection
+	recorder := httptest.NewRecorder()
+	writeWorkLedgerWaitTimeout(recorder, httptest.NewRequest(http.MethodGet, "/", nil), store, "workspace-a", cancelled.ID, zerolog.Nop())
+	if err := json.Unmarshal(recorder.Body.Bytes(), &projection); err != nil || projection.Work.ID != cancelled.ID {
+		t.Fatalf("terminal wait body is not the projection: %s err=%v", recorder.Body.String(), err)
+	}
+
+	closedStore, err := workstore.Open(context.Background(), filepath.Join(t.TempDir(), "closed-ledger.db"), workstore.Options{})
+	if err != nil {
+		t.Fatalf("open closed ledger: %v", err)
+	}
+	if err := closedStore.Close(); err != nil {
+		t.Fatalf("close ledger: %v", err)
+	}
+	failed := httptest.NewRecorder()
+	writeWorkLedgerWaitTimeout(failed, httptest.NewRequest(http.MethodGet, "/", nil), closedStore, "workspace-a", cancelled.ID, zerolog.Nop())
+	if failed.Code != http.StatusInternalServerError {
+		t.Fatalf("unreadable ledger status=%d body=%s", failed.Code, failed.Body.String())
+	}
+}
+
 func TestWorkLedgerAPIResumesReviewedStep(t *testing.T) {
 	t.Parallel()
 

@@ -384,6 +384,14 @@ func (s *Scheduler) Wait(ctx context.Context, workID string) (workstore.WorkProj
 	if workID == "" {
 		return workstore.WorkProjection{}, fmt.Errorf("workscheduler: work id is required")
 	}
+	// A closed scheduler is reported as closed before anything else. Without
+	// this check a read that outlived the caller's deadline (slow under load)
+	// answered context.DeadlineExceeded, which the wait route reports as
+	// "still running", and the select below picked at random between the
+	// caller's expired context and the closed scheduler.
+	if err := s.closedOr(nil); err != nil {
+		return workstore.WorkProjection{}, err
+	}
 	ticker := time.NewTicker(s.pollInterval)
 	defer ticker.Stop()
 	for {
@@ -395,21 +403,37 @@ func (s *Scheduler) Wait(ctx context.Context, workID string) (workstore.WorkProj
 			// does not match context.DeadlineExceeded. Report the
 			// cancellation, which is the real reason the caller stopped.
 			if ctxErr := ctx.Err(); ctxErr != nil {
-				return workstore.WorkProjection{}, ctxErr
+				err = ctxErr
 			}
-			return workstore.WorkProjection{}, err
+			return workstore.WorkProjection{}, s.closedOr(err)
 		}
-		if isTerminalForWait(projection.Work.State) {
+		if IsTerminalForWait(projection.Work.State) {
 			return projection, nil
 		}
 		select {
 		case <-ctx.Done():
-			return workstore.WorkProjection{}, ctx.Err()
+			return workstore.WorkProjection{}, s.closedOr(ctx.Err())
 		case <-s.ctx.Done():
 			return workstore.WorkProjection{}, ErrClosed
 		case <-ticker.C:
 		}
 	}
+}
+
+// Projection reads a work of this scheduler's workspace once, without waiting.
+func (s *Scheduler) Projection(ctx context.Context, workID string) (workstore.WorkProjection, error) {
+	return s.store.GetWorkProjection(ctx, s.workspaceID, strings.TrimSpace(workID))
+}
+
+// closedOr returns ErrClosed once the scheduler is closed, else err. A closed
+// scheduler wins over the caller's own context: when both are done, select
+// picks between them at random, and a caller that ran out of time while the
+// scheduler shut down must still learn that it shut down.
+func (s *Scheduler) closedOr(err error) error {
+	if s.ctx.Err() != nil {
+		return ErrClosed
+	}
+	return err
 }
 
 func (s *Scheduler) Watch(ctx context.Context, workID string, afterSequence int64) (<-chan workstore.Event, <-chan error) {
@@ -1217,6 +1241,12 @@ func (s *Scheduler) reportError(err error) {
 	if err != nil && s.onError != nil {
 		s.onError(err)
 	}
+}
+
+// IsTerminalForWait reports whether Wait stops at a work in this state: the
+// work is finished or needs a person, so waiting longer changes nothing.
+func IsTerminalForWait(state workstore.WorkState) bool {
+	return isTerminalForWait(state)
 }
 
 func isTerminalForWait(state workstore.WorkState) bool {
