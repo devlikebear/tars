@@ -35,6 +35,9 @@ type botConversation struct {
 	// engine marks the second engine's conversation
 	// (focus_engine_switch.go).
 	engine bool
+	// gen is the task's engine generation whose conversation this is
+	// (focus_engines.go), 0 for any other.
+	gen int
 }
 
 type botConversationKey struct{}
@@ -66,28 +69,33 @@ var errBotFirstTurnImages = &sessionTurnError{"bots_first_turn_images",
 // (Pipeline.Worker), which while the pipeline runs is the working bot and
 // after it stops or finishes the last bot that worked. A pipeline that has
 // not owed a turn yet goes to its current stage's bot. It never moves a
-// stopped or finished pipeline: the post-turn step does nothing there. Any
-// other session is left as it is; one whose pipeline cannot be read is
-// refused by the turn check that follows.
-func routeTypedMessage(r *http.Request, store *session.Store, sessionID string, req chatRequestPayload) (*http.Request, error) {
+// stopped or finished pipeline: the post-turn step does nothing there.
+//
+// A task handed to another engine (focus_engines.go) has one writer: the
+// engine its driver turns run on. A person's message goes there too — the
+// second engine's conversation while it works on its stage, else the
+// current generation's — with that engine on req, never to the engine the
+// task left (routeEngineMessage). Any other session is left as it is; one
+// whose pipeline cannot be read is refused by the turn check that follows.
+func routeTypedMessage(r *http.Request, store *session.Store, sessionID string, req chatRequestPayload) (*http.Request, chatRequestPayload, error) {
 	if _, ok := r.Context().Value(botConversationKey{}).(botConversation); ok || store == nil || strings.TrimSpace(sessionID) == "" {
-		return r, nil
+		return r, req, nil
 	}
 	p, ok, err := readTurnPipeline(store, sessionID)
 	if err != nil {
-		return r, nil
+		return r, req, nil
 	}
 	if !ok {
 		if bots, _ := focusBotPipeline(store, sessionID); bots {
-			return r, errBotConversation // its team is there, its pipeline is not
+			return r, req, errBotConversation // its team is there, its pipeline is not
 		}
-		return r, nil
+		return r, req, nil
 	}
 	if !p.HasBots() {
-		return r, nil
+		return routeEngineMessage(r, store, p, req)
 	}
 	if p.TurnSeq == 0 && len(req.Attachments) > 0 {
-		return r, errBotFirstTurnImages
+		return r, req, errBotFirstTurnImages
 	}
 	worker := p.Worker
 	if worker == "" && p.Active() {
@@ -95,9 +103,42 @@ func routeTypedMessage(r *http.Request, store *session.Store, sessionID string, 
 	}
 	conv, err := pipelineBotConversation(store, p, worker)
 	if err != nil {
-		return r, err
+		return r, req, err
 	}
-	return r.WithContext(withBotConversation(r.Context(), conv)), nil
+	return r.WithContext(withBotConversation(r.Context(), conv)), req, nil
+}
+
+// routeEngineMessage moves a person's message for p's own session to the
+// engine p's driver turns run on when that is no longer the session's own:
+// the second engine while it works on its stage, or a later generation
+// (the same choice as focusDriver.runTurn). The engine goes on req as the
+// server's own (engineRef, or the switch's tier), so the person's turn
+// cannot pick another one. A conversation that cannot be used refuses the
+// turn: it never falls back to the engine the task left.
+func routeEngineMessage(r *http.Request, store *session.Store, p focuspipeline.Pipeline, req chatRequestPayload) (*http.Request, chatRequestPayload, error) {
+	ctx := r.Context()
+	var err error
+	switch {
+	case p.EngineActive():
+		if ctx, err = focusEngineTurnContext(ctx, store, p); err != nil {
+			return r, req, err
+		}
+		sw := p.EngineSwitched
+		req.engineRef, req.TierRecommendation = sw.ToRef, nil
+		if sw.ToRef == "" {
+			req.TierRecommendation = focusExecTierRequest(sw.ToTier)
+		}
+	default:
+		ref, own := p.TurnEngine()
+		if !own {
+			return r, req, nil
+		}
+		if ctx, err = focusGenTurnContext(ctx, store, p); err != nil {
+			return r, req, err
+		}
+		req.engineRef, req.TierRecommendation = ref, nil
+	}
+	return r.WithContext(ctx), req, nil
 }
 
 // refuseBotPipelineSession is errBotPipelineTurn for a bot pipeline's own
@@ -217,6 +258,9 @@ func privateTitle(purpose session.PrivatePurpose, bot, ownerTitle string) string
 		name = "Second opinion"
 	case session.PrivateEngine:
 		name = "Second engine"
+		if bot != "" {
+			name = "Engine"
+		}
 	}
 	if t := strings.TrimSpace(ownerTitle); t != "" {
 		return name + " · " + t

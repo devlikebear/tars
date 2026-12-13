@@ -60,6 +60,10 @@ type Options struct {
 	// Without it each command's own processes — its process group and what
 	// left it — are stopped as soon as the command returns.
 	Scope *procscope.Scope
+	// Env adds NAME=value entries to every command's environment, after
+	// the inherited one (a focus verification passes the machine-wide
+	// console-e2e lock's holder, internal/machinelock).
+	Env []string
 }
 
 type CommandResult struct {
@@ -151,7 +155,7 @@ func New(opts Options) (*Engine, error) {
 	}
 	runner := opts.CommandRunner
 	if runner == nil {
-		runner = processCommandRunner{scope: opts.Scope}
+		runner = processCommandRunner{scope: opts.Scope, env: append([]string(nil), opts.Env...)}
 	}
 	lookupIP := opts.LookupIP
 	if lookupIP == nil {
@@ -621,6 +625,8 @@ func cloneHTTPClient(source *http.Client, timeout time.Duration, validate func(c
 // are added to it for the caller to stop.
 type processCommandRunner struct {
 	scope *procscope.Scope
+	// env is added after the inherited environment (Options.Env).
+	env []string
 }
 
 // leftoverGrace is how long stopping a command's leftovers waits between
@@ -647,7 +653,7 @@ func (runner processCommandRunner) Run(ctx context.Context, directory, command s
 	if scope == nil {
 		scope = procscope.New("verify")
 	}
-	cmd.Env = append(verifierEnvironment(), scope.Env())
+	cmd.Env = append(append(verifierEnvironment(), runner.env...), scope.Env())
 	var stdout, stderr strings.Builder
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

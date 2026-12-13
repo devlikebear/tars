@@ -34,6 +34,10 @@ type chatHandlerDeps struct {
 	turnFeeds    *chatTurnFeeds
 	chatActivity *chatActivity
 	permissions  *chatPermissionBroker
+	// turnEngine is the engine ref this turn runs on, set per turn on its
+	// own copy of the deps (focus_engines.go): every client this turn
+	// resolves is that engine's, whatever tier it asks for.
+	turnEngine string
 }
 
 func (d chatHandlerDeps) resolveChatClient() (llm.Client, llm.TierResolution, error) {
@@ -41,6 +45,9 @@ func (d chatHandlerDeps) resolveChatClient() (llm.Client, llm.TierResolution, er
 }
 
 func (d chatHandlerDeps) resolveChatClientForTier(rawTier string) (llm.Client, llm.TierResolution, error) {
+	if d.turnEngine != "" {
+		return d.resolveChatClientForEngine(d.turnEngine)
+	}
 	if d.router != nil {
 		if strings.TrimSpace(rawTier) != "" {
 			tier, err := llm.ParseTier(rawTier)
@@ -70,6 +77,9 @@ type chatRequestPayload struct {
 	Mentions           []chatFileMentionRequest       `json:"mentions,omitempty"`
 	SubagentMentions   []chatSubagentMentionRequest   `json:"subagent_mentions,omitempty"`
 	TierRecommendation *chatTierRecommendationPayload `json:"tier_recommendation,omitempty"`
+	// engineRef is the engine a server turn runs on (focus_engines.go);
+	// never read from a request.
+	engineRef string
 	// ReviewNotes are comments on, and reverts of, earlier turns' changes;
 	// they are appended to the message (see appendReviewNotes).
 	ReviewNotes []chatReviewNote `json:"review_notes,omitempty"`
@@ -115,7 +125,7 @@ func handleChatRequest(w http.ResponseWriter, r *http.Request, deps chatHandlerD
 	// A message for a bot pipeline's own session goes to one of its bots,
 	// or nowhere.
 	// A new variable, never r: the limiter's goroutine above still reads r.
-	routed, err := routeTypedMessage(r, deps.store, chatClaimKey(req.SessionID, deps.mainSessionID), req)
+	routed, req, err := routeTypedMessage(r, deps.store, chatClaimKey(req.SessionID, deps.mainSessionID), req)
 	if writeIfTurnRefused(w, err) {
 		return
 	}
@@ -128,7 +138,13 @@ func handleChatRequest(w http.ResponseWriter, r *http.Request, deps chatHandlerD
 	// verification, a queued turn) stops, and this turn's post-turn hook
 	// starts a new run.
 	deps.tooling.Focus.cancel(chatClaimKey(req.SessionID, deps.mainSessionID))
-	_, _ = runChatTurn(w, routed, req, deps, chatTurnOrigin{})
+	if _, err := runChatTurn(w, routed, req, deps, chatTurnOrigin{}); err == nil {
+		// A person's message that was a later generation's first turn
+		// completes the handoff as the driver's would (focus_engine_handoff.go).
+		if conv, ok := routed.Context().Value(botConversationKey{}).(botConversation); ok && conv.gen > 0 {
+			deps.tooling.Focus.confirmHandoff(chatClaimKey(req.SessionID, deps.mainSessionID), conv.gen)
+		}
+	}
 }
 
 // chatClaimKey is the session a chat request will run in, as far as it is

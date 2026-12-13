@@ -13,6 +13,7 @@
   // (the Local embeddings panel's rule). Every route here is admin-only; a
   // console without admin gets a sentence saying so.
   import FocusNav from '../focus/FocusNav.svelte'
+  import FocusEngineDefaults from '../focus/FocusEngineDefaults.svelte'
   import { onMount } from 'svelte'
   import { t } from '../../i18n'
   import {
@@ -387,6 +388,10 @@
           {/if}
         </div>
       </section>
+    {/if}
+
+    {#if focus}
+      <FocusEngineDefaults values={schema?.values ?? {}} onSaved={readSchema} />
     {/if}
 
     <section class="block" id="settings-expert" tabindex="-1" aria-labelledby="settings-expert-heading" data-testid="easy-settings-expert">

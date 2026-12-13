@@ -39,6 +39,9 @@ type devMemoryTurns struct {
 	// at start. Empty in a normal build.
 	extraMu sync.Mutex
 	extra   []string
+	// confirmSessions is dev_memory.confirm_sessions, for the internal
+	// source (dev_memory_internal.go).
+	confirmSessions int
 }
 
 func (d *devMemoryTurns) setExtraRepos(repos []string) {

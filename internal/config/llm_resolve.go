@@ -93,7 +93,12 @@ func ResolveLLMTier(cfg *Config, tier string) (ResolvedLLMTier, error) {
 	if !ok {
 		return ResolvedLLMTier{}, fmt.Errorf("tier %q not configured in llm_tiers", tierNorm)
 	}
+	return resolveLLMBinding(cfg, tierNorm, binding)
+}
 
+// resolveLLMBinding merges binding with its provider pool entry; tierNorm
+// names it in errors (a tier, or an engine's place in llm_engines).
+func resolveLLMBinding(cfg *Config, tierNorm string, binding LLMTierBinding) (ResolvedLLMTier, error) {
 	alias := strings.TrimSpace(binding.Provider)
 	if alias == "" {
 		return ResolvedLLMTier{}, fmt.Errorf("tier %q binding has empty provider alias", tierNorm)

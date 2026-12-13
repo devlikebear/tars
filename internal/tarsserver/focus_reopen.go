@@ -38,15 +38,29 @@ func (a *focusAPI) reopen(w http.ResponseWriter, r *http.Request) {
 		writeReopenRefusal(w, reason, current)
 		return
 	}
-	if focusReopensPlan(current, cardID) {
+	reopensPlan := focusReopensPlan(current, cardID)
+	if reopensPlan {
 		a.driver.cutTurn(id)
 	}
+	// A task proposed from the board is held in the plan mode again until
+	// its new plan is approved; the next approval puts back the mode the
+	// session has now.
+	mode := ""
+	if reopensPlan && current.PlanHold != nil {
+		if sess, err := a.sessions.Get(id); err == nil {
+			mode = sess.PermissionMode
+		}
+	}
 	act := focuspipeline.Action{Kind: focuspipeline.ActionNone}
+	reheld := false
 	p, _, err := a.store().Update(id, func(p focuspipeline.Pipeline) (focuspipeline.Pipeline, error) {
 		next, action, err := focuspipeline.Apply(p, focuspipeline.Event{
 			Kind: focuspipeline.EventReopen, CardID: cardID, Note: req.Note, By: focusAnswerSource(r),
 		}, a.now())
 		act = action
+		if err == nil && reopensPlan {
+			next, reheld = focuspipeline.ReholdPlan(next, mode, a.now())
+		}
 		return next, err
 	})
 	var refused *focuspipeline.ReopenError
@@ -57,6 +71,11 @@ func (a *focusAPI) reopen(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
+	}
+	if reheld {
+		if err := a.sessions.SetPermissionMode(id, chatPermissionModePlan); err != nil {
+			a.logger.Warn().Err(err).Str("session_id", id).Msg("focus: hold the reopened plan in the plan mode")
+		}
 	}
 	role := serverauth.RoleFromRequest(r)
 	if act.Kind == focuspipeline.ActionNone {

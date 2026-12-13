@@ -72,6 +72,7 @@ func Schema() []FieldMeta {
 
 		// ── LLM ──────────────────────────────────
 		fjson("llm_providers", "LLM", "Providers", "Named provider pool keyed by alias. Each entry defines kind/auth/base_url/api_key at the provider level."),
+		fjson("llm_engines", "LLM", "Engines", "More provider + model pairs a focus task can be moved to, besides the tiers. Each entry binds provider/model/reasoning settings and an optional label."),
 		fjson("llm_tiers", "LLM", "Tiers", "Tier bindings keyed by heavy/standard/light (or custom tiers). Each entry binds provider/model/reasoning settings."),
 		f("llm_default_tier", "LLM", "string", "Default Tier", "Tier used when a role has no explicit override in llm.role_defaults"),
 		fjson("llm_role_defaults", "LLM", "Role Defaults", "Map of runtime role name to tier alias (for example chat_main -> standard)"),
@@ -112,6 +113,12 @@ func Schema() []FieldMeta {
 		fsel("pulse_min_severity", "Automation", "Pulse Min Severity", "Minimum severity for notifications", []string{"info", "warn", "error", "critical"}),
 		fsel("pulse_decider", "Automation", "Pulse Decider", "How a tick with signals is classified: rules (no model) or llm", []string{"rules", "llm"}),
 		f("focus_max_running", "Automation", "int", "Focus Tasks At Once", "How many queued focus tasks run at once, 1 to 4 (empty: 2)"),
+		f("focus_max_verifying", "Automation", "int", "Focus Verifications At Once", "How many focus verifications run at once on this computer, 1 to 4 (empty: 1)"),
+		f("focus_engine_dev", "Automation", "string", "Focus Engine (development)", "Engine ref a new focus task runs on (empty: Auto, the tiers)"),
+		f("focus_engine_chat", "Automation", "string", "Focus Engine (chat)", "Engine ref a new focus chat runs on (empty: Auto, the tiers)"),
+		f("focus_limit_handoff_enabled", "Automation", "bool", "Focus Limit Handoff", "Hand an Auto focus task to another allowed subscription once when its own hits a usage limit (off: wait for the reset)"),
+		f("focus_limit_handoff_order_json", "Automation", "string_list", "Focus Limit Handoff Order", "Engine refs a limit handoff tries, in order (empty: the registered order)"),
+		f("focus_main_enabled", "Automation", "bool", "Focus Board Input", "Show one input line above the focus board: status questions, plain questions and task drafts (off by default)"),
 		f("focus_second_engine", "Automation", "string", "Focus Second Engine", "Tier a focus task switches to once after repeated failures on one step (empty: Codex when installed, else a fresh conversation; off: never)"),
 		f("focus_critical_extra_commands_json", "Automation", "string_list", "Focus Irreversible Commands", "Extra command patterns a focus pipeline in goal mode stops to ask about"),
 		f("pulse_allowed_autofixes_json", "Automation", "string_list", "Pulse Autofix Allowlist", "Autofixes the decider may invoke"),
@@ -363,6 +370,8 @@ func extractValue(yamlKey string, cfg Config) any {
 		return cfg.LLMDefaultTier
 	case "llm_role_defaults":
 		return cloneStringMap(cfg.LLMRoleDefaults)
+	case "llm_engines":
+		return cloneLLMEngines(cfg.LLMEngines)
 	// Memory
 	case "memory_semantic_enabled":
 		return cfg.MemorySemanticEnabled
@@ -426,8 +435,20 @@ func extractValue(yamlKey string, cfg Config) any {
 		return cfg.PulseDecider
 	case "focus_max_running":
 		return cfg.FocusMaxRunning
+	case "focus_max_verifying":
+		return cfg.FocusMaxVerifying
+	case "focus_main_enabled":
+		return cfg.FocusMainEnabled
 	case "focus_second_engine":
 		return cfg.FocusSecondEngine
+	case "focus_engine_dev":
+		return cfg.FocusEngineDev
+	case "focus_engine_chat":
+		return cfg.FocusEngineChat
+	case "focus_limit_handoff_enabled":
+		return cfg.FocusLimitHandoff
+	case "focus_limit_handoff_order_json":
+		return cfg.FocusLimitHandoffOrder
 	case "focus_critical_extra_commands_json":
 		return cfg.FocusCriticalExtraCommands
 	case "pulse_allowed_autofixes_json":

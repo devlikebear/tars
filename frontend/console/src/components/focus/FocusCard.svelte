@@ -269,7 +269,7 @@
           {pipeline}
           open={gateOpen && openGate === 'plan'}
           {busy}
-          onApprove={(edits) => onGate('plan', 'approve', undefined, edits)}
+          onApprove={(edits, why) => onGate('plan', 'approve', why, edits)}
           onRequestChanges={(text) => onGate('plan', 'request_changes', text)}
           onStop={() => onGate('plan', 'stop')}
         />

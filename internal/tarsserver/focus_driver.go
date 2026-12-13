@@ -11,6 +11,8 @@ import (
 
 	"github.com/devlikebear/tars/internal/focuspipeline"
 	"github.com/devlikebear/tars/internal/focusprobe"
+	"github.com/devlikebear/tars/internal/llmengine"
+	"github.com/devlikebear/tars/internal/machinelock"
 	"github.com/devlikebear/tars/internal/ops"
 	"github.com/devlikebear/tars/internal/procscope"
 	"github.com/devlikebear/tars/internal/serverauth"
@@ -115,7 +117,15 @@ type focusDriver struct {
 	// engines picks the engine a pipeline switches to
 	// (focus_engine_switch.go); nil never switches.
 	engines *focusEngineSetup
-	hookBin func() (string, error)
+	// engineReg are the registered engines a task can run on by ref and
+	// engineDefaults the role defaults (focus_engines.go); nil registers
+	// none, and every task is Auto.
+	engineReg      *llmengine.Registry
+	engineDefaults focusEngineDefaults
+	// limitCfg is the owner's limit handoff setting
+	// (focus_limit_handoff.go); off by default.
+	limitCfg focusLimitHandoff
+	hookBin  func() (string, error)
 	// findGitleaks finds the gitleaks binary secret scans use
 	// (focus_secret.go); nil searches the usual places.
 	findGitleaks func() string
@@ -169,6 +179,20 @@ type focusDriver struct {
 	// (focus.max_running, 0 = the default).
 	queue      *focusQueue
 	maxRunning int
+	// maxVerifying caps the verifications running at once on this machine
+	// (focus.max_verifying, 0 = the default 1) and verifyLockDir is the
+	// machine-wide console-e2e lock they hold ("" for none: tests);
+	// verifySlots is made from both at first use (focus_verify_slot.go).
+	maxVerifying  int
+	verifyLockDir string
+	// verifyLockHolder is the lock token this server inherited from a
+	// console-e2e run that started it ("" for none).
+	verifyLockHolder string
+	verifySlotsOnce  sync.Once
+	verifySlots      *focusVerifySlots
+	// mainEnabled is focus.main_enabled: the board input and its board
+	// tasks (focus_board_task.go).
+	mainEnabled bool
 	// closers run when the driver closes, after its runs: what the focus
 	// API started beside the pipelines (easy-mode previews).
 	closers []func()
@@ -351,23 +375,50 @@ func (d *focusDriver) bind(deps chatHandlerDeps) {
 		if err != nil {
 			return err
 		}
+		// A person's handoff to another engine takes effect here, before
+		// the turn and never during one (focus_engine_handoff.go).
+		p = d.applyDueHandoff(ctx, sessionID, p)
 		// A pipeline with bots: the saved worker's own conversation, or no
 		// turn at all.
-		var tier string
-		if p.EngineActive() {
+		var tier, engine string
+		gen := 0
+		switch {
+		case p.EngineActive():
 			// The second engine works on the stage it switched for, in its
-			// own conversation (focus_engine_switch.go).
+			// own conversation (focus_engine_switch.go). A switch recorded
+			// before engine refs names a tier.
 			if ctx, err = focusEngineTurnContext(ctx, deps.store, p); err != nil {
 				return err
 			}
-			tier = p.EngineSwitched.ToTier
-		} else {
+			engine, tier = p.EngineSwitched.ToRef, p.EngineSwitched.ToTier
+		case p.Engine != nil:
+			// The task's engine (focus_engines.go); a later generation in
+			// its own conversation.
+			ref, own := p.TurnEngine()
+			if own {
+				if ctx, err = focusGenTurnContext(ctx, deps.store, p); err != nil {
+					return err
+				}
+				gen = p.EngineGen()
+			} else if ctx, err = focusTurnContext(ctx, deps.store, p); err != nil {
+				return err
+			}
+			engine = ref
+		default:
 			if ctx, err = focusTurnContext(ctx, deps.store, p); err != nil {
 				return err
 			}
 			tier = d.execTierFor(p, d.logger.With().Str("session_id", sessionID).Logger())
 		}
-		_, err = runServerChatTurnOnTier(withFocusTurnOwner(ctx, sessionID), deps, sessionID, message, tier)
+		ctx = withFocusTurnOwner(ctx, sessionID)
+		if engine != "" {
+			_, err = runServerChatTurnOnEngine(ctx, deps, sessionID, message, engine)
+		} else {
+			_, err = runServerChatTurnOnTier(ctx, deps, sessionID, message, tier)
+		}
+		if err == nil {
+			d.confirmHandoff(sessionID, gen)
+		}
 		return err
 	}
 	// For a bot pipeline, a question or second opinion runs in a private
@@ -394,6 +445,9 @@ func (d *focusDriver) bind(deps chatHandlerDeps) {
 		return resp.Message.Content, err
 	}
 	d.verify = focusVerifyCommand(deps.store)
+	if n := d.clearVerifyWaits(); n > 0 {
+		d.logger.Info().Int("count", n).Msg("focus: cleared verification waits a restart left")
+	}
 	// Pipelines a restart left waiting on PR facts poll again.
 	if n := d.resumePRPolls(); n > 0 {
 		d.logger.Info().Int("count", n).Msg("focus: resumed PR polls")
@@ -792,10 +846,32 @@ func (d *focusDriver) runVerification(run *focusRun, log zerolog.Logger) (focusp
 	if err != nil || !found || !p.AwaitingVerification {
 		return none, true
 	}
+	// One verification at a time on this machine (focus_verify_slot.go):
+	// the wait comes before any command, so no command's timeout counts
+	// it, and ends with the run (cancel, stop, shutdown) with nothing
+	// held. The slot is given back last, after the teardown and the
+	// scope's close below.
+	slots := d.slots()
+	releaseSlot, err := slots.Acquire(run.ctx, run.sessionID)
+	if err != nil {
+		return none, true
+	}
+	defer releaseSlot()
+	// The wait can last as long as another pipeline's whole verification:
+	// read the pipeline again, so a plan edited meanwhile is the one
+	// verified, and one no longer awaiting verification runs nothing.
+	p, found, err = store.Get(run.sessionID)
+	if err != nil || !found || !p.AwaitingVerification {
+		return none, true
+	}
+	slotCtx := run.ctx
+	if slots.lockDir != "" {
+		slotCtx = withVerifyEnv(run.ctx, machinelock.EnvHolder+"="+slots.Holder())
+	}
 	// After a script turn the server first decides which scripts count
 	// (focus_e2e_script.go); an accepted one stands for its goal in this
 	// very verification.
-	scriptAdds, scriptRefused := d.checkScripts(run.ctx, p, log)
+	scriptAdds, scriptRefused := d.checkScripts(slotCtx, p, log)
 	planned := p
 	for _, s := range scriptAdds {
 		planned = focuspipeline.AppendCheckByServer(planned, 0, s.Goal, s.Command, s.Script, d.now())
@@ -817,7 +893,7 @@ func (d *focusDriver) runVerification(run *focusRun, log zerolog.Logger) (focusp
 	// the goals, and nothing may outlive the run to hold its ports.
 	scope := procscope.New("focus-verify")
 	defer scope.Close(context.WithoutCancel(run.ctx), procscope.DefaultGrace)
-	verifyCtx := withVerifyScope(run.ctx, scope)
+	verifyCtx := withVerifyScope(slotCtx, scope)
 
 	i := 0
 	// step reports false on a cancelled run (verification stops there);
@@ -911,7 +987,7 @@ func (d *focusDriver) runVerification(run *focusRun, log zerolog.Logger) (focusp
 	// verify or setup command — it would only report on a stale screen.
 	if v.Passed && len(e2eGoals) > 0 {
 		if len(teardown) > 0 {
-			defer d.e2eTeardown(run.sessionID, teardown, scope, log)
+			defer d.e2eTeardown(run.sessionID, teardown, scope, verifyEnvFrom(slotCtx), log)
 		}
 		for _, command := range setup {
 			if !runOne(command, func() (focuspipeline.VerificationResult, error) {
@@ -932,7 +1008,10 @@ func (d *focusDriver) runVerification(run *focusRun, log zerolog.Logger) (focusp
 				runner = d.delegatedE2E
 			}
 			if !runOne(goal, func() (focuspipeline.VerificationResult, error) {
-				return runner(run.ctx, run.sessionID, goal)
+				if !p.DelegatedE2E() {
+					return runner(run.ctx, run.sessionID, goal)
+				}
+				return runner(d.e2eRunContext(run.ctx, run.sessionID, p), run.sessionID, goal)
 			}) {
 				return none, true
 			}
@@ -1020,9 +1099,9 @@ const focusE2ETeardownTimeout = 2 * time.Minute
 // goals, whatever their result and also when the run was cancelled — what
 // the setup launched must not outlive the check. A failing teardown is
 // logged, never a verification fact.
-func (d *focusDriver) e2eTeardown(sessionID string, commands []string, scope *procscope.Scope, log zerolog.Logger) {
+func (d *focusDriver) e2eTeardown(sessionID string, commands []string, scope *procscope.Scope, env []string, log zerolog.Logger) {
 	for _, command := range commands {
-		ctx, cancel := context.WithTimeout(withVerifyScope(context.WithoutCancel(d.ctx), scope), focusE2ETeardownTimeout)
+		ctx, cancel := context.WithTimeout(withVerifyEnv(withVerifyScope(context.WithoutCancel(d.ctx), scope), env...), focusE2ETeardownTimeout)
 		result, err := d.verify(ctx, sessionID, command)
 		cancel()
 		if err != nil || !result.Passed {

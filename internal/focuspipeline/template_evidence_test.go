@@ -186,3 +186,28 @@ func TestTemplateStatsByVersion(t *testing.T) {
 		t.Fatalf("empty = %+v", got)
 	}
 }
+
+func TestAnApprovalNoteIsSaidAndReachesTheAgent(t *testing.T) {
+	p := planned(t)
+	got, act, err := Apply(p, Event{Kind: EventGate, Gate: GatePlan, Action: GateApprove, Note: " keep the API for the mobile app ", By: AnswerDesk}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Said) != 1 || got.Said[0].Kind != SaidGate || got.Said[0].Action != GateApprove || got.Said[0].Gate != GatePlan ||
+		got.Said[0].Note != "keep the API for the mobile app" || got.Said[0].By != AnswerDesk || got.Said[0].Stage != StagePlan {
+		t.Fatalf("said = %+v", got.Said)
+	}
+	if !strings.HasPrefix(act.Prompt, "Plan approved.") || !strings.Contains(act.Prompt, "Note from the developer: keep the API for the mobile app") {
+		t.Fatalf("prompt = %q", act.Prompt)
+	}
+	// Without a note nothing is said and the prompt is as before.
+	plain, act2, err := Apply(p, Event{Kind: EventGate, Gate: GatePlan, Action: GateApprove, By: AnswerDesk}, t0)
+	if err != nil || len(plain.Said) != 0 || strings.Contains(act2.Prompt, "Note") {
+		t.Fatalf("plain = %+v %q %v", plain.Said, act2.Prompt, err)
+	}
+	// Goal mode's approvals are not a person's words.
+	goal, _, err := Apply(p, Event{Kind: EventGate, Gate: GatePlan, Action: GateApprove, Note: "x", By: AnswerGoal}, t0)
+	if err != nil || len(goal.Said) != 0 {
+		t.Fatalf("goal said = %+v %v", goal.Said, err)
+	}
+}

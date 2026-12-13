@@ -63,10 +63,15 @@ func TestCreatePrivateSavesItsOwner(t *testing.T) {
 		{OwnerSessionID: "../x", Purpose: PrivateQA},                           // not an id
 		{OwnerSessionID: owner.ID + " ", Purpose: PrivateQA, BotID: " "},       // spaces are not ids
 		{OwnerSessionID: owner.ID, Purpose: PrivateBot, BotID: "maker\nother"}, // not a bot id
+		{OwnerSessionID: owner.ID, Purpose: PrivateEngine, BotID: "gen/1"},     // not a plain key
 	} {
 		if _, err := store.CreatePrivate(bad); err == nil {
 			t.Errorf("created %+v", bad)
 		}
+	}
+	// An engine conversation may be keyed by its generation.
+	if gen, err := store.CreatePrivate(PrivateOwner{OwnerSessionID: owner.ID, Purpose: PrivateEngine, BotID: "gen-1"}); err != nil || gen.BotID != "gen-1" {
+		t.Fatalf("engine generation: %+v %v", gen, err)
 	}
 	if _, err := store.CreateWithOptions("x", KindFocusPrivate, true); err == nil {
 		t.Fatal("created a private session without an owner")

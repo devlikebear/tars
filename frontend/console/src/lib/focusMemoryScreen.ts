@@ -3,13 +3,20 @@
 // state (confirmed, stale, in the repository, an open promotion); the
 // console only shows it and calls the routes. The API is passed in, so the
 // actions are tested without a server.
-import { DEVELOPER_REPO, type FocusMemoryAPI, type MemoryItem, type MemoryOverview, type MemoryRun, type MemorySettings, type MemorySettingsPatch } from './api/focusMemory.ts'
+import { DEVELOPER_REPO, type FocusMemoryAPI, type MemoryItem, type MemoryOverview, type MemoryRun, type MemorySettings, type MemorySettingsPatch, type MemorySource } from './api/focusMemory.ts'
 
 export type MemoryListStrings = {
   sessions: (n: number) => string
   repos: (n: number) => string
   last: (date: string) => string
 }
+
+export type MemorySourceStrings = {
+  origins: Record<string, string>
+  facts: Record<string, string>
+}
+
+export type MemoryRemovedStrings = { taskRemoved: (date: string) => string }
 
 export type MemoryRunStrings = {
   lastRun: (at: string, sessions: number, notes: number, confirmed: number) => string
@@ -123,4 +130,43 @@ export async function promoteMemory(api: FocusMemoryAPI, repo: string, items: Me
 export async function saveMemorySettings(api: FocusMemoryAPI, patch: MemorySettingsPatch): Promise<{ configured: MemorySettings; restart: boolean }> {
   const res = await api.settings(patch)
   return { configured: res.configured, restart: (res.pending_restart_keys ?? []).length > 0 }
+}
+
+// TARS_TOOL is the tool of a source TARS recorded from a focus task.
+const TARS_TOOL = 'tars'
+
+// sourceLine is one source's facts. A focus task's source: whose words
+// (person, or the plan's), what it was, the task, where in it. A log's
+// source: tool · day · session.
+export function sourceLine(src: MemorySource, strings: MemorySourceStrings): string {
+  if (src.tool !== TARS_TOOL) {
+    return [src.tool, memoryDay(src.session_end) || '—', src.session_id].join(' · ')
+  }
+  const parts = [strings.origins[src.origin ?? ''] ?? src.origin ?? '', strings.facts[src.fact ?? ''] ?? src.fact ?? '', src.task ?? '', src.context ?? '']
+  return parts.filter((p) => p !== '').join(' · ')
+}
+
+// evidencePath opens the focus task a source came from; a log's session
+// is not on this computer's screens, so it opens nothing.
+export function evidencePath(src: MemorySource): string {
+  if (src.tool !== TARS_TOOL || !src.session_id || src.task_removed_at) return ''
+  return `/console/focus/${encodeURIComponent(src.session_id)}`
+}
+
+// taskRemovedLine is "task removed · MM-DD" for a source whose task
+// session retention removed (it takes the place of the task's link), ""
+// otherwise.
+export function taskRemovedLine(src: MemorySource, strings: MemoryRemovedStrings): string {
+  if (!src.task_removed_at) return ''
+  return strings.taskRemoved(memoryDay(src.task_removed_at) || '—')
+}
+
+// askMemory asks the repository's memory a question and answers the
+// server's sentence in the screen's language; nothing is asked for a
+// blank question.
+export async function askMemory(api: FocusMemoryAPI, repo: string, question: string, locale: string): Promise<string> {
+  const q = question.trim()
+  if (!q) return ''
+  const res = await api.recall(repo, q)
+  return locale === 'ko' ? res.text.ko : res.text.en
 }

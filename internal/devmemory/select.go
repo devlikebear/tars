@@ -61,7 +61,7 @@ func SelectMemory(repoName, repoKey string, repo, developer MemoryFile) Selectio
 	var cands []selected
 	inRepo := map[string]bool{}
 	for _, m := range repo.Memories {
-		if m.State != StateConfirmed || m.InRepo || strings.TrimSpace(m.Text) == "" {
+		if m.State != StateConfirmed || m.InRepo || strings.TrimSpace(m.Text) == "" || modelTextOfTask(m) || m.Revalidate {
 			continue
 		}
 		n := DistinctSessions(m.Sources)
@@ -114,6 +114,13 @@ func SelectMemory(repoName, repoKey string, repo, developer MemoryFile) Selectio
 	sel.Block = fmt.Sprintf("<repo-memory repo=%q notes=\"%d\" developer=\"%d\">\n%s\n%s\n</repo-memory>",
 		repoName, sel.Notes, sel.Developer, strings.Join(lines, "\n"), selectionFooter)
 	return sel
+}
+
+// modelTextOfTask reports whether m's text is a model's, read from a
+// task (a plan): which vendor wrote it is not recorded, so it is never
+// sent to a model — the screen and recall show it, a first turn does not.
+func modelTextOfTask(m Memory) bool {
+	return m.TextTool == ToolTARS && m.TextOrigin != OriginPerson
 }
 
 // linksTo reports whether developer memory d links to a memory of repoKey

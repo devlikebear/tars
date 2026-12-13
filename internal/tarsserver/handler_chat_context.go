@@ -167,6 +167,10 @@ func buildSessionChatRunStateIn(
 	sess, sessErr := reqStore.Get(sessionID)
 
 	tierRecommendation, err := resolveChatTierRecommendation(tierInput, userMessage, len(history) == 0 && autoRecommendTier, sessionTierPin(sess, sessErr))
+	if deps.turnEngine != "" {
+		// The turn runs on its engine: no tier is recommended or reported.
+		tierRecommendation, err = chatTierRecommendationState{}, nil
+	}
 	if err != nil {
 		return chatRunState{}, err
 	}
@@ -480,6 +484,9 @@ func prepareChatRunState(r *http.Request, req chatRequestPayload, deps chatHandl
 	compactionOpts := deps.tooling.Compaction
 	priorSess, priorSessErr := reqStore.Get(sessionID)
 	pinnedTier := sessionTierPin(priorSess, priorSessErr)
+	if deps.turnEngine, err = chatTurnEngine(reqStore, sessionID, conv, req, pinnedTier); err != nil {
+		return chatRunState{}, http.StatusServiceUnavailable, err.Error(), err
+	}
 	// Its resumed provider session is the conversation's.
 	upstreamSess := priorSess
 	if conv != nil {

@@ -261,6 +261,11 @@ type Pipeline struct {
 	// AwaitingVerification is set when a build turn asked for verification
 	// and cleared by its result, so a stale result changes nothing.
 	AwaitingVerification bool `json:"awaiting_verification,omitempty"`
+	// VerifyWaiting is set while the pipeline's verification waits for the
+	// machine's verification slot (focus.max_verifying) and cleared when it
+	// starts, is cancelled, or the server starts again. No transition reads
+	// it; a wait is never a verification result.
+	VerifyWaiting *VerifyWait `json:"verify_waiting,omitempty"`
 	// PendingTurn is the prompt of the turn the server owes the pipeline:
 	// set with every send_turn action, cleared when a turn completes or the
 	// pipeline stops. A server restart that finds it set (or verification
@@ -345,6 +350,9 @@ type Pipeline struct {
 	// WorktreeEnd is how the session worktree ended once the pipeline
 	// finished (server-recorded).
 	WorktreeEnd *WorktreeEnd `json:"worktree_end,omitempty"`
+	// ArchivedAt is when the person archived the task (cleanup.go): it
+	// leaves the focus board and nothing runs for it. Server-recorded.
+	ArchivedAt *time.Time `json:"archived_at,omitempty"`
 	// Template is the id of the template the stages came from (template.go);
 	// empty is the development template.
 	Template string `json:"template,omitempty"`
@@ -365,6 +373,12 @@ type Pipeline struct {
 	// pipeline that never asked for delegated checks, which keep the
 	// computer_use path above.
 	E2EChecker string `json:"e2e_checker,omitempty"`
+	// E2EWindow is E2EWindowRegular when a person at the desk opted the
+	// pipeline in to running Aside's delegated checks in the profile's
+	// regular, signed-in window; "" is the private (incognito) window.
+	// Only set with E2EChecker, only from a create request (never from a
+	// repository file or config).
+	E2EWindow string `json:"e2e_window,omitempty"`
 	// E2ESkipped are the stages a person let go on without their delegated
 	// checks after the checker gave no answer (GateSkipCheck).
 	E2ESkipped []StageID `json:"e2e_skipped,omitempty"`
@@ -405,6 +419,17 @@ type Pipeline struct {
 	// made, at most one.
 	SecondEngine   string        `json:"second_engine,omitempty"`
 	EngineSwitched *EngineSwitch `json:"engine_switched,omitempty"`
+	// Engine is the engine the task runs on when it named one (engine.go):
+	// nil — every task on Auto — runs on the tiers. EngineLog is every
+	// engine switch the task made, manual or automatic, in one form.
+	Engine    *EngineChoice  `json:"engine,omitempty"`
+	EngineLog []EngineSwitch `json:"engine_log,omitempty"`
+	// EngineReservation is a person's handoff to another engine, waiting
+	// for its boundary or what became of it, and HandoffFacts the working
+	// tree as the server read it when the handoff was applied
+	// (engine_handoff.go).
+	EngineReservation *EngineReservation `json:"engine_reservation,omitempty"`
+	HandoffFacts      *HandoffFacts      `json:"handoff_facts,omitempty"`
 	// Harness opts the pipeline in to a harness proposal once it finishes
 	// with its work merged (harness.go). Nil — every pipeline that did not
 	// ask for it — is off. HarnessFrom marks a pipeline that is itself a
@@ -467,6 +492,10 @@ type Pipeline struct {
 	// whose owner cannot judge a reviewer's finding. Goal mode is otherwise
 	// turned on by an admin only.
 	GoalAfterPlan bool `json:"goal_after_plan,omitempty"`
+	// PlanHold keeps the session in the plan permission mode until a person
+	// approves the plan (plan_hold.go): set by the server for a task proposed
+	// from the focus board's input. Nil for every other pipeline.
+	PlanHold *PlanHold `json:"plan_hold,omitempty"`
 	// Checks are the checks the pipeline's creator pinned (pinned.go):
 	// every plan carries them and no edit removes them. Nil — every
 	// pipeline started without them — changes nothing.
@@ -673,6 +702,20 @@ func (p Pipeline) clone() Pipeline {
 		sw := *p.EngineSwitched
 		out.EngineSwitched = &sw
 	}
+	if p.Engine != nil {
+		e := *p.Engine
+		out.Engine = &e
+	}
+	out.EngineLog = append([]EngineSwitch(nil), p.EngineLog...)
+	if p.EngineReservation != nil {
+		r := *p.EngineReservation
+		out.EngineReservation = &r
+	}
+	if p.HandoffFacts != nil {
+		f := *p.HandoffFacts
+		f.Files = append([]string(nil), f.Files...)
+		out.HandoffFacts = &f
+	}
 	out.SecretsAllowed = append([]string(nil), p.SecretsAllowed...)
 	out.CriticalSeen = append([]string(nil), p.CriticalSeen...)
 	out.MemoryUsed = append([]string(nil), p.MemoryUsed...)
@@ -692,6 +735,10 @@ func (p Pipeline) clone() Pipeline {
 	if p.Attempt != nil {
 		a := *p.Attempt
 		out.Attempt = &a
+	}
+	if p.ArchivedAt != nil {
+		at := *p.ArchivedAt
+		out.ArchivedAt = &at
 	}
 	if p.Plan != nil {
 		plan := clonePlan(*p.Plan)

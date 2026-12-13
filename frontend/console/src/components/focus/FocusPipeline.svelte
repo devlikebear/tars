@@ -7,7 +7,7 @@
   import { t } from '../../i18n'
   import * as api from '../../lib/api'
   import { limitWait } from '../../lib/focusCritical'
-  import { findingEntry, pipelinePhase, promoteDraft, stageLabel, stepperItems, triageProgress, type QAEntry } from '../../lib/focus'
+  import { findingEntry, pipelinePhase, promoteDraft, stageLabel, stepperItems, triageProgress, verifyWaitLine, type QAEntry } from '../../lib/focus'
   import { hasBots, messageRecipient, selfReviewStages, workingBot } from '../../lib/focusBots'
   import { finishedText, finishOutcome, ghUnavailable, prStageChip, type PRStageChip } from '../../lib/focusPR'
   import { shortCwdLabel } from '../../lib/sessionLabels'
@@ -19,6 +19,8 @@
   import FocusCritical from './FocusCritical.svelte'
   import FocusDeck from './FocusDeck.svelte'
   import FocusDecided from './FocusDecided.svelte'
+  import FocusEnginePanel from './FocusEnginePanel.svelte'
+  import { limitNoteText, messageEngine } from '../../lib/focusEngine'
   import FocusGoalDismissed from './FocusGoalDismissed.svelte'
   import FocusGraph from './FocusGraph.svelte'
   import FocusStepper from './FocusStepper.svelte'
@@ -26,6 +28,9 @@
   import { memoryUsedCount } from '../../lib/focusMemory'
   import { consoleMode } from '../../lib/stores/consoleMode.svelte'
   import { focusChatsAPI } from '../../lib/api/focusChats'
+  import FocusTaskCleanup from './FocusTaskCleanup.svelte'
+  import { focusUnarchive } from '../../lib/api'
+  import type { FocusCleanupAction } from '../../lib/types'
 
   interface Props {
     sessionId: string
@@ -114,6 +119,9 @@
   let instruction = $state('')
   let instructionBox = $state<HTMLTextAreaElement | null>(null)
   let menuOpen = $state(false)
+  // The engine of this task only (focus v3): on this desk, for a task the
+  // server lets change engines (no bots, no chosen tier).
+  let engineOpen = $state(false)
   // The pipeline graph under the stage bar (ADR §9 P5).
   let showGraph = $state(false)
 
@@ -140,6 +148,9 @@
   // reviewing stages whose bot fixes its own work.
   let working = $derived(pipeline ? workingBot(pipeline) : null)
   let recipient = $derived(pipeline && hasBots(pipeline) ? messageRecipient(pipeline) : undefined)
+  // After a handoff a typed message goes to the engine working now, never
+  // to the one the task left (the server routes it the same way).
+  let messageTo = $derived(pipeline && !hasBots(pipeline) ? messageEngine(pipeline) : '')
   let selfReview = $derived(pipeline ? selfReviewStages(pipeline).map((id) => stageLabel(pipeline!, id, $t.focus)) : [])
   // Goal mode: on, or how it ended when that left the pipeline unfinished.
   let goal = $derived(pipeline?.goal_mode ?? null)
@@ -174,8 +185,12 @@
   let worktree = $derived(store.session?.worktree ?? null)
   let cwd = $derived(store.session?.worktree?.source_dir || store.session?.current_dir || '')
   let baseDirs = $derived([store.session?.worktree?.path, store.session?.current_dir].filter((d): d is string => !!d))
+  // A verification waiting its turn on this machine says so, whether or
+  // not a turn feed is open yet (the wait comes before the feed).
+  let verifyWait = $derived(verifyWaitLine(pipeline?.verify_waiting, $t.focus.progress))
   let progress = $derived(
-    store.running ? store.progress(pipeline?.current, $t.focus.progress, pipeline?.template ? stageLabel(pipeline, pipeline.current, $t.focus) : undefined) : '',
+    verifyWait ||
+      (store.running ? store.progress(pipeline?.current, $t.focus.progress, pipeline?.template ? stageLabel(pipeline, pipeline.current, $t.focus) : undefined) : ''),
   )
   let noticeText = $derived(store.notice === 'stale' ? $t.focus.screen.stale : store.notice ? $t.focus.screen.warning(store.notice) : '')
 
@@ -266,6 +281,25 @@
     await store.cleanup(action)
   }
 
+  // Archive or delete the task with what it left (FocusTaskCleanup); the
+  // desk console only — a phone neither archives nor deletes.
+  let cleaning = $state<FocusCleanupAction | null>(null)
+  let archived = $derived(!!pipeline?.archived_at)
+
+  function startCleanup(action: FocusCleanupAction) {
+    menuOpen = false
+    cleaning = action
+  }
+
+  async function restoreTask() {
+    menuOpen = false
+    try {
+      await focusUnarchive(sessionId)
+    } finally {
+      await store.load(sessionId)
+    }
+  }
+
   $effect(() => {
     if (!menuOpen) return
     const close = () => { menuOpen = false }
@@ -288,6 +322,9 @@
         {:else if fromChatState === 'deleted'}
           <span class="badge badge-default from-chat deleted" data-testid="focus-from-chat-deleted">{$t.focusChat.task.chatDeleted}</span>
         {/if}
+      {/if}
+      {#if pipeline?.e2e_window === 'regular'}
+        <span class="badge badge-warning" title={$t.focus.screen.regularWindowTitle} data-testid="focus-regular-window">{$t.focus.screen.regularWindow}</span>
       {/if}
       {#if cwd || worktree}
         <span class="where">
@@ -333,12 +370,32 @@
           data-testid="focus-goal-toggle"
         ><span aria-hidden="true">◎</span> {$t.focus.screen.goal}</button>
       {/if}
-      {#if pipeline && phase === 'active'}
+      {#if pipeline && phase === 'active' && !remote && !(pipeline.bots?.length) && !pipeline.exec_tier && !store.session?.tier_pin}
+        <button
+          type="button"
+          class="btn btn-sm {engineOpen ? 'btn-secondary' : 'btn-ghost'}"
+          aria-expanded={engineOpen}
+          title={$t.focusEngine.buttonTitle}
+          onclick={() => { engineOpen = !engineOpen }}
+          data-testid="focus-engine-button"
+        >{$t.focusEngine.button}{#if pipeline.engine_reservation?.state === 'reserved'} <span aria-hidden="true">→</span>{/if}</button>
+      {/if}
+      {#if pipeline && (phase === 'active' || !remote)}
         <div class="menu">
           <button type="button" class="btn btn-ghost btn-sm" aria-haspopup="menu" aria-expanded={menuOpen} aria-label={$t.focus.screen.more} title={$t.focus.screen.more} onclick={() => { menuOpen = !menuOpen }}>⋯</button>
           {#if menuOpen}
             <div class="menu-popover" role="menu">
-              <button type="button" role="menuitem" class="danger" disabled={store.busy} onclick={() => void stop()}>{$t.focus.screen.stop}</button>
+              {#if phase === 'active'}
+                <button type="button" role="menuitem" class="danger" disabled={store.busy} onclick={() => void stop()}>{$t.focus.screen.stop}</button>
+              {/if}
+              {#if !remote}
+                {#if archived}
+                  <button type="button" role="menuitem" disabled={store.busy} onclick={() => void restoreTask()} data-testid="focus-task-restore">{$t.focusTaskCleanup.restore}</button>
+                {:else}
+                  <button type="button" role="menuitem" disabled={store.busy} onclick={() => startCleanup('archive')} data-testid="focus-task-archive">{$t.focusTaskCleanup.archive}</button>
+                {/if}
+                <button type="button" role="menuitem" class="danger" disabled={store.busy} onclick={() => startCleanup('delete')} data-testid="focus-task-delete">{$t.focusTaskCleanup.delete}</button>
+              {/if}
             </div>
           {/if}
         </div>
@@ -348,6 +405,16 @@
       {/if}
     </div>
   </header>
+
+  {#if cleaning}
+    <FocusTaskCleanup
+      {sessionId}
+      title={store.session?.title || pipeline?.goal || sessionId}
+      action={cleaning}
+      onClose={() => { cleaning = null }}
+      onDone={() => { cleaning = null; onNavigate('/console/focus') }}
+    />
+  {/if}
 
   {#if cleanupPrompt}
     <div class="cleanup-backdrop" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) cancelCleanup() }}>
@@ -360,6 +427,10 @@
         </div>
       </div>
     </div>
+  {/if}
+
+  {#if engineOpen && pipeline && !remote}
+    <FocusEnginePanel {sessionId} {pipeline} onChanged={() => void store.poll()} onClose={() => { engineOpen = false }} />
   {/if}
 
   {#if store.error === 'notFound'}
@@ -375,7 +446,7 @@
         onAnswer={remote && !remoteApi?.critical ? undefined : (action, note) => void store.answerCritical(action, note)}
       />
     {:else if resumeAt}
-      <p class="banner" data-testid="focus-limit-wait">{$t.focus.critical.limitWait(resumeAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</p>
+      <p class="banner" data-testid="focus-limit-wait">{$t.focus.critical.limitWait(resumeAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}{#if limitNoteText(pipeline?.goal_mode?.limit_note, $t.focusEngine)}<br /><span data-testid="focus-limit-note">{limitNoteText(pipeline?.goal_mode?.limit_note, $t.focusEngine)}</span>{/if}</p>
     {/if}
     <div class="stage-bar">
       <FocusStepper items={steps} selected={viewing} onSelect={selectStage} chips={prChips} />
@@ -488,6 +559,9 @@
       <label class="label" for="focus-instruction">{$t.focus.screen.instruction}</label>
       {#if recipient !== undefined}
         <p class="bot-line" data-testid="focus-recipient">{recipient ? $t.focus.bots.recipient(recipient) : $t.focus.bots.recipientNone}</p>
+      {/if}
+      {#if messageTo}
+        <p class="bot-line" data-testid="focus-message-engine">{$t.focusEngine.messages(messageTo)}</p>
       {/if}
       <div class="instruction-row">
         <textarea
