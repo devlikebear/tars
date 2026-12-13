@@ -8,6 +8,7 @@ import type { GitInspectorTranslations } from './sections/gitInspector.ts'
 import type { ChangesTranslations } from './sections/changes.ts'
 import type { SideSessionTranslations } from './sections/sideSession.ts'
 import type { FocusChatTranslations } from './sections/focusChat.ts'
+import type { FocusTaskCleanupTranslations } from './sections/focusTaskCleanup.ts'
 import type { MemoryScreenTranslations } from './sections/memoryScreen.ts'
 import type { SessionWorktreeTranslations } from './sections/sessionWorktree.ts'
 import type { NewChatFolderTranslations } from './sections/newChatFolder.ts'
@@ -1473,6 +1474,7 @@ export type Translations = {
   changes: ChangesTranslations
   sideSession: SideSessionTranslations
   focusChat: FocusChatTranslations
+  focusTaskCleanup: FocusTaskCleanupTranslations
   memoryScreen: MemoryScreenTranslations
   sessionWorktree: SessionWorktreeTranslations
   newChatFolder: NewChatFolderTranslations

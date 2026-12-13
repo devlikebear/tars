@@ -345,6 +345,9 @@ type Pipeline struct {
 	// WorktreeEnd is how the session worktree ended once the pipeline
 	// finished (server-recorded).
 	WorktreeEnd *WorktreeEnd `json:"worktree_end,omitempty"`
+	// ArchivedAt is when the person archived the task (cleanup.go): it
+	// leaves the focus board and nothing runs for it. Server-recorded.
+	ArchivedAt *time.Time `json:"archived_at,omitempty"`
 	// Template is the id of the template the stages came from (template.go);
 	// empty is the development template.
 	Template string `json:"template,omitempty"`
@@ -692,6 +695,10 @@ func (p Pipeline) clone() Pipeline {
 	if p.Attempt != nil {
 		a := *p.Attempt
 		out.Attempt = &a
+	}
+	if p.ArchivedAt != nil {
+		at := *p.ArchivedAt
+		out.ArchivedAt = &at
 	}
 	if p.Plan != nil {
 		plan := clonePlan(*p.Plan)

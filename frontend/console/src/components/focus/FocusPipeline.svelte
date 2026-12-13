@@ -26,6 +26,9 @@
   import { memoryUsedCount } from '../../lib/focusMemory'
   import { consoleMode } from '../../lib/stores/consoleMode.svelte'
   import { focusChatsAPI } from '../../lib/api/focusChats'
+  import FocusTaskCleanup from './FocusTaskCleanup.svelte'
+  import { focusUnarchive } from '../../lib/api'
+  import type { FocusCleanupAction } from '../../lib/types'
 
   interface Props {
     sessionId: string
@@ -266,6 +269,25 @@
     await store.cleanup(action)
   }
 
+  // Archive or delete the task with what it left (FocusTaskCleanup); the
+  // desk console only — a phone neither archives nor deletes.
+  let cleaning = $state<FocusCleanupAction | null>(null)
+  let archived = $derived(!!pipeline?.archived_at)
+
+  function startCleanup(action: FocusCleanupAction) {
+    menuOpen = false
+    cleaning = action
+  }
+
+  async function restoreTask() {
+    menuOpen = false
+    try {
+      await focusUnarchive(sessionId)
+    } finally {
+      await store.load(sessionId)
+    }
+  }
+
   $effect(() => {
     if (!menuOpen) return
     const close = () => { menuOpen = false }
@@ -333,12 +355,22 @@
           data-testid="focus-goal-toggle"
         ><span aria-hidden="true">◎</span> {$t.focus.screen.goal}</button>
       {/if}
-      {#if pipeline && phase === 'active'}
+      {#if pipeline && (phase === 'active' || !remote)}
         <div class="menu">
           <button type="button" class="btn btn-ghost btn-sm" aria-haspopup="menu" aria-expanded={menuOpen} aria-label={$t.focus.screen.more} title={$t.focus.screen.more} onclick={() => { menuOpen = !menuOpen }}>⋯</button>
           {#if menuOpen}
             <div class="menu-popover" role="menu">
-              <button type="button" role="menuitem" class="danger" disabled={store.busy} onclick={() => void stop()}>{$t.focus.screen.stop}</button>
+              {#if phase === 'active'}
+                <button type="button" role="menuitem" class="danger" disabled={store.busy} onclick={() => void stop()}>{$t.focus.screen.stop}</button>
+              {/if}
+              {#if !remote}
+                {#if archived}
+                  <button type="button" role="menuitem" disabled={store.busy} onclick={() => void restoreTask()} data-testid="focus-task-restore">{$t.focusTaskCleanup.restore}</button>
+                {:else}
+                  <button type="button" role="menuitem" disabled={store.busy} onclick={() => startCleanup('archive')} data-testid="focus-task-archive">{$t.focusTaskCleanup.archive}</button>
+                {/if}
+                <button type="button" role="menuitem" class="danger" disabled={store.busy} onclick={() => startCleanup('delete')} data-testid="focus-task-delete">{$t.focusTaskCleanup.delete}</button>
+              {/if}
             </div>
           {/if}
         </div>
@@ -348,6 +380,16 @@
       {/if}
     </div>
   </header>
+
+  {#if cleaning}
+    <FocusTaskCleanup
+      {sessionId}
+      title={store.session?.title || pipeline?.goal || sessionId}
+      action={cleaning}
+      onClose={() => { cleaning = null }}
+      onDone={() => { cleaning = null; onNavigate('/console/focus') }}
+    />
+  {/if}
 
   {#if cleanupPrompt}
     <div class="cleanup-backdrop" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) cancelCleanup() }}>

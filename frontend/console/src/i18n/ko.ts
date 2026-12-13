@@ -9,6 +9,7 @@ import { gitInspectorKo } from './sections/gitInspector.ts'
 import { changesKo } from './sections/changes.ts'
 import { sideSessionKo } from './sections/sideSession.ts'
 import { focusChatKo } from './sections/focusChat.ts'
+import { focusTaskCleanupKo } from './sections/focusTaskCleanup.ts'
 import { memoryScreenKo } from './sections/memoryScreen.ts'
 import { sessionWorktreeKo } from './sections/sessionWorktree.ts'
 import { newChatFolderKo } from './sections/newChatFolder.ts'
@@ -1526,6 +1527,7 @@ export const ko = {
   changes: changesKo,
   sideSession: sideSessionKo,
   focusChat: focusChatKo,
+  focusTaskCleanup: focusTaskCleanupKo,
   memoryScreen: memoryScreenKo,
   sessionWorktree: sessionWorktreeKo,
   newChatFolder: newChatFolderKo,

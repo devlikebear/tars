@@ -52,6 +52,7 @@ tests/focusQueue.test.ts
 tests/focusRelease.test.ts
 tests/focusSetup.test.ts
 tests/focusStore.test.ts
+tests/focusTaskCleanup.test.ts
 tests/focusTemplateEdit.test.ts
 tests/focusTemplateProposals.test.ts
 tests/focusTemplateVersions.test.ts

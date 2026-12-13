@@ -54,6 +54,13 @@ func buildChatToolRegistry(
 		registry.Register(apptool.NewFocusPlanEditTool(newFocusPlanEditor(reqStore, sessionID, deps.tooling.Focus, deps.logger)))
 	}
 
+	// Focus tasks: list, archive, restore and delete focus tasks with what
+	// they left behind — only on the main session and focus chats
+	// (focus_task_cleanup.go).
+	if focusTasksToolWanted(reqStore, sessionID) {
+		registry.Register(apptool.NewFocusTasksTool(newFocusTaskTool(reqStore, deps.tooling.Worktrees, deps.tooling.Focus, deps.logger)))
+	}
+
 	// Session aggregator + subagents
 	registry.Register(apptool.NewSessionTool(reqStore, deps.tooling.AgentRuntime, func(_ context.Context) (tool.SessionStatus, error) {
 		return tool.SessionStatus{
