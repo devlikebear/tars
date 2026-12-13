@@ -67,9 +67,14 @@ test.describe('on an iPhone', () => {
   test.use({ userAgent: iPhone, viewport: { width: 390, height: 844 } })
 
   // The offer can render while the desk proxy is still fetching background
-  // requests. Finish those handlers before Playwright closes the context.
+  // requests. Remove the routes without waiting for those handlers, and
+  // ignore what they throw once the context closes. Do not wait for them:
+  // a handler that drops its request (the catch in atDesk) never reports the
+  // route handled, so Playwright's 'wait' never ends. It hung this test's
+  // afterEach in CI until the 45 s timeout: a fulfill still in flight when
+  // the hook started failed with "Route is already handled".
   test.afterEach(async ({ page }) => {
-    await page.unrouteAll({ behavior: 'wait' })
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
   })
 
   const appLink = (session: string) => `tars-mobile://focus?url=${encodeURIComponent(desk)}&session=${session}`
