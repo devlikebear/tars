@@ -20,6 +20,7 @@
   import FocusDeck from './FocusDeck.svelte'
   import FocusDecided from './FocusDecided.svelte'
   import FocusEnginePanel from './FocusEnginePanel.svelte'
+  import { limitNoteText } from '../../lib/focusEngine'
   import FocusGoalDismissed from './FocusGoalDismissed.svelte'
   import FocusGraph from './FocusGraph.svelte'
   import FocusStepper from './FocusStepper.svelte'
@@ -435,7 +436,7 @@
         onAnswer={remote && !remoteApi?.critical ? undefined : (action, note) => void store.answerCritical(action, note)}
       />
     {:else if resumeAt}
-      <p class="banner" data-testid="focus-limit-wait">{$t.focus.critical.limitWait(resumeAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</p>
+      <p class="banner" data-testid="focus-limit-wait">{$t.focus.critical.limitWait(resumeAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}{#if limitNoteText(pipeline?.goal_mode?.limit_note, $t.focusEngine)}<br /><span data-testid="focus-limit-note">{limitNoteText(pipeline?.goal_mode?.limit_note, $t.focusEngine)}</span>{/if}</p>
     {/if}
     <div class="stage-bar">
       <FocusStepper items={steps} selected={viewing} onSelect={selectStage} chips={prChips} />
