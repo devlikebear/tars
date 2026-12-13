@@ -40,6 +40,7 @@ import (
 //	POST /v1/focus/pipelines/{id}/stop            → {pipeline, next_prompt: ""}; 409 when already finished or stopped
 //	POST /v1/focus/pipelines/{id}/resume          → {pipeline, next_prompt}; reopens the gate the stop closed, or sends a turn that continues the stage (focuspipeline/resume.go); 409 when not stopped or a turn is running
 //	POST /v1/focus/pipelines/{id}/cleanup         {action?: "keep"|"discard"} → {pipeline, worktree_end}; finishes the session worktree a stopped or finished pipeline leaves behind (action defaults to "keep"); 409 while the pipeline is still active or a gate is open (focus_pr_poll.go's cleanupWorktree)
+//	GET  /v1/focus/pipelines/{id}/cleanup-plan?action=archive|delete, POST …/archive|delete {token, force?, leave_out?}, POST …/unarchive — archive or delete a task with its worktree, branches (local and its PR's remote), temporary folders and artifacts; admin only, never for a phone (focus_task_cleanup.go). GET /v1/focus/pipelines leaves archived tasks out; ?archived=1 lists only them
 //	POST /v1/focus/pipelines/{id}/qa              {card_id, question} → 202 {qa_session_id, turn} (focus_qa.go)
 //	POST /v1/focus/pipelines/{id}/goal            {enabled, max_pushes?} → {pipeline}; turning it on needs the admin token (focus_goal.go)
 //	POST /v1/focus/pipelines/{id}/plan            {goal?, verify?, e2e?, e2e_setup?, e2e_teardown?} → {pipeline, changed}; edits the approved plan, 409 before G1 or once finished (focus_plan_edit.go)
@@ -442,6 +443,10 @@ func newFocusPipelineHandler(sessions *session.Store, worktrees *chatWorktrees, 
 	mux.HandleFunc("GET /v1/focus/pipelines/{id}/held", api.held)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/recover", api.recover)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/cleanup", api.cleanup)
+	mux.HandleFunc("GET /v1/focus/pipelines/{id}/cleanup-plan", api.cleanupPlanRoute)
+	mux.HandleFunc("POST /v1/focus/pipelines/{id}/archive", api.archiveRoute)
+	mux.HandleFunc("POST /v1/focus/pipelines/{id}/unarchive", api.unarchiveRoute)
+	mux.HandleFunc("POST /v1/focus/pipelines/{id}/delete", api.deleteRoute)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/qa", api.qa)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/goal", api.goal)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/critical", api.critical)
@@ -969,6 +974,8 @@ type focusListItem struct {
 	// (focus_queue.go): running, waiting_slot, waiting_facts, held or done.
 	// Absent for a task that never went through the queue.
 	Slot string `json:"slot,omitempty"`
+	// ArchivedAt is set on an archived task (listed with ?archived=1).
+	ArchivedAt *time.Time `json:"archived_at,omitempty"`
 }
 
 type focusListPR struct {
@@ -1011,7 +1018,10 @@ func focusListWaitingOf(p focuspipeline.Pipeline) focusListWaiting {
 	return focusListWaiting{Gate: w.Gate, Cards: len(w.Cards)}
 }
 
-func (a *focusAPI) list(w http.ResponseWriter, _ *http.Request) {
+func (a *focusAPI) list(w http.ResponseWriter, r *http.Request) {
+	// An archived task (focus_task_cleanup.go) leaves the board; ?archived=1
+	// lists only those.
+	archived := r.URL.Query().Get("archived") == "1"
 	pipelines, err := a.store().List()
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
@@ -1019,6 +1029,9 @@ func (a *focusAPI) list(w http.ResponseWriter, _ *http.Request) {
 	}
 	out := make([]focusListItem, 0, len(pipelines))
 	for _, p := range pipelines {
+		if p.Archived() != archived {
+			continue
+		}
 		sess, err := a.sessions.Get(p.SessionID)
 		if err != nil {
 			continue // its session is gone; the sweep removes the file
@@ -1040,6 +1053,7 @@ func (a *focusAPI) list(w http.ResponseWriter, _ *http.Request) {
 			Critical:     focusHeldCritical(p),
 			PR:           focusListPROf(p),
 			Slot:         a.slotOf(p.SessionID),
+			ArchivedAt:   p.ArchivedAt,
 		})
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -1450,7 +1464,12 @@ func (a *focusAPI) stop(w http.ResponseWriter, r *http.Request) {
 // the turn resume sends would collide with it.
 func (a *focusAPI) resume(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if _, ok := a.load(w, id); !ok {
+	p, ok := a.load(w, id)
+	if !ok {
+		return
+	}
+	if p.Archived() {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "the task is archived; restore it first", "code": "archived", "pipeline": focusView(p)})
 		return
 	}
 	if a.driver.turnRunning(id) {

@@ -2,6 +2,9 @@ import { APIRequestError, requestJSON } from './client.ts'
 import type {
   FocusActionResult,
   FocusAnswerReport,
+  FocusCleanupAction,
+  FocusCleanupOutcome,
+  FocusCleanupPlan,
   FocusCardState,
   FocusCriticalAction,
   FocusInstructWhen,
@@ -65,8 +68,33 @@ export function getFocusPipelineMemory(sessionId: string): Promise<FocusMemoryLi
   return requestJSON<FocusMemoryList>(`${pipelinePath(sessionId)}/memory`)
 }
 
-export function listFocusPipelines(): Promise<FocusListItem[]> {
-  return requestJSON<FocusListItem[]>(base)
+export function listFocusPipelines(archived = false): Promise<FocusListItem[]> {
+  return requestJSON<FocusListItem[]>(archived ? `${base}?archived=1` : base)
+}
+
+// Archiving and deleting a task with what it left (focus_task_cleanup.go).
+// The plan lists the worktree, branches, temporary folders and artifacts
+// with warnings; acting sends its token. A 409 carries the current plan
+// (code plan_changed or needs_force), thrown as APIRequestError with it in
+// the payload.
+export function getFocusCleanupPlan(sessionId: string, action: FocusCleanupAction): Promise<{ plan: FocusCleanupPlan }> {
+  return requestJSON<{ plan: FocusCleanupPlan }>(`${pipelinePath(sessionId)}/cleanup-plan?action=${action}`)
+}
+
+export function focusCleanupAct(
+  sessionId: string,
+  action: FocusCleanupAction,
+  body: { token: string; force?: boolean; leave_out?: string[] },
+): Promise<FocusCleanupOutcome> {
+  return requestJSON<FocusCleanupOutcome>(`${pipelinePath(sessionId)}/${action}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+export function focusUnarchive(sessionId: string): Promise<{ pipeline: FocusPipeline }> {
+  return requestJSON<{ pipeline: FocusPipeline }>(`${pipelinePath(sessionId)}/unarchive`, { method: 'POST' })
 }
 
 export function getFocusPipeline(sessionId: string): Promise<FocusPipeline> {

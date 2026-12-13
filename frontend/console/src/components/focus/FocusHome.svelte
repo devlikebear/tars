@@ -21,6 +21,10 @@
   import { chatBadges, chatRows, unreadCount } from '../../lib/focusChat'
   import { listAgentRuntimeSubagents } from '../../lib/api'
   import FocusQueue from './FocusQueue.svelte'
+  import FocusTaskCleanup from './FocusTaskCleanup.svelte'
+  import { focusUnarchive } from '../../lib/api'
+  import { failedCount } from '../../lib/focusTaskCleanup'
+  import type { FocusCleanupAction, FocusCleanupOutcome } from '../../lib/types'
   import { consoleMode } from '../../lib/stores/consoleMode.svelte'
   import { SETUP_KEYS, setupFlag } from '../../lib/focusSetup'
 
@@ -38,6 +42,12 @@
   const vibeNoticeKey = 'tars.focus.vibeHiddenDismissed'
 
   let items = $state<FocusListItem[]>([])
+  // Archived tasks (focus_task_cleanup.go): folded after the board.
+  let archivedTasks = $state<FocusListItem[]>([])
+  let showArchivedTasks = $state(false)
+  // The archive/delete dialog for one task, and what the last one left.
+  let cleaning = $state<{ id: string; title: string; action: FocusCleanupAction } | null>(null)
+  let cleanupNote = $state('')
   let activity = $state<BoardActivity | null>(null)
   let queue = $state<FocusQueueState | null>(null)
   let now = $state(new Date())
@@ -135,8 +145,14 @@
     try {
       // Activity is extra: a desk that cannot answer it still lists tasks.
       // So is the queue: a desk before focus-first phase 6 has none.
-      const [list, act, q] = await Promise.all([listFocusPipelines(), getChatActivity().catch(() => null), getFocusQueue().catch(() => null)])
+      const [list, act, q, archived] = await Promise.all([
+        listFocusPipelines(),
+        getChatActivity().catch(() => null),
+        getFocusQueue().catch(() => null),
+        listFocusPipelines(true).catch(() => [] as FocusListItem[]),
+      ])
       items = list
+      archivedTasks = archived
       activity = act
       queue = q
       now = new Date()
@@ -230,7 +246,65 @@
   function open(id: string) {
     onNavigate(`/console/focus/${encodeURIComponent(id)}`)
   }
+
+  function startCleanup(item: FocusListItem, action: FocusCleanupAction) {
+    cleanupNote = ''
+    cleaning = { id: item.session_id, title: item.title || item.goal, action }
+  }
+
+  function cleanupDone(outcome: FocusCleanupOutcome) {
+    const failed = failedCount(outcome.results)
+    cleanupNote = failed > 0 ? $t.focusTaskCleanup.partly(failed) : ''
+    cleaning = null
+    void refresh()
+  }
+
+  async function restore(id: string) {
+    cleanupNote = ''
+    try {
+      await focusUnarchive(id)
+    } catch (err) {
+      cleanupNote = $t.focusTaskCleanup.failed(err instanceof Error ? err.message : String(err))
+    }
+    await refresh()
+  }
 </script>
+
+{#snippet taskActions(item: FocusListItem)}
+  <span class="task-actions" role="group" aria-label={$t.focusTaskCleanup.actionsLabel}>
+    {#if item.archived_at}
+      <button type="button" class="btn btn-ghost btn-xs" onclick={() => void restore(item.session_id)} data-testid="focus-task-restore">{$t.focusTaskCleanup.restore}</button>
+    {:else}
+      <button type="button" class="btn btn-ghost btn-xs" onclick={() => startCleanup(item, 'archive')} data-testid="focus-task-archive">{$t.focusTaskCleanup.archive}</button>
+    {/if}
+    <button type="button" class="btn btn-ghost btn-xs danger" onclick={() => startCleanup(item, 'delete')} data-testid="focus-task-delete">{$t.focusTaskCleanup.delete}</button>
+  </span>
+{/snippet}
+
+{#snippet archivedGroup()}
+  {#if archivedTasks.length > 0}
+    <button type="button" class="btn btn-ghost btn-sm earlier-toggle" onclick={() => { showArchivedTasks = !showArchivedTasks }} data-testid="focus-show-archived-tasks">
+      {showArchivedTasks ? $t.focusTaskCleanup.hideArchived : $t.focusTaskCleanup.showArchived(archivedTasks.length)}
+    </button>
+    {#if showArchivedTasks}
+      <section class="group" data-testid="focus-group-archived">
+        <h3>{$t.focusTaskCleanup.archivedGroup} <span class="count mono">{archivedTasks.length}</span></h3>
+        <ul class="task-list">
+          {#each archivedTasks as item (item.session_id)}
+            <li class="task-item">
+              <button type="button" class="task-row archived" onclick={() => open(item.session_id)} data-testid="focus-archived-task" data-session={item.session_id}>
+                <span class="task-main">
+                  <span class="task-title" data-content>{item.title || item.goal}</span>
+                </span>
+              </button>
+              {@render taskActions(item)}
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
+  {/if}
+{/snippet}
 
 {#snippet chatGroup()}
   {#if chatList.length > 0 || archivedChats.length > 0}
@@ -397,7 +471,7 @@
         <ul class="task-list">
           {#each board[group] as row (row.item.session_id)}
             {@const item = row.item}
-            <li>
+            <li class="task-item">
               <button type="button" class="task-row" class:waiting={group === 'waiting'} onclick={() => open(item.session_id)} data-testid="focus-task" data-session={item.session_id} data-group={group}>
                 <span class="task-main">
                   <span class="task-title" data-content>{item.title || item.goal}</span>
@@ -420,6 +494,7 @@
                   {/if}
                 </span>
               </button>
+              {@render taskActions(item)}
             </li>
           {/each}
         </ul>
@@ -435,7 +510,19 @@
       </button>
     {/if}
   {/if}
+  {#if !term}{@render archivedGroup()}{/if}
+  {#if cleanupNote}<p class="banner" data-testid="focus-task-cleanup-note">{cleanupNote}</p>{/if}
 </div>
+
+{#if cleaning}
+  <FocusTaskCleanup
+    sessionId={cleaning.id}
+    title={cleaning.title}
+    action={cleaning.action}
+    onClose={() => { cleaning = null }}
+    onDone={cleanupDone}
+  />
+{/if}
 
 <style>
   .focus-home {
@@ -552,6 +639,29 @@
     background: var(--surface-elevated);
     border-color: var(--border-strong);
   }
+
+  /* Archive/delete sit on the row's right edge, shown on hover or focus
+     (always on touch screens). */
+  .task-item { position: relative; }
+  .task-actions {
+    position: absolute;
+    top: 6px;
+    right: 8px;
+    display: flex;
+    gap: 2px;
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+  .task-item:hover .task-actions,
+  .task-item:focus-within .task-actions { opacity: 1; }
+  @media (hover: none) { .task-actions { opacity: 1; position: static; justify-content: flex-end; } }
+  .task-actions .btn {
+    padding: 2px 8px;
+    font-size: var(--text-xs);
+    background: var(--surface-elevated);
+  }
+  .task-actions .danger { color: var(--error); }
+  .task-row.archived { opacity: 0.75; }
 
   .task-row[data-group="running"] { border-color: color-mix(in srgb, var(--primary) 45%, var(--border-subtle)); }
   .task-row.waiting {

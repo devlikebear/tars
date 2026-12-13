@@ -71,6 +71,12 @@ var defaultEndpointPolicyRules = []EndpointPolicyRule{
 	userRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/stop", "focus pipeline stop"),
 	userRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/resume", "focus pipeline resume"),
 	userRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/cleanup", "focus pipeline worktree cleanup"),
+	// Archiving and deleting a task with what it left (worktree, branches,
+	// artifacts) is admin-only in the handler, and never a phone's.
+	userRule([]string{http.MethodGet}, "/v1/focus/pipelines/:id/cleanup-plan", "focus task archive/delete plan"),
+	userRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/archive", "focus task archive"),
+	userRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/unarchive", "focus task restore"),
+	userRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/delete", "focus task delete"),
 	// Goal mode: turning it on is admin-only in the handler (it hands every
 	// gate and tool permission to the server); anyone at the console may
 	// turn it off.

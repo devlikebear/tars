@@ -3068,6 +3068,8 @@ export type FocusPipeline = {
   // The turn the server owes the pipeline (sent, not yet completed).
   pending_turn?: string
   worktree_end?: FocusWorktreeEnd
+  // Set once the person archived the task (focus_task_cleanup.go).
+  archived_at?: string
   tasks_done?: boolean
   awaiting_verification?: boolean
   last_failure?: FocusFailure
@@ -3162,7 +3164,29 @@ export type FocusListItem = {
   // What a task the queue started does with a running slot; absent for
   // a task created without the queue.
   slot?: FocusSlot
+  // Set on an archived task (listed with ?archived=1).
+  archived_at?: string
 }
+
+// Archiving or deleting a focus task (GET …/cleanup-plan): what it removes,
+// what it keeps and why, and the warnings. Acting needs the plan's token.
+export type FocusCleanupAction = 'archive' | 'delete'
+export type FocusCleanupItem = {
+  id: string
+  kind: 'worktree' | 'local_branch' | 'remote_branch' | 'temp_dir' | 'artifacts' | string
+  target: string
+  detail?: string
+  skip?: string
+}
+export type FocusCleanupPlan = {
+  action: FocusCleanupAction
+  items: FocusCleanupItem[]
+  warnings?: { code: string; detail: string }[]
+  needs_force?: boolean
+  token: string
+}
+export type FocusCleanupResult = { id: string; kind: string; target: string; status: 'done' | 'failed'; error?: string }
+export type FocusCleanupOutcome = { results: FocusCleanupResult[]; deleted?: boolean; pipeline?: FocusPipeline }
 
 // GET /v1/focus/answer-report: gate and card answers by where they were
 // given, since a time. Only answers that recorded a source count.

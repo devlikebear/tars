@@ -392,6 +392,9 @@ export class FocusStore {
   private kickoff() {
     const p = this.pipeline
     if (!p || p.pending_turn || !this.historyKnown || this.running || this.streaming || this.history.length > 0 || p.cards.length > 0) return
+    // A task the person stopped or archived before its first turn stays
+    // quiet: opening its screen is not a request to start it.
+    if (p.archived_at || p.stages.find((s) => s.id === p.current)?.status === 'blocked') return
     const first = p.kickoff?.trim() ? p.kickoff : p.goal
     if (p.current !== 'plan' || !first.trim()) return
     // Pasted into the goal field before the session existed (FocusNewTask);

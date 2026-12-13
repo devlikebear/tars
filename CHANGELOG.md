@@ -6,6 +6,11 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 
 ## [Unreleased]
 
+### Added
+
+- **Focus tasks can be archived and deleted, with what they left behind.** A task on the focus board now has **Archive** and **Delete** (on the row, and in the pipeline screen's ⋯ menu). Both first show a plan from the server: the task's worktree, its local branches (`tars/session-<id>` and its PR's head), its PR's remote branch, its temporary hook and push-mark folders and its artifacts. Each item can be unticked. The plan also warns about anything that would be lost: a task still working, uncommitted changes, unpushed commits, an open PR. A task that is still working is stopped first, and only once the person ticks that. Protected branches (`main`, `master`, the default branch), branches another task uses, a branch checked out elsewhere and an open PR's remote branch are never removed. Archived tasks leave the board and can be restored from **Archived tasks**; deleting also removes the conversation. Routes: `GET /v1/focus/pipelines/{id}/cleanup-plan`, `POST …/archive|delete|unarchive` (admin only, never from a phone). Acting needs the plan's token, so nothing is removed that was not shown. `GET /v1/focus/pipelines` leaves archived tasks out (`?archived=1` lists them).
+- **The `focus_tasks` chat tool** lists, archives, restores and deletes focus tasks through the same plan and token. It is registered only on the main session and focus chats, never on a task's own session, and counts as a high-risk tool, so permission rules ask before it runs.
+
 ### Changed
 
 - **Debug logging no longer writes what a model is sent and answers.** At debug level the HTTP providers (anthropic, openai-compatible, openai-codex, gemini-native) used to log every request, response and stream payload, plus each streamed piece of the answer. That put conversations, file contents and the person's own words into the log, redacted only for secret-shaped strings. They now log only metadata: provider, status and length. The text goes into the log only when the owner turns on the new `llm.log_payloads` setting (env `TARS_LLM_LOG_PAYLOADS`). It is off by default and off when absent. Even then the text is redacted and length-capped, and written only at debug level. `tars doctor` and the server's start-up log warn when the setting is on.
@@ -13,6 +18,7 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 
 ### Fixed
 
+- **Opening a task that was stopped or archived before its first turn no longer starts it.** The pipeline screen used to send the goal as the first turn whenever it found an empty transcript.
 - **Development memory on Windows no longer fails when two writers meet.** After one writer released the memory lock, Windows keeps the file in a delete-pending state for a moment. The next writer's attempt to create it got "Access is denied" and failed. On Windows that error now counts as "still held", and the writer waits for the lock as usual.
 
 ## [0.77.1] - 2026-12-13
