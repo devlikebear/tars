@@ -68,6 +68,12 @@ type delegatedOutput struct {
 // ParseDelegated reads one delegated run: stdout (JSON, or plain text from
 // an Aside that ignored --json), stderr (the steps) and how the process
 // ended.
+//
+// "VERDICT: UNABLE" (the agent could not reach a browser or open the start
+// URL) is Incomplete through ParseVerdict. Unlike the Claude-in-Chrome
+// checker, whose tool calls come back as structured records, Aside's steps
+// are free text on stderr, so whether it ever opened the page cannot be
+// read from them reliably: for Aside, that line is the only signal.
 func ParseDelegated(stdout, stderr []byte, runErr error) CheckResult {
 	steps := tailBytes(StripANSI(string(stderr)))
 	answer, outcome := delegatedAnswer(StripANSI(string(stdout)))

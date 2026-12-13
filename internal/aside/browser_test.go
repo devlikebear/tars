@@ -27,7 +27,7 @@ func TestLocalStartURL(t *testing.T) {
 
 func TestCheckPrompt(t *testing.T) {
 	p := CheckPrompt(Check{StartURL: "http://localhost:5173/x", Goal: "the cart shows 2 items"}, "http://localhost:5173")
-	for _, want := range []string{"http://localhost:5173/x", "Stay on http://localhost:5173", "the cart shows 2 items", "VERDICT: PASS", "VERDICT: FAIL:"} {
+	for _, want := range []string{"http://localhost:5173/x", "Stay on http://localhost:5173", "the cart shows 2 items", "VERDICT: PASS", "VERDICT: FAIL:", "VERDICT: UNABLE:"} {
 		if !strings.Contains(p, want) {
 			t.Fatalf("prompt missing %q:\n%s", want, p)
 		}
@@ -50,9 +50,36 @@ func TestParseVerdict(t *testing.T) {
 	}
 	for _, c := range cases {
 		got := ParseVerdict(c.out)
-		if got.Passed != c.passed || got.Reason != c.reason {
+		if got.Passed != c.passed || got.Reason != c.reason || got.Incomplete {
 			t.Fatalf("%q: got %+v", c.out, got)
 		}
+	}
+}
+
+// UNABLE is the agent's own word that it never looked at the app: no
+// verdict on it, so Incomplete. Prose that says the same thing without the
+// line is still the agent giving no verdict — no model reads the prose.
+func TestParseVerdictUnable(t *testing.T) {
+	cases := []struct {
+		name       string
+		out        string
+		incomplete bool
+		reason     string
+	}{
+		{"unable with reason", "tabs listed\nVERDICT: UNABLE: the browser extension is not connected", true, "the checker could not reach the page: the browser extension is not connected"},
+		{"unable without reason", "VERDICT: UNABLE", true, "the checker could not reach the page"},
+		{"markdown wrapped", "**VERDICT: UNABLE - connection refused**", true, "the checker could not reach the page: connection refused"},
+		{"lower case", "verdict: unable: no browser", true, "the checker could not reach the page: no browser"},
+		{"last verdict wins: fail after unable", "VERDICT: UNABLE: slow\nretried\nVERDICT: FAIL: button missing", false, "button missing"},
+		{"prose only", "I couldn't run the check. The browser extension isn't connected, so I never opened the page.", false, "the agent gave no verdict"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := ParseVerdict(c.out)
+			if got.Passed || got.Incomplete != c.incomplete || got.Reason != c.reason {
+				t.Fatalf("got %+v", got)
+			}
+		})
 	}
 }
 

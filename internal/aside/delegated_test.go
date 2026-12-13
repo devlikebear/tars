@@ -55,6 +55,12 @@ func TestParseDelegated(t *testing.T) {
 		{name: "profile not connected", stdout: "", stderr: "Error: Aside Browser profile is not connected to the daemon.", err: exit1, incomplete: true, reasonHas: "not connected"},
 		{name: "timeout outcome", stdout: `{"answer":"","outcome":"timeout"}`, incomplete: true},
 		{name: "completed without verdict fails", stdout: `{"answer":"I looked around.","outcome":"completed"}`, reasonHas: "no verdict"},
+		{name: "json unable", stdout: `{"answer":"no window\nVERDICT: UNABLE: the start URL refused the connection","outcome":"completed"}`, incomplete: true, reasonHas: "refused the connection"},
+		{name: "unable on failed outcome", stdout: `{"answer":"VERDICT: UNABLE: no browser","outcome":"failed"}`, err: exit1, incomplete: true, reasonHas: "could not reach the page: no browser"},
+		{name: "plain text unable", stdout: "VERDICT: UNABLE\n", incomplete: true, reasonHas: "could not reach the page"},
+		{name: "prose only, clean run, fails", stdout: `{"answer":"I could not open the page.","outcome":"completed"}`, reasonHas: "no verdict"},
+		{name: "prose only, run error, incomplete", stdout: `{"answer":"I could not open the page."}`, err: exit1, incomplete: true, reasonHas: "without a verdict"},
+		{name: "prose only, failed outcome, incomplete", stdout: `{"answer":"I could not open the page.","outcome":"error"}`, incomplete: true, reasonHas: "without a verdict"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
