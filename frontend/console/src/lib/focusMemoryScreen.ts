@@ -16,6 +16,8 @@ export type MemorySourceStrings = {
   facts: Record<string, string>
 }
 
+export type MemoryRemovedStrings = { taskRemoved: (date: string) => string }
+
 export type MemoryRunStrings = {
   lastRun: (at: string, sessions: number, notes: number, confirmed: number) => string
   noRun: string
@@ -147,8 +149,16 @@ export function sourceLine(src: MemorySource, strings: MemorySourceStrings): str
 // evidencePath opens the focus task a source came from; a log's session
 // is not on this computer's screens, so it opens nothing.
 export function evidencePath(src: MemorySource): string {
-  if (src.tool !== TARS_TOOL || !src.session_id) return ''
+  if (src.tool !== TARS_TOOL || !src.session_id || src.task_removed_at) return ''
   return `/console/focus/${encodeURIComponent(src.session_id)}`
+}
+
+// taskRemovedLine is "task removed · MM-DD" for a source whose task
+// session retention removed (it takes the place of the task's link), ""
+// otherwise.
+export function taskRemovedLine(src: MemorySource, strings: MemoryRemovedStrings): string {
+  if (!src.task_removed_at) return ''
+  return strings.taskRemoved(memoryDay(src.task_removed_at) || '—')
 }
 
 // askMemory asks the repository's memory a question and answers the

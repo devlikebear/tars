@@ -2,6 +2,7 @@ package devmemory
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -281,5 +282,53 @@ func TestInternalMemoriesNeverGoToAModel(t *testing.T) {
 	sel := SelectMemory("tars", RepoKey(repoRoot(f)), MemoryFile{Memories: ms}, MemoryFile{})
 	if !strings.Contains(sel.Block, "mobile app") || strings.Contains(sel.Block, "keep the external API") {
 		t.Fatalf("selection = %q", sel.Block)
+	}
+}
+
+// Session retention removing a task is not a person taking their words
+// back: the memory stays with its quote, its sources say when the task
+// was removed, and a later drop of the task (the delete hook, the start
+// sweep) leaves them.
+func TestARetentionRemovedTaskKeepsAPersonsWords(t *testing.T) {
+	f := newFixture(t)
+	record(t, f, approvedTask(t, "s1", "Keep the API so the existing mobile app still works", fp.AnswerDesk), it0)
+	at := it0.Add(40 * 24 * time.Hour)
+	n, err := MarkTaskRemoved(f.workspace, "s1", at)
+	if err != nil || n == 0 {
+		t.Fatalf("mark = %d %v", n, err)
+	}
+	if n, err := DropPipeline(f.workspace, "s1"); err != nil || n != 0 {
+		t.Fatalf("drop after retention = %d %v", n, err)
+	}
+	note, ok := memoryWithText(memoriesOf(t, f), "mobile app")
+	if !ok || note.State != StateConfirmed {
+		t.Fatalf("note = %+v", note)
+	}
+	for _, src := range note.Sources {
+		if src.TaskRemovedAt == nil || !src.TaskRemovedAt.Equal(at) || src.Quote == "" {
+			t.Fatalf("source = %+v", src)
+		}
+	}
+	// The start sweep has no task left to look up.
+	if tasks, err := InternalTasks(f.workspace); err != nil || len(tasks) != 0 {
+		t.Fatalf("tasks = %v %v", tasks, err)
+	}
+	// Marking again changes nothing; an unknown task marks nothing.
+	if n, err := MarkTaskRemoved(f.workspace, "s1", at.Add(time.Hour)); err != nil || n != 0 {
+		t.Fatalf("again = %d %v", n, err)
+	}
+	if n, err := MarkTaskRemoved(f.workspace, "nope", at); err != nil || n != 0 {
+		t.Fatalf("unknown = %d %v", n, err)
+	}
+}
+
+// With no memory at all, marking writes nothing (not even a lock file).
+func TestMarkingATaskWithNoMemoryWritesNothing(t *testing.T) {
+	ws := t.TempDir()
+	if n, err := MarkTaskRemoved(ws, "s1", it0); err != nil || n != 0 {
+		t.Fatalf("mark = %d %v", n, err)
+	}
+	if entries, _ := os.ReadDir(ws); len(entries) != 0 {
+		t.Fatalf("wrote %v", entries)
 	}
 }

@@ -23,6 +23,7 @@
     saveMemorySettings,
     sourceLine,
     splitMemoryItems,
+    taskRemovedLine,
   } from '../../lib/focusMemoryScreen'
 
   interface Props {
@@ -216,6 +217,8 @@
             <span class="mono source-meta" data-testid="focus-memory-source-line">{sourceLine(src, $t.memoryScreen)}</span>
             {#if to}
               <button type="button" class="btn btn-ghost btn-sm evidence" onclick={() => onNavigate(to)} data-testid="focus-memory-evidence">{$t.memoryScreen.openEvidence} ↗</button>
+            {:else if src.task_removed_at}
+              <span class="mono source-meta" title={$t.memoryScreen.taskRemovedHint} data-testid="focus-memory-task-removed">{taskRemovedLine(src, $t.memoryScreen)}</span>
             {/if}
           </li>
         {/each}

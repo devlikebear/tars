@@ -196,3 +196,83 @@ func TestInternalMemoryRecordsFilesAndChecksThemAfterARestart(t *testing.T) {
 		t.Fatalf("option-shaped base: %v", files)
 	}
 }
+
+// Session retention deleting a task is not a person taking their words
+// back: its sweep marks the task's memory sources "task removed" before it
+// deletes, so the delete hook and the start sweep leave the memory with its
+// quote. A person deleting a task still takes them back.
+func TestRetentionKeepsAPersonsMemoryButADeleteTakesItBack(t *testing.T) {
+	store, turns, repo, id := internalMemoryFixture(t, true)
+	focus := focusStoreFor(store)
+	p := stoppedWithNote(t, id, "Keep the API for the mobile app")
+	if err := focus.Save(p); err != nil {
+		t.Fatal(err)
+	}
+	turns.recordPipeline(store, p)
+
+	other, err := store.Create("Another refactor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetWorkDirs(other.ID, []string{repo}, repo); err != nil {
+		t.Fatal(err)
+	}
+	q := stoppedWithNote(t, other.ID, "Drop the cache, it hides bugs")
+	if err := focus.Save(q); err != nil {
+		t.Fatal(err)
+	}
+	turns.recordPipeline(store, q)
+	attachSessionDeleteHooks(store, focusPipelineCleanup(store, zerolog.Nop()))
+
+	clock := time.Now()
+	if err := store.Touch(id, clock.Add(-8*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Touch(other.ID, clock); err != nil {
+		t.Fatal(err)
+	}
+	r := &sessionRetention{store: store, policy: sessionRetentionPolicyFromDays(7, 30), beforeDelete: turns.taskRemoved,
+		logger: zerolog.Nop(), now: func() time.Time { return clock }}
+	if got := r.sweep(context.Background()); got.Archived != 1 {
+		t.Fatalf("archive sweep = %+v", got)
+	}
+	clock = clock.Add(31 * 24 * time.Hour)
+	if got := r.sweep(context.Background()); got.Deleted != 1 {
+		t.Fatalf("delete sweep = %+v", got)
+	}
+	// What the recorder does when the pipeline disappears, and at start.
+	turns.pipelineGone(id)
+	turns.sweepGone(focus)
+
+	// The person deletes the other task: its words go.
+	if err := store.Delete(other.ID); err != nil {
+		t.Fatal(err)
+	}
+	turns.pipelineGone(other.ID)
+
+	f, err := devmemory.LoadMemory(turns.workspace, devmemory.RepoKey(repo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kept *devmemory.Memory
+	for i, m := range f.Memories {
+		if strings.Contains(m.Text, "cache") {
+			t.Fatalf("a person's delete left %q", m.Text)
+		}
+		if strings.Contains(m.Text, "mobile app") {
+			kept = &f.Memories[i]
+		}
+	}
+	if kept == nil || kept.State != devmemory.StateConfirmed {
+		t.Fatalf("retention took the person's memory: %+v", f.Memories)
+	}
+	for _, src := range kept.Sources {
+		if src.TaskRemovedAt == nil || src.Quote == "" {
+			t.Fatalf("source = %+v", src)
+		}
+	}
+	view := (&focusMemoryAPI{}).itemView(*kept)
+	if view.Sources[0].TaskRemovedAt == nil {
+		t.Fatalf("the screen does not say the task was removed: %+v", view.Sources[0])
+	}
+}
