@@ -59,6 +59,7 @@ export const focusEngineEn = {
     openai: 'OpenAI',
     google: 'Google',
   } as Record<string, string>,
+  messages: (name: string) => `Your messages go to ${name}, the engine working on this task now. The engine the task left no longer writes here.`,
   limit: {
     title: 'At a usage limit',
     enabled: 'Hand an Auto task to another subscription once',
@@ -152,6 +153,7 @@ export const focusEngineKo: FocusEngineTranslations = {
     openai: 'OpenAI',
     google: 'Google',
   } as Record<string, string>,
+  messages: (name: string) => `메시지는 지금 이 작업을 맡은 ${name}에게 갑니다. 이 작업이 떠나온 엔진은 더 이상 여기에 쓰지 않습니다.`,
   limit: {
     title: '사용 한도에 걸리면',
     enabled: 'Auto 작업을 다른 구독으로 한 번 넘기기',

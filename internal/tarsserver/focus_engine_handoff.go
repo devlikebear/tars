@@ -246,7 +246,7 @@ func (d *focusDriver) handoffFacts(ctx context.Context, sessionID string, p focu
 // confirmHandoff marks the handoff applied after a turn of generation gen
 // completed.
 func (d *focusDriver) confirmHandoff(sessionID string, gen int) {
-	if gen == 0 || d.sessions == nil {
+	if d == nil || gen == 0 || d.sessions == nil {
 		return
 	}
 	next, _, err := focusStoreFor(d.sessions).Update(sessionID, func(p focuspipeline.Pipeline) (focuspipeline.Pipeline, error) {

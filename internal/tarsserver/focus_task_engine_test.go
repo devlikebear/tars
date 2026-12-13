@@ -221,11 +221,12 @@ func TestDriverTurnOfALaterGenerationRunsInItsOwnConversation(t *testing.T) {
 	if len(msgs) == 0 {
 		t.Fatal("the turn was not kept in the generation's conversation")
 	}
-	// The task's own session still runs on the engine it started on.
+	// A person's message goes to the same generation: the engine the task
+	// left no longer writes (focus_typed_turn_gen_test.go).
 	if rec := f.post(f.sess.ID, "a question"); rec.Code != http.StatusOK {
 		t.Fatalf("session turn: %d", rec.Code)
 	}
-	if opus := stands["claude:opus"]; opus == nil || len(opus.calls) != 1 {
+	if stands["claude:opus"] != nil || len(codex.calls) != 2 {
 		t.Fatalf("session turn engines: %+v", stands)
 	}
 }
