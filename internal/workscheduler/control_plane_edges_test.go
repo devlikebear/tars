@@ -489,6 +489,15 @@ func TestSchedulerShutdownCapacityAndMetadataErrorsRemainObservable(t *testing.T
 	if _, err := scheduler.Wait(context.Background(), work.ID); !errors.Is(err, ErrClosed) {
 		t.Fatalf("Wait() on closed scheduler error=%v", err)
 	}
+	// A caller whose own deadline has already passed (a slow read under load
+	// does the same) must still learn that the scheduler is closed, not that
+	// it ran out of time: the HTTP wait route turns a deadline into "still
+	// running".
+	expired, cancelExpired := context.WithCancel(context.Background())
+	cancelExpired()
+	if _, err := scheduler.Wait(expired, work.ID); !errors.Is(err, ErrClosed) {
+		t.Fatalf("Wait() on closed scheduler with expired context error=%v want ErrClosed", err)
+	}
 	events, errs := scheduler.Watch(context.Background(), work.ID, 1<<62)
 	for range events {
 	}

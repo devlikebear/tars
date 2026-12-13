@@ -384,11 +384,22 @@ func (s *Scheduler) Wait(ctx context.Context, workID string) (workstore.WorkProj
 	if workID == "" {
 		return workstore.WorkProjection{}, fmt.Errorf("workscheduler: work id is required")
 	}
+	// A closed scheduler is reported as closed before anything else. Without
+	// this check a read that outlived the caller's deadline (slow under load)
+	// answered context.DeadlineExceeded, which the wait route reports as
+	// "still running", and the select below picked at random between the
+	// caller's expired context and the closed scheduler.
+	if s.ctx.Err() != nil {
+		return workstore.WorkProjection{}, ErrClosed
+	}
 	ticker := time.NewTicker(s.pollInterval)
 	defer ticker.Stop()
 	for {
 		projection, err := s.store.GetWorkProjection(ctx, s.workspaceID, workID)
 		if err != nil {
+			if s.ctx.Err() != nil {
+				return workstore.WorkProjection{}, ErrClosed
+			}
 			// When the caller's context expires mid-read, the store fails with
 			// whatever the driver noticed first — usually a transaction that
 			// was already rolled back — which says nothing about the work and
@@ -399,11 +410,19 @@ func (s *Scheduler) Wait(ctx context.Context, workID string) (workstore.WorkProj
 			}
 			return workstore.WorkProjection{}, err
 		}
-		if isTerminalForWait(projection.Work.State) {
+		if IsTerminalForWait(projection.Work.State) {
 			return projection, nil
 		}
 		select {
+		case <-s.ctx.Done():
+			return workstore.WorkProjection{}, ErrClosed
+		default:
+		}
+		select {
 		case <-ctx.Done():
+			if s.ctx.Err() != nil {
+				return workstore.WorkProjection{}, ErrClosed
+			}
 			return workstore.WorkProjection{}, ctx.Err()
 		case <-s.ctx.Done():
 			return workstore.WorkProjection{}, ErrClosed
@@ -1217,6 +1236,12 @@ func (s *Scheduler) reportError(err error) {
 	if err != nil && s.onError != nil {
 		s.onError(err)
 	}
+}
+
+// IsTerminalForWait reports whether Wait stops at a work in this state: the
+// work is finished or needs a person, so waiting longer changes nothing.
+func IsTerminalForWait(state workstore.WorkState) bool {
+	return isTerminalForWait(state)
 }
 
 func isTerminalForWait(state workstore.WorkState) bool {

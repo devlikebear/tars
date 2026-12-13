@@ -95,12 +95,8 @@ func handleWorkLedgerWait(w http.ResponseWriter, r *http.Request, store *worksto
 	defer cancel()
 	projection, err := scheduler.Wait(waitCtx, workID)
 	if errors.Is(err, context.DeadlineExceeded) {
-		projection, err = store.GetWorkProjection(r.Context(), workspaceID, workID)
-		if err == nil {
-			normalizeWorkProjectionSlices(&projection)
-			writeJSON(w, http.StatusAccepted, map[string]any{"terminal": false, "projection": projection})
-			return
-		}
+		writeWorkLedgerWaitTimeout(w, r, store, workspaceID, workID, logger)
+		return
 	}
 	if errors.Is(err, workstore.ErrNotFound) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "work not found"})
@@ -440,4 +436,27 @@ func normalizeWorkProjectionSlices(projection *workstore.WorkProjection) {
 	if projection.Approvals == nil {
 		projection.Approvals = []workstore.Approval{}
 	}
+}
+
+// writeWorkLedgerWaitTimeout answers a wait whose deadline passed. The deadline
+// can pass while the scheduler is still reading a work that was already
+// finished (a slow read under load), so the state read here decides the
+// answer: a terminal work is reported as done, never as "still running".
+func writeWorkLedgerWaitTimeout(w http.ResponseWriter, r *http.Request, store *workstore.Store, workspaceID, workID string, logger zerolog.Logger) {
+	projection, err := store.GetWorkProjection(r.Context(), workspaceID, workID)
+	if errors.Is(err, workstore.ErrNotFound) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "work not found"})
+		return
+	}
+	if err != nil {
+		logger.Error().Err(err).Str("work_id", workID).Msg("wait for durable work failed")
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "wait for durable work failed"})
+		return
+	}
+	normalizeWorkProjectionSlices(&projection)
+	if workscheduler.IsTerminalForWait(projection.Work.State) {
+		writeJSON(w, http.StatusOK, projection)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{"terminal": false, "projection": projection})
 }
