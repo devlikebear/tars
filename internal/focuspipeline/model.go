@@ -470,6 +470,10 @@ type Pipeline struct {
 	// whose owner cannot judge a reviewer's finding. Goal mode is otherwise
 	// turned on by an admin only.
 	GoalAfterPlan bool `json:"goal_after_plan,omitempty"`
+	// PlanHold keeps the session in the plan permission mode until a person
+	// approves the plan (plan_hold.go): set by the server for a task proposed
+	// from the focus board's input. Nil for every other pipeline.
+	PlanHold *PlanHold `json:"plan_hold,omitempty"`
 	// Checks are the checks the pipeline's creator pinned (pinned.go):
 	// every plan carries them and no edit removes them. Nil — every
 	// pipeline started without them — changes nothing.
