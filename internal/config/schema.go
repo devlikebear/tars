@@ -113,6 +113,7 @@ func Schema() []FieldMeta {
 		fsel("pulse_min_severity", "Automation", "Pulse Min Severity", "Minimum severity for notifications", []string{"info", "warn", "error", "critical"}),
 		fsel("pulse_decider", "Automation", "Pulse Decider", "How a tick with signals is classified: rules (no model) or llm", []string{"rules", "llm"}),
 		f("focus_max_running", "Automation", "int", "Focus Tasks At Once", "How many queued focus tasks run at once, 1 to 4 (empty: 2)"),
+		f("focus_max_verifying", "Automation", "int", "Focus Verifications At Once", "How many focus verifications run at once on this computer, 1 to 4 (empty: 1)"),
 		f("focus_engine_dev", "Automation", "string", "Focus Engine (development)", "Engine ref a new focus task runs on (empty: Auto, the tiers)"),
 		f("focus_engine_chat", "Automation", "string", "Focus Engine (chat)", "Engine ref a new focus chat runs on (empty: Auto, the tiers)"),
 		f("focus_limit_handoff_enabled", "Automation", "bool", "Focus Limit Handoff", "Hand an Auto focus task to another allowed subscription once when its own hits a usage limit (off: wait for the reset)"),
@@ -434,6 +435,8 @@ func extractValue(yamlKey string, cfg Config) any {
 		return cfg.PulseDecider
 	case "focus_max_running":
 		return cfg.FocusMaxRunning
+	case "focus_max_verifying":
+		return cfg.FocusMaxVerifying
 	case "focus_main_enabled":
 		return cfg.FocusMainEnabled
 	case "focus_second_engine":

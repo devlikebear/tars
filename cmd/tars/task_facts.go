@@ -40,6 +40,9 @@ type taskFacts struct {
 	// silent.
 	GoalDismissed []taskFinding `json:"goal_dismissed,omitempty"`
 	Critical      *taskCritical `json:"critical,omitempty"`
+	// VerifyWaiting is set while the task's verification waits for the
+	// machine's verification slot (one verification at a time).
+	VerifyWaiting *focuspipeline.VerifyWait `json:"verify_waiting,omitempty"`
 	// E2EWindow is "regular" when the task's delegated end-to-end checks
 	// run in Aside's regular, signed-in window; "" otherwise.
 	E2EWindow string `json:"e2e_window,omitempty"`
@@ -190,6 +193,7 @@ func taskFactsOf(p focuspipeline.Pipeline, title string, wt *taskWorktree, withE
 		f.GoalMode = &taskGoalMode{AfterPlan: true}
 	}
 	f.GoalDismissed = taskGoalDismissed(p)
+	f.VerifyWaiting = p.VerifyWaiting
 	if p.RegularE2EWindow() {
 		f.E2EWindow = focuspipeline.E2EWindowRegular
 	}

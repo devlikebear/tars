@@ -13,7 +13,7 @@
     "dev:mobile": "vite --config vite.mobile.config.ts",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json && tsc -p e2e/tsconfig.json",
-    "test:e2e": "playwright test"
+    "test:e2e": "node scripts/e2e-lock.mjs -- playwright test"
   },
   "devDependencies": {
     "@playwright/test": "1.58.2",

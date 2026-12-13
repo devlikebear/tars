@@ -140,6 +140,14 @@ func TestClampMaxRunning(t *testing.T) {
 	}
 }
 
+func TestClampMaxVerifying(t *testing.T) {
+	for in, want := range map[int]int{0: 1, -3: 1, 1: 1, 2: 2, 4: 4, 9: 4} {
+		if got := ClampMaxVerifying(in); got != want {
+			t.Errorf("%d: %d, want %d", in, got, want)
+		}
+	}
+}
+
 func TestNextToStart(t *testing.T) {
 	q := []string{"a", "b", "c"}
 	cases := []struct {

@@ -80,6 +80,7 @@ var configInputFields = []configInputField{
 	stringField("pulse_min_severity", []string{"PULSE_MIN_SEVERITY", "TARS_PULSE_MIN_SEVERITY"}, func(cfg *Config) *string { return &cfg.PulseMinSeverity }, lowerTrimmedString),
 	stringField("pulse_decider", []string{"PULSE_DECIDER", "TARS_PULSE_DECIDER"}, func(cfg *Config) *string { return &cfg.PulseDecider }, lowerTrimmedString),
 	withYAMLPath(intField("focus_max_running", []string{"FOCUS_MAX_RUNNING", "TARS_FOCUS_MAX_RUNNING"}, func(cfg *Config) *int { return &cfg.FocusMaxRunning }, parsePositiveInt), "focus.max_running"),
+	withYAMLPath(intField("focus_max_verifying", []string{"FOCUS_MAX_VERIFYING", "TARS_FOCUS_MAX_VERIFYING"}, func(cfg *Config) *int { return &cfg.FocusMaxVerifying }, parsePositiveInt), "focus.max_verifying"),
 	withYAMLPath(boolField("focus_main_enabled", []string{"FOCUS_MAIN_ENABLED", "TARS_FOCUS_MAIN_ENABLED"}, func(cfg *Config) *bool { return &cfg.FocusMainEnabled }), "focus.main_enabled"),
 	withYAMLPath(stringField("focus_second_engine", []string{"FOCUS_SECOND_ENGINE", "TARS_FOCUS_SECOND_ENGINE"}, func(cfg *Config) *string { return &cfg.FocusSecondEngine }, lowerTrimmedString), "focus.second_engine"),
 	withYAMLPath(stringField("focus_engine_dev", []string{"FOCUS_ENGINE_DEV", "TARS_FOCUS_ENGINE_DEV"}, func(cfg *Config) *string { return &cfg.FocusEngineDev }, strings.TrimSpace), "focus.engine_defaults.dev"),

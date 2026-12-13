@@ -25,6 +25,7 @@ import (
 	"github.com/devlikebear/tars/internal/initiative"
 	"github.com/devlikebear/tars/internal/llm"
 	"github.com/devlikebear/tars/internal/localembed"
+	"github.com/devlikebear/tars/internal/machinelock"
 	"github.com/devlikebear/tars/internal/mcp"
 	"github.com/devlikebear/tars/internal/notification"
 	"github.com/devlikebear/tars/internal/ops"
@@ -580,6 +581,10 @@ func buildAPIMux(
 	focusDriver.limitCfg = focusLimitHandoff{Enabled: cfg.FocusLimitHandoff, Order: cfg.FocusLimitHandoffOrder}
 	chatTooling.Engines = deps.llmEngines
 	focusDriver.maxRunning = cfg.FocusMaxRunning
+	focusDriver.maxVerifying = cfg.FocusMaxVerifying
+	focusDriver.verifyLockDir = machinelock.DefaultDir()
+	// The console e2e suite's own server runs inside its run's lock.
+	focusDriver.verifyLockHolder = machinelock.InheritedHolder()
 	focusDriver.mainEnabled = cfg.FocusMainEnabled
 	focusDriver.hookBin = focusHookBin
 	chatTooling.Focus = focusDriver

@@ -159,6 +159,7 @@ var configFieldTiers = map[string]fieldTier{
 	"focus_limit_handoff_enabled":        advanced(),
 	"focus_limit_handoff_order_json":     advanced(),
 	"focus_max_running":                  advanced(),
+	"focus_max_verifying":                advanced(),
 	"focus_main_enabled":                 advanced(),
 	"pulse_allowed_autofixes_json":       advanced(pulseOn),
 	"pulse_notify_telegram":              advanced(pulseOn),

@@ -558,6 +558,9 @@ func writeTaskFacts(w io.Writer, f taskFacts, full bool) {
 	if f.Now != nil {
 		fprintln(w, "now: "+taskNowLine(*f.Now))
 	}
+	if f.VerifyWaiting != nil {
+		fprintln(w, "verify: "+verifyWaitLine(f.VerifyWaiting, time.Local))
+	}
 	if full {
 		var stages []string
 		for _, s := range f.Stages {

@@ -40,6 +40,9 @@ type taskWatchLine struct {
 	// GoalDismissed counts the findings goal mode itself dismissed
 	// (focuspipeline.GoalDismissedFindings); shown only when there are any.
 	GoalDismissed int `json:"goal_dismissed,omitempty"`
+	// VerifyWait says what the task's verification waits for while it
+	// waits for the machine's verification slot (verifyWaitText).
+	VerifyWait string `json:"verify_wait,omitempty"`
 }
 
 type taskWatchCritical struct {
@@ -82,6 +85,7 @@ func taskWatchLineOf(p focuspipeline.Pipeline, title string) taskWatchLine {
 		GoalMode: watchGoalModeOf(p),
 
 		GoalDismissed: len(focuspipeline.GoalDismissedFindings(p)),
+		VerifyWait:    verifyWaitText(p.VerifyWaiting),
 	}
 	if c := p.Critical; c != nil && p.GoalHeld() {
 		line.Critical = &taskWatchCritical{Kind: c.Kind, Reason: c.Reason}
@@ -165,6 +169,9 @@ func taskWatchText(l taskWatchLine) string {
 	if l.GoalDismissed > 0 {
 		ci += fmt.Sprintf(" dismissed=%d", l.GoalDismissed)
 	}
+	if l.VerifyWait != "" {
+		ci += " verify=waiting(" + l.VerifyWait + ")"
+	}
 	return fmt.Sprintf("%s  %-8s %-9s gate=%s goal=%s critical=%s pr=%s ci=%s  %s",
 		l.ID, dash(l.Phase), dash(l.Stage), dash(l.Gate), dash(l.GoalMode), critical, pr, ci, dash(l.Title))
 }
@@ -178,7 +185,9 @@ type taskWatchListItem struct {
 	GoalMode  bool                    `json:"goal_mode"`
 	Phase     string                  `json:"phase"`
 	Critical  *focuspipeline.Critical `json:"critical"`
-	PR        *struct {
+	// VerifyWaiting is the list's own copy of the pipeline's wait.
+	VerifyWaiting *focuspipeline.VerifyWait `json:"verify_waiting"`
+	PR            *struct {
 		Number int                       `json:"number"`
 		State  string                    `json:"state"`
 		Checks focuspipeline.CheckCounts `json:"checks"`
@@ -188,7 +197,7 @@ type taskWatchListItem struct {
 // watchLineFromList is a task's line when its pipeline could not be read:
 // the list's own facts, failing checks counted rather than named.
 func watchLineFromList(it taskWatchListItem) taskWatchLine {
-	line := taskWatchLine{ID: it.SessionID, Title: strings.TrimSpace(it.Title), Phase: it.Phase, Stage: it.Current, Gate: it.OpenGate, GoalMode: watchGoalOff}
+	line := taskWatchLine{ID: it.SessionID, Title: strings.TrimSpace(it.Title), Phase: it.Phase, Stage: it.Current, Gate: it.OpenGate, GoalMode: watchGoalOff, VerifyWait: verifyWaitText(it.VerifyWaiting)}
 	if it.GoalMode {
 		line.GoalMode = watchGoalOn
 	}

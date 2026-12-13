@@ -156,6 +156,9 @@ var configFieldImpactHints = map[string][]string{
 	"focus_max_running": {
 		"Changing this number changes how many queued focus tasks hold a running slot at once: more tasks finish sooner and use the subscription faster.",
 	},
+	"focus_max_verifying": {
+		"Changing this number changes how many focus verifications (tests, builds, end-to-end runs) run at once on this computer: more finish sooner but slow each other down and can time out.",
+	},
 	"focus_engine_dev": {
 		"Changing the development default changes which engine new focus tasks run on; tasks already made keep theirs.",
 	},

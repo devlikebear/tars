@@ -303,6 +303,10 @@ type AutomationConfig struct {
 	// FocusMaxRunning is how many focus tasks the queue runs at once
 	// (focus-first phase 6): 0 is the default 2, and 1 to 4 is used.
 	FocusMaxRunning int
+	// FocusMaxVerifying is how many focus verification runs this machine
+	// runs at once (the verification slot): 0 is the default 1, and 1 to 4
+	// is used.
+	FocusMaxVerifying int
 	// FocusMainEnabled shows the input line above the focus board (Focus v3
 	// phase 4): off by default; off, the board and its records are as before.
 	FocusMainEnabled              bool

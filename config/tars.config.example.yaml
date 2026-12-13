@@ -328,6 +328,12 @@ focus:
   # A task waiting on its pull request, held at a critical stop or resting
   # on a usage limit gives its slot up. (docs/decisions/focus-first-autonomy.md §6)
   # max_running: 2
+  # How many focus verifications (a pipeline's verify commands, end-to-end
+  # setup, goals and teardown) run at once on this computer (1 to 4, default
+  # 1). The rest wait their turn before any command starts, so waiting never
+  # counts against a command's timeout. While one runs, TARS also holds the
+  # machine-wide console-e2e lock that make console-e2e takes.
+  # max_verifying: 1
   # One input line above the focus board (Focus v3 phase 4, off by default):
   # status questions are answered from the board, plain questions go to one
   # focus chat with no folder, and a request for work opens a task draft
