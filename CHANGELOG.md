@@ -24,6 +24,7 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 - **Waiting on durable work no longer gives the wrong answer when a read is slow.** Two timing bugs made the work ledger tests flaky, and the API answered wrongly under the same conditions:
   - `GET /v1/work/works/{id}/wait` against a scheduler that had already shut down answered `202` ("still running") instead of an error. This happened whenever reading the work took longer than the wait's timeout. `Scheduler.Wait` now reports a closed scheduler first, before it reads anything.
   - When the wait's deadline passed while it was reading a work that had already finished (for example one just cancelled), the route answered `202 {"terminal": false}` without looking at the state it had read. It now answers `200` with the finished work, and `202` only when the work is really still running.
+  - A durable subagent flow with `wait_for_completion` had the same problem: it told the model the work "continues in the durable scheduler" when the flow had already finished. It now reads the work once more and returns the flow's result.
 
 ## [0.76.0] - 2026-12-12
 

@@ -420,6 +420,11 @@ func (s *Scheduler) Wait(ctx context.Context, workID string) (workstore.WorkProj
 	}
 }
 
+// Projection reads a work of this scheduler's workspace once, without waiting.
+func (s *Scheduler) Projection(ctx context.Context, workID string) (workstore.WorkProjection, error) {
+	return s.store.GetWorkProjection(ctx, s.workspaceID, strings.TrimSpace(workID))
+}
+
 // closedOr returns ErrClosed once the scheduler is closed, else err. A closed
 // scheduler wins over the caller's own context: when both are done, select
 // picks between them at random, and a caller that ran out of time while the

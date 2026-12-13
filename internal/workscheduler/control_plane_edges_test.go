@@ -513,6 +513,12 @@ func TestSchedulerShutdownCapacityAndMetadataErrorsRemainObservable(t *testing.T
 	}
 	// An open scheduler still reports the caller's own deadline.
 	open := newTestScheduler(t, store, "workspace-shutdown-edges", &executeOnlyExecutor{adapter: "fake"}, 1)
+	if projection, err := open.Projection(context.Background(), " "+work.ID+" "); err != nil || projection.Work.ID != work.ID {
+		t.Fatalf("Projection() projection=%+v err=%v", projection.Work, err)
+	}
+	if _, err := open.Projection(context.Background(), "missing"); !errors.Is(err, workstore.ErrNotFound) {
+		t.Fatalf("Projection() of a missing work error=%v want ErrNotFound", err)
+	}
 	if _, err := open.Wait(expired, work.ID); !errors.Is(err, context.Canceled) {
 		t.Fatalf("Wait() with expired context on open scheduler error=%v want context.Canceled", err)
 	}

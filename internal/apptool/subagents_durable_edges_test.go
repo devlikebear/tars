@@ -3,8 +3,10 @@ package apptool
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/devlikebear/tars/internal/agentruntime"
 	"github.com/devlikebear/tars/internal/serverauth"
@@ -198,6 +200,72 @@ func TestAgentRunResultAndSchedulerActionContracts(t *testing.T) {
 	if err != nil || !resultTool.IsError || !strings.Contains(resultTool.Text(), "is not available") {
 		t.Fatalf("unavailable durable agent result=%s err=%v", resultTool.Text(), err)
 	}
+}
+
+// A wait whose deadline passes while it reads (a slow read under load) must
+// still hand back a flow that already finished. The tool used to answer
+// "work continues in the durable scheduler" without looking at the work, so
+// the model was told a finished flow was still running.
+func TestDurableFlowWaitDeadlineReportsFinishedWork(t *testing.T) {
+	t.Parallel()
+
+	store, err := workstore.Open(context.Background(), filepath.Join(t.TempDir(), "ledger.db"), workstore.Options{})
+	if err != nil {
+		t.Fatalf("open ledger: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	scheduler, err := workscheduler.New(workscheduler.Options{
+		Store: store, WorkspaceID: "workspace-a", WorkerID: "deadline-scheduler", ActorID: "deadline-scheduler",
+		LeaseDuration: time.Minute, PollInterval: time.Millisecond,
+		Executors: []workscheduler.Executor{fakeDurableExecutor{}},
+	})
+	if err != nil {
+		t.Fatalf("new scheduler: %v", err)
+	}
+	t.Cleanup(scheduler.Close)
+	contract := durableSubagentContract{FlowID: "flow-deadline", Agent: "explorer", Flow: subagentFlowInput{
+		Steps: []subagentFlowStepInput{{ID: "stage", Tasks: []subagentFlowTaskInput{{ID: "one"}}}},
+	}}
+	submit := func(key string) workstore.Work {
+		work, err := scheduler.Submit(context.Background(), workscheduler.SubmitInput{
+			IdempotencyKey: key, Title: key, Adapter: "fake", ActorID: "planner",
+			Steps: []workscheduler.StepSpec{{Key: "one", Title: "One", Policy: workstore.StepSchedulePolicy{MaxAttempts: 1}}},
+		})
+		if err != nil {
+			t.Fatalf("submit %s: %v", key, err)
+		}
+		return work
+	}
+	finished := submit("deadline-finished")
+	if _, err := scheduler.Cancel(context.Background(), finished.ID, "operator", "stopped"); err != nil {
+		t.Fatalf("cancel: %v", err)
+	}
+	running := submit("deadline-running")
+
+	result := durableFlowAfterDeadline(context.Background(), scheduler, contract, finished.ID, map[string]any{"work_id": finished.ID})
+	if strings.Contains(result.Text(), "timed_out") || !strings.Contains(result.Text(), `"status":"cancelled"`) || !result.IsError {
+		t.Fatalf("finished flow after deadline result=%s isError=%v", result.Text(), result.IsError)
+	}
+	result = durableFlowAfterDeadline(context.Background(), scheduler, contract, running.ID, map[string]any{"work_id": running.ID})
+	if !strings.Contains(result.Text(), `"timed_out":true`) || !strings.Contains(result.Text(), "work continues") || result.IsError {
+		t.Fatalf("running flow after deadline result=%s isError=%v", result.Text(), result.IsError)
+	}
+	// A caller that was itself cancelled cannot read the work: it is told the
+	// work continues, as before.
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	result = durableFlowAfterDeadline(cancelled, scheduler, contract, finished.ID, map[string]any{"work_id": finished.ID})
+	if !strings.Contains(result.Text(), `"timed_out":true`) || result.IsError {
+		t.Fatalf("cancelled caller result=%s isError=%v", result.Text(), result.IsError)
+	}
+}
+
+type fakeDurableExecutor struct{}
+
+func (fakeDurableExecutor) Adapter() string { return "fake" }
+
+func (fakeDurableExecutor) Execute(context.Context, workscheduler.Execution) (workscheduler.ExecutionResult, error) {
+	return workscheduler.ExecutionResult{Succeeded: true}, nil
 }
 
 // A plain run records no usage on itself; the executor adds what the lookup
