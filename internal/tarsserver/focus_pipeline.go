@@ -478,9 +478,12 @@ func newFocusPipelineHandler(sessions *session.Store, worktrees *chatWorktrees, 
 func (a *focusAPI) store() *focuspipeline.Store { return focusStoreFor(a.sessions) }
 
 type focusCreateRequest struct {
-	Goal    string `json:"goal"`
-	Cwd     string `json:"cwd"`
-	Isolate bool   `json:"isolate,omitempty"`
+	Goal string `json:"goal"`
+	Cwd  string `json:"cwd"`
+	// Isolate is three-state: nil (left out) lets the server decide
+	// (focuspipeline.IsolationFor — a git folder and a template with a pr
+	// stage are isolated), true or false is the caller's own choice.
+	Isolate *bool `json:"isolate,omitempty"`
 	// ExtraDirs adds more folders the pipeline's session can reach
 	// (registered work dirs) besides Cwd, which stays the only active cwd —
 	// isolation, the git/PR probe and the release train all work from Cwd.
@@ -763,8 +766,9 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 			return http.StatusConflict, map[string]any{"error": "a release is already running for this repository", "session_id": active}
 		}
 	}
+	isolate, isolation := focusIsolation(ctx, req, tpl, kind)
 	sess, worktreeNoticeResult, err := a.worktrees.createIn(ctx, newSessionRequest{
-		Title: title, Cwd: req.Cwd, Isolate: req.Isolate, ExtraDirs: req.ExtraDirs,
+		Title: title, Cwd: req.Cwd, Isolate: isolate, ExtraDirs: req.ExtraDirs,
 		// A feature pipeline's own worktree branches from the remote's
 		// default branch, not the checkout's HEAD (tars dogfooding fix
 		// #1): the checkout may sit on an unrelated feature branch with
@@ -825,6 +829,15 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 	}
 	if worktreeNoticeResult != nil && worktreeNoticeResult.Base.Fallback != "" {
 		p = focuspipeline.SetWorktreeBase(p, worktreeNoticeResult.Base.Fallback, a.now())
+	}
+	p.Isolation = isolation
+	if goalMode := req.GoalMode || req.GoalModeAfterPlan; !isolate && isolation == focuspipeline.IsolationExplicit && goalMode && tpl.HasPRStage() {
+		// Told to work in the folder itself, unattended, with a pull
+		// request to push: say so when the folder is the default branch or
+		// holds someone's uncommitted work.
+		if state := focusprobe.FolderState(ctx, sess.CurrentDir); focuspipeline.InFolderNoticeDue(isolate, isolation, goalMode, true, state) {
+			p = focuspipeline.AddInFolderNotice(p, state, a.now())
+		}
 	}
 	p.E2E = req.E2E
 	p.E2EChecker = checker
@@ -908,7 +921,7 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 	if req.GoalMode {
 		p = a.driver.goalStartedBy(sess.ID, p, req.goalBy)
 	}
-	resp := map[string]any{"session_id": sess.ID, "pipeline": focusView(p), "started": req.Start}
+	resp := map[string]any{"session_id": sess.ID, "pipeline": focusView(p), "started": req.Start, "isolation": isolation}
 	if secondOpinionWarning != "" {
 		resp["second_opinion_warning"] = secondOpinionWarning
 	}
@@ -962,10 +975,39 @@ func checkWorktreeBase(req focusCreateRequest) (head bool, carry string, err err
 	if !focusCarryShape.MatchString(carry) {
 		return false, "", errors.New("carry must be a commit sha (40 or 64 lowercase hex characters)")
 	}
-	if !req.Isolate || !head {
+	// An explicit true only: the server's own decision comes later, after
+	// the folder is read, and carry must never land in the person's folder.
+	if req.Isolate == nil || !*req.Isolate || !head {
 		return false, "", errors.New(`carry needs isolate: true and worktree_base "head"`)
 	}
 	return head, carry, nil
+}
+
+// isolateOn is an explicit isolate: true, for the server's own create
+// requests (harness and verify promotions, memory promotions).
+func isolateOn() *bool {
+	on := true
+	return &on
+}
+
+// focusIsolation decides whether a new pipeline's session works in its own
+// worktree (focuspipeline.IsolationFor) from the request and the folder:
+// whether it is in a git repository is read here, before the session
+// exists. A folder that cannot be read is not a repository; the session
+// create then refuses it with its own error. A repository with no commit
+// yet (a fresh `git init`) counts as none: a worktree needs a commit to
+// branch from, and the task works in the folder as it did before.
+func focusIsolation(ctx context.Context, req focusCreateRequest, tpl focuspipeline.Template, kind string) (bool, string) {
+	inRepo := false
+	if req.Isolate == nil && !req.stayInFolder && kind != focuspipeline.KindRelease {
+		if folder, err := resolveChatFolder(ctx, expandCwdHome(req.Cwd)); err == nil && folder.RepoRoot != "" {
+			inRepo = repoHasCommit(ctx, folder.Path)
+		}
+	}
+	return focuspipeline.IsolationFor(focuspipeline.IsolationFacts{
+		Explicit: req.Isolate, InRepo: inRepo, HasPR: tpl.HasPRStage(),
+		Release: kind == focuspipeline.KindRelease, StayInFolder: req.stayInFolder,
+	})
 }
 
 // focusTeamClaimed runs while a new bot pipeline's session is claimed and

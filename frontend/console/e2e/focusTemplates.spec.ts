@@ -113,7 +113,7 @@ test('a workspace template file is offered, and goal mode can be turned on and o
   expect(listed.diagnostics.map((d: { source: string }) => d.source)).toEqual(['broken.yaml'])
 
   const repo = newRepo('tars-e2e-focus-blog-')
-  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal, cwd: repo, template: 'blog' } })).json()
+  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal, cwd: repo, isolate: false, template: 'blog' } })).json()
   const id = created.session_id as string
   await page.goto(`/console/focus/${id}`)
   await expect(page.getByTestId('focus-step-write')).toContainText('Write')

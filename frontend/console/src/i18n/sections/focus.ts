@@ -185,6 +185,8 @@ export const focusEn = {
     notFound: 'That folder does not exist.',
     notAFolder: 'Use an absolute path, or one starting with ~, to a folder.',
     isolate: 'Isolate in a worktree',
+    isolateOff: 'Works in this folder directly: its edits sit beside yours.',
+    isolateOffPR: 'Works in this folder directly: its edits sit beside yours, and a pull request pushes from the branch checked out here.',
     extraFolders: 'More folders (optional)',
     extraFoldersHint: 'Reachable for this task; only the folder above is isolated.',
     addFolder: 'Add folder',
@@ -564,6 +566,12 @@ export const focusEn = {
     harnessOpen: 'Open the proposal',
     e2ePassed: 'End-to-end checks passed',
     e2eSkipped: 'skipped: nothing could run it',
+    inFolder: 'Working in the folder directly',
+    inFolderBody: (branch: string, onDefault: boolean, dirty: number) => {
+      const where = onDefault ? `on ${branch || 'its branch'}, the repository's default branch` : `on ${branch || 'its branch'}`
+      const changes = dirty === 0 ? '' : dirty === 1 ? ', with 1 uncommitted file' : `, with ${dirty} uncommitted files`
+      return `This task runs on its own, with no worktree, in a folder ${where}${changes}. Its edits land beside yours, and its pull request stage pushes from that branch.`
+    },
     e2eScriptAdded: 'End-to-end script added',
     e2eScriptNotLeft: 'End-to-end script not left',
     e2eScriptReasons: {
@@ -1097,6 +1105,8 @@ export const focusKo: FocusTranslations = {
     notFound: '없는 폴더입니다.',
     notAFolder: '폴더의 절대 경로나 ~로 시작하는 경로를 쓰세요.',
     isolate: '워크트리로 격리',
+    isolateOff: '이 폴더에서 직접 작업합니다. 작업의 수정이 내 수정 옆에 놓입니다.',
+    isolateOffPR: '이 폴더에서 직접 작업합니다. 작업의 수정이 내 수정 옆에 놓이고, PR은 여기 체크아웃된 브랜치에서 push됩니다.',
     extraFolders: '추가 폴더 (선택)',
     extraFoldersHint: '이 작업에서 접근만 가능합니다. 위 폴더만 격리됩니다.',
     addFolder: '폴더 추가',
@@ -1472,6 +1482,12 @@ export const focusKo: FocusTranslations = {
     harnessOpen: '제안 열기',
     e2ePassed: '종단 검증 통과',
     e2eSkipped: '건너뜀: 실행할 수단이 없음',
+    inFolder: '폴더에서 직접 작업 중',
+    inFolderBody: (branch: string, onDefault: boolean, dirty: number) => {
+      const where = onDefault ? `저장소 기본 브랜치(${branch || '현재 브랜치'})` : `${branch || '현재'} 브랜치`
+      const changes = dirty === 0 ? '' : `고, 커밋하지 않은 파일이 ${dirty}개 있`
+      return `이 작업은 워크트리 없이 이 폴더에서 스스로 진행됩니다. 폴더는 ${where}에 있${changes}습니다. 수정이 내 수정 옆에 놓이고, PR 단계는 그 브랜치에서 push합니다.`
+    },
     e2eScriptAdded: '종단 검증 스크립트 추가됨',
     e2eScriptNotLeft: '종단 검증 스크립트를 남기지 못함',
     e2eScriptReasons: {

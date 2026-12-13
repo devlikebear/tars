@@ -1027,6 +1027,50 @@ export function e2eScriptNotice(
   }
 }
 
+// The server's own isolation choice for a create request that leaves
+// isolate out (focuspipeline.IsolationFor): a folder in a git repository
+// with a template that opens a pull request works in its own worktree.
+// The new-task screen shows it until the person changes the checkbox. A
+// repository with no commit yet (no_commit) has nothing for a worktree to
+// branch from, so the server keeps that task in the folder too.
+export function isolateDefault(
+  folder: { repo_root?: string; no_commit?: boolean } | null,
+  template: { stages: { id: string }[] } | null,
+): boolean {
+  return !!folder?.repo_root && !folder.no_commit && !!template?.stages.some((s) => s.id === 'pr')
+}
+
+// What isolation adds to the create request: nothing unless the person
+// changed the checkbox, so the server decides; never anything for a folder
+// that is not a repository (there is no worktree to make).
+export function isolateRequest(touched: boolean, value: boolean, folder: { repo_root?: string } | null): { isolate?: boolean } {
+  if (!touched || !folder?.repo_root) return {}
+  return { isolate: value }
+}
+
+// The line under an unchecked isolation box: a pull request is named only
+// when the template has a pr stage (writing and research push nothing).
+export function isolateOffHint(
+  template: { stages: { id: string }[] } | null,
+  text: Pick<FocusTranslations['newTask'], 'isolateOff' | 'isolateOffPR'> = focusEn.newTask,
+): string {
+  return template?.stages.some((s) => s.id === 'pr') ? text.isolateOffPR : text.isolateOff
+}
+
+// The notice a goal-mode task told to work in the folder itself leaves
+// (focuspipeline's NoticeWorkingInFolder), localized from its facts. null
+// for any other card.
+export function inFolderNotice(
+  card: Pick<FocusCard, 'kind' | 'title' | 'payload'>,
+  text: FocusTranslations['notice'] = focusEn.notice,
+): { title: string; body: string } | null {
+  if (card.kind !== 'notice' || card.title !== 'working in the folder directly') return null
+  const p = (card.payload ?? {}) as { branch?: unknown; default_branch?: unknown; on_default?: unknown; dirty_files?: unknown }
+  const branch = typeof p.branch === 'string' ? p.branch : ''
+  const dirty = typeof p.dirty_files === 'number' ? p.dirty_files : 0
+  return { title: text.inFolder, body: text.inFolderBody(branch, p.on_default === true, dirty) }
+}
+
 // e2eRequest is what the new-task screen's end-to-end choices add to the
 // create request: computer_use goals (e2e: true), else delegated screen
 // checks (e2e: 'auto'), which Aside runs in an incognito window unless the

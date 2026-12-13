@@ -41,6 +41,13 @@ func checkDeviceCreate(store *consoleauth.Store, req focusCreateRequest) (int, s
 		return http.StatusForbidden, "a phone cannot start a release"
 	case req.GoalModeAfterPlan:
 		return http.StatusForbidden, "goal mode after the plan needs the admin token"
+	case req.Isolate != nil && !*req.Isolate:
+		// A phone starts a task while the person is away from the desk,
+		// mostly in goal mode: working in the desk's own checkout would put
+		// its edits beside whatever is open there and push from that
+		// branch. Only the desk may choose that; a phone leaves isolate out
+		// (the server decides) or asks for true.
+		return http.StatusForbidden, "a phone cannot turn worktree isolation off"
 	case req.HandedOff != nil:
 		return http.StatusForbidden, errDeviceCreateOption.Error()
 	case req.e2eAsked(), strings.TrimSpace(req.E2EWindow) != "", req.HarnessProposal, req.VerifyPromotion, req.Checks != nil, strings.TrimSpace(req.Tier) != "",

@@ -56,7 +56,7 @@ type Created = { session_id: string }
 // comes back.
 async function openPipelineWithGate(page: Page, goal: string, repoPrefix: string, extra: Record<string, unknown> = {}): Promise<string> {
   const repo = newRepo(repoPrefix)
-  const created = (await (await page.request.post('/v1/focus/pipelines', { data: { goal, cwd: repo, ...extra } })).json()) as Created
+  const created = (await (await page.request.post('/v1/focus/pipelines', { data: { goal, cwd: repo, isolate: false, ...extra } })).json()) as Created
   const id = created.session_id
   await autoMode(page, id)
   await page.goto(`/console/focus/${id}`)
@@ -98,7 +98,7 @@ test('a bubble that opens itself from a server line while a gate is open does no
   // event, or the page never sees it.
   const streamResponse = page.waitForResponse((res) => res.url().includes('/v1/events/stream'), { timeout: 10_000 })
   const repo = newRepo('tars-e2e-companion-focus-selfopen-')
-  const created = (await (await page.request.post('/v1/focus/pipelines', { data: { goal: planGoal, cwd: repo } })).json()) as Created
+  const created = (await (await page.request.post('/v1/focus/pipelines', { data: { goal: planGoal, cwd: repo, isolate: false } })).json()) as Created
   const id = created.session_id
   await autoMode(page, id)
   await page.goto(`/console/focus/${id}`)
@@ -307,7 +307,7 @@ for (const viewport of viewports) {
 
 test('CASE never covers the review loop\'s finding decision or add-finding buttons, at the narrow size too', async ({ page }) => {
   const repo = newRepo('tars-e2e-companion-focus-findings-')
-  const created = (await (await page.request.post('/v1/focus/pipelines', { data: { goal: reviewGoal, cwd: repo, e2e: true } })).json()) as Created
+  const created = (await (await page.request.post('/v1/focus/pipelines', { data: { goal: reviewGoal, cwd: repo, isolate: false, e2e: true } })).json()) as Created
   const id = created.session_id
   await autoMode(page, id)
   await page.goto(`/console/focus/${id}`)

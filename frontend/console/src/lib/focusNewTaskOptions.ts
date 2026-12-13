@@ -16,7 +16,9 @@ export interface NewTaskOptionsState {
   // Extra-folder rows, empty ones included: a row the person added is a
   // change even before it holds a path.
   extraDirs: number
-  isolate: boolean
+  // Worktree isolation set away from the server's default for the folder
+  // and template (isolateDefault).
+  isolateChanged: boolean
   visualPlan: boolean
   // On by default: off is the change.
   screenChecks: boolean
@@ -37,7 +39,7 @@ export function changedOptions(state: NewTaskOptionsState): number {
     state.templateId !== state.defaultTemplateId,
     state.autonomy !== 'auto',
     state.extraDirs > 0,
-    state.isolate,
+    state.isolateChanged,
     state.visualPlan,
     !state.screenChecks,
     state.regularWindow && state.screenChecks && !state.e2e,

@@ -58,7 +58,7 @@ async function pipelineOf(page: Page, id: string): Promise<Pipeline> {
 
 test('end-to-end goals are off unless the new task turns them on', async ({ page }) => {
   const repo = newRepo('tars-e2e-focus-optin-')
-  const plain = await (await page.request.post('/v1/focus/pipelines', { data: { goal: 'no goals', cwd: repo } })).json()
+  const plain = await (await page.request.post('/v1/focus/pipelines', { data: { goal: 'no goals', cwd: repo, isolate: false } })).json()
   expect(plain.pipeline.e2e_enabled ?? false).toBe(false)
 
   await page.goto('/console/focus')
@@ -79,7 +79,7 @@ test('end-to-end goals are off unless the new task turns them on', async ({ page
 
 test('the execution tier is off unless the new task picks one, and the report groups by it', async ({ page }) => {
   const repo = newRepo('tars-e2e-focus-exec-tier-')
-  const plain = await (await page.request.post('/v1/focus/pipelines', { data: { goal: 'no exec tier', cwd: repo } })).json()
+  const plain = await (await page.request.post('/v1/focus/pipelines', { data: { goal: 'no exec tier', cwd: repo, isolate: false } })).json()
   expect((plain.pipeline as { exec_tier?: unknown }).exec_tier).toBeUndefined()
 
   await page.goto('/console/focus')
@@ -146,7 +146,10 @@ test('a focus task: plan gate, approve, report and decision cards, decide, then 
   await expect(page.getByTestId('focus-new-folder-status')).toHaveText('Git repository')
   await page.getByTestId('focus-new-goal').fill(goal)
   await openNewTaskOptions(page)
-  await page.getByTestId('focus-new-isolate').check()
+  // A git folder with the development template (a pr stage): the server's
+  // default is a worktree, and the box already says so.
+  await expect(page.getByTestId('focus-new-isolate')).toBeChecked()
+  await expect(page.getByTestId('focus-new-isolate-off')).toHaveCount(0)
   await page.getByTestId('focus-new-autonomy-ask').check()
   await page.getByTestId('focus-new-start').click()
 
@@ -315,13 +318,17 @@ test('a new task with an extra folder registers both as the session\'s work dirs
   const workDirs = (sess.work_dirs as string[]) ?? []
   expect(workDirs.some((d) => d === repo)).toBe(true)
   expect(workDirs.some((d) => d === extra)).toBe(true)
-  // The primary alone is the active cwd.
-  expect(sess.current_dir).toBe(repo)
+  // The primary alone is the active cwd: a git folder with the development
+  // template is isolated by default, so it is the primary's worktree, never
+  // the extra folder.
+  expect(sess.worktree?.source_dir).toBe(repo)
+  expect(sess.current_dir).toBe(sess.worktree?.dir)
+  expect(sess.current_dir).not.toBe(extra)
 })
 
 test('the focus home lists the task and a stale gate action shows the current state', async ({ page }) => {
   const repo = newRepo('tars-e2e-focus-list-')
-  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal, cwd: repo } })).json()
+  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal, cwd: repo, isolate: false } })).json()
   const id = created.session_id as string
   await autoMode(page, id)
 
@@ -341,7 +348,7 @@ test('the focus home lists the task and a stale gate action shows the current st
 
 test('a pipeline stopped at the plan gate resumes there: the gate opens again and approving it builds', async ({ page }) => {
   const repo = newRepo('tars-e2e-focus-resume-')
-  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal, cwd: repo } })).json()
+  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal, cwd: repo, isolate: false } })).json()
   const id = created.session_id as string
   await autoMode(page, id)
   await page.goto(`/console/focus/${id}`)
@@ -366,7 +373,7 @@ test('a pipeline stopped at the plan gate resumes there: the gate opens again an
 
 test('plan gate edits survive a question turn that re-reads the pipeline', async ({ page }) => {
   const repo = newRepo('tars-e2e-focus-edit-')
-  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal, cwd: repo } })).json()
+  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal, cwd: repo, isolate: false } })).json()
   const id = created.session_id as string
   await autoMode(page, id)
   await page.goto(`/console/focus/${id}`)
@@ -386,7 +393,7 @@ test('plan gate edits survive a question turn that re-reads the pipeline', async
 
 test('the build loop: a failed verification becomes a failure card and a fix turn, a pass moves to review, and Q&A answers about a card', async ({ page }) => {
   const repo = newRepo('tars-e2e-focus-loop-')
-  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal: '[e2e:focus-plan] [e2e:focus-loop] Add a greeting', cwd: repo } })).json()
+  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal: '[e2e:focus-plan] [e2e:focus-loop] Add a greeting', cwd: repo, isolate: false } })).json()
   const id = created.session_id as string
   await autoMode(page, id)
   await page.goto(`/console/focus/${id}`)
@@ -450,7 +457,7 @@ const reviewGoal = '[e2e:focus-plan] [e2e:focus-review] Add a greeting'
 // verification command; it returns the session id once triage is open.
 async function startReview(page: Page, approveInUI: boolean): Promise<string> {
   const repo = newRepo('tars-e2e-focus-review-')
-  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal: reviewGoal, cwd: repo, e2e: true } })).json()
+  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal: reviewGoal, cwd: repo, isolate: false, e2e: true } })).json()
   const id = created.session_id as string
   await autoMode(page, id)
   // The console sends the goal as the first turn; it records the base commit.
@@ -632,7 +639,7 @@ type SecondOpinionFinding = { file: string; line: number; title: string; source?
 // on heavy through the API, approves the plan, and returns once triage opens.
 async function startSecondOpinion(page: Page, taskGoal: string): Promise<string> {
   const repo = newRepo('tars-e2e-focus-so-')
-  const res = await page.request.post('/v1/focus/pipelines', { data: { goal: taskGoal, cwd: repo, second_opinion: { tier: 'heavy' } } })
+  const res = await page.request.post('/v1/focus/pipelines', { data: { goal: taskGoal, cwd: repo, isolate: false, second_opinion: { tier: 'heavy' } } })
   expect(res.status()).toBe(201)
   const id = (await res.json()).session_id as string
   await autoMode(page, id)
@@ -730,7 +737,7 @@ test('the PR stages: G3 opens the PR with an edited title, gh unavailable is pas
   // logged out, or no remote all come back unavailable), which is the path
   // a developer without gh takes.
   const repo = newRepo('tars-e2e-focus-pr-')
-  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal: '[e2e:focus-plan] [e2e:focus-loop] [e2e:focus-pr] Add a greeting', cwd: repo } })).json()
+  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal: '[e2e:focus-plan] [e2e:focus-loop] [e2e:focus-pr] Add a greeting', cwd: repo, isolate: false } })).json()
   const id = created.session_id as string
   await autoMode(page, id)
   await page.goto(`/console/focus/${id}`)
@@ -795,7 +802,7 @@ test('the PR stages with gh: the PR is found, CI is green, G4 merges, and the me
   // informational comment, then merged.
   const repo = newRepo('tars-e2e-focus-merge-')
   const scenario = (s: string) => writeFileSync(join(repo, '.git', 'e2e-gh'), s)
-  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal: '[e2e:focus-plan] [e2e:focus-loop] [e2e:focus-pr] Add a greeting', cwd: repo } })).json()
+  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal: '[e2e:focus-plan] [e2e:focus-loop] [e2e:focus-pr] Add a greeting', cwd: repo, isolate: false } })).json()
   const id = created.session_id as string
   await autoMode(page, id)
   await page.goto(`/console/focus/${id}`)
@@ -837,7 +844,7 @@ test('the PR stages with gh: the PR is found, CI is green, G4 merges, and the me
 test('the PR stages with gh: a merge conflict becomes a finding, not G4, until it is dismissed', async ({ page }) => {
   const repo = newRepo('tars-e2e-focus-conflict-')
   const scenario = (s: string) => writeFileSync(join(repo, '.git', 'e2e-gh'), s)
-  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal: '[e2e:focus-plan] [e2e:focus-loop] [e2e:focus-pr] Add a greeting', cwd: repo } })).json()
+  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal: '[e2e:focus-plan] [e2e:focus-loop] [e2e:focus-pr] Add a greeting', cwd: repo, isolate: false } })).json()
   const id = created.session_id as string
   await autoMode(page, id)
   await page.goto(`/console/focus/${id}`)

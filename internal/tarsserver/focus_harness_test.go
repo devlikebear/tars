@@ -137,7 +137,7 @@ func TestFocusHarnessProposesAndAdopts(t *testing.T) {
 		t.Fatalf("prompt:\n%v", f.prompts)
 	}
 	req := f.opened[0]
-	if req.Cwd != repo || !req.Isolate || !req.Start || req.GoalMode || req.harnessFrom == nil || req.harnessFrom.SessionID != id ||
+	if req.Cwd != repo || req.Isolate == nil || !*req.Isolate || !req.Start || req.GoalMode || req.harnessFrom == nil || req.harnessFrom.SessionID != id ||
 		!strings.Contains(req.Kickoff, "Run the race detector before review") || strings.Contains(req.Kickoff, "Uncited prose") ||
 		!strings.HasPrefix(req.Goal, "Harness: ") {
 		t.Fatalf("opened = %+v", req)

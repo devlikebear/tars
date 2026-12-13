@@ -253,6 +253,47 @@ func TestTaskFactsOfAMergedHandoff(t *testing.T) {
 	}
 }
 
+func TestTaskFactsIsolation(t *testing.T) {
+	wt := &taskWorktree{Path: "/wt", Branch: "tars/session-abc", BaseCommit: fakeHead}
+	discarded := &focuspipeline.WorktreeEnd{Action: "discard"}
+	none := &focuspipeline.WorktreeEnd{Action: "none"}
+	cases := []struct {
+		isolation string
+		wt        *taskWorktree
+		end       *focuspipeline.WorktreeEnd
+		want      string
+	}{
+		{focuspipeline.IsolationAuto, wt, nil, "isolation: own worktree (auto)"},
+		// Merged: the worktree is gone from the session, its end says one was there.
+		{focuspipeline.IsolationAuto, nil, discarded, "isolation: own worktree (auto)"},
+		{focuspipeline.IsolationExplicit, nil, none, "isolation: in the folder (explicit)"},
+		// Nothing says where (worktree gone, or the session not readable): no guess.
+		{focuspipeline.IsolationAuto, nil, nil, "isolation: auto\n"},
+		{"", nil, discarded, ""},
+	}
+	for _, c := range cases {
+		p := mergedPipeline()
+		p.Isolation = c.isolation
+		p.WorktreeEnd = c.end
+		f := taskFactsOf(p, "", c.wt, false)
+		if f.Isolation != c.isolation {
+			t.Fatalf("facts isolation = %q, want %q", f.Isolation, c.isolation)
+		}
+		var out bytes.Buffer
+		writeTaskFacts(&out, f, false)
+		text := out.String()
+		if c.want == "" {
+			if strings.Contains(text, "isolation:") {
+				t.Fatalf("an older server's task prints isolation:\n%s", text)
+			}
+			continue
+		}
+		if !strings.Contains(text, c.want) {
+			t.Fatalf("output lacks %q:\n%s", c.want, text)
+		}
+	}
+}
+
 func TestTaskFactsWhatWaits(t *testing.T) {
 	p := focuspipeline.Pipeline{
 		SessionID: "abc", Goal: "g", Current: focuspipeline.StagePlan, OpenGate: focuspipeline.GatePlan,

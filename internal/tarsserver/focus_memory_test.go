@@ -323,7 +323,7 @@ func TestFocusMemoryPromoteOnceThenInRepo(t *testing.T) {
 	}
 	req := f.opened[0]
 	if req.memoryFrom == nil || req.memoryFrom.MemoryID != "m_pit" || req.memoryFrom.Repo != f.repo || req.Cwd != f.repo ||
-		!req.Isolate || !req.Start || req.Template != focuspipeline.DevTemplateID || req.GoalMode ||
+		req.Isolate == nil || !*req.Isolate || !req.Start || req.Template != focuspipeline.DevTemplateID || req.GoalMode ||
 		!strings.Contains(req.Goal, "Run make test before pushing.") || !strings.Contains(req.Goal, "CLAUDE.md") ||
 		!strings.Contains(req.Goal, "AGENTS.md") || !strings.Contains(req.Goal, "we always run make test") {
 		t.Fatalf("request %+v", req)

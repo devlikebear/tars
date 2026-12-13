@@ -17,7 +17,7 @@
   import { botRefusal, templateTeam } from '../../lib/focusBots'
   import { APIRequestError, addFocusQueue, checkSessionFolder, createBoardTask, createFocusPipeline, listAgentRuntimeSubagents, listFocusEngines, listFocusTemplates, listRecentSessionFolders, type SessionFolder } from '../../lib/api'
   import { engineOptions, engineRequest } from '../../lib/focusEngine'
-  import { autonomyRequest, e2eRequest, defaultVisualPlan, visualPlanAutonomy, FOCUS_AUTONOMY_LEVELS, FOCUS_VISUAL_PLANS, defaultExecTier, defaultSecondOpinionTier, execTierChoices, secondOpinionTierChoices, stageLabel, templateText, type ExecTierChoice, type FocusAutonomy, type FocusVisualPlan, type SecondOpinionTierChoice } from '../../lib/focus'
+  import { autonomyRequest, e2eRequest, defaultVisualPlan, isolateDefault, isolateOffHint, isolateRequest, visualPlanAutonomy, FOCUS_AUTONOMY_LEVELS, FOCUS_VISUAL_PLANS, defaultExecTier, defaultSecondOpinionTier, execTierChoices, secondOpinionTierChoices, stageLabel, templateText, type ExecTierChoice, type FocusAutonomy, type FocusVisualPlan, type SecondOpinionTierChoice } from '../../lib/focus'
   import { shortCwdLabel } from '../../lib/sessionLabels'
   import { clipboardImageFiles, filesToAttachments } from '../../lib/chatAttachments'
   import { stashKickoffAttachments } from '../../lib/focusKickoff'
@@ -70,7 +70,11 @@
   let goal = $state('')
   let background = $state('')
   let backgroundOpen = $state(true)
-  let isolate = $state(false)
+  // Worktree isolation follows the server's default for the folder and
+  // template (isolateDefault) until the person changes the checkbox; only
+  // then does the request carry isolate (isolateRequest).
+  let isolateTouched = $state(false)
+  let isolatePicked = $state(false)
   let templates = $state<FocusTemplate[]>([])
   let templatesSkipped = $state(0)
   let templateId = $state('dev')
@@ -225,6 +229,8 @@
   })
   let template = $derived(templates.find((item) => item.id === templateId) ?? null)
   let visualPlanKind = $derived(visualPlanPicked ?? defaultVisualPlan(template))
+  let isolateDefaultValue = $derived(isolateDefault(folder, template))
+  let isolate = $derived(isolateTouched ? isolatePicked : isolateDefaultValue)
 
   function toggleVisualPlan() {
     const next = visualPlanAutonomy(visualPlan, autonomy, autonomyMoved)
@@ -247,7 +253,7 @@
     templateId,
     autonomy,
     extraDirs: extraDirs.length,
-    isolate,
+    isolateChanged: !!folder?.repo_root && isolate !== isolateDefaultValue,
     visualPlan,
     screenChecks,
     regularWindow,
@@ -347,7 +353,6 @@
       const found = await checkSessionFolder(value)
       if (seq !== checkSeq) return
       check = { state: 'ok', folder: found }
-      if (!found.repo_root) isolate = false
     } catch (err) {
       if (seq === checkSeq) check = { state: 'error', message: checkError(err) }
     }
@@ -371,7 +376,6 @@
     checkSeq++
     path = item.path
     check = { state: 'ok', folder: item }
-    if (!item.repo_root) isolate = false
   }
 
   function openBrowser(target: BrowseTarget, e: MouseEvent) {
@@ -498,7 +502,8 @@
       const request = {
         goal: goal.trim(),
         cwd: folder.path,
-        isolate: isolate && !!folder.repo_root,
+        // Left out unless the person changed it: the server decides.
+        ...isolateRequest(isolateTouched, isolate, folder),
         ...(extraPaths.length > 0 ? { extra_dirs: extraPaths } : {}),
         // Always named: a server with a chosen default would otherwise start
         // the task from that one, not from the template shown here.
@@ -705,9 +710,20 @@
 
       {#if folder?.repo_root}
         <label class="check">
-          <input type="checkbox" bind:checked={isolate} data-testid="focus-new-isolate" />
+          <input
+            type="checkbox"
+            checked={isolate}
+            onchange={(e) => {
+              isolateTouched = true
+              isolatePicked = e.currentTarget.checked
+            }}
+            data-testid="focus-new-isolate"
+          />
           {$t.focus.newTask.isolate}
         </label>
+        {#if !isolate}
+          <p class="status" data-testid="focus-new-isolate-off">{isolateOffHint(template, $t.focus.newTask)}</p>
+        {/if}
       {/if}
 
       <div class="field" role="radiogroup" aria-label={$t.focus.newTask.autonomy.label}>

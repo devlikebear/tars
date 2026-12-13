@@ -136,7 +136,7 @@ func TestFocusPromotionProposesAndEnforces(t *testing.T) {
 		t.Fatalf("prompts = %v", f.prompts)
 	}
 	req := f.opened[0]
-	if req.Cwd != repo || !req.Isolate || !req.Start || req.GoalMode || req.VerifyPromotion || req.harnessFrom == nil || req.harnessFrom.SessionID != id ||
+	if req.Cwd != repo || req.Isolate == nil || !*req.Isolate || !req.Start || req.GoalMode || req.VerifyPromotion || req.harnessFrom == nil || req.harnessFrom.SessionID != id ||
 		!strings.Contains(req.Kickoff, "`sh scripts/race.sh`") || !strings.Contains(req.Kickoff, "it exited 1, after the fix it exited 0") ||
 		!strings.Contains(req.Kickoff, "`make test`") || req.Goal != "Verify: enforce 2 recurring review findings as checks" {
 		t.Fatalf("opened = %+v", req)
@@ -380,7 +380,8 @@ func TestFocusCreateVerifyPromotion(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(f.repo, ".tars", "verify.json"), []byte(`{"verify":["make lint"]}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	code, out := create(`{"goal":"g","cwd":` + jsonString(f.repo) + `,"verify_promotion":true}`)
+	// In the folder itself: the uncommitted verify.json is what is read.
+	code, out := create(`{"goal":"g","cwd":` + jsonString(f.repo) + `,"isolate":false,"verify_promotion":true}`)
 	if code != http.StatusCreated {
 		t.Fatalf("create: %d %v", code, out)
 	}

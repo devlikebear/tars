@@ -25,9 +25,13 @@ type taskFacts struct {
 	Stages  []taskStage `json:"stages"`
 	// OpenGate is the gate waiting on the developer, and Waiting every card
 	// waiting on them (WaitingOf: nothing while goal mode answers by itself).
-	OpenGate    string                     `json:"open_gate,omitempty"`
-	Waiting     []taskCard                 `json:"waiting,omitempty"`
-	Worktree    *taskWorktree              `json:"worktree,omitempty"`
+	OpenGate string        `json:"open_gate,omitempty"`
+	Waiting  []taskCard    `json:"waiting,omitempty"`
+	Worktree *taskWorktree `json:"worktree,omitempty"`
+	// Isolation is who chose whether the task works in its own worktree:
+	// auto (the server, for a request that left isolate out) or explicit.
+	// Empty from a server older than the field.
+	Isolation   string                     `json:"isolation,omitempty"`
 	WorktreeEnd *focuspipeline.WorktreeEnd `json:"worktree_end,omitempty"`
 	PR          *taskPR                    `json:"pr,omitempty"`
 	// Checks is the latest verification round, each command with its exit
@@ -163,6 +167,7 @@ func taskFactsOf(p focuspipeline.Pipeline, title string, wt *taskWorktree, withE
 		Stage:       string(p.Current),
 		OpenGate:    p.OpenGate,
 		Worktree:    wt,
+		Isolation:   p.Isolation,
 		WorktreeEnd: p.WorktreeEnd,
 		HandedOff:   p.HandedOff != nil,
 		UpdatedAt:   p.UpdatedAt,

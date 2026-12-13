@@ -97,7 +97,7 @@ test('a focus card at phone width: long decision options wrap inside the card, a
   writeFileSync(join(repo, 'base.txt'), 'base\n')
   git(repo, 'add', '-A')
   git(repo, 'commit', '-q', '-m', 'init')
-  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal: '[e2e:focus-plan] [e2e:focus-report] Add a greeting', cwd: repo, start: true } })).json()
+  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal: '[e2e:focus-plan] [e2e:focus-report] Add a greeting', cwd: repo, isolate: false, start: true } })).json()
   const id: string = created.session_id
   const path = `/v1/focus/pipelines/${encodeURIComponent(id)}`
   expect((await page.request.put(`/v1/admin/sessions/${encodeURIComponent(id)}/permission-mode`, { data: { mode: 'auto' } })).ok()).toBe(true)

@@ -522,6 +522,10 @@ type Pipeline struct {
 	// 4), set once by the server. Empty when development memory is off or
 	// had nothing for the repository, which changes nothing.
 	MemoryUsed []string `json:"memory_used,omitempty"`
+	// Isolation is who decided whether the session works in its own
+	// worktree (isolation.go): IsolationAuto or IsolationExplicit, set once
+	// by the server at creation. Empty for a pipeline made before the field.
+	Isolation string `json:"isolation,omitempty"`
 }
 
 // KindRelease marks a release pipeline, which the release train never lists.
