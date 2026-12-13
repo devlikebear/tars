@@ -30,7 +30,9 @@ const (
 	PrivateQA            PrivatePurpose = "qa"
 	PrivateSecondOpinion PrivatePurpose = "second_opinion"
 	// PrivateEngine is the conversation the second engine works in after
-	// a focus pipeline switched engines for a step that kept failing.
+	// a focus pipeline switched engines for a step that kept failing, or,
+	// keyed by BotID, the conversation of one engine generation of a task
+	// handed to another engine.
 	PrivateEngine PrivatePurpose = "engine"
 )
 
@@ -43,7 +45,8 @@ type PrivateOwner struct {
 	// OwnerSessionID is the pipeline's own session.
 	OwnerSessionID string
 	Purpose        PrivatePurpose
-	// BotID names the bot of a PrivateBot session, and only of one.
+	// BotID names the bot of a PrivateBot session; a PrivateEngine
+	// session may use it for its engine generation's key.
 	BotID string
 	Title string
 }
@@ -56,7 +59,11 @@ func (s *Store) CreatePrivate(o PrivateOwner) (Session, error) {
 		if !plainID(o.BotID) {
 			return Session{}, fmt.Errorf("a bot's private session needs the bot's id")
 		}
-	case PrivateQA, PrivateSecondOpinion, PrivateEngine:
+	case PrivateEngine:
+		if o.BotID != "" && !plainID(o.BotID) {
+			return Session{}, fmt.Errorf("an engine's private session key must be a plain id")
+		}
+	case PrivateQA, PrivateSecondOpinion:
 		if o.BotID != "" {
 			return Session{}, fmt.Errorf("only a bot's private session names a bot")
 		}

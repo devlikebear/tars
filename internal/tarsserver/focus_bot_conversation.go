@@ -35,6 +35,9 @@ type botConversation struct {
 	// engine marks the second engine's conversation
 	// (focus_engine_switch.go).
 	engine bool
+	// gen is the task's engine generation whose conversation this is
+	// (focus_engines.go), 0 for any other.
+	gen int
 }
 
 type botConversationKey struct{}
@@ -217,6 +220,9 @@ func privateTitle(purpose session.PrivatePurpose, bot, ownerTitle string) string
 		name = "Second opinion"
 	case session.PrivateEngine:
 		name = "Second engine"
+		if bot != "" {
+			name = "Engine"
+		}
 	}
 	if t := strings.TrimSpace(ownerTitle); t != "" {
 		return name + " · " + t

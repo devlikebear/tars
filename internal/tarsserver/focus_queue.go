@@ -691,12 +691,22 @@ func (a *focusAPI) queueAdd(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSONBody(w, r, &req) {
 		return
 	}
-	if refuseFocusTier(w, r, req) {
+	if refuseFocusTier(w, r, req) || refuseFocusEngine(w, r, req) {
 		return
 	}
 	if _, status, err := a.driver.checkSessionTier(req); err != nil {
 		writeJSON(w, status, map[string]string{"error": err.Error()})
 		return
+	}
+	engine, status, err := a.driver.checkTaskEngine(req, false)
+	if err != nil {
+		writeJSON(w, status, map[string]string{"error": err.Error()})
+		return
+	}
+	if engine != nil {
+		// The engine is the one chosen now, not whatever the default is
+		// when the task's turn comes.
+		req.Engine = engine.Ref
 	}
 	if strings.TrimSpace(req.Goal) == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "goal is required"})

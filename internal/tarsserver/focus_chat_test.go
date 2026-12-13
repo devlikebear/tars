@@ -22,6 +22,7 @@ type focusChatFixture struct {
 	h      http.Handler
 	d      *focusDriver
 	client *replyGateClient
+	deps   chatHandlerDeps
 }
 
 // newFocusChatFixture serves /v1/focus/chats with a driver whose chat turn
@@ -49,7 +50,7 @@ func newFocusChatFixture(t *testing.T) *focusChatFixture {
 	d.chatTurn = focusChatTurnFor(deps)
 	d.chatDraft = focusChatDraftFor(deps)
 	attachSessionDeleteHooks(f.store, focusChatCleanup(f.store, zerolog.Nop()))
-	return &focusChatFixture{f: f, h: newFocusPipelineHandler(f.store, f.c, d, zerolog.Nop()), d: d, client: client}
+	return &focusChatFixture{f: f, h: newFocusPipelineHandler(f.store, f.c, d, zerolog.Nop()), d: d, client: client, deps: deps}
 }
 
 type focusChatList struct {

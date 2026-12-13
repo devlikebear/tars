@@ -359,21 +359,40 @@ func (d *focusDriver) bind(deps chatHandlerDeps) {
 		}
 		// A pipeline with bots: the saved worker's own conversation, or no
 		// turn at all.
-		var tier string
-		if p.EngineActive() {
+		var tier, engine string
+		switch {
+		case p.EngineActive():
 			// The second engine works on the stage it switched for, in its
-			// own conversation (focus_engine_switch.go).
+			// own conversation (focus_engine_switch.go). A switch recorded
+			// before engine refs names a tier.
 			if ctx, err = focusEngineTurnContext(ctx, deps.store, p); err != nil {
 				return err
 			}
-			tier = p.EngineSwitched.ToTier
-		} else {
+			engine, tier = p.EngineSwitched.ToRef, p.EngineSwitched.ToTier
+		case p.Engine != nil:
+			// The task's engine (focus_engines.go); a later generation in
+			// its own conversation.
+			ref, own := p.TurnEngine()
+			if own {
+				if ctx, err = focusGenTurnContext(ctx, deps.store, p); err != nil {
+					return err
+				}
+			} else if ctx, err = focusTurnContext(ctx, deps.store, p); err != nil {
+				return err
+			}
+			engine = ref
+		default:
 			if ctx, err = focusTurnContext(ctx, deps.store, p); err != nil {
 				return err
 			}
 			tier = d.execTierFor(p, d.logger.With().Str("session_id", sessionID).Logger())
 		}
-		_, err = runServerChatTurnOnTier(withFocusTurnOwner(ctx, sessionID), deps, sessionID, message, tier)
+		ctx = withFocusTurnOwner(ctx, sessionID)
+		if engine != "" {
+			_, err = runServerChatTurnOnEngine(ctx, deps, sessionID, message, engine)
+		} else {
+			_, err = runServerChatTurnOnTier(ctx, deps, sessionID, message, tier)
+		}
 		return err
 	}
 	// For a bot pipeline, a question or second opinion runs in a private

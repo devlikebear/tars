@@ -846,6 +846,8 @@ test('engineSwitchNotice: the engine switch in the console language', () => {
   assert.equal(engineSwitchNotice(card)?.title, 'Engine switched')
   assert.match(engineSwitchNotice(card)?.body ?? '', /same failure came back.*codex-cli \(codex\) instead of claude-code-cli, in a new conversation/)
   assert.equal(engineSwitchNotice(card, focusKo.notice)?.title, '엔진을 바꿈')
+  const byRef = { kind: 'notice' as const, title: 'engine switched', payload: { reason: 'repeated', from: 'claude-code-cli', to: 'codex-cli', to_ref: 'codex:gpt-5.5', fresh: false } }
+  assert.match(engineSwitchNotice(byRef)?.body ?? '', /codex-cli \(codex:gpt-5\.5\) instead of claude-code-cli/)
   const fresh = { kind: 'notice' as const, title: 'engine switched', payload: { reason: 'odd', to: 'anthropic', fresh: true } }
   assert.match(engineSwitchNotice(fresh)?.body ?? '', /\(odd\).*anthropic in a new conversation/)
   assert.match(engineSwitchNotice({ kind: 'notice', title: 'engine switched', payload: null })?.body ?? '', /another engine instead of the first engine/)
