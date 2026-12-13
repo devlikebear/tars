@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -288,5 +289,20 @@ func TestPlanApprovalHeldSkipsTheQuestion(t *testing.T) {
 	}
 	if got, _ := f.store.Get(sess.ID); got.PermissionMode != chatPermissionModeAuto {
 		t.Fatalf("mode = %q", got.PermissionMode)
+	}
+}
+
+// The server's own mux reaches the board route: the focus handler serves
+// only the paths registerAPIRoutes mounts for it.
+func TestRegisterAPIRoutesMountsTheBoardTaskRoute(t *testing.T) {
+	mux := http.NewServeMux()
+	handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	handlers := testAPIRouteHandlers(handler, handler)
+	handlers.focus = handler
+	registerAPIRoutes(mux, handlers)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/focus/board/tasks", nil))
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("POST /v1/focus/board/tasks = %d, want the focus handler", rec.Code)
 	}
 }
