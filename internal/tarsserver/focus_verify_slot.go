@@ -50,6 +50,11 @@ type focusVerifySlots struct {
 	mu      sync.Mutex
 	held    int
 	waiters []*focusVerifyWaiter
+	// locking are the runs with a slot that wait for the machine lock.
+	locking map[string]*focusVerifyWaiter
+	// sendMu keeps reports in order: each reads the state when it writes,
+	// so the last write for a session is always its current wait.
+	sendMu sync.Mutex
 	// gate admits one slot holder at a time to taking the machine lock;
 	// lock and refs (under lockMu) are the lock held for every slot in use.
 	gate   chan struct{}
@@ -64,6 +69,8 @@ type focusVerifyWaiter struct {
 	since     time.Time
 	ready     chan struct{}
 	granted   bool
+	// outsidePID is the run outside TARS whose lock this one waits for.
+	outsidePID int
 }
 
 func newFocusVerifySlots(capacity int, lockDir string, report func(string, *focuspipeline.VerifyWait)) *focusVerifySlots {
@@ -74,6 +81,7 @@ func newFocusVerifySlots(capacity int, lockDir string, report func(string, *focu
 		lockDir:  lockDir,
 		acquire:  machinelock.Acquire,
 		poll:     time.Second,
+		locking:  map[string]*focusVerifyWaiter{},
 		gate:     make(chan struct{}, 1),
 		token:    machinelock.NewToken(),
 	}
@@ -94,9 +102,9 @@ func (s *focusVerifySlots) Acquire(ctx context.Context, sessionID string) (relea
 		s.mu.Unlock()
 	} else {
 		s.waiters = append(s.waiters, w)
-		reports := s.waitReportsLocked()
+		ids := s.waitingLocked()
 		s.mu.Unlock()
-		s.send(reports)
+		s.send(ids...)
 		select {
 		case <-w.ready:
 		case <-ctx.Done():
@@ -107,9 +115,9 @@ func (s *focusVerifySlots) Acquire(ctx context.Context, sessionID string) (relea
 			} else {
 				s.removeLocked(w)
 			}
-			reports := s.waitReportsLocked()
+			ids := s.waitingLocked()
 			s.mu.Unlock()
-			s.send(append(reports, focusVerifyReport{sessionID: sessionID}))
+			s.send(append(ids, sessionID)...)
 			return nil, ctx.Err()
 		}
 	}
@@ -117,13 +125,13 @@ func (s *focusVerifySlots) Acquire(ctx context.Context, sessionID string) (relea
 	if err != nil {
 		s.mu.Lock()
 		s.releaseSlotLocked()
-		reports := s.waitReportsLocked()
+		ids := s.waitingLocked()
 		s.mu.Unlock()
-		s.send(append(reports, focusVerifyReport{sessionID: sessionID}))
+		s.send(append(ids, sessionID)...)
 		return nil, err
 	}
 	// Clear the wait shown (the report skips a pipeline showing none).
-	s.send([]focusVerifyReport{{sessionID: sessionID}})
+	s.send(sessionID)
 	var once sync.Once
 	return func() {
 		once.Do(func() {
@@ -132,9 +140,9 @@ func (s *focusVerifySlots) Acquire(ctx context.Context, sessionID string) (relea
 			}
 			s.mu.Lock()
 			s.releaseSlotLocked()
-			reports := s.waitReportsLocked()
+			ids := s.waitingLocked()
 			s.mu.Unlock()
-			s.send(reports)
+			s.send(ids...)
 		})
 	}, nil
 }
@@ -160,12 +168,21 @@ func (s *focusVerifySlots) takeMachineLock(ctx context.Context, w *focusVerifyWa
 		return true, nil
 	}
 	s.lockMu.Unlock()
+	s.mu.Lock()
+	s.locking[w.sessionID] = w
+	s.mu.Unlock()
 	lock, err := s.acquire(ctx, s.lockDir, s.token, machinelock.Options{
 		Poll: s.poll,
 		OnWait: func(o machinelock.Owner) {
-			s.send([]focusVerifyReport{{sessionID: w.sessionID, wait: &focuspipeline.VerifyWait{Since: w.since, Outside: true, OutsidePID: o.PID}}})
+			s.mu.Lock()
+			w.outsidePID = o.PID
+			s.mu.Unlock()
+			s.send(w.sessionID)
 		},
 	})
+	s.mu.Lock()
+	delete(s.locking, w.sessionID)
+	s.mu.Unlock()
 	if err != nil {
 		if ctx.Err() != nil {
 			return false, ctx.Err()
@@ -215,26 +232,44 @@ func (s *focusVerifySlots) removeLocked(w *focusVerifyWaiter) {
 	}
 }
 
-type focusVerifyReport struct {
-	sessionID string
-	wait      *focuspipeline.VerifyWait
-}
-
-// waitReportsLocked is every waiting session's place in the queue.
-func (s *focusVerifySlots) waitReportsLocked() []focusVerifyReport {
-	out := make([]focusVerifyReport, 0, len(s.waiters))
-	for i, w := range s.waiters {
-		out = append(out, focusVerifyReport{sessionID: w.sessionID, wait: &focuspipeline.VerifyWait{Since: w.since, Behind: i}})
+// waitingLocked are the sessions queued for a slot, whose places may have
+// moved.
+func (s *focusVerifySlots) waitingLocked() []string {
+	out := make([]string, 0, len(s.waiters)+1)
+	for _, w := range s.waiters {
+		out = append(out, w.sessionID)
 	}
 	return out
 }
 
-func (s *focusVerifySlots) send(reports []focusVerifyReport) {
+// waitOfLocked is a session's wait right now: its place in the queue, the
+// run outside TARS it waits for, or nil when it does not wait.
+func (s *focusVerifySlots) waitOfLocked(sessionID string) *focuspipeline.VerifyWait {
+	for i, w := range s.waiters {
+		if w.sessionID == sessionID {
+			return &focuspipeline.VerifyWait{Since: w.since, Behind: i}
+		}
+	}
+	if w := s.locking[sessionID]; w != nil && w.outsidePID > 0 {
+		return &focuspipeline.VerifyWait{Since: w.since, Outside: true, OutsidePID: w.outsidePID}
+	}
+	return nil
+}
+
+// send shows each session's current wait. Reports go one at a time and
+// read the state as they write, so one computed earlier can never land
+// after a newer one and leave a stale wait on a running verification.
+func (s *focusVerifySlots) send(sessionIDs ...string) {
 	if s.report == nil {
 		return
 	}
-	for _, r := range reports {
-		s.report(r.sessionID, r.wait)
+	s.sendMu.Lock()
+	defer s.sendMu.Unlock()
+	for _, id := range sessionIDs {
+		s.mu.Lock()
+		wait := s.waitOfLocked(id)
+		s.mu.Unlock()
+		s.report(id, wait)
 	}
 }
 
