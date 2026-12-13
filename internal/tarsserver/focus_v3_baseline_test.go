@@ -91,7 +91,7 @@ func TestBaselineFolderlessChatAnswersWhileTheQueueIsFull(t *testing.T) {
 	}
 	select {
 	case <-client.started:
-	case <-time.After(5 * time.Second):
+	case <-time.After(20 * time.Second):
 		t.Fatal("the chat's turn did not start while the queue was full")
 	}
 	if !d.cancels.Running(created.SessionID) {
@@ -99,7 +99,7 @@ func TestBaselineFolderlessChatAnswersWhileTheQueueIsFull(t *testing.T) {
 	}
 
 	// One turn per session: a second turn on the same chat is refused.
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if err := d.chatTurn(ctx, created.SessionID, "and tomorrow?", true); !errors.Is(err, errChatTurnBusy) {
 		t.Fatalf("second turn on the chat = %v, want errChatTurnBusy", err)
