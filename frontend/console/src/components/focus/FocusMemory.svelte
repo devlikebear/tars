@@ -23,6 +23,7 @@
     saveMemorySettings,
     sourceLine,
     splitMemoryItems,
+    taskRemovedLine,
   } from '../../lib/focusMemoryScreen'
 
   interface Props {
@@ -77,10 +78,16 @@
 
   async function loadItems() {
     if (!repo) return
+    // Only the answer for the repository still chosen is shown: the first
+    // load's answer for the default repository can arrive after a choice.
+    const asked = repo
     try {
-      items = await api.items(repo, true)
+      const got = await api.items(asked, true)
+      if (asked !== repo) return
+      items = got
       loadError = ''
     } catch (err) {
+      if (asked !== repo) return
       items = []
       loadError = message(err)
     }
@@ -216,6 +223,8 @@
             <span class="mono source-meta" data-testid="focus-memory-source-line">{sourceLine(src, $t.memoryScreen)}</span>
             {#if to}
               <button type="button" class="btn btn-ghost btn-sm evidence" onclick={() => onNavigate(to)} data-testid="focus-memory-evidence">{$t.memoryScreen.openEvidence} ↗</button>
+            {:else if src.task_removed_at}
+              <span class="mono source-meta" title={$t.memoryScreen.taskRemovedHint} data-testid="focus-memory-task-removed">{taskRemovedLine(src, $t.memoryScreen)}</span>
             {/if}
           </li>
         {/each}

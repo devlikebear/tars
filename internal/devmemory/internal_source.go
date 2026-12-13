@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"hash/fnv"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -440,7 +441,7 @@ func DropPipeline(workspace, sessionID string) (int, error) {
 			for _, m := range f.Memories {
 				sources := m.Sources[:0]
 				for _, src := range m.Sources {
-					if src.Tool == ToolTARS && src.SessionID == sessionID {
+					if src.Tool == ToolTARS && src.SessionID == sessionID && src.TaskRemovedAt == nil {
 						removed++
 						s.dirty[key] = true
 						continue
@@ -463,8 +464,44 @@ func DropPipeline(workspace, sessionID string) (int, error) {
 	return removed, err
 }
 
+// MarkTaskRemoved records that session retention removed task sessionID
+// at: its sources keep their quotes and stay, and no later drop of the
+// task takes them (a person deleting or correcting a task still does,
+// through DropPipeline and RecordPipeline). Nothing is written, not even
+// the lock, when no memory names the task.
+func MarkTaskRemoved(workspace, sessionID string, at time.Time) (int, error) {
+	tasks, err := InternalTasks(workspace)
+	if err != nil || !slices.Contains(tasks, sessionID) {
+		return 0, err
+	}
+	marked := 0
+	err = WithMemoryLock(workspace, func() error {
+		s, err := loadStore(workspace)
+		if err != nil {
+			return err
+		}
+		for key, f := range s.files {
+			for i := range f.Memories {
+				for j := range f.Memories[i].Sources {
+					src := &f.Memories[i].Sources[j]
+					if src.Tool != ToolTARS || src.SessionID != sessionID || src.TaskRemovedAt != nil {
+						continue
+					}
+					when := at.UTC()
+					src.TaskRemovedAt = &when
+					marked++
+					s.dirty[key] = true
+				}
+			}
+		}
+		return s.save()
+	})
+	return marked, err
+}
+
 // InternalTasks lists the tasks (pipeline sessions) behind any internal
-// source in a repository's memory, sorted.
+// source in a repository's memory, sorted; a task retention removed is
+// not one of them (MarkTaskRemoved).
 func InternalTasks(workspace string) ([]string, error) {
 	keys, err := memoryKeys(workspace)
 	if err != nil {
@@ -479,7 +516,7 @@ func InternalTasks(workspace string) ([]string, error) {
 		}
 		for _, m := range f.Memories {
 			for _, s := range m.Sources {
-				if s.Tool == ToolTARS && s.SessionID != "" && !seen[s.SessionID] {
+				if s.Tool == ToolTARS && s.SessionID != "" && s.TaskRemovedAt == nil && !seen[s.SessionID] {
 					seen[s.SessionID] = true
 					out = append(out, s.SessionID)
 				}

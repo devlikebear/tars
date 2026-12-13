@@ -74,6 +74,11 @@ type MemorySource struct {
 	Root   string   `json:"root,omitempty"`
 	Commit string   `json:"commit,omitempty"`
 	Files  []string `json:"files,omitempty"`
+	// TaskRemovedAt is when session retention removed the task. The
+	// source then stands on its own quote: no person took it back, so
+	// the task's later drop (DropPipeline, the start sweep) leaves it
+	// (MarkTaskRemoved).
+	TaskRemovedAt *time.Time `json:"task_removed_at,omitempty"`
 }
 
 // MemoryLink points a developer memory at one repository memory.

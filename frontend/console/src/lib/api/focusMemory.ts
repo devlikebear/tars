@@ -64,6 +64,9 @@ export type MemorySource = {
   task?: string
   context?: string
   by?: string
+  // task_removed_at: session retention removed the task. The quote stands
+  // on its own; there is no task to open.
+  task_removed_at?: string
 }
 
 export type MemoryPromotion = { pipeline_session_id: string; at: string; open: boolean }

@@ -221,6 +221,9 @@ type memorySourceView struct {
 	Task    string `json:"task,omitempty"`
 	Context string `json:"context,omitempty"`
 	By      string `json:"by,omitempty"`
+	// TaskRemovedAt: session retention removed the task; the quote stands
+	// on its own and there is no task to open.
+	TaskRemovedAt *time.Time `json:"task_removed_at,omitempty"`
 }
 
 type memoryPromotedView struct {
@@ -242,6 +245,7 @@ func (a *focusMemoryAPI) itemView(m devmemory.Memory) memoryItemView {
 		v.Sources = append(v.Sources, memorySourceView{
 			Tool: s.Tool, SessionID: s.SessionID, SessionEnd: s.SessionEnd, Quote: s.Quote,
 			Origin: s.Origin, Fact: s.Fact, Task: s.Task, Context: s.Context, By: s.By,
+			TaskRemovedAt: s.TaskRemovedAt,
 		})
 	}
 	if p := m.Promoted; p != nil {

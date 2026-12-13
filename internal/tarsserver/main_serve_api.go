@@ -608,11 +608,12 @@ func buildAPIMux(
 		workLedgerSessionCleanup(workLedger, logger),
 	)
 	retention := &sessionRetention{
-		store:     sessionStore,
-		policy:    sessionRetentionPolicyFromDays(cfg.SessionAutoArchiveDays, cfg.SessionAutoDeleteDays),
-		defaultID: cfg.SessionDefaultID,
-		retire:    sessionWorktrees.retire,
-		notify:    dispatcher.Emit,
+		store:        sessionStore,
+		policy:       sessionRetentionPolicyFromDays(cfg.SessionAutoArchiveDays, cfg.SessionAutoDeleteDays),
+		defaultID:    cfg.SessionDefaultID,
+		retire:       sessionWorktrees.retire,
+		beforeDelete: chatTooling.DevMemory.taskRemoved,
+		notify:       dispatcher.Emit,
 		audit: func(entry ops.AutomationAuditEntry) {
 			_, _ = opsManager.RecordAutomationAudit(entry)
 		},
