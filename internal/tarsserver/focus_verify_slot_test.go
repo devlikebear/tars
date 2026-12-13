@@ -39,9 +39,37 @@ func (r *waitRecorder) get(id string) *focuspipeline.VerifyWait {
 }
 
 func testSlots(capacity int, lockDir string, rec *waitRecorder) *focusVerifySlots {
-	s := newFocusVerifySlots(capacity, lockDir, rec.report)
+	s := newFocusVerifySlots(capacity, lockDir, "", rec.report)
 	s.poll = 5 * time.Millisecond
 	return s
+}
+
+// The console e2e suite's own server starts inside make console-e2e, which
+// holds the machine lock and hands its holder down: the server's
+// verifications pass through it instead of waiting for their own parent
+// run (seen: 23 focus specs stalled until this).
+func TestFocusVerifySlotInheritedHolderPassesThroughTheParentLock(t *testing.T) {
+	lockDir := filepath.Join(t.TempDir(), machinelock.DirName)
+	parent, err := machinelock.Acquire(context.Background(), lockDir, "outer-run", machinelock.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newFocusVerifySlots(1, lockDir, " outer-run ", (&waitRecorder{}).report)
+	s.poll = 5 * time.Millisecond
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	release, err := s.Acquire(ctx, "a")
+	if err != nil {
+		t.Fatalf("waited on its own parent's lock: %v", err)
+	}
+	if s.Holder() != "outer-run" {
+		t.Fatalf("holder = %q", s.Holder())
+	}
+	release()
+	if owner, ok := machinelock.ReadOwner(lockDir); !ok || owner.Token != "outer-run" {
+		t.Fatal("releasing a pass-through removed the parent's lock")
+	}
+	_ = parent.Release()
 }
 
 // acquireAsync starts Acquire and reports the release when granted.

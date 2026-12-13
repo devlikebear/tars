@@ -215,6 +215,14 @@ func TestDefaultDirAndToken(t *testing.T) {
 	if DefaultDir() != custom {
 		t.Fatalf("DefaultDir = %q", DefaultDir())
 	}
+	t.Setenv(EnvHolder, " outer ")
+	if InheritedHolder() != "outer" {
+		t.Fatalf("InheritedHolder = %q", InheritedHolder())
+	}
+	t.Setenv(EnvHolder, "")
+	if InheritedHolder() != "" {
+		t.Fatal("holder without the variable")
+	}
 	a, b := NewToken(), NewToken()
 	if a == "" || a == b {
 		t.Fatalf("tokens %q %q", a, b)

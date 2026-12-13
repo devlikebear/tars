@@ -180,10 +180,13 @@ type focusDriver struct {
 	// (focus.max_verifying, 0 = the default 1) and verifyLockDir is the
 	// machine-wide console-e2e lock they hold ("" for none: tests);
 	// verifySlots is made from both at first use (focus_verify_slot.go).
-	maxVerifying    int
-	verifyLockDir   string
-	verifySlotsOnce sync.Once
-	verifySlots     *focusVerifySlots
+	maxVerifying  int
+	verifyLockDir string
+	// verifyLockHolder is the lock token this server inherited from a
+	// console-e2e run that started it ("" for none).
+	verifyLockHolder string
+	verifySlotsOnce  sync.Once
+	verifySlots      *focusVerifySlots
 	// closers run when the driver closes, after its runs: what the focus
 	// API started beside the pipelines (easy-mode previews).
 	closers []func()

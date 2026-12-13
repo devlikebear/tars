@@ -98,6 +98,12 @@ func DefaultDir() string {
 	return filepath.Join(os.TempDir(), DirName)
 }
 
+// InheritedHolder is the lock token this process was started under
+// ($TARS_E2E_LOCK_HOLDER), or "" when it runs outside any holder's run.
+func InheritedHolder() string {
+	return strings.TrimSpace(os.Getenv(EnvHolder))
+}
+
 // NewToken returns a fresh random token.
 func NewToken() string {
 	var b [16]byte

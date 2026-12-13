@@ -2,6 +2,7 @@ package tarsserver
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"time"
 
@@ -73,7 +74,16 @@ type focusVerifyWaiter struct {
 	outsidePID int
 }
 
-func newFocusVerifySlots(capacity int, lockDir string, report func(string, *focuspipeline.VerifyWait)) *focusVerifySlots {
+// newFocusVerifySlots makes the pool. holder is the machine lock token this
+// server inherited (TARS_E2E_LOCK_HOLDER): a server started inside a
+// console-e2e run — the e2e suite's own server — runs under that run's lock
+// and must pass through it, not wait for its own parent. Empty gets a fresh
+// token.
+func newFocusVerifySlots(capacity int, lockDir, holder string, report func(string, *focuspipeline.VerifyWait)) *focusVerifySlots {
+	token := strings.TrimSpace(holder)
+	if token == "" {
+		token = machinelock.NewToken()
+	}
 	return &focusVerifySlots{
 		capacity: focuspipeline.ClampMaxVerifying(capacity),
 		now:      time.Now,
@@ -83,7 +93,7 @@ func newFocusVerifySlots(capacity int, lockDir string, report func(string, *focu
 		poll:     time.Second,
 		locking:  map[string]*focusVerifyWaiter{},
 		gate:     make(chan struct{}, 1),
-		token:    machinelock.NewToken(),
+		token:    token,
 	}
 }
 

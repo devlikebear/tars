@@ -582,6 +582,8 @@ func buildAPIMux(
 	focusDriver.maxRunning = cfg.FocusMaxRunning
 	focusDriver.maxVerifying = cfg.FocusMaxVerifying
 	focusDriver.verifyLockDir = machinelock.DefaultDir()
+	// The console e2e suite's own server runs inside its run's lock.
+	focusDriver.verifyLockHolder = machinelock.InheritedHolder()
 	focusDriver.hookBin = focusHookBin
 	chatTooling.Focus = focusDriver
 	chatTooling.Case = caseBridge

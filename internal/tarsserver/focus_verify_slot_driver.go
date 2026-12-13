@@ -6,7 +6,7 @@ import "github.com/devlikebear/tars/internal/focuspipeline"
 // made at first use from focus.max_verifying and the machine lock's folder.
 func (d *focusDriver) slots() *focusVerifySlots {
 	d.verifySlotsOnce.Do(func() {
-		d.verifySlots = newFocusVerifySlots(d.maxVerifying, d.verifyLockDir, d.showVerifyWait)
+		d.verifySlots = newFocusVerifySlots(d.maxVerifying, d.verifyLockDir, d.verifyLockHolder, d.showVerifyWait)
 	})
 	return d.verifySlots
 }
