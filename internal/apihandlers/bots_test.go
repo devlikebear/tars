@@ -39,6 +39,7 @@ type botDesk struct {
 	model     *botModel
 	role      string
 	level     zerolog.Level
+	payloads  bool
 }
 
 func botCatalog() bots.Catalog {
@@ -50,7 +51,8 @@ func newBotDesk(t *testing.T, kind string) *botDesk {
 	d := &botDesk{workspace: t.TempDir(), model: &botModel{}, role: serverauth.RoleAdmin, level: zerolog.InfoLevel}
 	opts := BotsOptions{
 		Store: bots.NewStore(d.workspace), Available: botCatalog,
-		LogLevel: func() zerolog.Level { return d.level },
+		LogLevel:    func() zerolog.Level { return d.level },
+		LogPayloads: func() bool { return d.payloads },
 	}
 	if kind != "" {
 		entry := llm.TierEntry{Client: d.model, Provider: kind, Model: "m"}
@@ -463,21 +465,32 @@ func TestBotsDraftOfAChange(t *testing.T) {
 func TestBotsDraftNeedsAProviderThatCannotRunToolsOrLogText(t *testing.T) {
 	const answer = `{"id":"w","name":"W","role":"W","instructions":"W"}`
 	for _, tc := range []struct {
-		kind   string
-		level  zerolog.Level
-		status int
-		code   string
+		kind     string
+		level    zerolog.Level
+		payloads bool
+		status   int
+		code     string
 	}{
-		{"antigravity-cli", zerolog.InfoLevel, 503, "draft_unavailable"},
-		{"anthropic", zerolog.InfoLevel, 200, ""},
-		// Other providers write the whole request and answer to a debug log.
-		{"anthropic", zerolog.DebugLevel, 503, "draft_would_be_logged"},
-		{"openai", zerolog.TraceLevel, 503, "draft_would_be_logged"},
-		{"claude-code-cli", zerolog.DebugLevel, 200, ""},
+		{"antigravity-cli", zerolog.InfoLevel, false, 503, "draft_unavailable"},
+		{"anthropic", zerolog.InfoLevel, false, 200, ""},
+		// Debug alone logs only metadata about what a model is sent.
+		{"anthropic", zerolog.DebugLevel, false, 200, ""},
+		{"openai", zerolog.TraceLevel, false, 200, ""},
+		// With llm.log_payloads, other providers write the text to a debug log.
+		{"anthropic", zerolog.DebugLevel, true, 503, "draft_would_be_logged"},
+		{"openai", zerolog.TraceLevel, true, 503, "draft_would_be_logged"},
+		{"anthropic", zerolog.InfoLevel, true, 200, ""},
+		{"claude-code-cli", zerolog.DebugLevel, true, 200, ""},
+		{"claude-code-cli", zerolog.DebugLevel, false, 200, ""},
 	} {
-		t.Run(tc.kind+" "+tc.level.String(), func(t *testing.T) {
+		name := tc.kind + " " + tc.level.String()
+		if tc.payloads {
+			name += " log_payloads"
+		}
+		t.Run(name, func(t *testing.T) {
 			d := newBotDesk(t, tc.kind)
 			d.level = tc.level
+			d.payloads = tc.payloads
 			d.model.answer = answer
 			d.want(t, d.draft(t, `{"request":"x"}`), tc.status, tc.code)
 			if tc.status != http.StatusOK {

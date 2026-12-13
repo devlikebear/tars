@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -182,7 +183,10 @@ func WithMemoryLock(workspace string, fn func() error) error {
 			defer func() { _ = os.Remove(path) }()
 			return fn()
 		}
-		if !errors.Is(err, os.ErrExist) {
+		if !lockHeld(err, runtime.GOOS) {
+			return err
+		}
+		if time.Now().After(deadline) && !errors.Is(err, os.ErrExist) {
 			return err
 		}
 		if info, statErr := os.Stat(path); statErr == nil && time.Since(info.ModTime()) > memoryLockStale {
@@ -194,6 +198,18 @@ func WithMemoryLock(workspace string, fn func() error) error {
 		}
 		time.Sleep(memoryLockPoll)
 	}
+}
+
+// lockHeld reports whether creating the lock file failed because another
+// writer holds it. On Windows a lock file the previous writer has just
+// removed stays in a delete-pending state for a moment, and creating it
+// then fails with "Access is denied" instead of "file exists", so there
+// a permission error also means "held" and is retried until the wait ends.
+func lockHeld(err error, goos string) bool {
+	if errors.Is(err, os.ErrExist) {
+		return true
+	}
+	return goos == "windows" && errors.Is(err, os.ErrPermission)
 }
 
 // updateMemory loads key's memory under the lock, lets fn change it and

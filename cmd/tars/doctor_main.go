@@ -143,6 +143,7 @@ func buildDoctorReport(opts doctorOptions) (doctorReport, error) {
 		checkDoctorAgentRuntimeAgents(&report, cfg)
 		checkDoctorLLMCredentials(&report, cfg, configPath)
 		checkDoctorLLMRuntime(&report, cfg)
+		checkDoctorLLMPayloadLogging(&report, cfg)
 		checkDoctorCodex(&report, cfg)
 		checkDoctorSemanticMemory(&report, cfg, configPath)
 		checkDoctorDevMemory(&report, cfg)
