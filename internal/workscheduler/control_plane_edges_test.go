@@ -498,6 +498,29 @@ func TestSchedulerShutdownCapacityAndMetadataErrorsRemainObservable(t *testing.T
 	if _, err := scheduler.Wait(expired, work.ID); !errors.Is(err, ErrClosed) {
 		t.Fatalf("Wait() on closed scheduler with expired context error=%v want ErrClosed", err)
 	}
+
+	// A Wait already polling when the scheduler closes stops with ErrClosed,
+	// whether Close lands during a read or between reads.
+	waiting := newTestScheduler(t, store, "workspace-shutdown-edges", &executeOnlyExecutor{adapter: "fake"}, 1)
+	waitDone := make(chan error, 1)
+	go func() {
+		_, err := waiting.Wait(context.Background(), work.ID)
+		waitDone <- err
+	}()
+	waiting.Close()
+	if err := <-waitDone; !errors.Is(err, ErrClosed) {
+		t.Fatalf("Wait() interrupted by Close error=%v want ErrClosed", err)
+	}
+	// An open scheduler still reports the caller's own deadline.
+	open := newTestScheduler(t, store, "workspace-shutdown-edges", &executeOnlyExecutor{adapter: "fake"}, 1)
+	if _, err := open.Wait(expired, work.ID); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Wait() with expired context on open scheduler error=%v want context.Canceled", err)
+	}
+	shortCtx, cancelShort := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancelShort()
+	if _, err := open.Wait(shortCtx, work.ID); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Wait() past deadline on open scheduler error=%v want DeadlineExceeded", err)
+	}
 	events, errs := scheduler.Watch(context.Background(), work.ID, 1<<62)
 	for range events {
 	}

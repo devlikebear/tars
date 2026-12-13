@@ -372,6 +372,19 @@ func TestWorkLedgerWaitTimeoutReportsTerminalWork(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &projection); err != nil || projection.Work.ID != cancelled.ID {
 		t.Fatalf("terminal wait body is not the projection: %s err=%v", recorder.Body.String(), err)
 	}
+
+	closedStore, err := workstore.Open(context.Background(), filepath.Join(t.TempDir(), "closed-ledger.db"), workstore.Options{})
+	if err != nil {
+		t.Fatalf("open closed ledger: %v", err)
+	}
+	if err := closedStore.Close(); err != nil {
+		t.Fatalf("close ledger: %v", err)
+	}
+	failed := httptest.NewRecorder()
+	writeWorkLedgerWaitTimeout(failed, httptest.NewRequest(http.MethodGet, "/", nil), closedStore, "workspace-a", cancelled.ID, zerolog.Nop())
+	if failed.Code != http.StatusInternalServerError {
+		t.Fatalf("unreadable ledger status=%d body=%s", failed.Code, failed.Body.String())
+	}
 }
 
 func TestWorkLedgerAPIResumesReviewedStep(t *testing.T) {

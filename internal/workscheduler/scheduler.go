@@ -389,46 +389,46 @@ func (s *Scheduler) Wait(ctx context.Context, workID string) (workstore.WorkProj
 	// answered context.DeadlineExceeded, which the wait route reports as
 	// "still running", and the select below picked at random between the
 	// caller's expired context and the closed scheduler.
-	if s.ctx.Err() != nil {
-		return workstore.WorkProjection{}, ErrClosed
+	if err := s.closedOr(nil); err != nil {
+		return workstore.WorkProjection{}, err
 	}
 	ticker := time.NewTicker(s.pollInterval)
 	defer ticker.Stop()
 	for {
 		projection, err := s.store.GetWorkProjection(ctx, s.workspaceID, workID)
 		if err != nil {
-			if s.ctx.Err() != nil {
-				return workstore.WorkProjection{}, ErrClosed
-			}
 			// When the caller's context expires mid-read, the store fails with
 			// whatever the driver noticed first — usually a transaction that
 			// was already rolled back — which says nothing about the work and
 			// does not match context.DeadlineExceeded. Report the
 			// cancellation, which is the real reason the caller stopped.
 			if ctxErr := ctx.Err(); ctxErr != nil {
-				return workstore.WorkProjection{}, ctxErr
+				err = ctxErr
 			}
-			return workstore.WorkProjection{}, err
+			return workstore.WorkProjection{}, s.closedOr(err)
 		}
 		if IsTerminalForWait(projection.Work.State) {
 			return projection, nil
 		}
 		select {
-		case <-s.ctx.Done():
-			return workstore.WorkProjection{}, ErrClosed
-		default:
-		}
-		select {
 		case <-ctx.Done():
-			if s.ctx.Err() != nil {
-				return workstore.WorkProjection{}, ErrClosed
-			}
-			return workstore.WorkProjection{}, ctx.Err()
+			return workstore.WorkProjection{}, s.closedOr(ctx.Err())
 		case <-s.ctx.Done():
 			return workstore.WorkProjection{}, ErrClosed
 		case <-ticker.C:
 		}
 	}
+}
+
+// closedOr returns ErrClosed once the scheduler is closed, else err. A closed
+// scheduler wins over the caller's own context: when both are done, select
+// picks between them at random, and a caller that ran out of time while the
+// scheduler shut down must still learn that it shut down.
+func (s *Scheduler) closedOr(err error) error {
+	if s.ctx.Err() != nil {
+		return ErrClosed
+	}
+	return err
 }
 
 func (s *Scheduler) Watch(ctx context.Context, workID string, afterSequence int64) (<-chan workstore.Event, <-chan error) {
