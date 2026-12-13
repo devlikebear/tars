@@ -3,6 +3,8 @@ package tarsserver
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
@@ -84,6 +86,62 @@ func TestFocusCreateDecidesIsolation(t *testing.T) {
 	sha := "0123456789abcdef0123456789abcdef01234567"
 	if rec := focusRequest(t, h, http.MethodPost, "/v1/focus/pipelines", `{"goal":"g","cwd":`+jsonString(f.repo)+`,"worktree_base":"head","carry":"`+sha+`"}`, true); rec.Code != http.StatusBadRequest {
 		t.Fatalf("carry without isolate: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// The folder check and the recent folders say when a repository has no
+// commit yet, so the New task screen shows the same default the server
+// decides (focusIsolation keeps such a task in the folder).
+func TestSessionFoldersMarkNoCommit(t *testing.T) {
+	isolateGitEnv(t)
+	f := newWorktreeFixture(t)
+	h := newSessionFoldersHandler(f.c)
+	empty := realDir(t, t.TempDir())
+	gitRun(t, empty, "init", "-q", "-b", "main")
+
+	probe := func(dir string) chatFolder {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/admin/session-folders?path="+url.QueryEscape(dir), nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("probe %s: %d %s", dir, rec.Code, rec.Body.String())
+		}
+		var resp struct {
+			Folder chatFolder `json:"folder"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		return resp.Folder
+	}
+	if got := probe(empty); got.RepoRoot == "" || !got.NoCommit {
+		t.Fatalf("empty repository = %+v", got)
+	}
+	if got := probe(f.repo); got.RepoRoot == "" || got.NoCommit {
+		t.Fatalf("repository with commits = %+v", got)
+	}
+	if got := probe(realDir(t, t.TempDir())); got.RepoRoot != "" || got.NoCommit {
+		t.Fatalf("plain folder = %+v", got)
+	}
+
+	// The recent list carries it too (a picked recent folder skips the probe).
+	s, err := f.store.Create("empty repo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.SetWorkDirs(s.ID, []string{empty}, empty); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/admin/session-folders", nil))
+	var resp struct {
+		Recent []chatFolder `json:"recent"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Recent) == 0 || resp.Recent[0].Path != empty || !resp.Recent[0].NoCommit {
+		t.Fatalf("recent = %+v", resp.Recent)
 	}
 }
 

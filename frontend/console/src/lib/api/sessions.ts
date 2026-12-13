@@ -44,6 +44,8 @@ export async function createSession(title?: string, options: NewChatOptions = {}
 export interface SessionFolder {
   path: string
   repo_root?: string
+  // A repository with no commit yet: nothing for a worktree to branch from.
+  no_commit?: boolean
   last_used_at?: string
 }
 

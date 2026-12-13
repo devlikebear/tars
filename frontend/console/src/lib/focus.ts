@@ -1030,12 +1030,14 @@ export function e2eScriptNotice(
 // The server's own isolation choice for a create request that leaves
 // isolate out (focuspipeline.IsolationFor): a folder in a git repository
 // with a template that opens a pull request works in its own worktree.
-// The new-task screen shows it until the person changes the checkbox.
+// The new-task screen shows it until the person changes the checkbox. A
+// repository with no commit yet (no_commit) has nothing for a worktree to
+// branch from, so the server keeps that task in the folder too.
 export function isolateDefault(
-  folder: { repo_root?: string } | null,
+  folder: { repo_root?: string; no_commit?: boolean } | null,
   template: { stages: { id: string }[] } | null,
 ): boolean {
-  return !!folder?.repo_root && !!template?.stages.some((s) => s.id === 'pr')
+  return !!folder?.repo_root && !folder.no_commit && !!template?.stages.some((s) => s.id === 'pr')
 }
 
 // What isolation adds to the create request: nothing unless the person

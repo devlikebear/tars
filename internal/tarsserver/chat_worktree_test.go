@@ -100,6 +100,10 @@ func gitRun(t *testing.T, dir string, args ...string) string {
 
 func newWorktreeFixture(t *testing.T) *worktreeFixture {
 	t.Helper()
+	// Focus pipelines in a git folder are isolated by default, so many
+	// tests now run `git worktree add`: never with the developer's own
+	// global config, whose hooks (core.hooksPath) would run on checkout.
+	isolateGitEnv(t)
 	t.Setenv("GIT_AUTHOR_NAME", "Test")
 	t.Setenv("GIT_AUTHOR_EMAIL", "test@example.com")
 	t.Setenv("GIT_COMMITTER_NAME", "Test")

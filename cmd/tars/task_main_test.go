@@ -255,18 +255,26 @@ func TestTaskFactsOfAMergedHandoff(t *testing.T) {
 
 func TestTaskFactsIsolation(t *testing.T) {
 	wt := &taskWorktree{Path: "/wt", Branch: "tars/session-abc", BaseCommit: fakeHead}
+	discarded := &focuspipeline.WorktreeEnd{Action: "discard"}
+	none := &focuspipeline.WorktreeEnd{Action: "none"}
 	cases := []struct {
 		isolation string
 		wt        *taskWorktree
+		end       *focuspipeline.WorktreeEnd
 		want      string
 	}{
-		{focuspipeline.IsolationAuto, wt, "isolation: own worktree (auto)"},
-		{focuspipeline.IsolationExplicit, nil, "isolation: in the folder (explicit)"},
-		{"", nil, ""},
+		{focuspipeline.IsolationAuto, wt, nil, "isolation: own worktree (auto)"},
+		// Merged: the worktree is gone from the session, its end says one was there.
+		{focuspipeline.IsolationAuto, nil, discarded, "isolation: own worktree (auto)"},
+		{focuspipeline.IsolationExplicit, nil, none, "isolation: in the folder (explicit)"},
+		// Nothing says where (worktree gone, or the session not readable): no guess.
+		{focuspipeline.IsolationAuto, nil, nil, "isolation: auto\n"},
+		{"", nil, discarded, ""},
 	}
 	for _, c := range cases {
 		p := mergedPipeline()
 		p.Isolation = c.isolation
+		p.WorktreeEnd = c.end
 		f := taskFactsOf(p, "", c.wt, false)
 		if f.Isolation != c.isolation {
 			t.Fatalf("facts isolation = %q, want %q", f.Isolation, c.isolation)

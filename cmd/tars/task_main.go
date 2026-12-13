@@ -576,11 +576,11 @@ func writeTaskFacts(w io.Writer, f taskFacts, full bool) {
 		fprintf(w, "worktree: %s (branch %s, base %s)\n", wt.Path, wt.Branch, shortSHA(wt.BaseCommit))
 	}
 	if f.Isolation != "" {
-		where := "in the folder"
-		if f.Worktree != nil {
-			where = "own worktree"
+		if where := isolationWhere(f); where != "" {
+			fprintf(w, "isolation: %s (%s)\n", where, f.Isolation)
+		} else {
+			fprintf(w, "isolation: %s\n", f.Isolation)
 		}
-		fprintf(w, "isolation: %s (%s)\n", where, f.Isolation)
 	}
 	if e := f.WorktreeEnd; e != nil {
 		fprintf(w, "worktree end: %s", e.Action)
@@ -739,6 +739,24 @@ func writeTaskJSON(w io.Writer, v any) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(v)
+}
+
+// isolationWhere says where the task works from the facts that say so: a
+// live worktree, or a recorded worktree end (anything but "none" means one
+// was there). Without either it cannot be told — the worktree may already
+// be gone, or the session was not readable with this token — so it says
+// nothing rather than guess "in the folder".
+func isolationWhere(f taskFacts) string {
+	if f.Worktree != nil {
+		return "own worktree"
+	}
+	if e := f.WorktreeEnd; e != nil {
+		if e.Action == "none" {
+			return "in the folder"
+		}
+		return "own worktree"
+	}
+	return ""
 }
 
 func shortSHA(sha string) string {

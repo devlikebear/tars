@@ -20,6 +20,8 @@ test('isolation defaults to a worktree for a git folder and a template with a pr
   assert.equal(isolateDefault(plain, writingStages), false)
   assert.equal(isolateDefault(null, devStages), false)
   assert.equal(isolateDefault(repo, null), false)
+  // A fresh `git init` with no commit: the server keeps the task in the folder.
+  assert.equal(isolateDefault({ ...repo, no_commit: true }, devStages), false)
 })
 
 test('isolate is sent only when the person changed the checkbox, and never for a plain folder', () => {

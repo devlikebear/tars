@@ -252,7 +252,8 @@ cmd/  →  app layer  →  core layer  →  pkg/
   - 누가 정했는지는 `Pipeline.Isolation`(`auto`/`explicit`, 서버만 씀, `no_opt_in.golden` 그대로)과 생성 응답의 `isolation`에 남고, `tars task status`가 보여 준다.
   - 폰(`focus` 역할)의 `isolate:false`는 403이다(`checkDeviceCreate`): 폰 작업은 데스크에 아무도 없을 때 돈다.
   - 명시적으로 격리하지 않은 목표 모드(+`goal_mode_after_plan`) 파이프라인에 pr 단계가 있고, 폴더가 기본 브랜치(`origin/HEAD`, 없으면 로컬 `main`, 그다음 `master`)에 있거나 커밋하지 않은 파일이 있으면, `working in the folder directly` notice 카드 하나가 남는다(`focusprobe.FolderState`, 사실만). 생성은 거절하지 않는다.
-  - 콘솔 New task는 체크박스에 서버 기본값(`lib/focus.ts` `isolateDefault`)을 보이고, 사람이 바꿨을 때만 `isolate`를 보낸다(`isolateRequest`).
+  - 콘솔 New task는 체크박스에 서버 기본값(`lib/focus.ts` `isolateDefault`)을 보이고, 사람이 바꿨을 때만 `isolate`를 보낸다(`isolateRequest`). 폴더 확인(`GET /v1/admin/session-folders`의 `?path=`와 최근 목록)이 커밋 없는 저장소에 `no_commit`을 실어(`markNoCommit`, 서버의 `repoHasCommit`과 같은 판단) 화면의 기본값이 서버 결정과 같다.
+  - `tars task status`의 `isolation:` 줄은 살아 있는 worktree, 없으면 `worktree_end`(`none`이면 폴더, 그 밖이면 worktree)로 위치를 말하고, 둘 다 없으면 위치를 짐작하지 않는다(`isolationWhere`).
   - **API로 파이프라인을 만드는 e2e·서버 테스트가 폴더 자체에 기대면 `isolate: false`를 명시할 것**.
 - 끝내기: **apply** = base 대비 패치를 체크아웃 작업 트리에 `git apply`(stage/commit/stash 없음, 충돌이면 아무것도 바꾸지 않고 409), **keep** = 남은 변경을 브랜치에 커밋하고 폴더 제거, **discard** = 폴더와 브랜치 삭제. 세션 삭제와 시작 시 sweep은 keep으로 작업을 보존한다. 턴이 도는 동안에는 409
 - `GET/POST/PUT /v1/admin/sessions/{id}/worktree` (`{action: isolate|apply|keep|discard}`, `{isolation: ""|"off"}`). 모든 동작은 automation audit `session_worktree`에 남는다

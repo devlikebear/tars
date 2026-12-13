@@ -1001,8 +1001,7 @@ func focusIsolation(ctx context.Context, req focusCreateRequest, tpl focuspipeli
 	inRepo := false
 	if req.Isolate == nil && !req.stayInFolder && kind != focuspipeline.KindRelease {
 		if folder, err := resolveChatFolder(ctx, expandCwdHome(req.Cwd)); err == nil && folder.RepoRoot != "" {
-			_, err := focusprobe.RunGit(ctx, focusprobe.GitTimeout, folder.Path, nil, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
-			inRepo = err == nil
+			inRepo = repoHasCommit(ctx, folder.Path)
 		}
 	}
 	return focuspipeline.IsolationFor(focuspipeline.IsolationFacts{
