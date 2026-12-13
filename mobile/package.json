@@ -10,10 +10,10 @@
   },
   "dependencies": {
     "@capacitor/app": "8.1.2",
-    "@capacitor/core": "8.6.0",
-    "@capacitor/ios": "8.6.0"
+    "@capacitor/core": "8.7.1",
+    "@capacitor/ios": "8.7.1"
   },
   "devDependencies": {
-    "@capacitor/cli": "8.6.0"
+    "@capacitor/cli": "8.7.1"
   }
 }
