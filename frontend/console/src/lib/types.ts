@@ -2797,6 +2797,9 @@ export type FocusGoalMode = {
   held?: boolean
   // When goal mode retries by itself after a subscription's usage limit.
   resume_at?: string
+  // Why that limit is waited out instead of handed to another
+  // subscription, when the limit handoff is on (focus v3 phase 2).
+  limit_note?: string
 }
 
 // A critical stop's three lines in one language, written by the server:

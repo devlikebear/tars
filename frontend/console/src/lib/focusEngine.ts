@@ -35,13 +35,14 @@ export function engineGen(p: FocusPipeline | null | undefined): number {
 // reservationLine says what became of a reservation, '' for none.
 export function reservationLine(r: FocusEngineReservation | undefined, from: string, to: string, text: FocusEngineTranslations): string {
   if (!r) return ''
+  const limit = r.reason === 'usage_limit'
   switch (r.state) {
     case 'reserved':
       return text.state.reserved(from, to)
     case 'applying':
-      return text.state.applying(to)
+      return limit ? text.limit.applied(to) : text.state.applying(to)
     case 'applied':
-      return text.state.applied(to)
+      return limit ? text.limit.applied(to) : text.state.applied(to)
     case 'cancelled':
       return text.state.cancelled
     case 'ended':
@@ -83,9 +84,17 @@ export function newRequestId(): string {
 
 // defaultsUpdate is the config write for the role defaults: 'auto' or ''
 // leaves a role on the tiers.
-export function defaultsUpdate(dev: string, chat: string): Record<string, string> {
+export function defaultsUpdate(dev: string, chat: string, limitHandoff?: boolean): Record<string, string | boolean> {
   const v = (s: string) => (s === 'auto' ? '' : s.trim())
-  return { focus_engine_dev: v(dev), focus_engine_chat: v(chat) }
+  const out: Record<string, string | boolean> = { focus_engine_dev: v(dev), focus_engine_chat: v(chat) }
+  if (limitHandoff !== undefined) out.focus_limit_handoff_enabled = limitHandoff
+  return out
+}
+
+// limitNoteText says why a usage limit is waited out instead of handed
+// over (the server's goal_mode.limit_note), '' for none or an unknown one.
+export function limitNoteText(note: string | undefined, text: Pick<FocusEngineTranslations, 'limit'>): string {
+  return note ? text.limit.notes[note] ?? '' : ''
 }
 
 // engineRequest is the new task's engine field: nothing when it is the
