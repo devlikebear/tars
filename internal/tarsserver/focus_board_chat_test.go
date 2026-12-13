@@ -2,6 +2,8 @@ package tarsserver
 
 import (
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -114,5 +116,38 @@ func TestFocusBoardChatRefusals(t *testing.T) {
 	}
 	if chats := cf.list(t, ""); len(chats) != 0 {
 		t.Fatalf("refusals made %d chats", len(chats))
+	}
+}
+
+// A board chat that cannot be recorded is not left behind, and a server
+// with no chat turns says so.
+func TestFocusBoardChatFailures(t *testing.T) {
+	if id := (&focusAPI{}).liveBoardChat(); id != "" {
+		t.Fatalf("no sessions, board chat %q", id)
+	}
+	cf := newFocusChatFixture(t)
+	cf.d.mainEnabled = true
+	path := focuschat.New(cf.f.store.WorkspaceDir()).Path()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if id := boardChatID(t, cf.h); id != "" {
+		t.Fatalf("an unreadable record names board chat %q", id)
+	}
+	if code, _ := boardChat(t, cf.h, "q"); code != http.StatusInternalServerError {
+		t.Fatalf("unreadable record = %d", code)
+	}
+	if list, _ := cf.f.store.List(); len(list) != 0 {
+		t.Fatalf("a failed board chat left %d sessions", len(list))
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	cf.d.chatTurn = nil
+	if code, _ := boardChat(t, cf.h, "q"); code != http.StatusServiceUnavailable {
+		t.Fatalf("no chat turns = %d", code)
 	}
 }
