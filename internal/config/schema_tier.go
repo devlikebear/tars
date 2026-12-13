@@ -156,6 +156,8 @@ var configFieldTiers = map[string]fieldTier{
 	"focus_second_engine":                advanced(),
 	"focus_engine_dev":                   advanced(),
 	"focus_engine_chat":                  advanced(),
+	"focus_limit_handoff_enabled":        advanced(),
+	"focus_limit_handoff_order_json":     advanced(),
 	"focus_max_running":                  advanced(),
 	"pulse_allowed_autofixes_json":       advanced(pulseOn),
 	"pulse_notify_telegram":              advanced(pulseOn),

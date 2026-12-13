@@ -294,6 +294,12 @@ type AutomationConfig struct {
 	// on, "" for Auto (the tiers). A task keeps the one it was made with.
 	FocusEngineDev  string
 	FocusEngineChat string
+	// FocusLimitHandoff hands an Auto focus task to another subscription
+	// once when its own hits a usage limit (focus v3 phase 2, off by
+	// default), and FocusLimitHandoffOrder is the order of engine refs it
+	// tries (empty: the registry's order).
+	FocusLimitHandoff      bool
+	FocusLimitHandoffOrder []string
 	// FocusMaxRunning is how many focus tasks the queue runs at once
 	// (focus-first phase 6): 0 is the default 2, and 1 to 4 is used.
 	FocusMaxRunning               int

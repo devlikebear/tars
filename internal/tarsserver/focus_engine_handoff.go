@@ -90,6 +90,11 @@ func (a *focusAPI) engineReserve(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, reserveErrorStatus(err), resp)
 		return
 	}
+	if req.Consent {
+		if from := a.driver.taskVendor(p); from != to.Vendor {
+			a.driver.recordEngineConsent(r.Context(), id, to.Vendor)
+		}
+	}
 	if !same {
 		a.driver.auditGoal(id, "engine_reserved", map[string]any{"request_id": req.RequestID, "to_ref": req.To, "expect_gen": req.ExpectGen})
 	}

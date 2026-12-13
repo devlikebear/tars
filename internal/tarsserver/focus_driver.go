@@ -121,7 +121,10 @@ type focusDriver struct {
 	// none, and every task is Auto.
 	engineReg      *llmengine.Registry
 	engineDefaults focusEngineDefaults
-	hookBin        func() (string, error)
+	// limitCfg is the owner's limit handoff setting
+	// (focus_limit_handoff.go); off by default.
+	limitCfg focusLimitHandoff
+	hookBin  func() (string, error)
 	// findGitleaks finds the gitleaks binary secret scans use
 	// (focus_secret.go); nil searches the usual places.
 	findGitleaks func() string

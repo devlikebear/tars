@@ -174,6 +174,9 @@ type GoalMode struct {
 	// a row hit the limit again.
 	ResumeAt     *time.Time `json:"resume_at,omitempty"`
 	LimitRetries int        `json:"limit_retries,omitempty"`
+	// LimitNote says why a usage limit is waited out rather than handed to
+	// another subscription, when that was asked for (limit_handoff.go).
+	LimitNote string `json:"limit_note,omitempty"`
 }
 
 // GoalRetryMark is what goal mode saw when it retried a blocked gate: the
@@ -309,7 +312,7 @@ func GoalApplied(p Pipeline, step GoalStep, now time.Time) Pipeline {
 		// Every retry replaces the mark: one without a failure or a tree
 		// (a failed turn, an unreadable tree) breaks the run of empty ones.
 		g.LastRetry, g.EmptyRetries = step.Retry, step.EmptyRetries
-		g.ResumeAt = nil
+		g.ResumeAt, g.LimitNote = nil, ""
 	}
 	if step.LimitRetry {
 		g.LimitRetries++

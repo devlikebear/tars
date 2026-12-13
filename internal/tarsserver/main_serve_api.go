@@ -577,6 +577,7 @@ func buildAPIMux(
 	focusDriver.engines = newFocusEngineSetup(cfg)
 	focusDriver.engineReg = deps.llmEngines
 	focusDriver.engineDefaults = newFocusEngineDefaults(cfg)
+	focusDriver.limitCfg = focusLimitHandoff{Enabled: cfg.FocusLimitHandoff, Order: cfg.FocusLimitHandoffOrder}
 	chatTooling.Engines = deps.llmEngines
 	focusDriver.maxRunning = cfg.FocusMaxRunning
 	focusDriver.hookBin = focusHookBin
