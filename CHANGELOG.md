@@ -6,6 +6,10 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 
 ## [Unreleased]
 
+### Fixed
+
+- **A browser check that never reached the page no longer counts as a failure of the app.** When the end-to-end checker could not open the app (Claude in Chrome with no extension connected, say), it used to explain in prose and print no verdict. That was read as a failed check, so goal mode opened fix turns for code nobody had looked at, until the review blocked. The check prompt now offers a third answer, `VERDICT: UNABLE: <why>`, which counts as incomplete. A Claude-in-Chrome run that never loaded the start URL's origin is also incomplete, whatever it answered, unless it answered PASS. Incomplete checks are retried, handed to the next checker, and then stop the review as before. A `FAIL` after the page was opened is still a failure. For Aside, only the `UNABLE` line counts, because its steps are free text.
+
 ## [0.78.0] - 2026-12-13
 
 ### Added
@@ -25,7 +29,6 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 
 ### Fixed
 
-- **A browser check that never reached the page no longer counts as a failure of the app.** When the end-to-end checker could not open the app (Claude in Chrome with no extension connected, say), it used to explain in prose and print no verdict. That was read as a failed check, so goal mode opened fix turns for code nobody had looked at, until the review blocked. The check prompt now offers a third answer, `VERDICT: UNABLE: <why>`, which counts as incomplete. A Claude-in-Chrome run that never loaded the start URL's origin is also incomplete, whatever it answered, unless it answered PASS. Incomplete checks are retried, handed to the next checker, and then stop the review as before. A `FAIL` after the page was opened is still a failure. For Aside, only the `UNABLE` line counts, because its steps are free text.
 - **Opening a task that was stopped or archived before its first turn no longer starts it.** The pipeline screen used to send the goal as the first turn whenever it found an empty transcript.
 - **Development memory on Windows no longer fails when two writers meet.** After one writer released the memory lock, Windows keeps the file in a delete-pending state for a moment. The next writer's attempt to create it got "Access is denied" and failed. On Windows that error now counts as "still held", and the writer waits for the lock as usual.
 
