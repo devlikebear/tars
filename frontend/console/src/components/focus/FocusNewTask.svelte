@@ -15,14 +15,15 @@
   import { onDestroy, onMount, tick, untrack } from 'svelte'
   import { t } from '../../i18n'
   import { botRefusal, templateTeam } from '../../lib/focusBots'
-  import { APIRequestError, addFocusQueue, checkSessionFolder, createFocusPipeline, listAgentRuntimeSubagents, listFocusTemplates, listRecentSessionFolders, type SessionFolder } from '../../lib/api'
+  import { APIRequestError, addFocusQueue, checkSessionFolder, createFocusPipeline, listAgentRuntimeSubagents, listFocusEngines, listFocusTemplates, listRecentSessionFolders, type SessionFolder } from '../../lib/api'
+  import { engineOptions, engineRequest } from '../../lib/focusEngine'
   import { autonomyRequest, defaultVisualPlan, visualPlanAutonomy, FOCUS_AUTONOMY_LEVELS, FOCUS_VISUAL_PLANS, defaultExecTier, defaultSecondOpinionTier, execTierChoices, secondOpinionTierChoices, stageLabel, templateText, type ExecTierChoice, type FocusAutonomy, type FocusVisualPlan, type SecondOpinionTierChoice } from '../../lib/focus'
   import { shortCwdLabel } from '../../lib/sessionLabels'
   import { clipboardImageFiles, filesToAttachments } from '../../lib/chatAttachments'
   import { stashKickoffAttachments } from '../../lib/focusKickoff'
   import { freeSlots } from '../../lib/focusQueue'
   import { changedOptions, optionsMustOpen, readOptionsOpen, writeOptionsOpen } from '../../lib/focusNewTaskOptions'
-  import type { FocusQueue as FocusQueueState, FocusTemplate } from '../../lib/types'
+  import type { FocusEngine, FocusQueue as FocusQueueState, FocusTemplate } from '../../lib/types'
   import FolderPickerDialog from '../FolderPickerDialog.svelte'
   import type { FocusTaskFromChat } from '../../lib/focusChat'
 
@@ -94,6 +95,12 @@
   // Build and fix turns on another tier (#1293), opt-in per task; the tiers
   // load with the second opinion's, the first time either box is ticked.
   let execTierOn = $state(false)
+  // The task's engine (focus v3): Auto (the tiers) or a registered engine,
+  // the development default picked first. An older server lists none and
+  // the field is not shown.
+  let engines = $state<FocusEngine[]>([])
+  let engineDefault = $state('')
+  let enginePicked = $state('auto')
   let execTier = $state('')
   let execChoices = $state<ExecTierChoice[]>([])
   let execChoice = $derived(execChoices.find((c) => c.name === execTier) ?? null)
@@ -280,6 +287,11 @@
       }
     }
     void listRecentSessionFolders().then((list) => { recent = list }).catch(() => { recent = [] })
+    void listFocusEngines().then((list) => {
+      engines = list.engines ?? []
+      engineDefault = list.defaults?.dev ?? ''
+      enginePicked = engineDefault || 'auto'
+    }).catch(() => { engines = [] })
     try {
       const listed = await listFocusTemplates()
       templates = listed.templates
@@ -478,6 +490,9 @@
         ...(harnessProposal ? { harness_proposal: true } : {}),
         ...(verifyPromotion ? { verify_promotion: true } : {}),
         ...(execTierOn && execChoice ? { exec_tier: execChoice.name } : {}),
+        // A task with bots runs on its bots' engines; an execution tier
+        // keeps it on the tiers.
+        ...(!execTierOn && team.length === 0 && engines.length > 0 ? engineRequest(enginePicked, engineDefault) : {}),
         ...(fromChat ? { from_chat: fromChat.sessionId, ...(background.trim() ? { from_chat_background: background.trim() } : {}) } : {}),
       }
       if (queue) {
@@ -715,6 +730,19 @@
           {/if}
         {/if}
       </div>
+
+      {#if engines.length > 0 && team.length === 0}
+        <div class="field">
+          <label class="label" for="focus-new-engine">{$t.focusEngine.newTask.label}</label>
+          <select id="focus-new-engine" bind:value={enginePicked} disabled={execTierOn} data-testid="focus-new-engine">
+            <option value="auto">{$t.focusEngine.auto}{engineDefault ? '' : ` ${$t.focusEngine.newTask.defaultMark}`}</option>
+            {#each engineOptions(engines, $t.focusEngine) as o (o.ref)}
+              <option value={o.ref} disabled={o.disabled}>{o.text}{o.ref === engineDefault ? ` ${$t.focusEngine.newTask.defaultMark}` : ''}</option>
+            {/each}
+          </select>
+          <p class="status" data-testid="focus-new-engine-hint">{execTierOn ? $t.focusEngine.newTask.tierKeeps : $t.focusEngine.newTask.hint}</p>
+        </div>
+      {/if}
 
       <div class="field">
         <label class="check">

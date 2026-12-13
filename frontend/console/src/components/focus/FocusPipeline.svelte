@@ -19,6 +19,7 @@
   import FocusCritical from './FocusCritical.svelte'
   import FocusDeck from './FocusDeck.svelte'
   import FocusDecided from './FocusDecided.svelte'
+  import FocusEnginePanel from './FocusEnginePanel.svelte'
   import FocusGoalDismissed from './FocusGoalDismissed.svelte'
   import FocusGraph from './FocusGraph.svelte'
   import FocusStepper from './FocusStepper.svelte'
@@ -117,6 +118,9 @@
   let instruction = $state('')
   let instructionBox = $state<HTMLTextAreaElement | null>(null)
   let menuOpen = $state(false)
+  // The engine of this task only (focus v3): on this desk, for a task the
+  // server lets change engines (no bots, no chosen tier).
+  let engineOpen = $state(false)
   // The pipeline graph under the stage bar (ADR §9 P5).
   let showGraph = $state(false)
 
@@ -355,6 +359,16 @@
           data-testid="focus-goal-toggle"
         ><span aria-hidden="true">◎</span> {$t.focus.screen.goal}</button>
       {/if}
+      {#if pipeline && phase === 'active' && !remote && !(pipeline.bots?.length) && !pipeline.exec_tier && !store.session?.tier_pin}
+        <button
+          type="button"
+          class="btn btn-sm {engineOpen ? 'btn-secondary' : 'btn-ghost'}"
+          aria-expanded={engineOpen}
+          title={$t.focusEngine.buttonTitle}
+          onclick={() => { engineOpen = !engineOpen }}
+          data-testid="focus-engine-button"
+        >{$t.focusEngine.button}{#if pipeline.engine_reservation?.state === 'reserved'} <span aria-hidden="true">→</span>{/if}</button>
+      {/if}
       {#if pipeline && (phase === 'active' || !remote)}
         <div class="menu">
           <button type="button" class="btn btn-ghost btn-sm" aria-haspopup="menu" aria-expanded={menuOpen} aria-label={$t.focus.screen.more} title={$t.focus.screen.more} onclick={() => { menuOpen = !menuOpen }}>⋯</button>
@@ -402,6 +416,10 @@
         </div>
       </div>
     </div>
+  {/if}
+
+  {#if engineOpen && pipeline && !remote}
+    <FocusEnginePanel {sessionId} {pipeline} onChanged={() => void store.poll()} onClose={() => { engineOpen = false }} />
   {/if}
 
   {#if store.error === 'notFound'}

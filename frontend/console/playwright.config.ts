@@ -35,6 +35,10 @@ if (!process.env.TARS_E2E_WORKSPACE) {
     '    heavy: { provider: mock, model: e2e-model }',
     '    standard: { provider: mock, model: e2e-model }',
     '    light: { provider: mock, model: e2e-model }',
+    // A second registered engine (focus v3), for focus-engine.spec.ts: a
+    // task can be handed to it by ref.
+    '  engines:',
+    '    - { provider: mock, model: e2e-model-2, label: Second }',
     '  default_tier: standard',
     'pulse:',
     '  enabled: false',

@@ -3125,6 +3125,62 @@ export type FocusPipeline = {
   bots?: FocusPipelineBot[]
   worker?: string
   turn_log?: FocusTurnLogEntry[]
+  // The engine the task runs on by ref (focus v3; absent on Auto), every
+  // switch between engines, and a person's handoff waiting for its stage
+  // boundary or what became of it.
+  engine?: FocusEngineChoice
+  engine_log?: FocusEngineSwitch[]
+  engine_reservation?: FocusEngineReservation
+}
+
+export type FocusEngineChoice = { ref: string; session_ref: string; gen?: number; source: 'task' | 'default' | string; at: string }
+
+export type FocusEngineSwitch = {
+  kind?: 'stuck' | 'manual' | 'limit' | string
+  reason?: string
+  from?: string
+  to?: string
+  from_ref?: string
+  to_ref?: string
+  gen?: number
+  stage?: string
+  at?: string
+}
+
+export type FocusEngineReservationState = 'reserved' | 'applying' | 'applied' | 'cancelled' | 'ended' | 'failed'
+
+export type FocusEngineReservation = {
+  request_id: string
+  expect_gen: number
+  to: string
+  state: FocusEngineReservationState
+  stage: string
+  at: string
+  gen?: number
+  reason?: string
+  done_at?: string
+}
+
+// A registered engine (GET /v1/focus/engines): a connection and a model,
+// addressed by ref.
+export type FocusEngine = {
+  ref: string
+  label?: string
+  provider: string
+  kind: string
+  vendor: string
+  model: string
+  tiers?: string[]
+  context_window?: number
+  max_tokens?: number
+  selectable: boolean
+  reason?: string
+}
+
+export type FocusEngineList = {
+  engines: FocusEngine[]
+  defaults: { dev?: string; chat?: string }
+  default_problems?: { dev?: string; chat?: string }
 }
 
 // outcome: proposed | no_candidates | no_checks | failed | unavailable; absent until it ran.
