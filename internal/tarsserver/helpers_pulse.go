@@ -44,13 +44,7 @@ type pulseSetup struct {
 	Handler http.Handler
 }
 
-// buildPulseRuntime assembles scanner + decider + notify router +
-// autofix registry + state + runtime from config and wired dependencies.
-//
-// Returns pulseSetup{Runtime: nil} when pulse is disabled in config. In
-// that case the handler still exists and serves /v1/pulse/status as an
-// empty snapshot, which is convenient for frontend polling code that
-// doesn't branch on the enabled flag.
+// pulseThresholdsFromConfig maps the pulse_* config thresholds onto the scanner's.
 func pulseThresholdsFromConfig(cfg config.Config) pulse.Thresholds {
 	return pulse.Thresholds{
 		CronConsecutiveFailures:       cfg.PulseCronFailureThreshold,
@@ -63,6 +57,13 @@ func pulseThresholdsFromConfig(cfg config.Config) pulse.Thresholds {
 	}
 }
 
+// buildPulseRuntime assembles scanner + decider + notify router +
+// autofix registry + state + runtime from config and wired dependencies.
+//
+// Returns pulseSetup{Runtime: nil} when pulse is disabled in config. In
+// that case the handler still exists and serves /v1/pulse/status as an
+// empty snapshot, which is convenient for frontend polling code that
+// doesn't branch on the enabled flag.
 func buildPulseRuntime(in pulseSetupInputs) pulseSetup {
 	view := pulseConfigViewFromConfig(in.Config)
 
