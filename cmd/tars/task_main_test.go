@@ -253,6 +253,39 @@ func TestTaskFactsOfAMergedHandoff(t *testing.T) {
 	}
 }
 
+func TestTaskFactsIsolation(t *testing.T) {
+	wt := &taskWorktree{Path: "/wt", Branch: "tars/session-abc", BaseCommit: fakeHead}
+	cases := []struct {
+		isolation string
+		wt        *taskWorktree
+		want      string
+	}{
+		{focuspipeline.IsolationAuto, wt, "isolation: own worktree (auto)"},
+		{focuspipeline.IsolationExplicit, nil, "isolation: in the folder (explicit)"},
+		{"", nil, ""},
+	}
+	for _, c := range cases {
+		p := mergedPipeline()
+		p.Isolation = c.isolation
+		f := taskFactsOf(p, "", c.wt, false)
+		if f.Isolation != c.isolation {
+			t.Fatalf("facts isolation = %q, want %q", f.Isolation, c.isolation)
+		}
+		var out bytes.Buffer
+		writeTaskFacts(&out, f, false)
+		text := out.String()
+		if c.want == "" {
+			if strings.Contains(text, "isolation:") {
+				t.Fatalf("an older server's task prints isolation:\n%s", text)
+			}
+			continue
+		}
+		if !strings.Contains(text, c.want) {
+			t.Fatalf("output lacks %q:\n%s", c.want, text)
+		}
+	}
+}
+
 func TestTaskFactsWhatWaits(t *testing.T) {
 	p := focuspipeline.Pipeline{
 		SessionID: "abc", Goal: "g", Current: focuspipeline.StagePlan, OpenGate: focuspipeline.GatePlan,

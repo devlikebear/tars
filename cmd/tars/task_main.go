@@ -550,6 +550,13 @@ func writeTaskFacts(w io.Writer, f taskFacts, full bool) {
 	if wt := f.Worktree; wt != nil {
 		fprintf(w, "worktree: %s (branch %s, base %s)\n", wt.Path, wt.Branch, shortSHA(wt.BaseCommit))
 	}
+	if f.Isolation != "" {
+		where := "in the folder"
+		if f.Worktree != nil {
+			where = "own worktree"
+		}
+		fprintf(w, "isolation: %s (%s)\n", where, f.Isolation)
+	}
 	if e := f.WorktreeEnd; e != nil {
 		fprintf(w, "worktree end: %s", e.Action)
 		if e.Reason != "" {

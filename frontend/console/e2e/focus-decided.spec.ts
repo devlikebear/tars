@@ -19,7 +19,7 @@ test('goal mode\'s decisions are listed with the rule it applied', async ({ page
   writeFileSync(join(repo, 'base.txt'), 'base\n')
   git(repo, 'add', '-A')
   git(repo, 'commit', '-q', '-m', 'init')
-  const res = await page.request.post('/v1/focus/pipelines', { data: { goal: '[e2e:focus-plan] Add a greeting', cwd: repo, start: true, goal_mode: true } })
+  const res = await page.request.post('/v1/focus/pipelines', { data: { goal: '[e2e:focus-plan] Add a greeting', cwd: repo, isolate: false, start: true, goal_mode: true } })
   expect(res.ok()).toBeTruthy()
   const id: string = (await res.json()).session_id
   const path = `/v1/focus/pipelines/${encodeURIComponent(id)}`

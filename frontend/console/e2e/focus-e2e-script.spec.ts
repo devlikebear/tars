@@ -24,7 +24,7 @@ test('the script a passed check left, and the reason none was left, show on the 
   writeFileSync(join(repo, 'base.txt'), 'base\n')
   git(repo, 'add', '-A')
   git(repo, 'commit', '-q', '-m', 'init')
-  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal: '[e2e:focus-plan] Add a greeting', cwd: repo, start: true } })).json()
+  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal: '[e2e:focus-plan] Add a greeting', cwd: repo, isolate: false, start: true } })).json()
   const id: string = created.session_id
   const path = `/v1/focus/pipelines/${encodeURIComponent(id)}`
   // The first turn (start: true) runs on the server; a turn's stream sends

@@ -356,7 +356,7 @@ func (a *focusMemoryAPI) promote(w http.ResponseWriter, r *http.Request) {
 	}
 	goal := devmemory.PromotionGoal(m)
 	sessionID, err := a.driver.openPipeline(r.Context(), focusCreateRequest{
-		Goal: goal, Cwd: root, Isolate: true, Start: true, Template: focuspipeline.DevTemplateID,
+		Goal: goal, Cwd: root, Isolate: isolateOn(), Start: true, Template: focuspipeline.DevTemplateID,
 		Title:      "Promote a memory to a rule",
 		memoryFrom: &focuspipeline.MemorySource{MemoryID: id, Repo: root},
 	})

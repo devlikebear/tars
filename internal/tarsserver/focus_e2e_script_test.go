@@ -365,7 +365,9 @@ func TestFocusCreateRecordsScriptFacts(t *testing.T) {
 		decodeInto(t, rec, &out)
 		return out.Pipeline
 	}
-	cwd := `,"cwd":` + jsonString(f.repo)
+	// In the folder itself: the scripts and config written above are
+	// uncommitted, so a worktree would not have them.
+	cwd := `,"cwd":` + jsonString(f.repo) + `,"isolate":false`
 	// The repository lists a script no pipeline accepted: it is not trusted.
 	p := create(`{"goal":"web","e2e":"auto"` + cwd + `}`)
 	if p.E2EScriptTool != focuspipeline.ScriptToolPlaywright || len(p.RepoE2EScripts) != 0 {

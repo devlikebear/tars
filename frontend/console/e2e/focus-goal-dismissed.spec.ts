@@ -37,7 +37,7 @@ test('a finding goal mode dismissed is listed, labelled and can be taken back', 
   writeFileSync(join(repo, 'base.txt'), 'base\n')
   git(repo, 'add', '-A')
   git(repo, 'commit', '-q', '-m', 'init')
-  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal: '[e2e:focus-plan] Add a greeting', cwd: repo, start: true } })).json()
+  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal: '[e2e:focus-plan] Add a greeting', cwd: repo, isolate: false, start: true } })).json()
   const id: string = created.session_id
   const path = `/v1/focus/pipelines/${encodeURIComponent(id)}`
   // Wait for the first turn to end at the plan gate before laying anything
