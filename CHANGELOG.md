@@ -6,6 +6,8 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 
 ## [Unreleased]
 
+## [0.77.1] - 2026-12-13
+
 ### Fixed
 
 - **Waiting on durable work no longer gives the wrong answer when a read is slow.** Two timing bugs made the work ledger tests flaky, and the API answered wrongly under the same conditions:
