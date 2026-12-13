@@ -42,3 +42,15 @@ func ReleasePlanHold(p Pipeline, now time.Time) (Pipeline, bool) {
 	p.PlanHold = &hold
 	return p, true
 }
+
+// ReholdPlan puts a released hold back on p: its approved plan was taken
+// back (EventReopen), so the task is before an approved plan again and may
+// not write until the new plan is approved. restore is the session's mode
+// now, which the next approval puts back. ok is false when p was never held
+// (the hold is the board's, never added to another task) or still is.
+func ReholdPlan(p Pipeline, restore string, now time.Time) (Pipeline, bool) {
+	if p.PlanHold == nil || p.PlanHeld() {
+		return p, false
+	}
+	return HoldPlan(p, restore, now), true
+}

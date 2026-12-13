@@ -131,10 +131,25 @@ func TestRunBrowserE2ESkipsWhenTheCheckerNeverFinishes(t *testing.T) {
 	if !got.Passed || !got.Skipped || !got.E2E || got.ExitCode != 0 {
 		t.Fatalf("an unfinished check must be skipped, not failed: %+v", got)
 	}
-	for _, want := range []string{"unavailable:", "Error 429 rate_limit_error", "3 times", "not a verdict on the app", "Error 429 {}"} {
+	for _, want := range []string{"unavailable:", "Error 429 rate_limit_error", "3 times", "not a verdict on the app", "Error 429 {}", "limit to reset"} {
 		if !strings.Contains(got.Excerpt, want) {
 			t.Errorf("excerpt lacks %q:\n%s", want, got.Excerpt)
 		}
+	}
+}
+
+// An agent that reached no browser (VERDICT: UNABLE) gets a hint about the
+// browser, not about a rate limit.
+func TestRunBrowserE2EUnableHint(t *testing.T) {
+	noRetryWait(t)
+	verify := func(context.Context, aside.Check) (aside.CheckResult, error) {
+		return aside.ParseVerdict("VERDICT: UNABLE: the browser profile is not connected"), nil
+	}
+	const goal = "@Browser http://127.0.0.1:3000 home loads"
+	_, text := splitE2EGoal(goal)
+	got := runBrowserE2E(context.Background(), verify, goal, text)
+	if !got.Skipped || !strings.Contains(got.Excerpt, "could not reach a browser") || strings.Contains(got.Excerpt, "limit to reset") {
+		t.Fatalf("got %+v", got)
 	}
 }
 

@@ -14,6 +14,27 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 
 - **"No incognito window" says so.** When Aside refuses a check because the profile has no incognito window open, the check is incomplete with the fixed reason "Aside has no incognito window open in this profile" instead of Aside's message, which named the account.
 
+## [0.79.0] - 2026-12-13
+
+### Added
+
+- **Focus board input (opt-in, `focus.main_enabled`).** A line above the focus board answers status questions from the board itself, points a bare "yes" or "stop" at the tasks' own buttons, sends plain questions to one folderless focus chat without touching any task's turn, and turns a request for work into a New task draft. A task drafted there is held in plan mode until its plan is approved, and held again if that approved plan is taken back. The question chat is one per server, shared by every browser and replaced when it is archived or deleted. With the setting off, the board is unchanged.
+- **Opt-in limit handoff (`focus.limit_handoff.enabled`, off by default).** An Auto focus task in goal mode that hits its subscription's usage limit continues once on another subscription its project allowed, from the task's recorded facts. Otherwise it waits for the reset and says why it was not handed over. The stuck-task engine switch and the limit handoff share one automatic switch per task. Focus settings have the switch.
+- **The focus console can choose an engine for one task.** Pick it on the New task screen, or switch it on a task's screen at the next stage, with consent before another company gets the work. Focus settings set the default engines for new tasks and chats.
+- **Development memory answers "why did we…?"** from a person's own words on focus tasks, quoting where they wrote it, or says the decision has no recorded reason; it never makes one up. Approving a focus plan takes an optional reason, which the agent gets and memory keeps as yours. The memory screen marks your own words "person", opens the task a memory came from, and has an **Ask why** box.
+- **Engine survey.** `docs/llm-providers.md` describes the Claude Code, Codex and Antigravity CLIs as installed: sign-in, subscription use, cancel, approvals, limit signals and plan mode.
+
+### Changed
+
+- **After a restart, a memory whose code has changed since is marked "needs a re-check"** and kept out of the first turn until the code matches it again.
+- **When session cleanup removes an old focus task, development memory keeps the words you wrote in it** and marks the source "task removed" with the date. Deleting or editing a task yourself still takes them back.
+
+### Fixed
+
+- **After a focus task is handed to another engine, messages you type in it go to the engine working on it now**, never to the one it left; the task screen says which.
+- **The console e2e test for an iPhone alert link no longer hangs in its cleanup** when a proxied request is dropped as the test ends. It had been failing CI on unrelated pull requests.
+- **A browser check that never reached the page no longer counts as a failure of the app.** When the end-to-end checker could not open the app (Claude in Chrome with no extension connected, say), it used to explain in prose and print no verdict. That was read as a failed check, so goal mode opened fix turns for code nobody had looked at, until the review blocked. The check prompt now offers a third answer, `VERDICT: UNABLE: <why>`, which counts as incomplete. It is only for a checker that could not reach or drive a browser at all: a page the browser tried to load and could not (connection refused, timeout, error page) is still a `FAIL`. A Claude-in-Chrome run that never loaded the start URL's origin is also incomplete, whatever it answered, unless it answered PASS. Incomplete checks are retried, handed to the next checker, and then stop the review as before. A `FAIL` after the page was opened is still a failure. For Aside, only the `UNABLE` line counts, because its steps are free text.
+
 ## [0.78.0] - 2026-12-13
 
 ### Added
