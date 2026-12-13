@@ -78,10 +78,16 @@
 
   async function loadItems() {
     if (!repo) return
+    // Only the answer for the repository still chosen is shown: the first
+    // load's answer for the default repository can arrive after a choice.
+    const asked = repo
     try {
-      items = await api.items(repo, true)
+      const got = await api.items(asked, true)
+      if (asked !== repo) return
+      items = got
       loadError = ''
     } catch (err) {
+      if (asked !== repo) return
       items = []
       loadError = message(err)
     }
