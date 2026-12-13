@@ -71,8 +71,16 @@ func CheckPrompt(c Check, origin string) string {
 		"VERDICT: PASS\n" +
 		"if the goal is met as described, or\n" +
 		"VERDICT: FAIL: <one sentence on what you saw instead>\n" +
-		"otherwise, including when the page does not load."
+		"otherwise, including when the page does not load, refuses the connection, times out or shows an error, or\n" +
+		"VERDICT: UNABLE: <one sentence on why>\n" +
+		"only if no browser could be reached or driven at all (the browser extension is not connected, " +
+		"or the browser tool itself fails), so you never asked a browser to load " + c.StartURL + ". " +
+		"A page that a browser tried to load and could not is a FAIL, not UNABLE."
 }
+
+// UnableReason starts the Reason of a run that ended "VERDICT: UNABLE": the
+// agent says it reached no browser, so the run says nothing about the app.
+const UnableReason = "the checker could not reach a browser"
 
 // Verify runs one browser check through `aside exec`.
 func (c Client) Verify(ctx context.Context, check Check) (CheckResult, error) {
@@ -103,7 +111,9 @@ func (c Client) Verify(ctx context.Context, check Check) (CheckResult, error) {
 }
 
 // ParseVerdict reads the agent's last VERDICT line. A missing verdict is a
-// failure: the check did not show the goal was met.
+// failure: the check did not show the goal was met. "VERDICT: UNABLE" is
+// the agent's own word that it never looked at the app (no browser, the
+// start URL would not open), so it says nothing about the app: Incomplete.
 func ParseVerdict(out string) CheckResult {
 	res := CheckResult{Transcript: strings.TrimSpace(out)}
 	lines := strings.Split(res.Transcript, "\n")
@@ -121,6 +131,12 @@ func ParseVerdict(out string) CheckResult {
 			res.Reason = strings.TrimSpace(strings.TrimLeft(rest[len("FAIL"):], ": -"))
 			if res.Reason == "" {
 				res.Reason = "the agent reported a failure"
+			}
+		case strings.HasPrefix(strings.ToUpper(rest), "UNABLE"):
+			res.Incomplete = true
+			res.Reason = UnableReason
+			if why := strings.TrimSpace(strings.TrimLeft(rest[len("UNABLE"):], ": -")); why != "" {
+				res.Reason += ": " + why
 			}
 		default:
 			res.Reason = "unreadable verdict: " + line
