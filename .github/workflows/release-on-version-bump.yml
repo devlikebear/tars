@@ -70,9 +70,9 @@ jobs:
             exit 1
           fi
 
-  build-assets:
+  build-console:
     needs: prepare-release
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
@@ -83,9 +83,33 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/console/package-lock.json
 
       - name: Build console assets
         run: make console-build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: embedded-console
+          path: internal/tarsserver/consoleassets/dist
+          if-no-files-found: error
+          retention-days: 2
+
+  # The signed app needs both Darwin archives, but never the Windows zip.
+  build-assets:
+    needs: [prepare-release, build-console]
+    runs-on: macos-15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: embedded-console
+          path: internal/tarsserver/consoleassets/dist
 
       - name: Set up Go
         uses: actions/setup-go@v6
@@ -96,11 +120,8 @@ jobs:
         run: |
           set -euo pipefail
           for release_goarch in arm64 amd64; do
-            make release-asset RELEASE_GOOS=darwin RELEASE_GOARCH="${release_goarch}" DIST_DIR=dist
+            make release-archive RELEASE_GOOS=darwin RELEASE_GOARCH="${release_goarch}" DIST_DIR=dist
           done
-          # Cross-compiled with CGO off like the darwin builds; verified by
-          # running it in verify-windows-asset.
-          make release-asset RELEASE_GOOS=windows RELEASE_GOARCH=amd64 DIST_DIR=dist
 
       - name: Verify archive version outputs
         env:
@@ -120,17 +141,41 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: release-archives
-          path: |
-            dist/*.tar.gz
-            dist/*.zip
+          path: dist/*.tar.gz
           if-no-files-found: error
 
-  # The Windows server archive is built on macOS, so run it on Windows before
-  # publishing, and install it with install.ps1 the way users will.
+  build-windows-asset:
+    needs: [prepare-release, build-console]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: embedded-console
+          path: internal/tarsserver/consoleassets/dist
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Cross-compile the Windows server
+        run: make release-archive RELEASE_GOOS=windows RELEASE_GOARCH=amd64 DIST_DIR=dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: dist/*.zip
+          if-no-files-found: error
+
   verify-windows-asset:
     needs:
       - prepare-release
-      - build-assets
+      - build-windows-asset
     runs-on: windows-latest
     permissions:
       contents: read
@@ -141,7 +186,7 @@ jobs:
       - name: Download archives
         uses: actions/download-artifact@v4
         with:
-          name: release-archives
+          name: release-windows
           path: dist
 
       - name: Install with install.ps1 and check the version

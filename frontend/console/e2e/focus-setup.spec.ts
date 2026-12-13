@@ -8,6 +8,8 @@
 
 import { expect, test, type Page } from '@playwright/test'
 
+import { startPollMs } from '../src/lib/easy.ts'
+
 type Desk = {
   // Nothing chosen yet.
   chosen: boolean
@@ -77,6 +79,8 @@ const stepStates = (page: Page) =>
 test('a new install goes from choosing an AI to its first task, one step at a time', async ({ page }) => {
   test.setTimeout(120_000)
   const desk: Desk = { chosen: false, installed: false, restarted: false, signedIn: false, gh: 'signed_out', calls: [] }
+  // Advance the readiness interval after each simulated external change.
+  await page.clock.install()
   await newInstall(page, desk)
 
   await page.goto('/console')
@@ -97,6 +101,7 @@ test('a new install goes from choosing an AI to its first task, one step at a ti
   // Installed outside TARS: the screen notices, starts the server again by
   // itself, and asks for the sign-in.
   desk.installed = true
+  await page.clock.fastForward(startPollMs)
   await expect(setup).toHaveAttribute('data-view', 'signIn', { timeout: 30_000 })
   expect(desk.calls).toEqual(['setup', 'restart'])
   expect(await stepStates(page)).toBe('choose:done install:done signIn:now github:next')
@@ -107,6 +112,7 @@ test('a new install goes from choosing an AI to its first task, one step at a ti
 
   // Signed in outside TARS: GitHub is the last step, and it can wait.
   desk.signedIn = true
+  await page.clock.fastForward(startPollMs)
   await expect(setup).toHaveAttribute('data-view', 'github', { timeout: 30_000 })
   await expect(setup.getByTestId('focus-setup-gh')).toHaveAttribute('data-gh', 'signed_out')
   await expect(setup.getByTestId('focus-setup-command')).toHaveText('gh auth login')
@@ -178,6 +184,8 @@ test('a computer that already has everything goes straight to the board', async 
 async function windowsSetup(page: Page, words: { shell: string; newWindow: RegExp }) {
   test.setTimeout(120_000)
   const desk: Desk = { chosen: true, installed: false, restarted: false, signedIn: false, gh: 'missing', calls: [], os: 'windows' }
+  // Advance the readiness interval after each simulated external change.
+  await page.clock.install()
   await newInstall(page, desk)
 
   await page.goto('/console/focus')
@@ -188,12 +196,14 @@ async function windowsSetup(page: Page, words: { shell: string; newWindow: RegEx
   await expect(setup).toContainText('PowerShell')
 
   desk.installed = true
+  await page.clock.fastForward(startPollMs)
   await expect(setup).toHaveAttribute('data-view', 'signIn', { timeout: 30_000 })
   await expect(setup.getByTestId('focus-setup-sign-in')).toHaveCount(0)
   await expect(setup.getByTestId('focus-setup-command')).toHaveText('claude')
   await expect(setup.getByTestId('focus-setup-shell')).toHaveText(words.shell)
 
   desk.signedIn = true
+  await page.clock.fastForward(startPollMs)
   await expect(setup).toHaveAttribute('data-view', 'github', { timeout: 30_000 })
   await expect(setup.getByTestId('focus-setup-command')).toHaveText(['winget install --id GitHub.cli --source winget', 'gh auth login'])
   await expect(setup).toContainText(words.newWindow)
