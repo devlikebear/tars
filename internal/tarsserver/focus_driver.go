@@ -11,6 +11,7 @@ import (
 
 	"github.com/devlikebear/tars/internal/focuspipeline"
 	"github.com/devlikebear/tars/internal/focusprobe"
+	"github.com/devlikebear/tars/internal/llmengine"
 	"github.com/devlikebear/tars/internal/ops"
 	"github.com/devlikebear/tars/internal/procscope"
 	"github.com/devlikebear/tars/internal/serverauth"
@@ -115,7 +116,12 @@ type focusDriver struct {
 	// engines picks the engine a pipeline switches to
 	// (focus_engine_switch.go); nil never switches.
 	engines *focusEngineSetup
-	hookBin func() (string, error)
+	// engineReg are the registered engines a task can run on by ref and
+	// engineDefaults the role defaults (focus_engines.go); nil registers
+	// none, and every task is Auto.
+	engineReg      *llmengine.Registry
+	engineDefaults focusEngineDefaults
+	hookBin        func() (string, error)
 	// findGitleaks finds the gitleaks binary secret scans use
 	// (focus_secret.go); nil searches the usual places.
 	findGitleaks func() string

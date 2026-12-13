@@ -44,6 +44,9 @@ var CorePackages = []string{
 	"git",
 	"llm",
 	"llmdefaults",
+	// llmengine keeps the engines a server registered (a provider and a
+	// model each, addressed by an opaque ref) next to the tier Router.
+	"llmengine",
 	"mcp",
 	"memory",
 	"prompt",

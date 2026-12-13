@@ -5,7 +5,10 @@ import (
 
 	"github.com/devlikebear/tars/internal/config"
 	"github.com/devlikebear/tars/internal/llm"
+	"github.com/devlikebear/tars/internal/llmengine"
 	"github.com/devlikebear/tars/internal/usage"
+	pkgllm "github.com/devlikebear/tars/pkg/llm"
+	"github.com/rs/zerolog"
 )
 
 // buildLLMRouter constructs a 3-tier llm.Router from the resolved config.
@@ -31,27 +34,10 @@ func buildLLMRouter(cfg config.Config, tracker *usage.Tracker) (llm.Router, erro
 		if err != nil {
 			return nil, fmt.Errorf("tier %q: %w", r.Tier, err)
 		}
-		client, err := llm.NewProvider(llm.ProviderOptions{
-			Provider:        r.Kind,
-			AuthMode:        r.AuthMode,
-			OAuthProvider:   r.OAuthProvider,
-			BaseURL:         r.BaseURL,
-			WorkDir:         cfg.WorkspaceDir,
-			Model:           r.Model,
-			APIKey:          r.APIKey,
-			ReasoningEffort: r.ReasoningEffort,
-			ThinkingBudget:  r.ThinkingBudget,
-			ServiceTier:     r.ServiceTier,
-			MaxTokens:       r.MaxTokens,
-			BetaFeatures:    r.BetaFeatures,
-
-			ClaudeCodeInheritMCP:   cfg.ClaudeCodeCLIInheritMCP,
-			ClaudeCodeFileEditHook: claudeCodeFileEditHook(cfg.ClaudeCodeCLIFileEditHook),
-		})
+		tracked, err := newTrackedLLMClient(cfg, r, tracker, tier)
 		if err != nil {
 			return nil, fmt.Errorf("tier %s: %w", r.Tier, err)
 		}
-		tracked := usage.NewTrackedClient(client, tracker, r.Kind, r.Model, tier)
 		tiers[tier] = llm.TierEntry{
 			Client:         tracked,
 			Provider:       r.Kind,
@@ -92,4 +78,48 @@ func buildLLMRouter(cfg config.Config, tracker *usage.Tracker) (llm.Router, erro
 		return nil, fmt.Errorf("build llm router: %w", err)
 	}
 	return router, nil
+}
+
+// newTrackedLLMClient makes the provider client of one resolved binding,
+// wrapped to record usage under its kind and model (and tier, "" for an
+// engine no tier is bound to).
+func newTrackedLLMClient(cfg config.Config, r config.ResolvedLLMTier, tracker *usage.Tracker, tier llm.Tier) (*usage.TrackedClient, error) {
+	client, err := llm.NewProvider(llm.ProviderOptions{
+		Provider:        r.Kind,
+		AuthMode:        r.AuthMode,
+		OAuthProvider:   r.OAuthProvider,
+		BaseURL:         r.BaseURL,
+		WorkDir:         cfg.WorkspaceDir,
+		Model:           r.Model,
+		APIKey:          r.APIKey,
+		ReasoningEffort: r.ReasoningEffort,
+		ThinkingBudget:  r.ThinkingBudget,
+		ServiceTier:     r.ServiceTier,
+		MaxTokens:       r.MaxTokens,
+		BetaFeatures:    r.BetaFeatures,
+
+		ClaudeCodeInheritMCP:   cfg.ClaudeCodeCLIInheritMCP,
+		ClaudeCodeFileEditHook: claudeCodeFileEditHook(cfg.ClaudeCodeCLIFileEditHook),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return usage.NewTrackedClient(client, tracker, r.Kind, r.Model, tier), nil
+}
+
+// buildEngineRegistry is the server's registered engines (focus v3 phase
+// 1): the tiers' bindings and llm_engines, each client made on first use.
+// An entry that does not resolve is logged and left out; it never stops
+// the server, which the tiers alone decide.
+func buildEngineRegistry(cfg config.Config, tracker *usage.Tracker, logger zerolog.Logger) *llmengine.Registry {
+	reg, errs := llmengine.FromConfig(cfg, llmengine.Options{
+		NewClient: func(e config.ResolvedLLMEngine) (pkgllm.Client, error) {
+			return newTrackedLLMClient(cfg, e.ResolvedLLMTier, tracker, llm.Tier(e.Tier))
+		},
+		Installed: func(kind string) bool { return findProviderCLI(kind) == nil },
+	})
+	for _, err := range errs {
+		logger.Warn().Err(err).Msg("llm engine left out")
+	}
+	return reg
 }
