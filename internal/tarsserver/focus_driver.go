@@ -974,9 +974,7 @@ func (d *focusDriver) runVerification(run *focusRun, log zerolog.Logger) (focusp
 				if !p.DelegatedE2E() {
 					return runner(run.ctx, run.sessionID, goal)
 				}
-				result, err := runner(e2eRunContext(run.ctx, p), run.sessionID, goal)
-				d.auditRegularWindowCheck(run.sessionID, result)
-				return result, err
+				return runner(d.e2eRunContext(run.ctx, run.sessionID, p), run.sessionID, goal)
 			}) {
 				return none, true
 			}

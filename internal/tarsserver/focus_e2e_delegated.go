@@ -76,6 +76,9 @@ func runDelegatedE2E(ctx context.Context, checkers []delegatedChecker, goal, tex
 		Command: goal, ExitCode: -1, E2E: true, Incomplete: true,
 		Reason: "no end-to-end checker is installed (Aside's CLI or Claude Code)",
 	}
+	// Aside's "no incognito window" refusal is what the developer can fix:
+	// it stays in the reason even when a later checker gives no verdict too.
+	noIncognito := false
 	for _, c := range checkers {
 		res, err := checkWithRetries(ctx, c.check, check)
 		if errors.Is(err, aside.ErrNotFound) {
@@ -92,18 +95,29 @@ func runDelegatedE2E(ctx context.Context, checkers []delegatedChecker, goal, tex
 			return delegatedResult(goal, c.name, res)
 		}
 		last.Checker = c.name
-		last.Reason = fmt.Sprintf("%s, %d times", res.Reason, 1+len(browserE2ERetryWaits))
 		last.Excerpt = delegatedExcerpt(res)
+		if res.Code == aside.NoIncognitoWindowCode {
+			// Refused once and not retried: it cannot change until a
+			// person opens a window.
+			noIncognito = true
+			last.Reason = res.Reason
+			continue
+		}
+		last.Reason = fmt.Sprintf("%s, %d times", res.Reason, 1+len(browserE2ERetryWaits))
+		if noIncognito {
+			last.Reason += "; " + aside.NoIncognitoWindowReason
+		}
 	}
 	return last
 }
 
 // checkWithRetries runs a check, and again after each wait while it ends
-// with no verdict.
+// with no verdict — except Aside's "no incognito window" refusal, which a
+// retry cannot change.
 func checkWithRetries(ctx context.Context, run delegatedCheckFunc, check aside.Check) (aside.CheckResult, error) {
 	res, err := delegatedOnce(ctx, run, check)
 	for _, wait := range browserE2ERetryWaits {
-		if errors.Is(err, aside.ErrNotFound) || (err == nil && !res.Incomplete) {
+		if errors.Is(err, aside.ErrNotFound) || (err == nil && (!res.Incomplete || res.Code == aside.NoIncognitoWindowCode)) {
 			break
 		}
 		select {
@@ -164,7 +178,12 @@ type asideVerifyFunc func(ctx context.Context, check aside.Check, timeout time.D
 
 func asideDelegatedCheckWith(verify asideVerifyFunc) delegatedCheckFunc {
 	return func(ctx context.Context, check aside.Check) (aside.CheckResult, error) {
-		return verify(ctx, check, delegatedCheckTimeout, aside.VerifyOptions{Incognito: !regularE2EWindow(ctx)})
+		regular := regularE2EWindow(ctx)
+		res, err := verify(ctx, check, delegatedCheckTimeout, aside.VerifyOptions{Incognito: !regular})
+		if regular && !errors.Is(err, aside.ErrNotFound) {
+			noteRegularWindowRun(ctx, check, res, err)
+		}
+		return res, err
 	}
 }
 

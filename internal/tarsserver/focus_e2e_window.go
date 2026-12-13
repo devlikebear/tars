@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/devlikebear/tars/internal/aside"
 	"github.com/devlikebear/tars/internal/focuspipeline"
 	"github.com/devlikebear/tars/internal/ops"
 )
@@ -64,45 +65,65 @@ func refuseFocusE2EWindow(w http.ResponseWriter, r *http.Request, req focusCreat
 	return true
 }
 
-// e2eWindowKey carries a pipeline's window mode from the driver to the
-// Aside checker through the run's context.
+// regularWindowRun is told of every Aside run made in the regular window,
+// whatever the final result of the check is.
+type regularWindowRun func(check aside.Check, res aside.CheckResult, err error)
+
+// e2eWindowKey carries a pipeline's window mode (and who to tell of each
+// run) from the driver to the Aside checker through the run's context.
 type e2eWindowKey struct{}
 
+type e2eWindowValue struct{ onRun regularWindowRun }
+
 // withRegularE2EWindow marks ctx as running delegated checks in Aside's
-// regular window.
-func withRegularE2EWindow(ctx context.Context) context.Context {
-	return context.WithValue(ctx, e2eWindowKey{}, true)
+// regular window; onRun (may be nil) hears of each Aside run.
+func withRegularE2EWindow(ctx context.Context, onRun regularWindowRun) context.Context {
+	return context.WithValue(ctx, e2eWindowKey{}, e2eWindowValue{onRun: onRun})
 }
 
 // regularE2EWindow reports whether ctx asks for Aside's regular window.
 func regularE2EWindow(ctx context.Context) bool {
-	v, _ := ctx.Value(e2eWindowKey{}).(bool)
-	return v
+	_, ok := ctx.Value(e2eWindowKey{}).(e2eWindowValue)
+	return ok
 }
 
-// e2eRunContext is the context a pipeline's end-to-end goal runs with.
-func e2eRunContext(ctx context.Context, p focuspipeline.Pipeline) context.Context {
-	if p.RegularE2EWindow() {
-		return withRegularE2EWindow(ctx)
+// noteRegularWindowRun tells ctx's listener of one Aside run in the
+// regular window.
+func noteRegularWindowRun(ctx context.Context, check aside.Check, res aside.CheckResult, err error) {
+	if v, ok := ctx.Value(e2eWindowKey{}).(e2eWindowValue); ok && v.onRun != nil {
+		v.onRun(check, res, err)
 	}
-	return ctx
 }
 
-// auditRegularWindowCheck records a delegated check Aside ran in the
-// profile's regular, signed-in window.
-func (d *focusDriver) auditRegularWindowCheck(sessionID string, result focuspipeline.VerificationResult) {
-	if d.audit == nil || result.Window != focuspipeline.E2EWindowRegular {
+// e2eRunContext is the context a pipeline's end-to-end goal runs with:
+// for a regular window, every Aside run is recorded in the automation
+// audit.
+func (d *focusDriver) e2eRunContext(ctx context.Context, sessionID string, p focuspipeline.Pipeline) context.Context {
+	if !p.RegularE2EWindow() {
+		return ctx
+	}
+	return withRegularE2EWindow(ctx, func(check aside.Check, res aside.CheckResult, err error) {
+		d.auditRegularWindowRun(sessionID, check, res, err)
+	})
+}
+
+// auditRegularWindowRun records one Aside run in the profile's regular,
+// signed-in window.
+func (d *focusDriver) auditRegularWindowRun(sessionID string, check aside.Check, res aside.CheckResult, err error) {
+	if d.audit == nil {
 		return
 	}
 	outcome := "failed"
 	switch {
-	case result.Passed:
+	case err != nil:
+		outcome = "error"
+	case res.Passed:
 		outcome = "passed"
-	case result.Incomplete:
+	case res.Incomplete:
 		outcome = "incomplete"
 	}
 	d.audit(ops.AutomationAuditEntry{
 		Actor: "focus_e2e", Action: "focus_e2e_regular_window", SessionID: sessionID, Result: outcome,
-		Details: map[string]any{"goal": strings.TrimSpace(result.Command), "checker": result.Checker},
+		Details: map[string]any{"start_url": check.StartURL, "goal": strings.TrimSpace(check.Goal), "checker": checkerAside},
 	})
 }

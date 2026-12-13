@@ -370,6 +370,11 @@ func runTaskStart(ctx context.Context, stdout, _ io.Writer, api taskAPI, opts ta
 	if carry != "" && out.Base.Carried != carry {
 		out.Warnings = append(out.Warnings, "the server did not report carrying the uncommitted changes")
 	}
+	if e2eWindow != "" && resp.Pipeline.E2EWindow != e2eWindow {
+		// The server keeps the window only when a checker was chosen; an
+		// older server ignores the field.
+		out.Warnings = append(out.Warnings, "the server did not keep the regular browser window: no end-to-end checker was found on that computer, or the server is older than this CLI")
+	}
 	if visualPlan != "" && mode == taskGoalOn {
 		out.Warnings = append(out.Warnings, "goal mode approves the plan by itself, before anyone sees the picture: use --goal-mode after-plan to look first")
 	}
@@ -402,7 +407,7 @@ func runTaskStart(ctx context.Context, stdout, _ io.Writer, api taskAPI, opts ta
 		}
 		fprintf(stdout, "visual plan: %s at the plan gate%s\n", visualPlan, note)
 	}
-	if e2eWindow != "" {
+	if resp.Pipeline.E2EWindow == focuspipeline.E2EWindowRegular {
 		fprintln(stdout, "end-to-end checks: delegated, in Aside's regular (signed-in) window")
 	}
 	if req.CriticalStops {

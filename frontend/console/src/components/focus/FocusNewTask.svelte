@@ -250,6 +250,7 @@
     isolate,
     visualPlan,
     screenChecks,
+    regularWindow,
     e2e,
     secondOpinion,
     execTier: execTierOn,

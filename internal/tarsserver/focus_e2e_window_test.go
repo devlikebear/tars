@@ -150,57 +150,109 @@ func TestAsideDelegatedCheckPassesTheWindow(t *testing.T) {
 	if _, err := check(context.Background(), aside.Check{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := check(withRegularE2EWindow(context.Background()), aside.Check{}); err != nil {
+	var heard int
+	regular := withRegularE2EWindow(context.Background(), func(aside.Check, aside.CheckResult, error) { heard++ })
+	if _, err := check(regular, aside.Check{}); err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != 2 || !got[0].Incognito || got[1].Incognito {
 		t.Fatalf("options = %+v", got)
 	}
+	if heard != 1 {
+		t.Fatalf("regular runs heard = %d, want 1 (the incognito run is not one)", heard)
+	}
+	// A missing CLI ran nothing in any window.
+	notFound := asideDelegatedCheckWith(func(context.Context, aside.Check, time.Duration, aside.VerifyOptions) (aside.CheckResult, error) {
+		return aside.CheckResult{}, aside.ErrNotFound
+	})
+	if _, err := notFound(regular, aside.Check{}); err == nil || heard != 1 {
+		t.Fatalf("not found: err = %v, heard = %d", err, heard)
+	}
 }
 
 func TestDelegatedE2EMarksARegularWindow(t *testing.T) {
 	noRetryWaits(t)
-	pass := &scriptedChecker{answers: []aside.CheckResult{{Passed: true}}}
-	runner := withDelegatedE2E([]delegatedChecker{{checkerAside, pass.check}}, nil)
+	d := newFocusDriver(zerolog.Nop())
+	t.Cleanup(func() { d.Close(context.Background()) })
+	var entries []ops.AutomationAuditEntry
+	d.audit = func(e ops.AutomationAuditEntry) { entries = append(entries, e) }
+	verify := func(context.Context, aside.Check, time.Duration, aside.VerifyOptions) (aside.CheckResult, error) {
+		return aside.CheckResult{Passed: true}, nil
+	}
+	runner := withDelegatedE2E([]delegatedChecker{{checkerAside, asideDelegatedCheckWith(verify)}}, nil)
 	p := focuspipeline.Pipeline{E2E: true, E2EChecker: focuspipeline.CheckerAside}
-	r, err := runner(e2eRunContext(context.Background(), p), "s1", delegatedGoal)
-	if err != nil || !r.Passed || r.Window != "" {
-		t.Fatalf("incognito result = %+v, %v", r, err)
+	r, err := runner(d.e2eRunContext(context.Background(), "s1", p), "s1", delegatedGoal)
+	if err != nil || !r.Passed || r.Window != "" || len(entries) != 0 {
+		t.Fatalf("incognito result = %+v, %v, audit = %+v", r, err, entries)
 	}
 	p.E2EWindow = focuspipeline.E2EWindowRegular
-	r, err = runner(e2eRunContext(context.Background(), p), "s1", delegatedGoal)
+	r, err = runner(d.e2eRunContext(context.Background(), "s1", p), "s1", delegatedGoal)
 	if err != nil || !r.Passed || r.Window != focuspipeline.E2EWindowRegular {
 		t.Fatalf("regular result = %+v, %v", r, err)
+	}
+	if len(entries) != 1 || entries[0].Action != "focus_e2e_regular_window" || entries[0].Result != "passed" || entries[0].SessionID != "s1" {
+		t.Fatalf("audit = %+v", entries)
 	}
 
 	// Claude Code with Chrome never ran in Aside's window.
 	chrome := &scriptedChecker{answers: []aside.CheckResult{{Passed: true}}}
 	notFound := &scriptedChecker{err: aside.ErrNotFound}
 	runner = withDelegatedE2E([]delegatedChecker{{checkerAside, notFound.check}, {checkerClaudeChrome, chrome.check}}, nil)
-	if r, _ := runner(withRegularE2EWindow(context.Background()), "s1", delegatedGoal); r.Window != "" || r.Checker != checkerClaudeChrome {
+	if r, _ := runner(withRegularE2EWindow(context.Background(), nil), "s1", delegatedGoal); r.Window != "" || r.Checker != checkerClaudeChrome {
 		t.Fatalf("chrome result = %+v", r)
 	}
 }
 
-func TestAuditRegularWindowCheck(t *testing.T) {
+// Every Aside run in the regular window is audited, also when another
+// checker gives the final answer.
+func TestAuditRegularWindowRunsWhenChromeAnswers(t *testing.T) {
+	noRetryWaits(t)
 	d := newFocusDriver(zerolog.Nop())
 	t.Cleanup(func() { d.Close(context.Background()) })
 	var entries []ops.AutomationAuditEntry
 	d.audit = func(e ops.AutomationAuditEntry) { entries = append(entries, e) }
-	d.auditRegularWindowCheck("s1", focuspipeline.VerificationResult{Command: delegatedGoal, Checker: checkerAside})
-	for _, r := range []focuspipeline.VerificationResult{
-		{Command: delegatedGoal, Checker: checkerAside, Window: focuspipeline.E2EWindowRegular, Passed: true},
-		{Command: delegatedGoal, Checker: checkerAside, Window: focuspipeline.E2EWindowRegular, Incomplete: true},
-		{Command: delegatedGoal, Checker: checkerAside, Window: focuspipeline.E2EWindowRegular},
-	} {
-		d.auditRegularWindowCheck("s1", r)
+	none := func(context.Context, aside.Check, time.Duration, aside.VerifyOptions) (aside.CheckResult, error) {
+		return aside.CheckResult{Incomplete: true, Reason: "the checker stopped on an error: Error 429"}, nil
 	}
-	if len(entries) != 3 {
-		t.Fatalf("entries = %+v", entries)
+	chrome := &scriptedChecker{answers: []aside.CheckResult{{Passed: true}}}
+	runner := withDelegatedE2E([]delegatedChecker{{checkerAside, asideDelegatedCheckWith(none)}, {checkerClaudeChrome, chrome.check}}, nil)
+	p := focuspipeline.Pipeline{E2E: true, E2EChecker: focuspipeline.CheckerAside, E2EWindow: focuspipeline.E2EWindowRegular}
+	r, err := runner(d.e2eRunContext(context.Background(), "s1", p), "s1", delegatedGoal)
+	if err != nil || !r.Passed || r.Checker != checkerClaudeChrome || r.Window != "" {
+		t.Fatalf("result = %+v, %v", r, err)
 	}
-	for i, want := range []string{"passed", "incomplete", "failed"} {
-		if e := entries[i]; e.Action != "focus_e2e_regular_window" || e.Result != want || e.SessionID != "s1" {
-			t.Fatalf("entry %d = %+v", i, e)
+	if len(entries) != 1+len(browserE2ERetryWaits) {
+		t.Fatalf("audit = %+v", entries)
+	}
+	for _, e := range entries {
+		if e.Result != "incomplete" || e.Details["start_url"] != "http://127.0.0.1:5199/" {
+			t.Fatalf("entry = %+v", e)
 		}
+	}
+	d.auditRegularWindowRun("s1", aside.Check{}, aside.CheckResult{}, errFocusE2EWindowNotAtDesk)
+	d.auditRegularWindowRun("s1", aside.Check{}, aside.CheckResult{}, nil)
+	if got := entries[len(entries)-2:]; got[0].Result != "error" || got[1].Result != "failed" {
+		t.Fatalf("outcomes = %+v", got)
+	}
+}
+
+// Aside's "no incognito window" refusal is not retried and stays in the
+// reason when the next checker gives no verdict either.
+func TestDelegatedE2EKeepsTheNoIncognitoReason(t *testing.T) {
+	noRetryWaits(t)
+	refused := &scriptedChecker{answers: []aside.CheckResult{{Incomplete: true, Code: aside.NoIncognitoWindowCode, Reason: aside.NoIncognitoWindowReason}}}
+	chrome := &scriptedChecker{answers: []aside.CheckResult{{Incomplete: true, Reason: "the checker ended without a verdict"}}}
+	r := runDelegatedE2E(context.Background(), []delegatedChecker{{checkerAside, refused.check}, {checkerClaudeChrome, chrome.check}}, delegatedGoal, strings.TrimPrefix(delegatedGoal, "@Browser "))
+	if refused.calls != 1 {
+		t.Fatalf("the refusal was tried %d times", refused.calls)
+	}
+	if !r.Incomplete || r.Checker != checkerClaudeChrome || !strings.Contains(r.Reason, "without a verdict") || !strings.HasSuffix(r.Reason, aside.NoIncognitoWindowReason) {
+		t.Fatalf("result = %+v", r)
+	}
+	// Aside alone: the fixed reason, without a retry count.
+	refused.calls = 0
+	r = runDelegatedE2E(context.Background(), []delegatedChecker{{checkerAside, refused.check}}, delegatedGoal, strings.TrimPrefix(delegatedGoal, "@Browser "))
+	if refused.calls != 1 || r.Reason != aside.NoIncognitoWindowReason || r.Checker != checkerAside {
+		t.Fatalf("aside alone = %+v (calls %d)", r, refused.calls)
 	}
 }

@@ -731,7 +731,10 @@ func TestTaskFactsShowChecksNotRun(t *testing.T) {
 // the plan would be approved unseen.
 func TestTaskStartE2EWindow(t *testing.T) {
 	withFakeGit(t, dirtyRepoGit())
-	answer := `{"session_id":"abc","pipeline":{"session_id":"abc"},"worktree_base":{"commit":"` + fakeHead + `","carried":"` + fakeCarry + `"}}`
+	answerWith := func(pipeline string) string {
+		return `{"session_id":"abc","pipeline":` + pipeline + `,"worktree_base":{"commit":"` + fakeHead + `","carried":"` + fakeCarry + `"}}`
+	}
+	answer := answerWith(`{"session_id":"abc","e2e_enabled":true,"e2e_checker":"aside","e2e_window":"regular"}`)
 	start := func(window string) (taskStartRequest, string) {
 		t.Helper()
 		api := &fakeTaskAPI{answers: map[string]string{"POST /v1/focus/pipelines": answer}}
@@ -744,8 +747,14 @@ func TestTaskStartE2EWindow(t *testing.T) {
 		return api.sent["POST /v1/focus/pipelines"].(taskStartRequest), out.String()
 	}
 	req, out := start(" Regular ")
-	if req.E2E != "auto" || req.E2EWindow != focuspipeline.E2EWindowRegular || !strings.Contains(out, "regular (signed-in) window") {
+	if req.E2E != "auto" || req.E2EWindow != focuspipeline.E2EWindowRegular || !strings.Contains(out, "regular (signed-in) window") || strings.Contains(out, "did not keep the regular") {
 		t.Fatalf("regular: %+v\n%s", req, out)
+	}
+	// The server kept no window (no checker on that computer): say so,
+	// never claim the regular window.
+	answer = answerWith(`{"session_id":"abc"}`)
+	if _, out := start("regular"); strings.Contains(out, "regular (signed-in) window") || !strings.Contains(out, "warning: the server did not keep the regular browser window") {
+		t.Fatalf("not kept:\n%s", out)
 	}
 	for _, w := range []string{"", "incognito"} {
 		if req, out := start(w); req.E2E != "" || req.E2EWindow != "" || strings.Contains(out, "signed-in") {
