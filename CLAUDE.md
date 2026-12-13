@@ -21,7 +21,7 @@ make fmt / make fmt-check / make vet / make lint / make tidy / make security-sca
 make dev-serve            # production-like (requires console-build first)
 make dev-console          # Vite (5173) + Go API (43180), auth off → http://127.0.0.1:43180/console
 cd frontend/console && npm run check   # svelte-check + tsc
-cd frontend/console && npm run test:ci # stable frontend CI test slice
+cd frontend/console && npm run test:ci # stable frontend CI test slice: files listed in tests/ci-tests.txt (one path per line, sorted — add a new test there in its sorted place)
 make console-e2e          # Playwright: rebuilt console + tars serve + mock LLM (browser once: cd frontend/console && ./node_modules/.bin/playwright install chromium) — free loopback ports unless TARS_E2E_PORT / TARS_E2E_MOCK_LLM_PORT are set (`e2e/ports.ts`)
 ```
 
