@@ -132,3 +132,58 @@ func TestInternalMemorySweepDropsTasksDeletedWhileDown(t *testing.T) {
 		t.Fatalf("left: %+v", g.Memories)
 	}
 }
+
+func memGit(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	out, err := memoryGitOut(dir, append([]string{"-c", "user.name=t", "-c", "user.email=t@example.invalid"}, args...)...)
+	if err != nil {
+		t.Fatalf("git %v: %v %s", args, err, out)
+	}
+	return out
+}
+
+func TestInternalMemoryRecordsFilesAndChecksThemAfterARestart(t *testing.T) {
+	store, turns, repo, id := internalMemoryFixture(t, true)
+	memGit(t, repo, "init", "-q", "-b", "main")
+	write := func(name, text string) {
+		if err := os.WriteFile(filepath.Join(repo, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("api.go", "package api\n")
+	write("other.go", "package other\n")
+	memGit(t, repo, "add", ".")
+	memGit(t, repo, "commit", "-qm", "base")
+	base := gitHead(repo)
+	write("api.go", "package api // kept\n")
+	memGit(t, repo, "commit", "-qam", "task")
+
+	p := stoppedWithNote(t, id, "Keep the API for the mobile app")
+	p.BaseCommit = base
+	if err := focusStoreFor(store).Save(p); err != nil {
+		t.Fatal(err)
+	}
+	turns.recordPipeline(store, p)
+	f, _ := devmemory.LoadMemory(turns.workspace, devmemory.RepoKey(repo))
+	if len(f.Memories) == 0 || f.Memories[0].Sources[0].Commit != gitHead(repo) || strings.Join(f.Memories[0].Sources[0].Files, ",") != "api.go" {
+		t.Fatalf("recorded %+v", f.Memories)
+	}
+
+	// Another file changes: nothing to check again.
+	write("other.go", "package other // changed\n")
+	memGit(t, repo, "commit", "-qam", "other")
+	turns.sweepGone(focusStoreFor(store))
+	if g, _ := devmemory.LoadMemory(turns.workspace, devmemory.RepoKey(repo)); g.Memories[0].Revalidate {
+		t.Fatal("an unrelated change marked the memory")
+	}
+	// The task's file changes: the memory needs checking again.
+	write("api.go", "package api // removed\n")
+	memGit(t, repo, "commit", "-qam", "api")
+	turns.sweepGone(focusStoreFor(store))
+	if g, _ := devmemory.LoadMemory(turns.workspace, devmemory.RepoKey(repo)); !g.Memories[0].Revalidate {
+		t.Fatalf("not marked: %+v", g.Memories[0])
+	}
+	if changed, err := filesChangedSince(repo, "0000000000000000000000000000000000000000", []string{"api.go"}); err == nil || changed {
+		t.Fatalf("unknown commit: %v %v", changed, err)
+	}
+}

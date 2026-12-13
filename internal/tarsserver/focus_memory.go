@@ -27,6 +27,7 @@ import (
 //	DELETE /v1/focus/memory/items/{id}?repo=       forget (fingerprints written, as the CLI does)
 //	POST   /v1/focus/memory/items/{id}/promote     {repo} → a "promote to rule" pipeline (M10)
 //	PUT    /v1/focus/memory/settings               {enabled?, sources?, repos?} → config, never a restart
+//	GET    /v1/focus/memory/recall?repo=&q=&lang=  "why did we …?" answered from the repository's memory by Go
 //
 // Every change goes through devmemory's own functions under its memory
 // lock, the same ones `tars memory dev pin|forget` call.
@@ -61,6 +62,7 @@ func (a *focusMemoryAPI) routes() http.Handler {
 	mux.HandleFunc("DELETE /v1/focus/memory/items/{id}", a.forget)
 	mux.HandleFunc("POST /v1/focus/memory/items/{id}/promote", a.promote)
 	mux.HandleFunc("PUT /v1/focus/memory/settings", a.settings)
+	mux.HandleFunc("GET /v1/focus/memory/recall", a.recall)
 	return requireMemoryAdmin(mux)
 }
 
@@ -189,18 +191,22 @@ func settingsViewOf(cfg config.Config) memorySettingsView {
 
 // memoryItemView is one memory as the screen shows it.
 type memoryItemView struct {
-	ID        string              `json:"id"`
-	Kind      string              `json:"kind"`
-	Text      string              `json:"text"`
-	State     string              `json:"state"`
-	Pinned    bool                `json:"pinned"`
-	Stale     bool                `json:"stale"`
-	InRepo    bool                `json:"in_repo,omitempty"`
-	Sessions  int                 `json:"sessions"`
-	FirstSeen time.Time           `json:"first_seen"`
-	LastSeen  time.Time           `json:"last_seen"`
-	Sources   []memorySourceView  `json:"sources"`
-	Promoted  *memoryPromotedView `json:"promoted,omitempty"`
+	ID     string `json:"id"`
+	Kind   string `json:"kind"`
+	Text   string `json:"text"`
+	State  string `json:"state"`
+	Pinned bool   `json:"pinned"`
+	Stale  bool   `json:"stale"`
+	InRepo bool   `json:"in_repo,omitempty"`
+	// TextOrigin is who wrote a task memory's text (person, model);
+	// Revalidate that its task's files changed since (devmemory).
+	TextOrigin string              `json:"text_origin,omitempty"`
+	Revalidate bool                `json:"revalidate,omitempty"`
+	Sessions   int                 `json:"sessions"`
+	FirstSeen  time.Time           `json:"first_seen"`
+	LastSeen   time.Time           `json:"last_seen"`
+	Sources    []memorySourceView  `json:"sources"`
+	Promoted   *memoryPromotedView `json:"promoted,omitempty"`
 }
 
 type memorySourceView struct {
@@ -208,6 +214,13 @@ type memorySourceView struct {
 	SessionID  string         `json:"session_id"`
 	SessionEnd time.Time      `json:"session_end"`
 	Quote      string         `json:"quote"`
+	// A task's source (tool tars): who wrote it, what it is, the task's
+	// title, what it is about and who answered.
+	Origin  string `json:"origin,omitempty"`
+	Fact    string `json:"fact,omitempty"`
+	Task    string `json:"task,omitempty"`
+	Context string `json:"context,omitempty"`
+	By      string `json:"by,omitempty"`
 }
 
 type memoryPromotedView struct {
@@ -221,11 +234,15 @@ type memoryPromotedView struct {
 func (a *focusMemoryAPI) itemView(m devmemory.Memory) memoryItemView {
 	v := memoryItemView{
 		ID: m.ID, Kind: m.Kind, Text: m.Text, State: m.State, Pinned: m.Pinned, Stale: m.Stale, InRepo: m.InRepo,
+		TextOrigin: m.TextOrigin, Revalidate: m.Revalidate,
 		Sessions: devmemory.DistinctSessions(m.Sources), FirstSeen: m.FirstSeen, LastSeen: m.LastSeen,
 		Sources: []memorySourceView{},
 	}
 	for _, s := range m.Sources {
-		v.Sources = append(v.Sources, memorySourceView{Tool: s.Tool, SessionID: s.SessionID, SessionEnd: s.SessionEnd, Quote: s.Quote})
+		v.Sources = append(v.Sources, memorySourceView{
+			Tool: s.Tool, SessionID: s.SessionID, SessionEnd: s.SessionEnd, Quote: s.Quote,
+			Origin: s.Origin, Fact: s.Fact, Task: s.Task, Context: s.Context, By: s.By,
+		})
 	}
 	if p := m.Promoted; p != nil {
 		v.Promoted = &memoryPromotedView{PipelineSessionID: p.PipelineSessionID, At: p.At, Open: a.promotionOpen(p.PipelineSessionID)}
@@ -251,6 +268,35 @@ func (a *focusMemoryAPI) items(w http.ResponseWriter, r *http.Request) {
 		items = append(items, a.itemView(l.Memory))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+// maxRecallQuestion bounds a recall question.
+const maxRecallQuestion = 500
+
+// recall is GET /v1/focus/memory/recall?repo=&q=: the repository's memory
+// answers a "why" question with Go alone (devmemory.Recall) — a person's
+// words with their source, or that the decision is recorded without a
+// reason, never a made-up one. text is the answer in en and ko.
+func (a *focusMemoryAPI) recall(w http.ResponseWriter, r *http.Request) {
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if q == "" || len([]rune(q)) > maxRecallQuestion {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "q is required (at most 500 characters)"})
+		return
+	}
+	key, root, ok := a.resolveRepo(r.URL.Query().Get("repo"))
+	if !ok || key == devmemory.DeveloperKey {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not a target repository"})
+		return
+	}
+	ans, err := devmemory.Recall(a.workspace, root, q)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "the memory files could not be read"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"answer": ans,
+		"text":   map[string]string{"en": devmemory.RecallText(ans, "en"), "ko": devmemory.RecallText(ans, "ko")},
+	})
 }
 
 // pin is PATCH /v1/focus/memory/items/{id} {repo, pinned}.
