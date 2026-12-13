@@ -159,6 +159,12 @@ var configFieldImpactHints = map[string][]string{
 	"focus_engine_dev": {
 		"Changing the development default changes which engine new focus tasks run on; tasks already made keep theirs.",
 	},
+	"focus_limit_handoff_enabled": {
+		"Turning this on lets an Auto focus task in goal mode continue on another subscription its project allowed when its own hits a usage limit, once per task; off, it waits for the reset.",
+	},
+	"focus_limit_handoff_order_json": {
+		"Changing the order changes which subscription a limit handoff picks first.",
+	},
 	"focus_engine_chat": {
 		"Changing the chat default changes which engine new focus chats run on; chats already made keep theirs.",
 	},

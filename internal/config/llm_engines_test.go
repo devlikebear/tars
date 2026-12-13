@@ -111,3 +111,26 @@ focus:
 		t.Fatalf("defaults = %q %q", cfg.FocusEngineDev, cfg.FocusEngineChat)
 	}
 }
+
+func TestLoadReadsTheLimitHandoff(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "tars.config.yaml")
+	body := `focus:
+  limit_handoff:
+    enabled: true
+    order: ["codex:gpt-5.5", "claude:sonnet"]
+`
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.FocusLimitHandoff || len(cfg.FocusLimitHandoffOrder) != 2 || cfg.FocusLimitHandoffOrder[0] != "codex:gpt-5.5" {
+		t.Fatalf("limit handoff = %v %v", cfg.FocusLimitHandoff, cfg.FocusLimitHandoffOrder)
+	}
+	if def := Default(); def.FocusLimitHandoff {
+		t.Fatal("on by default")
+	}
+}
