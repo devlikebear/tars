@@ -413,6 +413,12 @@ type Pipeline struct {
 	// engine switch the task made, manual or automatic, in one form.
 	Engine    *EngineChoice  `json:"engine,omitempty"`
 	EngineLog []EngineSwitch `json:"engine_log,omitempty"`
+	// EngineReservation is a person's handoff to another engine, waiting
+	// for its boundary or what became of it, and HandoffFacts the working
+	// tree as the server read it when the handoff was applied
+	// (engine_handoff.go).
+	EngineReservation *EngineReservation `json:"engine_reservation,omitempty"`
+	HandoffFacts      *HandoffFacts      `json:"handoff_facts,omitempty"`
 	// Harness opts the pipeline in to a harness proposal once it finishes
 	// with its work merged (harness.go). Nil — every pipeline that did not
 	// ask for it — is off. HarnessFrom marks a pipeline that is itself a
@@ -690,6 +696,15 @@ func (p Pipeline) clone() Pipeline {
 		out.Engine = &e
 	}
 	out.EngineLog = append([]EngineSwitch(nil), p.EngineLog...)
+	if p.EngineReservation != nil {
+		r := *p.EngineReservation
+		out.EngineReservation = &r
+	}
+	if p.HandoffFacts != nil {
+		f := *p.HandoffFacts
+		f.Files = append([]string(nil), f.Files...)
+		out.HandoffFacts = &f
+	}
 	out.SecretsAllowed = append([]string(nil), p.SecretsAllowed...)
 	out.CriticalSeen = append([]string(nil), p.CriticalSeen...)
 	out.MemoryUsed = append([]string(nil), p.MemoryUsed...)

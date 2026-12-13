@@ -155,17 +155,7 @@ func engineTurnFixture(t *testing.T, p func(*focuspipeline.Pipeline)) (*turnChec
 	f := newTurnCheckFixture(t)
 	f.provider.kind = "claude-code-cli"
 	stands := map[string]*standInProvider{}
-	reg, errs := llmengine.FromConfig(engineTestConfig(), llmengine.Options{
-		NewClient: func(e config.ResolvedLLMEngine) (llm.Client, error) {
-			s := &standInProvider{kind: e.Kind, model: e.Model}
-			stands[e.Ref] = s
-			return s, nil
-		},
-		Installed: func(string) bool { return true },
-	})
-	if len(errs) != 0 {
-		t.Fatal(errs)
-	}
+	reg := testEngineRegistryFrom(t, engineTestConfig(), stands)
 	f.deps.tooling.Engines = reg
 	if _, _, err := focusStoreFor(f.store).Update(f.sess.ID, func(pl focuspipeline.Pipeline) (focuspipeline.Pipeline, error) {
 		p(&pl)

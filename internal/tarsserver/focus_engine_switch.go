@@ -217,15 +217,24 @@ func focusEngineTurnContext(ctx context.Context, store *session.Store, p focuspi
 	return withBotConversation(ctx, conv), nil
 }
 
-// focusEngineHandoff is what the second engine's first turn in its
-// conversation is told (focuspipeline.EngineHandoff); "" for any other turn.
+// focusEngineHandoff is what the first turn of the second engine, or of a
+// generation a person handed the task to, is told in its own
+// conversation (focuspipeline.EngineHandoff, ManualHandoffText); "" for any
+// other turn.
 func focusEngineHandoff(conv *botConversation, store *session.Store, sessionID string, firstTurn bool) string {
-	if conv == nil || !conv.engine || !firstTurn {
+	if conv == nil || (!conv.engine && conv.gen == 0) || !firstTurn {
 		return ""
 	}
 	p, ok, err := readTurnPipeline(store, sessionID)
 	if err != nil || !ok {
 		return ""
+	}
+	if conv.gen > 0 {
+		// A generation a person handed the task to (focus_engine_handoff.go).
+		if p.EngineGen() != conv.gen {
+			return ""
+		}
+		return focuspipeline.ManualHandoffText(p)
 	}
 	return focuspipeline.EngineHandoff(p)
 }
