@@ -851,6 +851,13 @@ func (d *focusDriver) runVerification(run *focusRun, log zerolog.Logger) (focusp
 		return none, true
 	}
 	defer releaseSlot()
+	// The wait can last as long as another pipeline's whole verification:
+	// read the pipeline again, so a plan edited meanwhile is the one
+	// verified, and one no longer awaiting verification runs nothing.
+	p, found, err = store.Get(run.sessionID)
+	if err != nil || !found || !p.AwaitingVerification {
+		return none, true
+	}
 	slotCtx := run.ctx
 	if slots.lockDir != "" {
 		slotCtx = withVerifyEnv(run.ctx, machinelock.EnvHolder+"="+slots.Holder())

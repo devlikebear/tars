@@ -426,6 +426,79 @@ func TestFocusVerifySlotShutdownWhileWaitingLeavesNothingHeld(t *testing.T) {
 	}
 }
 
+// A pipeline that waited for the slot verifies the plan as it is when its
+// turn comes: a verify list edited during the wait is the one run, and a
+// pipeline no longer awaiting verification runs nothing.
+func TestFocusVerifySlotRereadsThePipelineAfterTheWait(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change func(p focuspipeline.Pipeline) focuspipeline.Pipeline
+		want   []string
+	}{
+		{"edited plan", func(p focuspipeline.Pipeline) focuspipeline.Pipeline {
+			p.Plan.Verify = []string{"make edited-check"}
+			return p
+		}, []string{"make edited-check"}},
+		{"no longer awaiting", func(p focuspipeline.Pipeline) focuspipeline.Pipeline {
+			p.AwaitingVerification = false
+			return p
+		}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, _, store, a := testFocusDriver(t, func(int, string) string { return "" }, &fakeVerifier{result: passAll})
+			b := awaitingVerification(t, store)
+			if _, _, err := focusStoreFor(store).Update(a, func(p focuspipeline.Pipeline) (focuspipeline.Pipeline, error) {
+				p.AwaitingVerification = true
+				return p, nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			gate := make(chan struct{})
+			var mu sync.Mutex
+			ran := map[string][]string{}
+			d.verify = func(ctx context.Context, id, command string) (focuspipeline.VerificationResult, error) {
+				mu.Lock()
+				ran[id] = append(ran[id], command)
+				mu.Unlock()
+				if id == a {
+					<-gate
+				}
+				return focuspipeline.VerificationResult{Command: command, Passed: true}, nil
+			}
+			runA, runB := verifyRun(d, a), verifyRun(d, b)
+			defer runA.cancel()
+			defer runB.cancel()
+			doneA, doneB := make(chan struct{}), make(chan struct{})
+			go func() { defer close(doneA); d.runVerification(runA, d.logger) }()
+			waitFor(t, "a verifying", func() bool { mu.Lock(); defer mu.Unlock(); return len(ran[a]) > 0 })
+			go func() { defer close(doneB); d.runVerification(runB, d.logger) }()
+			waitFor(t, "b waiting", func() bool { return pipelineOf(t, store, b).VerifyWaiting != nil })
+			if _, _, err := focusStoreFor(store).Update(b, func(p focuspipeline.Pipeline) (focuspipeline.Pipeline, error) {
+				return tc.change(p), nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			close(gate)
+			<-doneA
+			<-doneB
+			mu.Lock()
+			got := ran[b]
+			mu.Unlock()
+			if len(got) != len(tc.want) {
+				t.Fatalf("b ran %q, want %q", got, tc.want)
+			}
+			for i := range got {
+				if got[i] != tc.want[i] {
+					t.Fatalf("b ran %q, want %q", got, tc.want)
+				}
+			}
+			if held, waiting, _ := d.slots().inUse(); held != 0 || waiting != 0 {
+				t.Fatalf("leaked: held %d waiting %d", held, waiting)
+			}
+		})
+	}
+}
+
 func TestFocusVerifySlotCancelOneRunWhileWaiting(t *testing.T) {
 	d, _, store, a := testFocusDriver(t, func(int, string) string { return "" }, &fakeVerifier{result: passAll})
 	b := awaitingVerification(t, store)
