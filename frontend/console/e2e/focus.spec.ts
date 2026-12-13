@@ -318,8 +318,12 @@ test('a new task with an extra folder registers both as the session\'s work dirs
   const workDirs = (sess.work_dirs as string[]) ?? []
   expect(workDirs.some((d) => d === repo)).toBe(true)
   expect(workDirs.some((d) => d === extra)).toBe(true)
-  // The primary alone is the active cwd.
-  expect(sess.current_dir).toBe(repo)
+  // The primary alone is the active cwd: a git folder with the development
+  // template is isolated by default, so it is the primary's worktree, never
+  // the extra folder.
+  expect(sess.worktree?.source_dir).toBe(repo)
+  expect(sess.current_dir).toBe(sess.worktree?.dir)
+  expect(sess.current_dir).not.toBe(extra)
 })
 
 test('the focus home lists the task and a stale gate action shows the current state', async ({ page }) => {
