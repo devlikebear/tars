@@ -4,6 +4,7 @@
   // repository's (or the developer's) memories with Pin, Forget and
   // Promote to rule. The desk only. Quotes and texts are plain text — never
   // {@html}.
+  import FocusNav from './FocusNav.svelte'
   import { onMount } from 'svelte'
   import { t } from '../../i18n'
   import { DEVELOPER_REPO, focusMemoryAPI, type FocusMemoryAPI, type MemoryItem, type MemoryOverview, type MemorySettings, type MemorySettingsPatch } from '../../lib/api/focusMemory'
@@ -205,9 +206,9 @@
 {/snippet}
 
 <div class="focus-memory" data-testid="focus-memory">
+  <FocusNav active="memory" {onNavigate} />
   <header class="memory-header">
     <div>
-      <button type="button" class="link-back" onclick={() => onNavigate('/console/focus')} data-testid="focus-memory-back">{$t.memoryScreen.back}</button>
       <h2>{$t.memoryScreen.title}</h2>
     </div>
   </header>
@@ -291,19 +292,6 @@
 
   .memory-header h2 {
     margin: var(--space-1) 0 0;
-  }
-
-  .link-back {
-    background: none;
-    border: 0;
-    padding: 0;
-    color: var(--text-secondary);
-    font-size: var(--text-sm);
-    cursor: pointer;
-  }
-
-  .link-back:hover {
-    color: var(--text-primary);
   }
 
   .switches {
@@ -517,5 +505,8 @@
 
   .caret {
     color: var(--text-tertiary);
+  }
+  @media (max-width: 700px) {
+    .focus-memory { padding: 6px 0 20px; }
   }
 </style>

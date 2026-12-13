@@ -4,31 +4,31 @@
 // these in step with those tokens.
 
 export const themeColors = {
-  surfaceBase: '#0d0f11',
-  surface: '#14171a',
-  surfaceElevated: '#1b1f23',
-  surfaceHover: '#21262b',
-  surfaceInset: '#0a0c0e',
-  borderDefault: '#2b3137',
-  borderStrong: '#3a4148',
-  textPrimary: '#e6e9ec',
-  textSecondary: '#9aa4ad',
-  textTertiary: '#6b757e',
-  primary: '#3ee07f',
-  primaryHover: '#2fc56b',
-  primaryContrast: '#06140c',
+  surfaceBase: '#0c0e17',
+  surface: '#151824',
+  surfaceElevated: '#1d2131',
+  surfaceHover: '#252a3d',
+  surfaceInset: '#10121d',
+  borderDefault: '#373c53',
+  borderStrong: '#565d7a',
+  textPrimary: '#f5f5ff',
+  textSecondary: '#bbc0d5',
+  textTertiary: '#989fb9',
+  primary: '#b8abff',
+  primaryHover: '#cec5ff',
+  primaryContrast: '#181331',
 } as const
 
-// Terminal: graphite background, green cursor, and an ANSI palette tuned
+// Terminal: midnight background, lavender cursor, and an ANSI palette tuned
 // to the same cool neutrals.
 export const terminalTheme = {
   background: themeColors.surfaceInset,
   foreground: themeColors.textPrimary,
   cursor: themeColors.primary,
   cursorAccent: themeColors.primaryContrast,
-  selectionBackground: '#1f4d33',
+  selectionBackground: '#443962',
   selectionForeground: '#ffffff',
-  black: '#14171a',
+  black: '#151824',
   red: '#ff6b6b',
   green: '#3ee07f',
   yellow: '#f5c542',
@@ -42,7 +42,7 @@ export const terminalTheme = {
 
 // xterm search decorations accept only #RRGGBB.
 export const terminalSearchDecorations = {
-  matchBackground: '#1f4d33',
+  matchBackground: '#443962',
   matchBorder: themeColors.primary,
   matchOverviewRuler: themeColors.primary,
   activeMatchBackground: themeColors.primary,

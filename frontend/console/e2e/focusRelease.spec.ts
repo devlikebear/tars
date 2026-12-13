@@ -9,6 +9,7 @@ import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
+import { themeColors } from '../src/lib/themeColors.ts'
 
 function git(dir: string, ...args: string[]) {
   execFileSync('git', ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.com', '-c', 'commit.gpgSign=false', ...args], { cwd: dir }) // NOSONAR: the machine's own git from PATH
@@ -139,8 +140,9 @@ test('the pipeline graph opens from the stage bar with plan tasks inside the bui
   })
   expect(shown.fontPx * shown.zoom).toBeGreaterThanOrEqual(11)
   expect(shown.stagesRight).toBeLessThanOrEqual(shown.paneRight)
-  // Controls take the graphite surface (#1b1f23), not xyflow's white.
-  expect(shown.buttonBg).toBe('rgb(27, 31, 35)')
+  // Graph controls must follow the elevated surface across palette changes.
+  const surface = Buffer.from(themeColors.surfaceElevated.slice(1), 'hex')
+  expect(shown.buttonBg).toBe(`rgb(${surface.join(', ')})`)
   await page.setViewportSize({ width: 1400, height: 900 })
 
   // plan, build, review, pr, pr_review, merge.

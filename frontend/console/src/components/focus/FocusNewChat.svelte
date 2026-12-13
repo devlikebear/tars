@@ -16,13 +16,14 @@
   import FolderPickerDialog from '../FolderPickerDialog.svelte'
 
   interface Props {
+    active?: boolean
     onCreated: (sessionId: string) => void
     onCancel: () => void
     // GET /v1/focus/readiness says the model is missing: no chat can start.
     noModel?: boolean
   }
 
-  let { onCreated, onCancel, noModel = false }: Props = $props()
+  let { active = true, onCreated, onCancel, noModel = false }: Props = $props()
 
   type Check = { state: 'idle' } | { state: 'checking' } | { state: 'ok'; folder: SessionFolder } | { state: 'error'; message: string }
 
@@ -55,8 +56,11 @@
     if (!folder && edit) edit = false
   })
 
+  $effect(() => {
+    if (active) messageEl?.focus()
+  })
+
   onMount(() => {
-    void tick().then(() => messageEl?.focus())
     void listRecentSessionFolders().then((list) => { recent = list }).catch(() => { recent = [] })
     void listAgentRuntimeSubagents()
       .then((resp) => {
@@ -129,7 +133,7 @@
   }
 
   function onWindowKeydown(e: KeyboardEvent) {
-    if (e.key !== 'Escape') return
+    if (!active || e.key !== 'Escape') return
     e.preventDefault()
     if (browsing) closeBrowser()
     else onCancel()
@@ -248,10 +252,10 @@
   .new-chat {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
-    padding: var(--space-5);
-    background: var(--surface);
-    border: 1px solid var(--border-subtle);
+    gap: var(--space-4);
+    padding: clamp(16px, 3vw, 28px);
+    background: linear-gradient(120deg, #b8abff09, transparent 55%), var(--surface);
+    border: 1px solid var(--border-default);
     border-radius: var(--radius-lg);
   }
 
@@ -263,6 +267,7 @@
 
   h3 {
     margin: 0;
+    font-size: var(--text-xl);
   }
 
   .field {
@@ -271,12 +276,15 @@
     gap: var(--space-1);
   }
 
+  button[type='submit'] { min-height: 42px; padding-inline: 20px; }
   .options-toggle {
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
     align-self: flex-start;
-    padding: 0;
+    min-height: 32px;
+    padding: 6px 10px;
+    border-radius: var(--radius-md);
     background: none;
     border: none;
     color: var(--text-secondary);
@@ -285,6 +293,7 @@
   }
 
   .options-toggle:hover {
+    background: var(--surface-hover);
     color: var(--text-primary);
   }
 

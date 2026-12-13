@@ -3,7 +3,10 @@
   // waits on — the person, a running turn, GitHub, nothing (in progress),
   // stopped, finished. Grouping is lib/focusBoard's, from the facts the
   // list item and /v1/chat/activity carry; this screen decides nothing.
+  import FocusNav from './FocusNav.svelte'
   import { onDestroy, onMount } from 'svelte'
+  import ConsoleIcon from '../ConsoleIcon.svelte'
+  import { isTypingTarget } from '../../lib/shortcuts'
   import { t } from '../../i18n'
   import { focusCritical, getChatActivity, getFocusQueue, listFocusPipelines } from '../../lib/api'
   import { listEasyBoard } from '../../lib/api/easy'
@@ -40,7 +43,13 @@
   let now = $state(new Date())
   let loaded = $state(false)
   let error = $state('')
-  let creating = $state(false)
+  // Only mount editors the user opened. Keep the inactive one in memory
+  // while switching so folder choices, options and attachments survive.
+  let editor = $state<'task' | 'chat' | null>(null)
+  let taskOpen = $state(false)
+  let chatOpen = $state(false)
+  const creating = $derived(editor === 'task')
+  const chatting = $derived(editor === 'chat')
   let showEarlier = $state(false)
   let vibeHidden = $state(false)
   let timer: ReturnType<typeof setInterval> | null = null
@@ -50,7 +59,6 @@
   let chats = $state<FocusChat[]>([])
   let archivedChats = $state<FocusChat[]>([])
   let showArchivedChats = $state(false)
-  let chatting = $state(false)
   let noModel = $state(false)
   let chatTier = $state('')
   let events: AbortController | null = null
@@ -90,18 +98,33 @@
   }
 
   function openNewChat() {
-    creating = false
-    chatting = true
+    chatOpen = true
+    editor = 'chat'
     void modelMissing().then((missing) => { noModel = missing })
   }
 
-  // C opens a new chat, as long as nothing is being typed.
+  function openNewTask() {
+    taskOpen = true
+    editor = 'task'
+  }
+
+  function closeTask() {
+    taskOpen = false
+    editor = chatOpen ? 'chat' : null
+  }
+
+  function closeChat() {
+    chatOpen = false
+    editor = taskOpen ? 'task' : null
+  }
+
   function onKeydown(e: KeyboardEvent) {
-    if (e.key !== 'c' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || chatting || creating) return
-    const el = e.target as HTMLElement | null
-    if (el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))) return
+    if (e.defaultPrevented || e.isComposing || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+    if (chatting || creating || isTypingTarget(e.target) || document.querySelector('[aria-modal="true"]')) return
+    if (e.key !== 'c' && e.key !== 'n') return
     e.preventDefault()
-    openNewChat()
+    if (e.key === 'n') openNewTask()
+    else openNewChat()
   }
 
   function openChat(id: string) {
@@ -167,16 +190,25 @@
     events = null
   })
 
-  let board = $derived(focusBoard(items, activity, now))
-  let summary = $derived(boardSummary(board))
+  let query = $state('')
+  const term = $derived(query.trim().toLowerCase())
+  const allTasks = $derived(focusBoard(items, activity, now))
+  const summary = $derived(boardSummary(allTasks))
+  // Search only filters the task rows. Live totals, critical decisions,
+  // chats and the queue remain visible regardless of the search term.
+  const matches = $derived(items.filter(item =>
+    [item.title, item.goal, item.pr && `#${item.pr.number}`]
+      .some(value => value?.toLowerCase().includes(term))))
+  const board = $derived(term ? focusBoard(matches, activity, now) : allTasks)
   // Critical stops are answered in place at the top of the board.
-  let critical = $derived(board.waiting.filter((r) => !!r.item.critical))
-  let shown = $derived(boardGroupOrder.filter((g) => board[g].length > 0 && (g !== 'earlier' || showEarlier)))
+  let critical = $derived(allTasks.waiting.filter((r) => !!r.item.critical))
+  let shown = $derived(boardGroupOrder.filter((g) => board[g].length > 0 && (g !== 'earlier' || term || showEarlier)))
   // The queue sits after the groups that still work (W1 ④), before the
   // finished ones.
   let queueShown = $derived(showQueue(queue))
   let queueBefore = $derived(shown.find((g) => g === 'done' || g === 'earlier') ?? '')
   let chatList = $derived(chatRows(chats))
+  const firstRun = $derived(loaded && !error && !items.length && !queueShown && !chatList.length && !archivedChats.length && !creating && !chatting)
   let chatUnread = $derived(unreadCount(chatList))
 
   let answering = $state('')
@@ -236,31 +268,30 @@
 <svelte:window onkeydown={onKeydown} />
 
 <div class="focus-home" data-testid="focus-home">
-  <header class="home-header">
-    <div>
-      <h2>{$t.focus.home.title}</h2>
-      {#if loaded && items.length > 0}
+  <FocusNav {onNavigate} />
+
+  {#if !firstRun && loaded}
+    <div class="overview" class:observatory={!creating && !chatting} class:editing={creating || chatting}>
+      {#if items.length > 0}
         <p class="subtitle" data-testid="focus-board-summary">{$t.focus.home.summary(summary.running, summary.waiting, summary.done)}{#if queueShown && queue}{' · '}<span class="mono" data-testid="focus-queue-slots">{$t.focus.queue.slots(queue.running, queue.max_running)}</span>{/if}</p>
-      {:else}
+      {:else if !creating && !chatting}
         <p class="subtitle">{$t.focus.home.subtitle}</p>
       {/if}
+      <div class="launch">
+        {#if creating || chatting}
+          <span class="current-mode"><ConsoleIcon name={creating ? 'task' : 'chat'} />
+            {creating ? $t.focus.home.newTask : $t.focusChat.newChat}
+          </span>
+        {/if}
+        {#if !creating}
+          <button type="button" class="btn" class:btn-primary={!chatting} class:btn-ghost={chatting} aria-keyshortcuts="n" onclick={openNewTask} data-testid="focus-new-task-open"><ConsoleIcon name="plus" />{$t.focus.home.newTask}<kbd aria-hidden="true">N</kbd></button>
+        {/if}
+        {#if !chatting}
+          <button type="button" class="btn" class:btn-secondary={!creating} class:btn-ghost={creating} aria-keyshortcuts="c" title={$t.focusChat.newChatTitle} onclick={openNewChat} data-testid="focus-new-chat-open"><ConsoleIcon name="chat" />{$t.focusChat.newChat}<kbd aria-hidden="true">C</kbd></button>
+        {/if}
+      </div>
     </div>
-    <div class="home-actions">
-      {#if consoleMode.expert}
-        <button type="button" class="btn btn-ghost btn-sm" onclick={() => onNavigate('/console')}>{$t.focus.home.advanced}</button>
-      {/if}
-      <button type="button" class="btn btn-ghost btn-sm" onclick={() => onNavigate('/console/focus/release')} data-testid="focus-release-open">{$t.focus.release.open}</button>
-      <button type="button" class="btn btn-ghost btn-sm" onclick={() => onNavigate('/console/focus/templates')} data-testid="focus-templates-open">{$t.focus.templateEditor.open}</button>
-      <button type="button" class="btn btn-ghost btn-sm" onclick={() => onNavigate('/console/focus/memory')} data-testid="focus-memory-open">{$t.memoryScreen.open}</button>
-      <button type="button" class="btn btn-ghost btn-sm" onclick={() => onNavigate('/console/focus/settings')} data-testid="focus-settings-open">{$t.focus.home.settings}</button>
-      {#if !chatting}
-        <button type="button" class="btn btn-secondary" title={$t.focusChat.newChatTitle} onclick={openNewChat} data-testid="focus-new-chat-open">{$t.focusChat.newChat}</button>
-      {/if}
-      {#if !creating}
-        <button type="button" class="btn btn-primary" onclick={() => { creating = true; chatting = false }} data-testid="focus-new-task-open">{$t.focus.home.newTask}</button>
-      {/if}
-    </div>
-  </header>
+  {/if}
 
   {#if vibeHidden}
     <p class="banner notice" data-testid="focus-vibe-hidden">
@@ -269,12 +300,16 @@
     </p>
   {/if}
 
-  {#if chatting}
-    <FocusNewChat {noModel} onCreated={openChat} onCancel={() => { chatting = false }} />
+  {#if chatOpen}
+    <div hidden={!chatting}>
+      <FocusNewChat active={chatting} {noModel} onCreated={openChat} onCancel={closeChat} />
+    </div>
   {/if}
 
-  {#if creating}
-    <FocusNewTask {queue} onCreated={open} onQueued={() => { creating = false; void refresh() }} onCancel={() => { creating = false }} />
+  {#if taskOpen}
+    <div hidden={!creating}>
+      <FocusNewTask active={creating} {queue} onCreated={open} onQueued={() => { closeTask(); void refresh() }} onCancel={closeTask} />
+    </div>
   {/if}
 
   {#if error}
@@ -298,22 +333,41 @@
     </section>
   {/if}
 
+  {#if items.length}
+    <label class="search">
+      <ConsoleIcon name="search" />
+      <input type="search" aria-label={$t.focus.home.search} placeholder={$t.focus.home.searchHint}
+        bind:value={query} onkeydown={e => { if (e.key === 'Escape') query = '' }} />
+    </label>
+    {#if term && !matches.length}
+      <p class="empty" role="status" data-testid="focus-no-results">{$t.focus.home.noResults}</p>
+    {/if}
+  {/if}
+
   {#if loaded && items.length === 0 && !error && !queueShown}
     {#if chatList.length === 0 && archivedChats.length === 0}
-      {#if !creating && !chatting}
+      {#if firstRun}
         <section class="first" data-testid="focus-first-run">
-          <h3>{$t.focus.home.first.title}</h3>
+          <div class="welcome observatory">
+            <h3>{$t.focus.home.first.title}</h3>
+            <p>{$t.focus.home.subtitle}</p>
+          </div>
           <div class="first-choices">
-            <div class="first-choice picked">
-              <h4>{$t.focus.home.first.taskTitle}</h4>
-              <p>{$t.focus.home.first.taskBody}</p>
-              <button type="button" class="btn btn-primary" onclick={() => { creating = true; chatting = false }} data-testid="focus-first-task">{$t.focus.home.first.taskStart}</button>
-            </div>
-            <div class="first-choice">
-              <h4>{$t.focus.home.first.chatTitle}</h4>
-              <p>{$t.focus.home.first.chatBody}</p>
-              <button type="button" class="btn btn-secondary" onclick={openNewChat} data-testid="focus-first-chat">{$t.focus.home.first.chatStart}</button>
-            </div>
+            {#each ['task', 'chat'] as kind}
+              {@const task = kind === 'task'}
+              <button type="button" class="first-choice" class:picked={task}
+                data-testid={task ? 'focus-new-task-open' : 'focus-new-chat-open'}
+                aria-keyshortcuts={task ? 'n' : 'c'} onclick={task ? openNewTask : openNewChat}>
+                <span class="choice-icon"><ConsoleIcon name={task ? 'task' : 'chat'} size={24} /></span>
+                <kbd aria-hidden="true">{task ? 'N' : 'C'}</kbd>
+                <strong>{task ? $t.focus.home.first.taskTitle : $t.focus.home.first.chatTitle}</strong>
+                <span class="description">{task ? $t.focus.home.first.taskBody : $t.focus.home.first.chatBody}</span>
+                <span class="choice-link" data-testid={task ? 'focus-first-task' : 'focus-first-chat'}>
+                  {task ? $t.focus.home.first.taskStart : $t.focus.home.first.chatStart}
+                  <ConsoleIcon name="arrow" />
+                </span>
+              </button>
+            {/each}
           </div>
           {#if ghLater && onConnectGitHub}
             <p class="first-line" data-testid="focus-first-gh">
@@ -322,7 +376,7 @@
             </p>
           {/if}
           <p class="first-line">
-            {$t.focus.home.first.phone}
+            <ConsoleIcon name="phone" />{$t.focus.home.first.phone}
             <button type="button" class="first-link" onclick={() => onNavigate('/console/focus/settings')}>{$t.focus.home.first.phoneLink}</button>
           </p>
         </section>
@@ -375,7 +429,7 @@
       <FocusQueue {queue} onChanged={() => void refresh()} onStarted={open} />
     {/if}
     {#if !shown.includes('earlier')}{@render chatGroup()}{/if}
-    {#if board.earlier.length > 0}
+    {#if !term && board.earlier.length > 0}
       <button type="button" class="btn btn-ghost btn-sm earlier-toggle" onclick={() => { showEarlier = !showEarlier }} data-testid="focus-show-earlier">
         {showEarlier ? $t.focus.home.hideEarlier : $t.focus.home.showEarlier(board.earlier.length)}
       </button>
@@ -393,32 +447,60 @@
     padding: var(--space-6) var(--space-6) var(--space-10);
   }
 
-  .home-header {
+  .launch, .overview, .first-line, .choice-link {
     display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: var(--space-4);
-  }
-
-  h2 {
-    margin: 0;
-  }
-
-  .subtitle {
-    margin: var(--space-1) 0 0;
-    color: var(--text-secondary);
-    font-size: var(--text-sm);
-  }
-
-  .home-actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
     align-items: center;
     gap: var(--space-2);
+    flex-wrap: wrap;
   }
+  .overview.editing { justify-content: space-between; }
+  .search {
+    position: relative;
+    display: flex;
+    align-items: center;
+    color: var(--text-tertiary);
+  }
+  .search :global(svg) { position: absolute; left: 14px; pointer-events: none; }
+  .search input { padding-left: 40px; font-size: var(--text-sm); }
+  .editing .launch {
+    order: -1;
+    padding: 3px;
+    border-radius: 12px;
+    background: var(--surface-inset);
+    border: 1px solid var(--border-subtle);
+    gap: 3px;
+  }
+  .editing kbd { display: none; }
+  .current-mode {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--primary-text);
+    background: var(--primary-muted);
+    border-radius: var(--radius-md);
+  }
+  .editing [aria-keyshortcuts="n"] { order: -1; }
+  .overview.observatory {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 18px;
+    padding: 26px;
+  }
+  .subtitle { font-size: var(--text-md); font-weight: 600; text-shadow: 0 1px 8px #090b19; }
+  .editing .subtitle { color: var(--text-secondary); font-size: var(--text-sm); }
+  kbd {
+    font: 500 12px var(--font-mono);
+    border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+    padding: 2px 6px;
+    border-radius: var(--radius-sm);
+  }
+  .group h3 { font-size: var(--text-base); margin-top: 6px; color: var(--text-primary); }
+  .count { background: var(--surface-elevated); padding: 2px 7px; border-radius: 8px; margin-left: 4px; }
 
-  .waiting,
+  section.waiting,
   .group {
     display: flex;
     flex-direction: column;
@@ -467,13 +549,17 @@
   }
 
   .task-row:hover {
+    background: var(--surface-elevated);
     border-color: var(--border-strong);
   }
 
+  .task-row[data-group="running"] { border-color: color-mix(in srgb, var(--primary) 45%, var(--border-subtle)); }
   .task-row.waiting {
-    border-color: var(--warning);
+    border-color: color-mix(in srgb, var(--warning) 55%, var(--border-subtle));
+    background: linear-gradient(100deg, var(--warning-muted), transparent 44%), var(--surface);
   }
 
+  .task-row.waiting:hover { border-color: var(--warning); }
   .task-main {
     flex: 1;
     min-width: 0;
@@ -551,47 +637,103 @@
     gap: var(--space-4);
     max-width: 880px;
   }
-  .first h3 {
-    margin: 0;
-    font-size: var(--text-2xl);
-    font-weight: 600;
-    color: var(--text-primary);
+  .welcome {
+    padding: clamp(26px, 4vw, 44px);
+    display: grid;
+    align-content: center;
+    min-height: 254px;
+    gap: 12px;
   }
+  .welcome h3 {
+    font-size: clamp(30px, 3.2vw, 42px);
+    letter-spacing: -0.045em;
+    color: white;
+    max-width: 12em;
+    line-height: 1.14;
+  }
+  .welcome p { max-width: 28em; color: #e1e0f6; font-size: 15px; }
   .first-choices {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-4);
   }
   .first-choice {
+    --tint: #8cd8fc;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: var(--space-3);
-    padding: var(--space-5);
+    position: relative;
+    gap: 10px;
+    padding: 26px;
     border: 1px solid var(--border-default);
-    border-radius: var(--radius-lg);
+    border-radius: 18px;
+    text-align: left;
+    cursor: pointer;
+    background: radial-gradient(ellipse at top left, color-mix(in srgb, var(--tint) 8%, transparent), transparent 75%), var(--surface);
+    transition: border-color 180ms, box-shadow 180ms;
   }
-  .first-choice.picked {
-    border-color: var(--primary);
-    background: var(--surface-elevated);
+  .first-choice.picked { --tint: var(--primary); }
+  .first-choice:hover, .first-choice:focus-visible {
+    border-color: var(--tint);
+    box-shadow: 0 8px 30px #08091655;
   }
-  .first-choice h4 {
-    margin: 0;
-    font-size: var(--text-lg);
-    font-weight: 600;
+  .first-choice kbd { position: absolute; right: 24px; top: 25px; color: var(--text-tertiary); }
+  .choice-icon {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    color: var(--tint);
+    background: color-mix(in srgb, var(--tint) 13%, transparent);
+    margin-bottom: 6px;
   }
-  .first-choice p {
-    margin: 0;
-    color: var(--text-secondary);
-    line-height: 1.6;
-  }
-  .first-choice .btn {
-    margin-top: auto;
-  }
+  .first-choice strong { font-size: 21px; letter-spacing: -0.025em; line-height: 1.2; }
+  .description { color: var(--text-secondary); word-break: keep-all; line-height: 1.65; }
+  .choice-link { margin-top: auto; padding-top: 12px; color: var(--tint); font-weight: 600; }
   .first-line {
-    margin: 0;
+    justify-content: center;
     color: var(--text-secondary);
     font-size: var(--text-sm);
+    padding-top: 10px;
+  }
+  @media (max-width: 700px) {
+    .focus-home { padding: 6px 0 20px; gap: 12px; }
+    .welcome { padding: 22px; min-height: 200px; }
+    .welcome h3, .welcome p { max-width: 75%; text-shadow: 0 1px 6px #080b21; }
+    .first-choice { padding: 18px; gap: 7px; }
+    .choice-link { padding-top: 4px; }
+    .search {
+    position: relative;
+    display: flex;
+    align-items: center;
+    color: var(--text-tertiary);
+  }
+  .search :global(svg) { position: absolute; left: 14px; pointer-events: none; }
+  .search input { padding-left: 40px; font-size: var(--text-sm); }
+  .editing .launch {
+    order: -1;
+    padding: 3px;
+    border-radius: 12px;
+    background: var(--surface-inset);
+    border: 1px solid var(--border-subtle);
+    gap: 3px;
+  }
+  .editing kbd { display: none; }
+  .current-mode {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--primary-text);
+    background: var(--primary-muted);
+    border-radius: var(--radius-md);
+  }
+  .editing [aria-keyshortcuts="n"] { order: -1; }
+  .overview.observatory { padding: 18px; }
+    kbd { display: none; }
   }
   .first-link {
     background: none;
@@ -603,6 +745,9 @@
     cursor: pointer;
   }
   @media (max-width: 640px) {
+    .task-row { flex-wrap: wrap; gap: 8px; }
+    .task-main { flex-basis: 80%; }
+    .task-facts { justify-content: flex-start; max-width: 100%; overflow-wrap: anywhere; }
     .first-choices {
       grid-template-columns: minmax(0, 1fr);
     }

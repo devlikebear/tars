@@ -27,6 +27,7 @@
   import type { FocusTaskFromChat } from '../../lib/focusChat'
 
   interface Props {
+    active?: boolean
     onCreated: (sessionId: string) => void
     onCancel: () => void
     // The desk's task queue (focus-first phase 6). With it the task goes
@@ -41,7 +42,7 @@
     fromChat?: FocusTaskFromChat | null
   }
 
-  let { onCreated, onCancel, queue = null, onQueued, fromChat = null }: Props = $props()
+  let { active = true, onCreated, onCancel, queue = null, onQueued, fromChat = null }: Props = $props()
 
   let free = $derived(queue ? freeSlots(queue) : 0)
   let queueing = $derived(!!queue && free === 0)
@@ -54,6 +55,10 @@
 
   let recent = $state<SessionFolder[]>([])
   let path = $state('')
+  let folderInput: HTMLInputElement | undefined = $state()
+  $effect(() => {
+    if (active && !fromChat) folderInput?.focus()
+  })
   let goal = $state('')
   let background = $state('')
   let backgroundOpen = $state(true)
@@ -538,8 +543,8 @@
   <div class="field">
     <label class="label" for="focus-new-folder">{$t.focus.newTask.folder}</label>
     <div class="folder-row">
-      <input id="focus-new-folder" class="mono" type="text" bind:value={path} oninput={onPathInput} placeholder={$t.focus.newTask.folderPlaceholder} data-testid="focus-new-folder" autocomplete="off" />
-      <button type="button" class="btn btn-ghost btn-sm" title={$t.focus.newTask.browseTitle} onclick={(e) => openBrowser({ kind: 'primary' }, e)} data-testid="focus-new-folder-browse">{$t.focus.newTask.browse}</button>
+      <input bind:this={folderInput} id="focus-new-folder" class="mono" type="text" bind:value={path} oninput={onPathInput} placeholder={$t.focus.newTask.folderPlaceholder} data-testid="focus-new-folder" autocomplete="off" />
+      <button type="button" class="btn btn-secondary btn-sm" title={$t.focus.newTask.browseTitle} onclick={(e) => openBrowser({ kind: 'primary' }, e)} data-testid="focus-new-folder-browse">{$t.focus.newTask.browse}</button>
     </div>
     <p class="status" class:error={check.state === 'error'} data-testid="focus-new-folder-status">
       {#if check.state === 'checking'}{$t.focus.newTask.checking}
@@ -787,17 +792,26 @@
   .new-task {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
-    padding: var(--space-5);
-    background: var(--surface);
-    border: 1px solid var(--border-subtle);
+    gap: var(--space-4);
+    padding: clamp(16px, 3vw, 28px);
+    background: linear-gradient(120deg, #b8abff09, transparent 55%), var(--surface);
+    border: 1px solid var(--border-default);
     border-radius: var(--radius-lg);
   }
 
   h3 {
     margin: 0;
+    font-size: var(--text-xl);
   }
 
+  .field > .label {
+    font-family: var(--font-body);
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    margin-bottom: 4px;
+  }
   .field {
     display: flex;
     flex-direction: column;
@@ -1012,13 +1026,16 @@
     border-color: var(--error);
   }
 
+  button[type='submit'] { min-height: 42px; padding-inline: 20px; }
   .options-toggle {
     display: inline-flex;
     flex-wrap: wrap;
     align-items: baseline;
     gap: var(--space-2);
     align-self: flex-start;
-    padding: 0;
+    min-height: 32px;
+    padding: 6px 10px;
+    border-radius: var(--radius-md);
     background: none;
     border: none;
     color: var(--text-secondary);
@@ -1028,6 +1045,7 @@
   }
 
   .options-toggle:hover {
+    background: var(--surface-hover);
     color: var(--text-primary);
   }
 
