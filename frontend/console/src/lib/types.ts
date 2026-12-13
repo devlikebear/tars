@@ -3134,6 +3134,9 @@ export type FocusPipeline = {
   engine?: FocusEngineChoice
   engine_log?: FocusEngineSwitch[]
   engine_reservation?: FocusEngineReservation
+  // The automatic switch to a second engine, which works while its stage is
+  // current.
+  engine_switched?: FocusEngineSwitch & { to_tier?: string }
 }
 
 export type FocusEngineChoice = { ref: string; session_ref: string; gen?: number; source: 'task' | 'default' | string; at: string }

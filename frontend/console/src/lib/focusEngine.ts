@@ -104,3 +104,14 @@ export function engineRequest(picked: string, defaultRef: string): { engine?: st
   if (picked === (defaultRef || 'auto')) return {}
   return { engine: picked }
 }
+
+// messageEngine is the engine a person's message in the task goes to when
+// it is no longer the one the task's own session started on: the second
+// engine while it works on its stage, else a later generation's. '' when
+// nothing moved — the server routes a typed turn the same way.
+export function messageEngine(p: FocusPipeline | null | undefined): string {
+  if (!p) return ''
+  const sw = p.engine_switched
+  if (sw && sw.stage === p.current && !p.finished_at) return sw.to_ref || sw.to_tier || ''
+  return (p.engine?.gen ?? 0) > 0 ? p.engine?.ref ?? '' : ''
+}

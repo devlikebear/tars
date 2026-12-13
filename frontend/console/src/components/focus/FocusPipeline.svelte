@@ -20,7 +20,7 @@
   import FocusDeck from './FocusDeck.svelte'
   import FocusDecided from './FocusDecided.svelte'
   import FocusEnginePanel from './FocusEnginePanel.svelte'
-  import { limitNoteText } from '../../lib/focusEngine'
+  import { limitNoteText, messageEngine } from '../../lib/focusEngine'
   import FocusGoalDismissed from './FocusGoalDismissed.svelte'
   import FocusGraph from './FocusGraph.svelte'
   import FocusStepper from './FocusStepper.svelte'
@@ -148,6 +148,9 @@
   // reviewing stages whose bot fixes its own work.
   let working = $derived(pipeline ? workingBot(pipeline) : null)
   let recipient = $derived(pipeline && hasBots(pipeline) ? messageRecipient(pipeline) : undefined)
+  // After a handoff a typed message goes to the engine working now, never
+  // to the one the task left (the server routes it the same way).
+  let messageTo = $derived(pipeline && !hasBots(pipeline) ? messageEngine(pipeline) : '')
   let selfReview = $derived(pipeline ? selfReviewStages(pipeline).map((id) => stageLabel(pipeline!, id, $t.focus)) : [])
   // Goal mode: on, or how it ended when that left the pipeline unfinished.
   let goal = $derived(pipeline?.goal_mode ?? null)
@@ -549,6 +552,9 @@
       <label class="label" for="focus-instruction">{$t.focus.screen.instruction}</label>
       {#if recipient !== undefined}
         <p class="bot-line" data-testid="focus-recipient">{recipient ? $t.focus.bots.recipient(recipient) : $t.focus.bots.recipientNone}</p>
+      {/if}
+      {#if messageTo}
+        <p class="bot-line" data-testid="focus-message-engine">{$t.focusEngine.messages(messageTo)}</p>
       {/if}
       <div class="instruction-row">
         <textarea

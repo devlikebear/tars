@@ -88,6 +88,8 @@ test('a task is handed to another engine at its next stage', async ({ page }) =>
   expect(after.engine_log?.at(-1)).toMatchObject({ kind: 'manual', to_ref: 'mock:e2e-model-2', gen: 1 })
   await expect(panel.getByTestId('focus-engine-status')).toHaveText('Handed to Second', { timeout: 10_000 })
   await expect(panel.getByTestId('focus-engine-now')).toHaveText('Now: Second')
+  // A message the person types now goes to the engine working on the task.
+  await expect(page.getByTestId('focus-message-engine')).toContainText('Your messages go to mock:e2e-model-2')
 })
 
 test('the default engines are chosen in focus settings', async ({ page }) => {
