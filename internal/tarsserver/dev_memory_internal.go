@@ -3,13 +3,12 @@ package tarsserver
 import (
 	"context"
 	"errors"
-	"os"
-	"os/exec"
 	"strings"
 	"time"
 
 	"github.com/devlikebear/tars/internal/devmemory"
 	"github.com/devlikebear/tars/internal/focuspipeline"
+	"github.com/devlikebear/tars/internal/focusprobe"
 	"github.com/devlikebear/tars/internal/session"
 )
 
@@ -90,12 +89,7 @@ const gitTimeout = 10 * time.Second
 
 // memoryGitOut runs git in dir and returns its trimmed output.
 func memoryGitOut(dir string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
-	out, err := cmd.Output()
-	return strings.TrimSpace(string(out)), err
+	return focusprobe.RunGit(context.Background(), gitTimeout, dir, nil, args...)
 }
 
 // gitHead is dir's HEAD commit, "" when it cannot be read.
@@ -115,12 +109,14 @@ func taskFiles(root string, p focuspipeline.Pipeline, sess session.Session) []st
 	if base == "" && sess.Worktree != nil {
 		base = sess.Worktree.BaseCommit
 	}
-	if base == "" {
+	// Commits come from the pipeline file: only a commit id reaches git
+	// as an argument, never something git could read as an option.
+	if !focusprobe.IsGitObjectID(base) {
 		return nil
 	}
 	type at struct{ dir, tip string }
 	var tries []at
-	if p.PR != nil && p.PR.MergeOID != "" {
+	if p.PR != nil && focusprobe.IsGitObjectID(p.PR.MergeOID) {
 		tries = append(tries, at{root, p.PR.MergeOID})
 	}
 	if sess.Worktree != nil && sess.Worktree.Path != "" {
@@ -130,9 +126,6 @@ func taskFiles(root string, p focuspipeline.Pipeline, sess session.Session) []st
 		tries = append(tries, at{sess.CurrentDir, "HEAD"})
 	}
 	for _, t := range tries {
-		if info, err := os.Stat(t.dir); err != nil || !info.IsDir() {
-			continue
-		}
 		out, err := memoryGitOut(t.dir, "diff", "--name-only", base, t.tip)
 		if err != nil {
 			continue
@@ -154,6 +147,9 @@ var errUnknownCommit = errors.New("the recorded commit is not in the repository"
 // filesChangedSince is devmemory's DiffFunc: whether any of files changed
 // in root between commit and HEAD.
 func filesChangedSince(root, commit string, files []string) (bool, error) {
+	if !focusprobe.IsGitObjectID(commit) {
+		return false, errUnknownCommit
+	}
 	if _, err := memoryGitOut(root, "cat-file", "-e", commit+"^{commit}"); err != nil {
 		return false, errUnknownCommit
 	}

@@ -2,6 +2,7 @@ package tarsserver
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -185,5 +186,13 @@ func TestInternalMemoryRecordsFilesAndChecksThemAfterARestart(t *testing.T) {
 	}
 	if changed, err := filesChangedSince(repo, "0000000000000000000000000000000000000000", []string{"api.go"}); err == nil || changed {
 		t.Fatalf("unknown commit: %v %v", changed, err)
+	}
+	// A recorded commit that is not a commit id never reaches git: it
+	// could be read as an option.
+	if changed, err := filesChangedSince(repo, "--output=/tmp/x", []string{"api.go"}); !errors.Is(err, errUnknownCommit) || changed {
+		t.Fatalf("option-shaped commit: %v %v", changed, err)
+	}
+	if files := taskFiles(repo, focuspipeline.Pipeline{BaseCommit: "--help"}, session.Session{CurrentDir: repo}); files != nil {
+		t.Fatalf("option-shaped base: %v", files)
 	}
 }
