@@ -184,8 +184,9 @@ export type BoardDraft = {
   requestId: string
 }
 
-// Where the board keeps its chat (one focus chat with no folder, per
-// browser) and, per tab, the last line and what it led to.
+// Where a browser kept the board's chat before the server kept it (one per
+// server, GET /v1/focus/board chat_id): only cleared now. Per tab, the last
+// line and what it led to.
 export const BOARD_CHAT_KEY = 'tars.focus.main.chat'
 export const BOARD_LAST_KEY = 'tars.focus.main.last'
 

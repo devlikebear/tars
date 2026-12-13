@@ -2,8 +2,9 @@
 // e2e server turns it on). Fixed rules decide what a line asks for; no
 // model reads it:
 //
-//   - a question goes to one folderless focus chat — never into a task, and
-//     never cancelling a task's turn, even while two tasks hold theirs;
+//   - a question goes to the server's one folderless board chat — the same
+//     for every browser, never into a task, and never cancelling a task's
+//     turn, even while two tasks hold theirs;
 //   - a status question is answered from the board's facts;
 //   - a bare "stop" controls nothing: it lists the tasks' own pages;
 //   - a request for work opens a draft in the New task sheet, and Start
@@ -62,6 +63,10 @@ async function release(page: Page, sessionId: string): Promise<void> {
   }, { timeout: 30_000 }).toBe(false)
 }
 
+async function boardChatId(page: Page): Promise<string> {
+  return ((await (await page.request.get('/v1/focus/board')).json()) as { chat_id?: string }).chat_id ?? ''
+}
+
 const input = (page: Page) => page.getByTestId('focus-main-input')
 const reply = (page: Page) => page.getByTestId('focus-main-reply')
 
@@ -91,7 +96,7 @@ test('a question while two tasks run goes to the board chat and leaves both turn
     await say(page, 'What does pulse watch?')
     await expect(reply(page)).toHaveAttribute('data-intent', 'question')
     await expect(page.getByTestId('focus-main-answer')).toContainText('Echo: What does pulse watch?', { timeout: 15_000 })
-    const chatId = await page.evaluate(() => localStorage.getItem('tars.focus.main.chat') ?? '')
+    const chatId = await boardChatId(page)
     expect(chatId).not.toBe('')
     expect(ids).not.toContain(chatId)
 
@@ -111,7 +116,7 @@ test('a question while two tasks run goes to the board chat and leaves both turn
     await expect(page.getByTestId('focus-main-answer')).toContainText('Echo: Which runs first?', { timeout: 15_000 })
     await expect(page.getByTestId('focus-main-queued')).toHaveCount(0)
     await expect(page.getByTestId('focus-main-cancel')).toHaveCount(0)
-    expect(await page.evaluate(() => localStorage.getItem('tars.focus.main.chat'))).toBe(chatId)
+    expect(await boardChatId(page)).toBe(chatId)
     const chatHistory = await (await page.request.get(`/v1/focus/chats/${encodeURIComponent(chatId)}/history`)).text()
     const order = ['What does pulse watch?', 'And what does reflection do?', 'Which runs first?'].map((q) => chatHistory.indexOf(q))
     expect(order.every((i) => i >= 0)).toBe(true)
@@ -197,6 +202,39 @@ test('a request for work opens a draft; Start makes one task, held in plan mode 
     await page.request.put('/v1/admin/devices/folders', { data: { folders: kept } })
     if (sessionId) await release(page, sessionId)
   }
+})
+
+test('another browser asks in the same board chat, whatever it kept before', async ({ browser, page }) => {
+  await page.goto('/console/focus')
+  await say(page, 'Where does the board keep its chat?')
+  await expect(page.getByTestId('focus-main-answer')).toContainText('Echo: Where does the board keep its chat?', { timeout: 15_000 })
+  const chatId = await boardChatId(page)
+  expect(chatId).not.toBe('')
+
+  // A second browser that still holds an id of its own from before.
+  const other = await browser.newContext()
+  try {
+    await other.addInitScript(() => localStorage.setItem('tars.focus.main.chat', 'stale-board-chat'))
+    const second = await other.newPage()
+    await second.goto('/console/focus')
+    await say(second, 'Is this the same chat?')
+    await expect(second.getByTestId('focus-main-answer')).toContainText('Echo: Is this the same chat?', { timeout: 15_000 })
+    expect(await second.evaluate(() => localStorage.getItem('tars.focus.main.chat'))).toBeNull()
+    expect(await boardChatId(second)).toBe(chatId)
+    const history = await (await page.request.get(`/v1/focus/chats/${encodeURIComponent(chatId)}/history`)).text()
+    expect(history).toContain('Where does the board keep its chat?')
+    expect(history).toContain('Is this the same chat?')
+  } finally {
+    await other.close()
+  }
+
+  // Archived, it is replaced by a new board chat on the next question.
+  expect((await page.request.patch(`/v1/focus/chats/${encodeURIComponent(chatId)}`, { data: { archived: true } })).ok()).toBe(true)
+  await say(page, 'And after archiving?')
+  await expect(page.getByTestId('focus-main-answer')).toContainText('Echo: And after archiving?', { timeout: 15_000 })
+  const next = await boardChatId(page)
+  expect(next).not.toBe('')
+  expect(next).not.toBe(chatId)
 })
 
 test('with focus.main_enabled off the board has no input', async ({ page }) => {

@@ -385,7 +385,7 @@
   {/if}
 
   {#if mainBoard?.enabled && loaded}
-    <FocusMainInput {items} {activity} folders={mainBoard.folders ?? []} onOpenTask={open} onOpenChat={openChat} onOpenDraft={openBoardDraft} />
+    <FocusMainInput {items} {activity} folders={mainBoard.folders ?? []} chatId={mainBoard.chat_id ?? ""} onOpenTask={open} onOpenChat={openChat} onOpenDraft={openBoardDraft} />
   {/if}
 
   {#if vibeHidden}

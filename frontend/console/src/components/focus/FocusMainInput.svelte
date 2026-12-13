@@ -3,14 +3,15 @@
   // lib/focusMain decides what a line asks for; this component only acts on
   // it: a status question is answered from the board's facts, a bare
   // "yes"/"stop" points at the tasks' own buttons, a request for work offers
-  // a draft the person opens and starts, and a plain question goes to one
-  // focus chat with no folder — the ordinary chat turn, its claim and the
+  // a draft the person opens and starts, and a plain question goes to the
+  // server's one board chat (a focus chat with no folder, the same for every
+  // browser) — the ordinary chat turn, its claim and the
   // same "after this answer" queue the chat screen keeps. Nothing here
   // starts, approves, stops or cancels a task: the one thing it cancels is
   // its own answer in the board chat.
-  import { onDestroy, onMount } from 'svelte'
+  import { onDestroy, onMount, untrack } from 'svelte'
   import { t } from '../../i18n'
-  import { APIRequestError, attachChatStream, cancelChat, streamChat } from '../../lib/api'
+  import { askBoardChat, attachChatStream, cancelChat, streamChat } from '../../lib/api'
   import { focusChatsAPI } from '../../lib/api/focusChats'
   import type { ChatMessage } from '../../lib/chatMessages'
   import { applySideEvent } from '../../lib/sideSession'
@@ -29,18 +30,22 @@
     items: FocusListItem[]
     activity: BoardActivity | null
     folders: BoardFolder[]
+    // The board chat the server keeps, when it stands (GET /v1/focus/board).
+    chatId?: string
     onOpenTask: (sessionId: string) => void
     onOpenChat: (sessionId: string) => void
     onOpenDraft: (draft: BoardDraft) => void
   }
 
-  let { items, activity, folders, onOpenTask, onOpenChat, onOpenDraft }: Props = $props()
+  let { items, activity, folders, chatId: serverChatId = '', onOpenTask, onOpenChat, onOpenDraft }: Props = $props()
 
   const chatsApi = focusChatsAPI(null)
-  const local = typeof localStorage === 'undefined' ? null : localStorage
   const session = typeof sessionStorage === 'undefined' ? null : sessionStorage
 
   let text = $state('')
+  // The board chat: the server's answer, from the board's state or the
+  // last question.
+  let boardChatId = $state(untrack(() => serverChatId))
   // The last line and what it led to; kept for this tab across a reload.
   let last = $state<BoardLast | null>(readBoardLast(session))
   let messages = $state<ChatMessage[]>([])
@@ -63,34 +68,7 @@
   }
 
   function chatId(): string {
-    try {
-      return local?.getItem(BOARD_CHAT_KEY) ?? ''
-    } catch {
-      return ''
-    }
-  }
-
-  function setChatId(id: string) {
-    try {
-      if (id) local?.setItem(BOARD_CHAT_KEY, id)
-      else local?.removeItem(BOARD_CHAT_KEY)
-    } catch {
-      // Not kept: the next question starts another board chat.
-    }
-  }
-
-  // boardChat is the board's chat, when it still exists.
-  async function boardChat(): Promise<string> {
-    const id = chatId()
-    if (!id) return ''
-    try {
-      const chat = await chatsApi.get(id)
-      if (chat.archived) await chatsApi.patch(id, { archived: false }).catch(() => null)
-      return id
-    } catch (err) {
-      if (err instanceof APIRequestError && err.status === 404) setChatId('')
-      return err instanceof APIRequestError && err.status === 404 ? '' : id
-    }
+    return boardChatId
   }
 
   function fail(err: unknown): string {
@@ -152,16 +130,13 @@
     controller = ac
     let refused = false
     try {
-      const id = await boardChat()
-      if (!id) {
-        // The first question starts the board's chat: no folder, reads only;
-        // the server sends the first turn and this line follows it.
-        const made = await chatsApi.create({ cwd: '', message: line })
-        setChatId(made.session_id)
-        await followFirstTurn(made.session_id, line, onEvent, ac.signal)
-      } else {
-        await streamChat({ message: line, session_id: id, interactive_permissions: true }, onEvent, ac.signal)
-      }
+      // The server says which chat is the board's; a new one (the first
+      // question, or after it was archived or deleted) gets this line as
+      // the first turn the server sends.
+      const chat = await askBoardChat(line)
+      boardChatId = chat.session_id
+      if (chat.created) await followFirstTurn(chat.session_id, line, onEvent, ac.signal)
+      else await streamChat({ message: line, session_id: chat.session_id, interactive_permissions: true }, onEvent, ac.signal)
     } catch (err) {
       if (refusedBusy(err)) {
         // Another turn holds the board chat: keep the words for after it.
@@ -287,6 +262,12 @@
   }
 
   onMount(() => {
+    // A browser kept the board chat's id before the server did.
+    try {
+      localStorage.removeItem(BOARD_CHAT_KEY)
+    } catch {
+      // Nothing kept.
+    }
     // A reload while the board chat answered: follow it to its end.
     const id = chatId()
     if (id && last?.intent === 'question' && activity?.running?.some((r) => r.session_id === id)) void follow()

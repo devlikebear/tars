@@ -465,7 +465,9 @@ export function startFocusQueue(id: string): Promise<{ session_id: string }> {
 
 // The focus board's input (Focus v3 phase 4): whether it is on
 // (focus.main_enabled) and the registered folders a draft may preselect.
-export type FocusBoardState = { enabled: boolean; folders?: { path: string; name: string; exists?: boolean }[] }
+// chat_id is the board's one chat (a folderless focus chat the server
+// keeps, one per server), when it stands.
+export type FocusBoardState = { enabled: boolean; folders?: { path: string; name: string; exists?: boolean }[]; chat_id?: string }
 
 export function getFocusBoard(): Promise<FocusBoardState> {
   return requestJSON<FocusBoardState>('/v1/focus/board')
@@ -479,5 +481,16 @@ export function createBoardTask(request: FocusCreateRequest & { request_id: stri
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(request),
+  })
+}
+
+// askBoardChat is where a question asked on the board goes: the server's
+// board chat when it stands (created false: the caller streams the turn),
+// else a new one whose first turn the server sends with message.
+export function askBoardChat(message: string): Promise<{ session_id: string; created: boolean }> {
+  return requestJSON('/v1/focus/board/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message }),
   })
 }
