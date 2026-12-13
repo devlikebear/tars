@@ -88,6 +88,8 @@ test('a task is handed to another engine at its next stage', async ({ page }) =>
   expect(after.engine_log?.at(-1)).toMatchObject({ kind: 'manual', to_ref: 'mock:e2e-model-2', gen: 1 })
   await expect(panel.getByTestId('focus-engine-status')).toHaveText('Handed to Second', { timeout: 10_000 })
   await expect(panel.getByTestId('focus-engine-now')).toHaveText('Now: Second')
+  // A message the person types now goes to the engine working on the task.
+  await expect(page.getByTestId('focus-message-engine')).toContainText('Your messages go to mock:e2e-model-2')
 })
 
 test('the default engines are chosen in focus settings', async ({ page }) => {
@@ -103,4 +105,36 @@ test('the default engines are chosen in focus settings', async ({ page }) => {
   await block.getByTestId('focus-engine-default-dev').selectOption('auto')
   await block.getByTestId('focus-engine-defaults-save').click()
   await expect.poll(async () => (await schema()).focus_engine_dev ?? '').toBe('')
+
+  // The limit handoff is off unless turned on here, and saved the same way.
+  const limit = block.getByTestId('focus-engine-limit-handoff')
+  await expect(limit).not.toBeChecked()
+  await limit.check()
+  await block.getByTestId('focus-engine-defaults-save').click()
+  await expect.poll(async () => (await schema()).focus_limit_handoff_enabled).toBe(true)
+  await limit.uncheck()
+  await block.getByTestId('focus-engine-defaults-save').click()
+  await expect.poll(async () => (await schema()).focus_limit_handoff_enabled ?? false).toBe(false)
+})
+
+test('a usage limit waited out says why it was not handed over', async ({ page }) => {
+  const repo = realpathSync(mkdtempSync(join(tmpdir(), 'tars-e2e-focus-limit-')))
+  git(repo, 'init', '-q', '-b', 'main')
+  writeFileSync(join(repo, 'base.txt'), 'base\n')
+  git(repo, 'add', '-A')
+  git(repo, 'commit', '-q', '-m', 'init')
+  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal: '[e2e:focus-plan] Add a greeting', cwd: repo, start: true } })).json()
+  const id: string = created.session_id
+  const path = `/v1/focus/pipelines/${encodeURIComponent(id)}`
+  await expect.poll(async () => ((await (await page.request.get(path)).json()) as Pipeline).open_gate, { timeout: 30_000 }).toBe('plan')
+  // Lay a usage-limit wait over the real pipeline: the server's side is
+  // covered in Go (focus_limit_handoff_test.go).
+  await page.route((u) => u.pathname === path, async (route) => {
+    if (route.request().method() !== 'GET') return route.continue()
+    const p = await (await route.fetch()).json()
+    await route.fulfill({ json: { ...p, goal_mode: { enabled: true, pushes: 0, max_pushes: 20, resume_at: '2099-01-01T05:41:00Z', limit_note: 'auto_handoff_used' } } })
+  })
+  await page.goto(`/console/focus/${encodeURIComponent(id)}`)
+  await expect(page.getByTestId('focus-limit-wait')).toBeVisible()
+  await expect(page.getByTestId('focus-limit-note')).toHaveText('Not handed over: this task already used its automatic switch.')
 })

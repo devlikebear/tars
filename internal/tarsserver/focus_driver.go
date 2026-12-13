@@ -122,7 +122,10 @@ type focusDriver struct {
 	// none, and every task is Auto.
 	engineReg      *llmengine.Registry
 	engineDefaults focusEngineDefaults
-	hookBin        func() (string, error)
+	// limitCfg is the owner's limit handoff setting
+	// (focus_limit_handoff.go); off by default.
+	limitCfg focusLimitHandoff
+	hookBin  func() (string, error)
 	// findGitleaks finds the gitleaks binary secret scans use
 	// (focus_secret.go); nil searches the usual places.
 	findGitleaks func() string
@@ -187,6 +190,9 @@ type focusDriver struct {
 	verifyLockHolder string
 	verifySlotsOnce  sync.Once
 	verifySlots      *focusVerifySlots
+	// mainEnabled is focus.main_enabled: the board input and its board
+	// tasks (focus_board_task.go).
+	mainEnabled bool
 	// closers run when the driver closes, after its runs: what the focus
 	// API started beside the pipelines (easy-mode previews).
 	closers []func()
@@ -1002,7 +1008,10 @@ func (d *focusDriver) runVerification(run *focusRun, log zerolog.Logger) (focusp
 				runner = d.delegatedE2E
 			}
 			if !runOne(goal, func() (focuspipeline.VerificationResult, error) {
-				return runner(run.ctx, run.sessionID, goal)
+				if !p.DelegatedE2E() {
+					return runner(run.ctx, run.sessionID, goal)
+				}
+				return runner(d.e2eRunContext(run.ctx, run.sessionID, p), run.sessionID, goal)
 			}) {
 				return none, true
 			}

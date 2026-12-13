@@ -334,6 +334,12 @@ focus:
   # counts against a command's timeout. While one runs, TARS also holds the
   # machine-wide console-e2e lock that make console-e2e takes.
   # max_verifying: 1
+  # One input line above the focus board (Focus v3 phase 4, off by default):
+  # status questions are answered from the board, plain questions go to one
+  # focus chat with no folder, and a request for work opens a task draft
+  # that you start yourself — held in plan mode until you approve its plan.
+  # Off, the board and its records are exactly as before.
+  # main_enabled: false
   # The engine a focus task with critical stops switches to, once, when one
   # step keeps failing in goal mode (the same failure again, a fix-round
   # limit, retries that change nothing). Empty: a codex-cli tier when the

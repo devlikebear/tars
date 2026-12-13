@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { consentOf, currentEngine, defaultsUpdate, engineGen, engineName, engineOptions, engineRequest, newRequestId, reservationLine, reserveErrorText, vendorName } from '../src/lib/focusEngine.ts'
+import { consentOf, currentEngine, defaultsUpdate, engineGen, engineName, engineOptions, engineRequest, limitNoteText, messageEngine, newRequestId, reservationLine, reserveErrorText, vendorName } from '../src/lib/focusEngine.ts'
 import { focusEngineEn, focusEngineKo } from '../src/i18n/sections/focusEngine.ts'
 import type { FocusEngine, FocusPipeline } from '../src/lib/types.ts'
 
@@ -74,4 +74,27 @@ test('defaults and the new task field', () => {
   assert.deepEqual(engineRequest('codex:gpt-5.5', 'codex:gpt-5.5'), {})
   assert.deepEqual(engineRequest('auto', 'codex:gpt-5.5'), { engine: 'auto' })
   assert.deepEqual(engineRequest('claude:opus', ''), { engine: 'claude:opus' })
+})
+
+test('the limit handoff in words', () => {
+  const r = { request_id: 'limit', expect_gen: 0, to: 'codex:gpt-5.5', stage: 'build', at: '', reason: 'usage_limit' }
+  assert.equal(reservationLine({ ...r, state: 'applying' }, 'Opus', 'Codex', focusEngineEn), 'Handed to Codex at the usage limit')
+  assert.equal(reservationLine({ ...r, state: 'applied' }, 'Opus', 'Codex', focusEngineKo), '사용 한도로 Codex에 넘김')
+  assert.equal(limitNoteText(undefined, focusEngineEn), '')
+  assert.equal(limitNoteText('odd', focusEngineEn), '')
+  assert.equal(limitNoteText('auto_handoff_used', focusEngineEn), 'Not handed over: this task already used its automatic switch.')
+  assert.deepEqual(defaultsUpdate('auto', 'auto', true), { focus_engine_dev: '', focus_engine_chat: '', focus_limit_handoff_enabled: true })
+})
+
+test('messageEngine names where a typed message goes after a handoff', () => {
+  const base = { current: 'build', engine: { ref: 'claude:opus', session_ref: 'claude:opus', gen: 0, source: 'task', at: '' } } as unknown as FocusPipeline
+  assert.equal(messageEngine(base), '')
+  assert.equal(messageEngine(null), '')
+  const handed = { ...base, engine: { ...base.engine!, ref: 'codex:gpt-5.5', gen: 1 } } as FocusPipeline
+  assert.equal(messageEngine(handed), 'codex:gpt-5.5')
+  const switched = { ...base, engine_switched: { stage: 'build', to_ref: 'codex:gpt-5.5' } } as FocusPipeline
+  assert.equal(messageEngine(switched), 'codex:gpt-5.5')
+  assert.equal(messageEngine({ ...switched, current: 'review' } as FocusPipeline), '')
+  assert.equal(messageEngine({ ...switched, engine_switched: { stage: 'build', to_tier: 'heavy' } } as FocusPipeline), 'heavy')
+  assert.equal(focusEngineKo.messages('codex:gpt-5.5').includes('codex:gpt-5.5'), true)
 })

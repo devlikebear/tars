@@ -17,6 +17,7 @@ import {
   runLine,
   saveMemorySettings,
   sourceLine,
+  taskRemovedLine,
   splitMemoryItems,
 } from '../src/lib/focusMemoryScreen.ts'
 import { DEVELOPER_REPO, type FocusMemoryAPI, type MemoryItem, type MemoryOverview } from '../src/lib/api/focusMemory.ts'
@@ -238,4 +239,14 @@ test('the memory strings name a person and a re-check', () => {
   assert.equal(memoryScreenKo.revalidate, '재검증 필요')
   assert.equal(memoryScreenEn.revalidate, 'needs a re-check')
   assert.deepEqual(Object.keys(memoryScreenKo.facts).sort(), Object.keys(memoryScreenEn.facts).sort())
+})
+
+test('a task retention removed keeps its quote, says so with the date and opens nothing', () => {
+  const removed = { ...personSource, task_removed_at: '2027-01-20T03:00:00Z' }
+  assert.equal(evidencePath(removed), '')
+  assert.equal(taskRemovedLine(removed, memoryScreenEn), 'task removed · 01-20')
+  assert.equal(taskRemovedLine(removed, memoryScreenKo), '작업 삭제됨 · 01-20')
+  assert.equal(taskRemovedLine(personSource, memoryScreenEn), '')
+  // The source line itself is unchanged: whose words, what, which task.
+  assert.equal(sourceLine(removed, memoryScreenEn), 'person · approval note · TARS server refactor · Plan 1')
 })

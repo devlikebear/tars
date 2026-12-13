@@ -6,10 +6,36 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 
 ## [Unreleased]
 
+### Added
+
+- **Delegated screen checks can run in a regular Aside window, as an opt-in.** Aside only runs `--incognito` checks in an incognito window already open in the profile, so with none open every check fell through and the task waited. A task can now ask for the profile's regular, signed-in window: `e2e_window: regular` on `POST /v1/focus/pipelines` and `POST /v1/focus/queue` (needs `"e2e": "auto"`), the New task screen's "Use a regular Aside window (signed-in browser)" box, or `tars task start --e2e-window regular`. Admin at this computer only; a phone gets 403; never read from `.tars` or config. The incognito window stays the default. Such checks are marked `window: regular`, recorded in the automation audit (`focus_e2e_regular_window`), and shown by `tars task status` and the task screen.
+
 ### Changed
 
 - **Focus verifications on one computer run one at a time.** On 2026-12-13 three tasks ran `make console-e2e` side by side: a suite that takes 13.6 minutes alone took 16.9, 22.4 and 40.8 minutes, ran past the 15-minute command limit and opened fix turns for code that was fine. A pipeline's whole verification (verify commands, end-to-end setup, goals and teardown) now takes a machine-wide slot first and waits its turn, in order, when none is free. The new setting `focus.max_verifying` (1 to 4, default 1; `TARS_FOCUS_MAX_VERIFYING`) sets how many run at once. Waiting happens before any command starts, so it never counts against a command's time limit, and it is never a verification result. Cancelling, stopping and shutting down end the wait and hold nothing. The pipeline shows the wait as `verify_waiting {since, behind, outside}` in its JSON and list item, `tars task status` prints `verify: waiting to verify since … (N ahead)`, `tars task watch` adds `verify=waiting(…)`, and the console's progress line says it in English and Korean.
 - **`make console-e2e` and `npm run test:e2e` take a machine-wide lock.** `frontend/console/scripts/e2e-lock.mjs` holds a lock folder (`<temp>/tars-console-e2e.lock`, or `TARS_E2E_LOCK_DIR`) and prints `waiting for another console-e2e run (pid …)` while another run holds it. A lock whose process is gone is taken over. TARS's focus verifications hold the same lock and pass their holder (`TARS_E2E_LOCK_HOLDER`) to their commands, so a `make console-e2e` inside a verification never waits on its own lock, and an agent's or a person's own run waits for the verification. A bare `npx playwright test` takes no lock.
+- **"No incognito window" says so.** When Aside refuses a check because the profile has no incognito window open, the check is incomplete with the fixed reason "Aside has no incognito window open in this profile" instead of Aside's message, which named the account.
+
+## [0.79.0] - 2026-12-13
+
+### Added
+
+- **Focus board input (opt-in, `focus.main_enabled`).** A line above the focus board answers status questions from the board itself, points a bare "yes" or "stop" at the tasks' own buttons, sends plain questions to one folderless focus chat without touching any task's turn, and turns a request for work into a New task draft. A task drafted there is held in plan mode until its plan is approved, and held again if that approved plan is taken back. The question chat is one per server, shared by every browser and replaced when it is archived or deleted. With the setting off, the board is unchanged.
+- **Opt-in limit handoff (`focus.limit_handoff.enabled`, off by default).** An Auto focus task in goal mode that hits its subscription's usage limit continues once on another subscription its project allowed, from the task's recorded facts. Otherwise it waits for the reset and says why it was not handed over. The stuck-task engine switch and the limit handoff share one automatic switch per task. Focus settings have the switch.
+- **The focus console can choose an engine for one task.** Pick it on the New task screen, or switch it on a task's screen at the next stage, with consent before another company gets the work. Focus settings set the default engines for new tasks and chats.
+- **Development memory answers "why did we…?"** from a person's own words on focus tasks, quoting where they wrote it, or says the decision has no recorded reason; it never makes one up. Approving a focus plan takes an optional reason, which the agent gets and memory keeps as yours. The memory screen marks your own words "person", opens the task a memory came from, and has an **Ask why** box.
+- **Engine survey.** `docs/llm-providers.md` describes the Claude Code, Codex and Antigravity CLIs as installed: sign-in, subscription use, cancel, approvals, limit signals and plan mode.
+
+### Changed
+
+- **After a restart, a memory whose code has changed since is marked "needs a re-check"** and kept out of the first turn until the code matches it again.
+- **When session cleanup removes an old focus task, development memory keeps the words you wrote in it** and marks the source "task removed" with the date. Deleting or editing a task yourself still takes them back.
+
+### Fixed
+
+- **After a focus task is handed to another engine, messages you type in it go to the engine working on it now**, never to the one it left; the task screen says which.
+- **The console e2e test for an iPhone alert link no longer hangs in its cleanup** when a proxied request is dropped as the test ends. It had been failing CI on unrelated pull requests.
+- **A browser check that never reached the page no longer counts as a failure of the app.** When the end-to-end checker could not open the app (Claude in Chrome with no extension connected, say), it used to explain in prose and print no verdict. That was read as a failed check, so goal mode opened fix turns for code nobody had looked at, until the review blocked. The check prompt now offers a third answer, `VERDICT: UNABLE: <why>`, which counts as incomplete. It is only for a checker that could not reach or drive a browser at all: a page the browser tried to load and could not (connection refused, timeout, error page) is still a `FAIL`. A Claude-in-Chrome run that never loaded the start URL's origin is also incomplete, whatever it answered, unless it answered PASS. Incomplete checks are retried, handed to the next checker, and then stop the review as before. A `FAIL` after the page was opened is still a failure. For Aside, only the `UNABLE` line counts, because its steps are free text.
 
 ## [0.78.0] - 2026-12-13
 

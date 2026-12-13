@@ -59,6 +59,20 @@ func (d *devMemoryTurns) pipelineGone(sessionID string) {
 	}
 }
 
+// taskRemoved runs before session retention deletes sess: its task's
+// memory sources are marked removed, so neither the delete nor a later
+// sweep takes a person's words back. Whether memory is on or not: a sweep
+// after memory is switched on again must not read the removal as a
+// person's delete. Nothing is written when no memory names the task.
+func (d *devMemoryTurns) taskRemoved(sess session.Session) {
+	if d == nil {
+		return
+	}
+	if _, err := devmemory.MarkTaskRemoved(d.workspace, sess.ID, time.Now()); err != nil {
+		d.logger.Warn().Err(err).Str("session_id", sess.ID).Msg("dev memory: keep a removed task's memory failed")
+	}
+}
+
 // sweepGone takes back what tasks whose pipeline no longer exists gave.
 // A pipeline that cannot be read is kept.
 func (d *devMemoryTurns) sweepGone(store *focuspipeline.Store) {

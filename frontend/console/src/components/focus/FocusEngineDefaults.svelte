@@ -22,16 +22,19 @@
   let loadFailed = $state(false)
   let dev = $state('auto')
   let chat = $state('auto')
+  let limitHandoff = $state(false)
   let busy = $state(false)
   let message = $state<'' | 'saved' | 'saveFailed'>('')
 
-  const saved = $derived({ dev: String(values.focus_engine_dev ?? '') || 'auto', chat: String(values.focus_engine_chat ?? '') || 'auto' })
+  const saved = $derived({ dev: String(values.focus_engine_dev ?? '') || 'auto', chat: String(values.focus_engine_chat ?? '') || 'auto', limit: values.focus_limit_handoff_enabled === true })
+  const lt = $derived($t.focusEngine.limit)
   const options = $derived(engineOptions(list?.engines ?? [], $t.focusEngine))
   const d = $derived($t.focusEngine.defaults)
 
   onMount(async () => {
     dev = saved.dev
     chat = saved.chat
+    limitHandoff = saved.limit
     try {
       list = await listFocusEngines()
     } catch {
@@ -44,7 +47,7 @@
     busy = true
     message = ''
     try {
-      await patchConfigValues(defaultsUpdate(dev, chat))
+      await patchConfigValues(defaultsUpdate(dev, chat, limitHandoff))
       await onSaved()
       message = 'saved'
     } catch {
@@ -83,8 +86,14 @@
       </div>
       {#if problem(row.role)}<p class="error small" data-testid="focus-engine-default-problem-{row.role}">{problem(row.role)}</p>{/if}
     {/each}
+    <h3>{lt.title}</h3>
+    <label class="check">
+      <input type="checkbox" bind:checked={limitHandoff} disabled={busy || !list} data-testid="focus-engine-limit-handoff" />
+      {lt.enabled}
+    </label>
+    <p class="muted small">{lt.hint}</p>
     <div class="actions">
-      <button type="button" class="btn btn-primary btn-sm" disabled={busy || !list || (dev === saved.dev && chat === saved.chat)} onclick={() => void save()} data-testid="focus-engine-defaults-save">
+      <button type="button" class="btn btn-primary btn-sm" disabled={busy || !list || (dev === saved.dev && chat === saved.chat && limitHandoff === saved.limit)} onclick={() => void save()} data-testid="focus-engine-defaults-save">
         {busy ? d.saving : d.save}
       </button>
       {#if message}
@@ -108,6 +117,8 @@
   }
   .block:focus { border-color: var(--primary); outline: none; }
   h2 { margin: 0; font-size: var(--text-lg); font-weight: 600; }
+  h3 { margin: var(--space-2) 0 0; font-size: var(--text-base); font-weight: 600; }
+  .check { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); }
   p { margin: 0; }
   .row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
   .row .label { min-width: 10rem; }

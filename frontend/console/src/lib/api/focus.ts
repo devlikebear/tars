@@ -129,6 +129,9 @@ export type FocusCreateRequest = {
   critical_stops?: boolean
   // Opt in to end-to-end goals run through computer use; off when absent.
   e2e?: boolean | 'auto'
+  // With e2e 'auto': run Aside's delegated checks in the profile's regular,
+  // signed-in window instead of an incognito one. Admin at the desk only.
+  e2e_window?: 'regular'
   // Opt in to the second opinion review on a pinnable tier; off when absent.
   second_opinion?: { tier: string }
   // Opt in to a visual plan shown at the plan gate; off when absent.
@@ -461,4 +464,36 @@ export function cancelFocusQueue(id: string): Promise<{ ok: boolean }> {
 // startFocusQueue starts a queued task now, past the limit once.
 export function startFocusQueue(id: string): Promise<{ session_id: string }> {
   return requestJSON(`${queueBase}/${encodeURIComponent(id)}/start`, { method: 'POST' })
+}
+
+// The focus board's input (Focus v3 phase 4): whether it is on
+// (focus.main_enabled) and the registered folders a draft may preselect.
+// chat_id is the board's one chat (a folderless focus chat the server
+// keeps, one per server), when it stands.
+export type FocusBoardState = { enabled: boolean; folders?: { path: string; name: string; exists?: boolean }[]; chat_id?: string }
+
+export function getFocusBoard(): Promise<FocusBoardState> {
+  return requestJSON<FocusBoardState>('/v1/focus/board')
+}
+
+// createBoardTask starts a task drafted from the board's input. The server
+// holds it in plan mode until its plan is approved, and the same
+// request_id answers with the task the first click made (repeated).
+export function createBoardTask(request: FocusCreateRequest & { request_id: string }): Promise<FocusQueueAddResult & { repeated?: boolean }> {
+  return requestJSON('/v1/focus/board/tasks', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(request),
+  })
+}
+
+// askBoardChat is where a question asked on the board goes: the server's
+// board chat when it stands (created false: the caller streams the turn),
+// else a new one whose first turn the server sends with message.
+export function askBoardChat(message: string): Promise<{ session_id: string; created: boolean }> {
+  return requestJSON('/v1/focus/board/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message }),
+  })
 }

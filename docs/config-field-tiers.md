@@ -9,11 +9,11 @@ Where the console shows each field of `/console/config` (#1240). The schema
 | Tier | Meaning | Fields |
 |---|---|---|
 | basic | Most people touch it at least once; shown up front | 33 |
-| advanced | Inside a collapsed Advanced group | 102 |
+| advanced | Inside a collapsed Advanced group | 105 |
 | file | Not in the console; YAML and `config/tars.config.example.yaml` only | 74 |
 | remove | Nothing reads it or it was replaced; to be removed, hidden until then | 0 |
 
-Total: 209 fields in 19 sections.
+Total: 212 fields in 19 sections.
 
 `show_when` lists conditions on other fields; the field shows when any one holds
 and the field it names is itself shown.
@@ -115,6 +115,9 @@ and the field it names is itself shown.
 | `focus_max_verifying` | `focus.max_verifying` | advanced |  |  |
 | `focus_engine_dev` | `focus.engine_defaults.dev` | advanced |  |  |
 | `focus_engine_chat` | `focus.engine_defaults.chat` | advanced |  |  |
+| `focus_limit_handoff_enabled` | `focus.limit_handoff.enabled` | advanced |  |  |
+| `focus_limit_handoff_order_json` | `focus.limit_handoff.order` | advanced |  |  |
+| `focus_main_enabled` | `focus.main_enabled` | advanced |  |  |
 | `focus_second_engine` | `focus.second_engine` | advanced |  |  |
 | `focus_critical_extra_commands_json` | `focus.critical.extra_commands` | advanced |  |  |
 | `pulse_allowed_autofixes_json` | `automation.pulse.allowed_autofixes` | advanced | `automation.pulse.enabled` = true |  |

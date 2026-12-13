@@ -2797,6 +2797,9 @@ export type FocusGoalMode = {
   held?: boolean
   // When goal mode retries by itself after a subscription's usage limit.
   resume_at?: string
+  // Why that limit is waited out instead of handed to another
+  // subscription, when the limit handoff is on (focus v3 phase 2).
+  limit_note?: string
 }
 
 // A critical stop's three lines in one language, written by the server:
@@ -3104,6 +3107,9 @@ export type FocusPipeline = {
   template?: string
   // True when the pipeline opted in to end-to-end goals (computer use).
   e2e_enabled?: boolean
+  // 'regular' when the delegated checks run in Aside's regular, signed-in
+  // window; absent for an incognito window.
+  e2e_window?: 'regular'
   goal_mode?: FocusGoalMode
   // Critical stops: the opt-in, and the stop goal mode is held at.
   critical_stops?: boolean
@@ -3145,6 +3151,9 @@ export type FocusPipeline = {
   engine?: FocusEngineChoice
   engine_log?: FocusEngineSwitch[]
   engine_reservation?: FocusEngineReservation
+  // The automatic switch to a second engine, which works while its stage is
+  // current.
+  engine_switched?: FocusEngineSwitch & { to_tier?: string }
 }
 
 export type FocusEngineChoice = { ref: string; session_ref: string; gen?: number; source: 'task' | 'default' | string; at: string }

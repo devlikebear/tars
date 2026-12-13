@@ -100,11 +100,20 @@ func runBrowserE2E(ctx context.Context, verify browserCheckFunc, goal, text stri
 		return focuspipeline.VerificationResult{
 			Command: goal, Passed: true, Skipped: true, E2E: true,
 			Excerpt: fmt.Sprintf("unavailable: %s, %d times — not a verdict on the app", res.Reason, 1+len(browserE2ERetryWaits)) +
-				"\nHint: wait for Aside's limit to reset, then run the check again." + transcriptTail(res.Transcript),
+				"\nHint: " + browserIncompleteHint(res.Reason) + transcriptTail(res.Transcript),
 		}
 	default:
 		return failed("failed: " + res.Reason + transcriptTail(res.Transcript))
 	}
+}
+
+// browserIncompleteHint says what to do about a run with no verdict: the
+// agent reached no browser (VERDICT: UNABLE), or Aside's own model stopped.
+func browserIncompleteHint(reason string) string {
+	if strings.HasPrefix(reason, aside.UnableReason) {
+		return "Aside's agent could not reach a browser: open the Aside browser and check that it is signed in, then run the check again."
+	}
+	return "wait for Aside's limit to reset, then run the check again."
 }
 
 // verifyOnce runs one check under its own browserE2ETimeout.

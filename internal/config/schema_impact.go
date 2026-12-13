@@ -162,11 +162,20 @@ var configFieldImpactHints = map[string][]string{
 	"focus_engine_dev": {
 		"Changing the development default changes which engine new focus tasks run on; tasks already made keep theirs.",
 	},
+	"focus_limit_handoff_enabled": {
+		"Turning this on lets an Auto focus task in goal mode continue on another subscription its project allowed when its own hits a usage limit, once per task; off, it waits for the reset.",
+	},
+	"focus_limit_handoff_order_json": {
+		"Changing the order changes which subscription a limit handoff picks first.",
+	},
 	"focus_engine_chat": {
 		"Changing the chat default changes which engine new focus chats run on; chats already made keep theirs.",
 	},
 	"llm_engines": {
 		"Changing engines changes which engines a focus task can be moved to; a task on an engine you remove stops instead of running elsewhere.",
+	},
+	"focus_main_enabled": {
+		"Turning this on shows an input line above the focus board. It answers status questions from the board, sends plain questions to one focus chat with no folder, and opens task drafts that you start yourself; such a task stays in plan mode until you approve its plan.",
 	},
 	"focus_second_engine": {
 		"Changing the second engine changes which engine a focus task in goal mode switches to after repeated failures on one step: empty picks Codex when it is installed and signed in, else a fresh conversation on the same engine; off never switches.",

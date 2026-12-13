@@ -201,3 +201,41 @@ func TestWatchChangesTellsEachWatcherUntilStopped(t *testing.T) {
 		t.Fatal("stopped watchers are still registered")
 	}
 }
+
+// The board's chat is one record's mark: marking another moves it, and a
+// removed record takes it along.
+func TestStoreKeepsOneBoardChat(t *testing.T) {
+	s := New(t.TempDir())
+	if _, ok, err := s.Board(); err != nil || ok {
+		t.Fatalf("an empty store has a board chat: %v %v", ok, err)
+	}
+	for _, id := range []string{"a", "b"} {
+		if err := s.Add(Chat{SessionID: id, CreatedBy: CreatedByDesk}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.MarkBoard("a"); err != nil {
+		t.Fatal(err)
+	}
+	if c, ok, err := s.Board(); err != nil || !ok || c.SessionID != "a" {
+		t.Fatalf("board = %+v %v %v", c, ok, err)
+	}
+	if err := s.MarkBoard("b"); err != nil {
+		t.Fatal(err)
+	}
+	if c, ok, _ := s.Board(); !ok || c.SessionID != "b" {
+		t.Fatalf("board after moving it = %+v", c)
+	}
+	if a, _, _ := s.Get("a"); a.Board {
+		t.Fatal("the old board chat kept its mark")
+	}
+	if err := s.MarkBoard("missing"); err == nil {
+		t.Fatal("a chat with no record was marked")
+	}
+	if _, err := s.Remove("b"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := s.Board(); ok {
+		t.Fatal("a removed board chat is still the board's")
+	}
+}

@@ -166,6 +166,9 @@ func (d *focusDriver) goalStep(sessionID string) {
 	switch step.Kind {
 	case focuspipeline.GoalWait:
 		if step.LimitWait {
+			if d.limitHandoff(sessionID, p) {
+				return // the next tick sees the retried turn on the next engine
+			}
 			d.noteGoalResume(sessionID, p, step.Until)
 		}
 		return

@@ -2,9 +2,13 @@ package tarsserver
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,7 +22,9 @@ import (
 // checker in turn —
 //
 //  1. Aside: `aside exec --incognito --json --permission guard --timeout`,
-//     a private window on a local address (aside.VerifyIncognito);
+//     a private window on a local address (aside.Client.VerifyDelegated);
+//     without --incognito when the pipeline opted in to the regular
+//     window (focus_e2e_window.go);
 //  2. Claude Code with Chrome (`claude -p --chrome`), when Aside is not
 //     installed or gave no verdict. It uses the developer's own signed-in
 //     Chrome, and the origin limit is only the prompt's, so it is second.
@@ -55,7 +61,11 @@ func withDelegatedE2E(checkers []delegatedChecker, next focusE2ERunner) focusE2E
 		if !strings.EqualFold(app, browserE2EApp) {
 			return next(ctx, sessionID, goal)
 		}
-		return runDelegatedE2E(ctx, checkers, goal, text), nil
+		r := runDelegatedE2E(ctx, checkers, goal, text)
+		if regularE2EWindow(ctx) && r.Checker == checkerAside {
+			r.Window = focuspipeline.E2EWindowRegular
+		}
+		return r, nil
 	}
 }
 
@@ -70,6 +80,9 @@ func runDelegatedE2E(ctx context.Context, checkers []delegatedChecker, goal, tex
 		Command: goal, ExitCode: -1, E2E: true, Incomplete: true,
 		Reason: "no end-to-end checker is installed (Aside's CLI or Claude Code)",
 	}
+	// Aside's "no incognito window" refusal is what the developer can fix:
+	// it stays in the reason even when a later checker gives no verdict too.
+	noIncognito := false
 	for _, c := range checkers {
 		res, err := checkWithRetries(ctx, c.check, check)
 		if errors.Is(err, aside.ErrNotFound) {
@@ -86,18 +99,29 @@ func runDelegatedE2E(ctx context.Context, checkers []delegatedChecker, goal, tex
 			return delegatedResult(goal, c.name, res)
 		}
 		last.Checker = c.name
-		last.Reason = fmt.Sprintf("%s, %d times", res.Reason, 1+len(browserE2ERetryWaits))
 		last.Excerpt = delegatedExcerpt(res)
+		if res.Code == aside.NoIncognitoWindowCode {
+			// Refused once and not retried: it cannot change until a
+			// person opens a window.
+			noIncognito = true
+			last.Reason = res.Reason
+			continue
+		}
+		last.Reason = fmt.Sprintf("%s, %d times", res.Reason, 1+len(browserE2ERetryWaits))
+		if noIncognito {
+			last.Reason += "; " + aside.NoIncognitoWindowReason
+		}
 	}
 	return last
 }
 
 // checkWithRetries runs a check, and again after each wait while it ends
-// with no verdict.
+// with no verdict — except Aside's "no incognito window" refusal, which a
+// retry cannot change.
 func checkWithRetries(ctx context.Context, run delegatedCheckFunc, check aside.Check) (aside.CheckResult, error) {
 	res, err := delegatedOnce(ctx, run, check)
 	for _, wait := range browserE2ERetryWaits {
-		if errors.Is(err, aside.ErrNotFound) || (err == nil && !res.Incomplete) {
+		if errors.Is(err, aside.ErrNotFound) || (err == nil && (!res.Incomplete || res.Code == aside.NoIncognitoWindowCode)) {
 			break
 		}
 		select {
@@ -147,10 +171,23 @@ func firstLineOf(s string) string {
 	return strings.TrimSpace(strings.SplitN(strings.TrimSpace(s), "\n", 2)[0])
 }
 
-// asideDelegatedCheck is the Aside checker.
+// asideDelegatedCheck is the Aside checker: an incognito window unless the
+// pipeline opted in to the regular one (focus_e2e_window.go).
 func asideDelegatedCheck(client aside.Client) delegatedCheckFunc {
+	return asideDelegatedCheckWith(client.VerifyDelegated)
+}
+
+// asideVerifyFunc is aside.Client.VerifyDelegated, swapped in tests.
+type asideVerifyFunc func(ctx context.Context, check aside.Check, timeout time.Duration, opts aside.VerifyOptions) (aside.CheckResult, error)
+
+func asideDelegatedCheckWith(verify asideVerifyFunc) delegatedCheckFunc {
 	return func(ctx context.Context, check aside.Check) (aside.CheckResult, error) {
-		return client.VerifyIncognito(ctx, check, delegatedCheckTimeout)
+		regular := regularE2EWindow(ctx)
+		res, err := verify(ctx, check, delegatedCheckTimeout, aside.VerifyOptions{Incognito: !regular})
+		if regular && !errors.Is(err, aside.ErrNotFound) {
+			noteRegularWindowRun(ctx, check, res, err)
+		}
+		return res, err
 	}
 }
 
@@ -179,7 +216,10 @@ func runClaudeChromeTurn(ctx context.Context, dir, prompt string) (llm.ChatRespo
 // claudeChromeDelegatedCheck is the Claude Code checker. It runs in an
 // empty folder of its own, so no project's settings or files are near it.
 // A run that used no tool never looked at the page: whatever it answered,
-// that is no verdict.
+// that is no verdict. A run that used tools but never loaded the start
+// URL's origin (only listed tabs or browsers, say, because the extension
+// was not connected) did not look either: anything but PASS from it is no
+// verdict. A PASS is never changed here.
 func claudeChromeDelegatedCheck(turn claudeChromeTurn) delegatedCheckFunc {
 	return func(ctx context.Context, check aside.Check) (aside.CheckResult, error) {
 		u, err := aside.LocalStartURL(check.StartURL)
@@ -204,8 +244,91 @@ func claudeChromeDelegatedCheck(turn claudeChromeTurn) delegatedCheckFunc {
 		if len(resp.ProviderExecutedTools) == 0 {
 			return aside.CheckResult{Incomplete: true, Reason: "the checker used no browser tool", Transcript: res.Transcript}, nil
 		}
+		if !res.Passed && !res.Incomplete && !claudeChromeReachedPage(resp.ProviderExecutedTools, u) {
+			return aside.CheckResult{Incomplete: true, Reason: "the checker never opened the page", Transcript: res.Transcript, Steps: steps}, nil
+		}
 		return res, nil
 	}
+}
+
+// claudeChromeToolPrefix is how Claude Code names Claude in Chrome's tools.
+const claudeChromeToolPrefix = "mcp__claude-in-chrome__"
+
+// claudeChromeOpensPage names the Claude-in-Chrome tools that load a page
+// at a URL given in their "url" argument. It is the one list the page-reach
+// rule reads: tab and browser listing (tabs_context_mcp,
+// list_connected_browsers, …) never opens the app, and reading or acting
+// on a tab (read_page, computer, find, …) only looks at the app once one of
+// these has loaded it.
+var claudeChromeOpensPage = []string{"navigate"}
+
+// claudeChromeReachedPage reports whether a run loaded the start URL's
+// origin: a page-opening tool whose url is on that origin (a loopback name
+// for a loopback host counts, with the same port) or is a path on it. A
+// run that did not reach it never looked at the app, so a FAIL from it — or
+// no verdict — says nothing about the app.
+func claudeChromeReachedPage(tools []llm.ToolCall, start *url.URL) bool {
+	for _, t := range tools {
+		name, ok := strings.CutPrefix(t.Name, claudeChromeToolPrefix)
+		if !ok || !slices.Contains(claudeChromeOpensPage, name) {
+			continue
+		}
+		var args struct {
+			URL string `json:"url"`
+		}
+		if json.Unmarshal([]byte(t.Arguments), &args) != nil {
+			continue
+		}
+		if onStartOrigin(args.URL, start) {
+			return true
+		}
+	}
+	return false
+}
+
+// onStartOrigin reports whether raw, as an agent writes a URL to open, is
+// on start's origin: a path ("/login"), a URL with or without a scheme
+// ("localhost:3199/x"), loopback names standing for each other.
+func onStartOrigin(raw string, start *url.URL) bool {
+	raw = strings.TrimSpace(raw)
+	if strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//") {
+		return true
+	}
+	if !strings.Contains(raw, "://") {
+		raw = start.Scheme + "://" + raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	if effectivePort(u) != effectivePort(start) {
+		return false
+	}
+	host, want := strings.ToLower(u.Hostname()), strings.ToLower(start.Hostname())
+	return host == want || (isLoopbackName(host) && isLoopbackName(want))
+}
+
+// effectivePort is u's port, with the scheme's default filled in when it is
+// left out, so http://localhost/ and http://localhost:80/ are the same.
+func effectivePort(u *url.URL) string {
+	if p := u.Port(); p != "" {
+		return p
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "http":
+		return "80"
+	case "https":
+		return "443"
+	}
+	return ""
+}
+
+func isLoopbackName(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func claudeChromeSteps(tools []llm.ToolCall) string {

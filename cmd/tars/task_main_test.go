@@ -729,6 +729,61 @@ func TestTaskFactsShowChecksNotRun(t *testing.T) {
 // A visual plan is for the plan gate: without --goal-mode it moves goal
 // mode to after-plan; an explicit --goal-mode stays, with a warning when
 // the plan would be approved unseen.
+func TestTaskStartE2EWindow(t *testing.T) {
+	withFakeGit(t, dirtyRepoGit())
+	answerWith := func(pipeline string) string {
+		return `{"session_id":"abc","pipeline":` + pipeline + `,"worktree_base":{"commit":"` + fakeHead + `","carried":"` + fakeCarry + `"}}`
+	}
+	answer := answerWith(`{"session_id":"abc","e2e_enabled":true,"e2e_checker":"aside","e2e_window":"regular"}`)
+	start := func(window string) (taskStartRequest, string) {
+		t.Helper()
+		api := &fakeTaskAPI{answers: map[string]string{"POST /v1/focus/pipelines": answer}}
+		opts := defaultTaskStart()
+		opts.goal, opts.cwd, opts.e2eWindow = "g", t.TempDir(), window
+		var out bytes.Buffer
+		if err := runTaskStart(context.Background(), &out, nil, api, opts, false); err != nil {
+			t.Fatal(err)
+		}
+		return api.sent["POST /v1/focus/pipelines"].(taskStartRequest), out.String()
+	}
+	req, out := start(" Regular ")
+	if req.E2E != "auto" || req.E2EWindow != focuspipeline.E2EWindowRegular || !strings.Contains(out, "regular (signed-in) window") || strings.Contains(out, "did not keep the regular") {
+		t.Fatalf("regular: %+v\n%s", req, out)
+	}
+	// The server kept no window (no checker on that computer): say so,
+	// never claim the regular window.
+	answer = answerWith(`{"session_id":"abc"}`)
+	if _, out := start("regular"); strings.Contains(out, "regular (signed-in) window") || !strings.Contains(out, "warning: the server did not keep the regular browser window") {
+		t.Fatalf("not kept:\n%s", out)
+	}
+	for _, w := range []string{"", "incognito"} {
+		if req, out := start(w); req.E2E != "" || req.E2EWindow != "" || strings.Contains(out, "signed-in") {
+			t.Fatalf("%q: %+v\n%s", w, req, out)
+		}
+	}
+	api := &fakeTaskAPI{}
+	opts := defaultTaskStart()
+	opts.goal, opts.e2eWindow = "g", "private"
+	if err := runTaskStart(context.Background(), &bytes.Buffer{}, nil, api, opts, false); err == nil || !strings.Contains(err.Error(), "--e2e-window must be") || len(api.sent) != 0 {
+		t.Fatalf("unknown window: %v", err)
+	}
+}
+
+func TestTaskFactsShowARegularE2EWindow(t *testing.T) {
+	p := mergedPipeline()
+	p.E2E, p.E2EChecker, p.E2EWindow = true, focuspipeline.CheckerAside, focuspipeline.E2EWindowRegular
+	var out bytes.Buffer
+	writeTaskFacts(&out, taskFactsOf(p, "", nil, false), false)
+	if !strings.Contains(out.String(), "browser window: regular (signed-in)") {
+		t.Fatalf("status:\n%s", out.String())
+	}
+	out.Reset()
+	writeTaskFacts(&out, taskFactsOf(mergedPipeline(), "", nil, false), false)
+	if strings.Contains(out.String(), "browser window") {
+		t.Fatalf("incognito status:\n%s", out.String())
+	}
+}
+
 func TestTaskStartVisualPlan(t *testing.T) {
 	withFakeGit(t, dirtyRepoGit())
 	answer := `{"session_id":"abc","pipeline":{"session_id":"abc"},"worktree_base":{"commit":"` + fakeHead + `","carried":"` + fakeCarry + `"}}`

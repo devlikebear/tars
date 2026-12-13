@@ -30,6 +30,8 @@ func inferPreferredYAMLPathForKey(key string) string {
 		return "focus.max_running"
 	case "focus_max_verifying":
 		return "focus.max_verifying"
+	case "focus_main_enabled":
+		return "focus.main_enabled"
 	case "focus_second_engine":
 		return "focus.second_engine"
 	case "focus_critical_extra_commands_json":

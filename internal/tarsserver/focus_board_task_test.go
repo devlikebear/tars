@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -24,6 +25,7 @@ func boardTaskFixture(t *testing.T, chatKind string) (*worktreeFixture, *focusDr
 	t.Cleanup(func() { d.Close(context.Background()) })
 	d.sessions = f.store
 	d.tierKind = execTierKinds(map[string]string{"chat": chatKind, "light": "antigravity-cli"})
+	d.mainEnabled = true
 	return f, d, newFocusPipelineHandler(f.store, f.c, d, zerolog.Nop())
 }
 
@@ -218,9 +220,9 @@ func TestFocusBoardTaskRefusesExitPlanMode(t *testing.T) {
 
 func TestFocusBoardTaskWithoutQueueOrEngine(t *testing.T) {
 	f := newWorktreeFixture(t)
-	// No driver: the engine is unknown, nothing is made.
+	// No driver: the board input is off, nothing is made.
 	h := newFocusPipelineHandler(f.store, f.c, nil, zerolog.Nop())
-	if code, out := boardTaskCreate(t, h, `{"goal":"g","cwd":`+jsonString(f.repo)+`,"request_id":"r"}`); code != http.StatusServiceUnavailable {
+	if code, out := boardTaskCreate(t, h, `{"goal":"g","cwd":`+jsonString(f.repo)+`,"request_id":"r"}`); code != http.StatusNotFound {
 		t.Fatalf("no driver: %d %v", code, out)
 	}
 	// A driver made without the queue (an older wiring): the task opens
@@ -230,6 +232,7 @@ func TestFocusBoardTaskWithoutQueueOrEngine(t *testing.T) {
 	h = newFocusPipelineHandler(f.store, f.c, d, zerolog.Nop())
 	d.queue = nil
 	d.sessions = f.store
+	d.mainEnabled = true
 	d.tierKind = execTierKinds(map[string]string{"heavy": "anthropic"})
 	if code, out := boardTaskCreate(t, h, `{"goal":"g","cwd":`+jsonString(f.repo)+`,"request_id":"r"}`); code != http.StatusBadRequest {
 		t.Fatalf("an unresolved chat tier: %d %v", code, out)
@@ -292,6 +295,36 @@ func TestPlanApprovalHeldSkipsTheQuestion(t *testing.T) {
 	}
 }
 
+// focus.main_enabled off (the default): no board input, and no board task.
+func TestFocusBoardInputFlag(t *testing.T) {
+	f, d, h := boardTaskFixture(t, "claude-code-cli")
+	registerDeviceFolders(t, f, f.repo)
+	rec := focusRequest(t, h, http.MethodGet, "/v1/focus/board", "", true)
+	var on struct {
+		Enabled bool `json:"enabled"`
+		Folders []struct {
+			Path string `json:"path"`
+			Name string `json:"name"`
+		} `json:"folders"`
+	}
+	decodeInto(t, rec, &on)
+	if rec.Code != http.StatusOK || !on.Enabled || len(on.Folders) != 1 || on.Folders[0].Path != f.repo {
+		t.Fatalf("board on: %d %s", rec.Code, rec.Body.String())
+	}
+
+	d.mainEnabled = false
+	rec = focusRequest(t, h, http.MethodGet, "/v1/focus/board", "", true)
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"enabled":false}` {
+		t.Fatalf("board off: %d %s", rec.Code, rec.Body.String())
+	}
+	if code, out := boardTaskCreate(t, h, `{"goal":"g","cwd":`+jsonString(f.repo)+`,"request_id":"r"}`); code != http.StatusNotFound {
+		t.Fatalf("a board task with the input off: %d %v", code, out)
+	}
+	if list, _ := f.store.List(); len(list) != 0 {
+		t.Fatalf("the input off left %d sessions", len(list))
+	}
+}
+
 // The server's own mux reaches the board route: the focus handler serves
 // only the paths registerAPIRoutes mounts for it.
 func TestRegisterAPIRoutesMountsTheBoardTaskRoute(t *testing.T) {
@@ -300,9 +333,123 @@ func TestRegisterAPIRoutesMountsTheBoardTaskRoute(t *testing.T) {
 	handlers := testAPIRouteHandlers(handler, handler)
 	handlers.focus = handler
 	registerAPIRoutes(mux, handlers)
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/focus/board/tasks", nil))
-	if rec.Code != http.StatusNoContent {
-		t.Fatalf("POST /v1/focus/board/tasks = %d, want the focus handler", rec.Code)
+	for _, path := range []string{"/v1/focus/board/tasks", "/v1/focus/board", "/v1/focus/board/chat"} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, path, nil))
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("%s = %d, want the focus handler", path, rec.Code)
+		}
+	}
+}
+
+// The engine a board task runs on — the one asked for, or the development
+// default — must be one the plan mode can hold, as the chat tier must.
+func TestFocusBoardTaskChecksTheTaskEngine(t *testing.T) {
+	f, d, h := boardTaskFixture(t, "claude-code-cli")
+	d.engineReg = testEngineRegistry(t)
+	body := func(engine, request string) string {
+		return `{"goal":"g","cwd":` + jsonString(f.repo) + `,"engine":` + jsonString(engine) + `,"request_id":"` + request + `"}`
+	}
+	if code, out := boardTaskCreate(t, h, body("api:claude-opus-5-5", "plan-capable")); code != http.StatusCreated && code != http.StatusAccepted {
+		t.Fatalf("an engine plan mode holds = %d %v", code, out)
+	}
+	// Antigravity's mode is the CLI's own: refused before anything is made
+	// or queued, whether asked for or the development default.
+	d.engineDefaults = focusEngineDefaults{Dev: "agy:gemini-3"}
+	for _, engine := range []string{"", "agy:gemini-3"} {
+		if code, out := boardTaskCreate(t, h, body(engine, "agy-"+engine)); code < 400 || code >= 500 || out["queue_id"] != nil {
+			t.Fatalf("engine %q = %d %v", engine, code, out)
+		}
+	}
+	if list, _ := f.store.List(); len(list) != 1 {
+		t.Fatalf("sessions = %d, want only the first task's", len(list))
+	}
+	if q := d.queueOrNil(); q != nil {
+		if ids := q.queuedIDs(); len(ids) > 1 {
+			t.Fatalf("queue = %v, want nothing from the refused tasks", ids)
+		}
+	}
+}
+
+// Taking back the approved plan of a task proposed from the board puts it
+// before an approved plan again: the session goes back to the plan mode
+// until the new plan is approved, while goal mode stays on.
+func TestFocusBoardTaskReopenedPlanIsHeldAgain(t *testing.T) {
+	d, turns, store, id := goalDriver(t, stageReply, &fakeVerifier{result: passAll})
+	h := newFocusPipelineHandler(store, nil, d, zerolog.Nop())
+	var blocked atomic.Bool
+	turns.block = func(n int) bool {
+		if n == 1 && !blocked.Load() {
+			blocked.Store(true)
+			return true
+		}
+		return false
+	}
+	if _, _, ok := focusAfterTurn(store, id, store.TranscriptPath(id), focusGoalPlanReply, currentFocusMark(t, store, id), time.Now(), nil, zerolog.Nop()); !ok {
+		t.Fatal("no plan gate")
+	}
+	if _, _, err := focusStoreFor(store).Update(id, func(p focuspipeline.Pipeline) (focuspipeline.Pipeline, error) {
+		p.GoalAfterPlan, p.CriticalStops = true, true
+		return focuspipeline.HoldPlan(p, "", time.Now()), nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetPermissionMode(id, chatPermissionModePlan); err != nil {
+		t.Fatal(err)
+	}
+	// Goal mode approves the plan, through the same gate as a person.
+	startGoal(t, d, store, id, 0)
+	waitFor(t, "the build turn to hang", func() bool { return blocked.Load() })
+	if p := pipelineOf(t, store, id); p.PlanHeld() {
+		t.Fatalf("the approval left the hold: %+v", p.PlanHold)
+	}
+	if sess, _ := store.Get(id); sess.PermissionMode == chatPermissionModePlan {
+		t.Fatalf("mode while building = %q", sess.PermissionMode)
+	}
+
+	gate := planApproval(t, pipelineOf(t, store, id))
+	reopenedAt := time.Now()
+	rec := focusRequest(t, h, http.MethodPost, "/v1/focus/pipelines/"+id+"/cards/"+gate+"/reopen", `{}`, false)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("reopen = %d %s", rec.Code, rec.Body.String())
+	}
+	p := pipelineOf(t, store, id)
+	if !p.PlanHeld() || p.PlanHold.Restore == chatPermissionModePlan || !p.GoalActive() {
+		t.Fatalf("after reopen: hold %+v goal %+v", p.PlanHold, p.GoalMode)
+	}
+	if sess, _ := store.Get(id); sess.PermissionMode != chatPermissionModePlan {
+		t.Fatalf("mode after reopen = %q", sess.PermissionMode)
+	}
+
+	// Goal mode approves the new plan, which releases the hold again.
+	waitFor(t, "the new plan's approval", func() bool {
+		hold := pipelineOf(t, store, id).PlanHold
+		return hold != nil && hold.ReleasedAt != nil && hold.ReleasedAt.After(reopenedAt)
+	})
+}
+
+// A task that was never held is not held when its plan is taken back.
+func TestFocusReopenLeavesAnUnheldTaskAlone(t *testing.T) {
+	d, turns, store, id := goalDriver(t, stageReply, &fakeVerifier{result: passAll})
+	h := newFocusPipelineHandler(store, nil, d, zerolog.Nop())
+	var blocked atomic.Bool
+	turns.block = func(n int) bool {
+		if n == 2 && !blocked.Load() {
+			blocked.Store(true)
+			return true
+		}
+		return false
+	}
+	startGoal(t, d, store, id, 0)
+	waitFor(t, "the build turn to hang", func() bool { return blocked.Load() })
+	gate := planApproval(t, pipelineOf(t, store, id))
+	if rec := focusRequest(t, h, http.MethodPost, "/v1/focus/pipelines/"+id+"/cards/"+gate+"/reopen", `{}`, false); rec.Code != http.StatusOK {
+		t.Fatalf("reopen = %d %s", rec.Code, rec.Body.String())
+	}
+	if p := pipelineOf(t, store, id); p.PlanHold != nil {
+		t.Fatalf("an unheld task got a hold: %+v", p.PlanHold)
+	}
+	if sess, _ := store.Get(id); sess.PermissionMode == chatPermissionModePlan {
+		t.Fatal("an unheld task went to the plan mode")
 	}
 }

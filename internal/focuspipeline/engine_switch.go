@@ -88,7 +88,7 @@ var engineSwitchBlocked = []string{BlockedRepeated, BlockedLimit, BlockedPRFixLi
 // goal mode would reach at such a gate (no progress, a spent budget).
 // Pure.
 func EngineSwitchTrigger(p Pipeline, step GoalStep) string {
-	if p.SecondEngine == "" || !p.CriticalStops || !p.GoalActive() || p.GoalMode.Held || p.EngineSwitched != nil || p.HasBots() {
+	if p.SecondEngine == "" || !p.CriticalStops || !p.GoalActive() || p.GoalMode.Held || p.AutoSwitchUsed() || p.HasBots() {
 		return ""
 	}
 	if p.EngineReservation.Pending() {

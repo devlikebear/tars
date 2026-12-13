@@ -20,6 +20,7 @@
   import FocusDeck from './FocusDeck.svelte'
   import FocusDecided from './FocusDecided.svelte'
   import FocusEnginePanel from './FocusEnginePanel.svelte'
+  import { limitNoteText, messageEngine } from '../../lib/focusEngine'
   import FocusGoalDismissed from './FocusGoalDismissed.svelte'
   import FocusGraph from './FocusGraph.svelte'
   import FocusStepper from './FocusStepper.svelte'
@@ -147,6 +148,9 @@
   // reviewing stages whose bot fixes its own work.
   let working = $derived(pipeline ? workingBot(pipeline) : null)
   let recipient = $derived(pipeline && hasBots(pipeline) ? messageRecipient(pipeline) : undefined)
+  // After a handoff a typed message goes to the engine working now, never
+  // to the one the task left (the server routes it the same way).
+  let messageTo = $derived(pipeline && !hasBots(pipeline) ? messageEngine(pipeline) : '')
   let selfReview = $derived(pipeline ? selfReviewStages(pipeline).map((id) => stageLabel(pipeline!, id, $t.focus)) : [])
   // Goal mode: on, or how it ended when that left the pipeline unfinished.
   let goal = $derived(pipeline?.goal_mode ?? null)
@@ -319,6 +323,9 @@
           <span class="badge badge-default from-chat deleted" data-testid="focus-from-chat-deleted">{$t.focusChat.task.chatDeleted}</span>
         {/if}
       {/if}
+      {#if pipeline?.e2e_window === 'regular'}
+        <span class="badge badge-warning" title={$t.focus.screen.regularWindowTitle} data-testid="focus-regular-window">{$t.focus.screen.regularWindow}</span>
+      {/if}
       {#if cwd || worktree}
         <span class="where">
           <!-- One line; a long path loses its start (rtl ellipsis), the full
@@ -439,7 +446,7 @@
         onAnswer={remote && !remoteApi?.critical ? undefined : (action, note) => void store.answerCritical(action, note)}
       />
     {:else if resumeAt}
-      <p class="banner" data-testid="focus-limit-wait">{$t.focus.critical.limitWait(resumeAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</p>
+      <p class="banner" data-testid="focus-limit-wait">{$t.focus.critical.limitWait(resumeAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}{#if limitNoteText(pipeline?.goal_mode?.limit_note, $t.focusEngine)}<br /><span data-testid="focus-limit-note">{limitNoteText(pipeline?.goal_mode?.limit_note, $t.focusEngine)}</span>{/if}</p>
     {/if}
     <div class="stage-bar">
       <FocusStepper items={steps} selected={viewing} onSelect={selectStage} chips={prChips} />
@@ -552,6 +559,9 @@
       <label class="label" for="focus-instruction">{$t.focus.screen.instruction}</label>
       {#if recipient !== undefined}
         <p class="bot-line" data-testid="focus-recipient">{recipient ? $t.focus.bots.recipient(recipient) : $t.focus.bots.recipientNone}</p>
+      {/if}
+      {#if messageTo}
+        <p class="bot-line" data-testid="focus-message-engine">{$t.focusEngine.messages(messageTo)}</p>
       {/if}
       <div class="instruction-row">
         <textarea
