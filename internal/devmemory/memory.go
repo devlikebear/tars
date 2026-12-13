@@ -67,6 +67,13 @@ type MemorySource struct {
 	Task    string `json:"task,omitempty"`
 	By      string `json:"by,omitempty"`
 	Stage   string `json:"stage,omitempty"`
+	// Root is the repository's main checkout, Commit its HEAD when the
+	// fact was recorded and Files what the task changed (at most
+	// MaxTaskFiles): after a restart the server compares them with HEAD
+	// (CheckRevalidation).
+	Root   string   `json:"root,omitempty"`
+	Commit string   `json:"commit,omitempty"`
+	Files  []string `json:"files,omitempty"`
 }
 
 // MemoryLink points a developer memory at one repository memory.
@@ -105,6 +112,11 @@ type Memory struct {
 	// the repository itself (MarkInRepo). The first-turn selection and the
 	// template evidence skip it, since the repository already says it.
 	InRepo bool `json:"in_repo,omitempty"`
+	// Revalidate marks a memory from the internal source whose task's
+	// files changed since it was recorded, or that could not be checked
+	// (CheckRevalidation): the code now may say otherwise, so a first turn
+	// leaves it out and recall says so.
+	Revalidate bool `json:"revalidate,omitempty"`
 	// Promoted is the latest "promote to rule" pipeline opened for this
 	// memory (RecordPromotion).
 	Promoted *Promotion `json:"promoted,omitempty"`

@@ -61,7 +61,7 @@ func SelectMemory(repoName, repoKey string, repo, developer MemoryFile) Selectio
 	var cands []selected
 	inRepo := map[string]bool{}
 	for _, m := range repo.Memories {
-		if m.State != StateConfirmed || m.InRepo || strings.TrimSpace(m.Text) == "" || modelTextOfTask(m) {
+		if m.State != StateConfirmed || m.InRepo || strings.TrimSpace(m.Text) == "" || modelTextOfTask(m) || m.Revalidate {
 			continue
 		}
 		n := DistinctSessions(m.Sources)

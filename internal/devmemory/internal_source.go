@@ -214,7 +214,14 @@ type TaskInfo struct {
 	SessionID string
 	// Title is the task's title as the board shows it.
 	Title string
+	// Commit is the repository's HEAD now and Files what the task changed
+	// (MaxTaskFiles at most), for CheckRevalidation; empty when unknown.
+	Commit string
+	Files  []string
 }
+
+// MaxTaskFiles bounds the files recorded with a task's facts.
+const MaxTaskFiles = 50
 
 // RecordResult counts what one recording changed.
 type RecordResult struct {
@@ -247,6 +254,13 @@ func prepareFact(f InternalFact, sessionID string) (prepared, bool) {
 		noteID:  NoteID(ToolTARS, sessionID, f.Ref+"\x00"+f.Text),
 		version: strconv.FormatUint(h.Sum64(), 16),
 	}, true
+}
+
+func clipFiles(files []string) []string {
+	if len(files) > MaxTaskFiles {
+		files = files[:MaxTaskFiles]
+	}
+	return append([]string(nil), files...)
 }
 
 func clipRunesText(s string, n int) string {
@@ -330,6 +344,7 @@ func RecordPipeline(workspace, root string, task TaskInfo, facts []InternalFact,
 				NoteID: p.noteID, Tool: ToolTARS, SessionID: task.SessionID, SessionEnd: p.fact.At.UTC(), Quote: p.fact.Quote,
 				Origin: p.fact.Origin, Fact: p.fact.Fact, Ref: p.fact.Ref, Version: p.version, Context: p.fact.Context,
 				Task: task.Title, By: p.fact.By, Stage: p.fact.Stage,
+				Root: root, Commit: task.Commit, Files: clipFiles(task.Files),
 			}
 			if i := findInternal(f.Memories, p.fact); i >= 0 {
 				MergeSource(&f.Memories[i], src, "", now)
