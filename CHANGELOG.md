@@ -12,6 +12,7 @@ The format is based on Keep a Changelog and the project follows Semantic Version
   - `GET /v1/work/works/{id}/wait` against a scheduler that had already shut down answered `202` ("still running") instead of an error. This happened whenever reading the work took longer than the wait's timeout. `Scheduler.Wait` now reports a closed scheduler first, before it reads anything.
   - When the wait's deadline passed while it was reading a work that had already finished (for example one just cancelled), the route answered `202 {"terminal": false}` without looking at the state it had read. It now answers `200` with the finished work, and `202` only when the work is really still running.
   - A durable subagent flow with `wait_for_completion` had the same problem: it told the model the work "continues in the durable scheduler" when the flow had already finished. It now reads the work once more and returns the flow's result.
+- **`antigravity-acp`: a settings directory of its own now also leaves out the person's MCP servers and `GEMINI.md`.** agy reads MCP servers from `~/.gemini/config/mcp_config.json`, which `--cli_dir_name` does not cover, so with `ProviderOptions.AntigravitySettingsDir` set agy still started them. A caller serving its own copy of the same server got two to choose from, and the agent tried a shell command to tell them apart; the refusal ended the turn with no reply. agy now also gets `--gemini-dir ~/.gemini/<name>`. The sign-in is in the system keyring and still works; conversations and logs move to that directory.
 
 ## [0.77.0] - 2026-12-13
 

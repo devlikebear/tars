@@ -30,8 +30,8 @@ import (
 //     back as a question, answered by ChatOptions.ClaudeCodePermissionHandler.
 //     With no handler the answer is no.
 //   - The agent can be started on a settings directory of its own
-//     (WithSettingsDir), so the person's permission rules and MCP servers —
-//     which may allow everything — do not apply to the call.
+//     (WithSettingsDir), so the person's permission rules, MCP servers and
+//     GEMINI.md — which may allow everything — do not apply to the call.
 //
 // Wire protocol: JSON-RPC 2.0, one message per line, over the process's
 // stdin and stdout. One Chat is one process: initialize, session/new (or
@@ -79,13 +79,14 @@ func NewAntigravityACPClient(workDir, model string) (*AntigravityACPClient, erro
 	}, nil
 }
 
-// WithSettingsDir starts agy on the named settings directory
-// (`--cli_dir_name`, a directory beside agy's own under ~/.gemini) instead of
-// the person's. Their settings.json — permission rules, "always proceed",
-// trusted workspaces — and the MCP servers they added are then not loaded;
-// the sign-in is shared and still works. Empty keeps the person's own
-// settings. Use a name of your own: agy creates the directory and keeps its
-// logs there.
+// WithSettingsDir starts agy on settings of its own instead of the person's:
+// `--gemini-dir ~/.gemini/<name>` and `--cli_dir_name <name>`. Their
+// settings.json — permission rules, "always proceed", trusted workspaces —
+// the MCP servers they added (~/.gemini/config/mcp_config.json, which
+// `--cli_dir_name` alone does not leave out) and their GEMINI.md are then not
+// loaded. The sign-in is kept in the system keyring, so it is shared and
+// still works. Empty keeps the person's own settings. Use a name of your own:
+// agy creates the directory and keeps its logs and conversations there.
 func (c *AntigravityACPClient) WithSettingsDir(name string) *AntigravityACPClient {
 	if c == nil {
 		return nil
@@ -127,7 +128,7 @@ func (c *AntigravityACPClient) Chat(ctx context.Context, messages []ChatMessage,
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	cmd := c.commandContext(ctx, c.cliPath, buildAntigravityACPArgs(c.settingsDir)...)
+	cmd := c.commandContext(ctx, c.cliPath, buildAntigravityACPArgs(c.settingsDir, antigravityACPHomeDir())...)
 	cmd.Dir = c.workDir
 	cmd.Env = antigravityCLIEnv(os.Environ())
 	// The whole process group dies on cancel: agy starts stdio MCP servers
@@ -205,12 +206,30 @@ func (c *AntigravityACPClient) Chat(ctx context.Context, messages []ChatMessage,
 // buildAntigravityACPArgs is the server invocation. Nothing of the turn is
 // on the command line — the prompt, the model and the MCP servers all travel
 // over stdin — so there is no length limit to stay under.
-func buildAntigravityACPArgs(settingsDir string) []string {
+// buildAntigravityACPArgs is agy's command line. With a settings directory
+// and a home directory, agy also gets a Gemini directory of its own; without
+// a home it still gets --cli_dir_name, which keeps the person's settings.json
+// out but not their MCP servers.
+func buildAntigravityACPArgs(settingsDir, home string) []string {
 	args := []string{"acp"}
-	if dir := strings.TrimSpace(settingsDir); dir != "" {
-		args = append(args, "--cli_dir_name", dir)
+	dir := strings.TrimSpace(settingsDir)
+	if dir == "" {
+		return args
 	}
-	return args
+	if home = strings.TrimSpace(home); home != "" {
+		args = append(args, "--gemini-dir", filepath.Join(home, ".gemini", dir))
+	}
+	return append(args, "--cli_dir_name", dir)
+}
+
+// antigravityACPHomeDir is the person's home directory, or "" when it is
+// unknown. A seam for tests.
+var antigravityACPHomeDir = func() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return home
 }
 
 func collectAntigravityACPSystemPrompt(messages []ChatMessage) string {

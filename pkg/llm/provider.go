@@ -494,8 +494,8 @@ type ProviderOptions struct {
 	ClaudeCodeFileEditHook string
 	// AntigravitySettingsDir names the settings directory an antigravity-acp
 	// call starts agy on instead of the person's own
-	// (AntigravityACPClient.WithSettingsDir), so their permission rules and
-	// MCP servers do not apply to it. Empty keeps the person's settings.
+	// (AntigravityACPClient.WithSettingsDir), so their permission rules, MCP
+	// servers and GEMINI.md do not apply to it. Empty keeps the person's settings.
 	// Other providers ignore this field.
 	AntigravitySettingsDir string
 }
