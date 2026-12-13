@@ -83,6 +83,8 @@ type focusBoardRequests struct {
 	// first and gets its answer.
 	mu      sync.Mutex
 	answers map[string]focusBoardAnswer
+	// chatMu makes one board chat at a time (focus_board_chat.go).
+	chatMu sync.Mutex
 }
 
 func (b *focusBoardRequests) lookup(id string, now time.Time) (focusBoardAnswer, bool) {
@@ -129,7 +131,11 @@ func (a *focusAPI) boardState(w http.ResponseWriter, _ *http.Request) {
 			a.logger.Warn().Err(err).Msg("focus: read registered folders for the board")
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"enabled": true, "folders": folders})
+	state := map[string]any{"enabled": true, "folders": folders}
+	if id := a.liveBoardChat(); id != "" {
+		state["chat_id"] = id
+	}
+	writeJSON(w, http.StatusOK, state)
 }
 
 // boardEnabled reports whether the board input is on.

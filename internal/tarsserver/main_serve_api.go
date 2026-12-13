@@ -1063,6 +1063,7 @@ func registerAPIRoutes(mux *http.ServeMux, handlers apiRouteHandlers) {
 		mux.Handle("/v1/focus/queue/", handlers.focus)
 		mux.Handle("/v1/focus/board", handlers.focus)
 		mux.Handle("/v1/focus/board/tasks", handlers.focus)
+		mux.Handle("/v1/focus/board/chat", handlers.focus)
 		mux.Handle("/v1/focus/exec-report", handlers.focus)
 		mux.Handle("/v1/focus/engines", handlers.focus)
 		mux.Handle("/v1/focus/answer-report", handlers.focus)
