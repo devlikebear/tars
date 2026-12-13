@@ -296,7 +296,11 @@ type AutomationConfig struct {
 	FocusEngineChat string
 	// FocusMaxRunning is how many focus tasks the queue runs at once
 	// (focus-first phase 6): 0 is the default 2, and 1 to 4 is used.
-	FocusMaxRunning               int
+	FocusMaxRunning int
+	// FocusMaxVerifying is how many focus verification runs this machine
+	// runs at once (the verification slot): 0 is the default 1, and 1 to 4
+	// is used.
+	FocusMaxVerifying             int
 	PulseNotifyTelegram           bool
 	PulseNotifySessionEvents      bool
 	PulseCronFailureThreshold     int

@@ -1004,6 +1004,9 @@ type focusListItem struct {
 	Slot string `json:"slot,omitempty"`
 	// ArchivedAt is set on an archived task (listed with ?archived=1).
 	ArchivedAt *time.Time `json:"archived_at,omitempty"`
+	// VerifyWaiting is set while the task's verification waits for this
+	// machine's verification slot (focus_verify_slot.go).
+	VerifyWaiting *focuspipeline.VerifyWait `json:"verify_waiting,omitempty"`
 }
 
 type focusListPR struct {
@@ -1065,23 +1068,24 @@ func (a *focusAPI) list(w http.ResponseWriter, r *http.Request) {
 			continue // its session is gone; the sweep removes the file
 		}
 		out = append(out, focusListItem{
-			SessionID:    p.SessionID,
-			Title:        sess.Title,
-			Goal:         p.Goal,
-			Current:      p.Current,
-			OpenGate:     p.OpenGate,
-			NeedsInput:   p.NeedsInput(),
-			UpdatedAt:    p.UpdatedAt,
-			CurrentLabel: focusCurrentLabel(p),
-			Template:     p.Template,
-			GoalMode:     p.GoalActive(),
-			Waiting:      focusListWaitingOf(p),
-			QASessionID:  p.QASessionID,
-			Phase:        focusListPhase(p),
-			Critical:     focusHeldCritical(p),
-			PR:           focusListPROf(p),
-			Slot:         a.slotOf(p.SessionID),
-			ArchivedAt:   p.ArchivedAt,
+			SessionID:     p.SessionID,
+			Title:         sess.Title,
+			Goal:          p.Goal,
+			Current:       p.Current,
+			OpenGate:      p.OpenGate,
+			NeedsInput:    p.NeedsInput(),
+			UpdatedAt:     p.UpdatedAt,
+			CurrentLabel:  focusCurrentLabel(p),
+			Template:      p.Template,
+			GoalMode:      p.GoalActive(),
+			Waiting:       focusListWaitingOf(p),
+			QASessionID:   p.QASessionID,
+			Phase:         focusListPhase(p),
+			Critical:      focusHeldCritical(p),
+			PR:            focusListPROf(p),
+			Slot:          a.slotOf(p.SessionID),
+			ArchivedAt:    p.ArchivedAt,
+			VerifyWaiting: p.VerifyWaiting,
 		})
 	}
 	writeJSON(w, http.StatusOK, out)

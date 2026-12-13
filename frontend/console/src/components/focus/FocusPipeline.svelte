@@ -7,7 +7,7 @@
   import { t } from '../../i18n'
   import * as api from '../../lib/api'
   import { limitWait } from '../../lib/focusCritical'
-  import { findingEntry, pipelinePhase, promoteDraft, stageLabel, stepperItems, triageProgress, type QAEntry } from '../../lib/focus'
+  import { findingEntry, pipelinePhase, promoteDraft, stageLabel, stepperItems, triageProgress, verifyWaitLine, type QAEntry } from '../../lib/focus'
   import { hasBots, messageRecipient, selfReviewStages, workingBot } from '../../lib/focusBots'
   import { finishedText, finishOutcome, ghUnavailable, prStageChip, type PRStageChip } from '../../lib/focusPR'
   import { shortCwdLabel } from '../../lib/sessionLabels'
@@ -181,8 +181,12 @@
   let worktree = $derived(store.session?.worktree ?? null)
   let cwd = $derived(store.session?.worktree?.source_dir || store.session?.current_dir || '')
   let baseDirs = $derived([store.session?.worktree?.path, store.session?.current_dir].filter((d): d is string => !!d))
+  // A verification waiting its turn on this machine says so, whether or
+  // not a turn feed is open yet (the wait comes before the feed).
+  let verifyWait = $derived(verifyWaitLine(pipeline?.verify_waiting, $t.focus.progress))
   let progress = $derived(
-    store.running ? store.progress(pipeline?.current, $t.focus.progress, pipeline?.template ? stageLabel(pipeline, pipeline.current, $t.focus) : undefined) : '',
+    verifyWait ||
+      (store.running ? store.progress(pipeline?.current, $t.focus.progress, pipeline?.template ? stageLabel(pipeline, pipeline.current, $t.focus) : undefined) : ''),
   )
   let noticeText = $derived(store.notice === 'stale' ? $t.focus.screen.stale : store.notice ? $t.focus.screen.warning(store.notice) : '')
 

@@ -2862,6 +2862,16 @@ export type FocusReport = { summary: string; decisions?: FocusDecision[]; risks?
 // backend or driver configured — rather than one that ran and failed; it
 // counts as passed.
 export type FocusVerificationResult = { command: string; exit_code: number; passed: boolean; timed_out?: boolean; excerpt?: string; skipped?: boolean }
+// FocusVerifyWait is a verification waiting its turn on this machine:
+// behind verifications are queued ahead of it, or outside says a
+// console-e2e run outside TARS holds the machine-wide lock.
+export type FocusVerifyWait = {
+  since: string
+  behind: number
+  outside?: boolean
+  outside_pid?: number
+}
+
 export type FocusFailure = {
   command: string
   exit_code: number
@@ -3072,6 +3082,10 @@ export type FocusPipeline = {
   archived_at?: string
   tasks_done?: boolean
   awaiting_verification?: boolean
+  // Set while the verification waits for this machine's verification slot
+  // (one at a time, focus.max_verifying) or for a console-e2e run outside
+  // TARS (focus_verify_slot.go).
+  verify_waiting?: FocusVerifyWait
   last_failure?: FocusFailure
   // The commit the review diff starts from, and the review round (P3).
   base_commit?: string

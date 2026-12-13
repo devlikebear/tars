@@ -12,6 +12,7 @@ import (
 	"github.com/devlikebear/tars/internal/focuspipeline"
 	"github.com/devlikebear/tars/internal/focusprobe"
 	"github.com/devlikebear/tars/internal/llmengine"
+	"github.com/devlikebear/tars/internal/machinelock"
 	"github.com/devlikebear/tars/internal/ops"
 	"github.com/devlikebear/tars/internal/procscope"
 	"github.com/devlikebear/tars/internal/serverauth"
@@ -175,6 +176,14 @@ type focusDriver struct {
 	// (focus.max_running, 0 = the default).
 	queue      *focusQueue
 	maxRunning int
+	// maxVerifying caps the verifications running at once on this machine
+	// (focus.max_verifying, 0 = the default 1) and verifyLockDir is the
+	// machine-wide console-e2e lock they hold ("" for none: tests);
+	// verifySlots is made from both at first use (focus_verify_slot.go).
+	maxVerifying    int
+	verifyLockDir   string
+	verifySlotsOnce sync.Once
+	verifySlots     *focusVerifySlots
 	// closers run when the driver closes, after its runs: what the focus
 	// API started beside the pipelines (easy-mode previews).
 	closers []func()
@@ -427,6 +436,9 @@ func (d *focusDriver) bind(deps chatHandlerDeps) {
 		return resp.Message.Content, err
 	}
 	d.verify = focusVerifyCommand(deps.store)
+	if n := d.clearVerifyWaits(); n > 0 {
+		d.logger.Info().Int("count", n).Msg("focus: cleared verification waits a restart left")
+	}
 	// Pipelines a restart left waiting on PR facts poll again.
 	if n := d.resumePRPolls(); n > 0 {
 		d.logger.Info().Int("count", n).Msg("focus: resumed PR polls")
@@ -825,10 +837,25 @@ func (d *focusDriver) runVerification(run *focusRun, log zerolog.Logger) (focusp
 	if err != nil || !found || !p.AwaitingVerification {
 		return none, true
 	}
+	// One verification at a time on this machine (focus_verify_slot.go):
+	// the wait comes before any command, so no command's timeout counts
+	// it, and ends with the run (cancel, stop, shutdown) with nothing
+	// held. The slot is given back last, after the teardown and the
+	// scope's close below.
+	slots := d.slots()
+	releaseSlot, err := slots.Acquire(run.ctx, run.sessionID)
+	if err != nil {
+		return none, true
+	}
+	defer releaseSlot()
+	slotCtx := run.ctx
+	if slots.lockDir != "" {
+		slotCtx = withVerifyEnv(run.ctx, machinelock.EnvHolder+"="+slots.Holder())
+	}
 	// After a script turn the server first decides which scripts count
 	// (focus_e2e_script.go); an accepted one stands for its goal in this
 	// very verification.
-	scriptAdds, scriptRefused := d.checkScripts(run.ctx, p, log)
+	scriptAdds, scriptRefused := d.checkScripts(slotCtx, p, log)
 	planned := p
 	for _, s := range scriptAdds {
 		planned = focuspipeline.AppendCheckByServer(planned, 0, s.Goal, s.Command, s.Script, d.now())
@@ -850,7 +877,7 @@ func (d *focusDriver) runVerification(run *focusRun, log zerolog.Logger) (focusp
 	// the goals, and nothing may outlive the run to hold its ports.
 	scope := procscope.New("focus-verify")
 	defer scope.Close(context.WithoutCancel(run.ctx), procscope.DefaultGrace)
-	verifyCtx := withVerifyScope(run.ctx, scope)
+	verifyCtx := withVerifyScope(slotCtx, scope)
 
 	i := 0
 	// step reports false on a cancelled run (verification stops there);
@@ -944,7 +971,7 @@ func (d *focusDriver) runVerification(run *focusRun, log zerolog.Logger) (focusp
 	// verify or setup command — it would only report on a stale screen.
 	if v.Passed && len(e2eGoals) > 0 {
 		if len(teardown) > 0 {
-			defer d.e2eTeardown(run.sessionID, teardown, scope, log)
+			defer d.e2eTeardown(run.sessionID, teardown, scope, verifyEnvFrom(slotCtx), log)
 		}
 		for _, command := range setup {
 			if !runOne(command, func() (focuspipeline.VerificationResult, error) {
@@ -1053,9 +1080,9 @@ const focusE2ETeardownTimeout = 2 * time.Minute
 // goals, whatever their result and also when the run was cancelled — what
 // the setup launched must not outlive the check. A failing teardown is
 // logged, never a verification fact.
-func (d *focusDriver) e2eTeardown(sessionID string, commands []string, scope *procscope.Scope, log zerolog.Logger) {
+func (d *focusDriver) e2eTeardown(sessionID string, commands []string, scope *procscope.Scope, env []string, log zerolog.Logger) {
 	for _, command := range commands {
-		ctx, cancel := context.WithTimeout(withVerifyScope(context.WithoutCancel(d.ctx), scope), focusE2ETeardownTimeout)
+		ctx, cancel := context.WithTimeout(withVerifyEnv(withVerifyScope(context.WithoutCancel(d.ctx), scope), env...), focusE2ETeardownTimeout)
 		result, err := d.verify(ctx, sessionID, command)
 		cancel()
 		if err != nil || !result.Passed {

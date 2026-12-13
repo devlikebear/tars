@@ -249,6 +249,7 @@ const fieldsKo: Record<string, ConfigFieldOverride> = {
   pulse_min_severity: { label: 'Pulse 최소 심각도', description: '알림을 보낼 최소 심각도' },
   pulse_decider: { label: 'Pulse 판단 방식', description: '신호가 있는 틱을 분류하는 방식: rules(모델 없음) 또는 llm' },
   focus_max_running: { label: '동시에 도는 포커스 작업 수', description: '대기열에 넣은 포커스 작업 중 한꺼번에 도는 수, 1~4 (비우면 2)' },
+  focus_max_verifying: { label: '동시에 도는 포커스 검증 수', description: '이 컴퓨터에서 한꺼번에 도는 포커스 검증 수, 1~4 (비우면 1)' },
   llm_engines: { label: '등록된 엔진', description: 'tier 밖에서 포커스 작업이 고를 수 있는 연결+모델 목록(JSON; provider·model·label). 엔진은 `<별칭>:<모델>` ref로 가리킨다' },
   focus_engine_dev: { label: '포커스 개발 작업 기본 엔진', description: '엔진을 고르지 않은 새 포커스 작업이 쓰는 엔진 ref (비우면 Auto: 지금처럼 tier로 돈다)' },
   focus_engine_chat: { label: '포커스 대화 기본 엔진', description: '새 포커스 대화가 쓰는 엔진 ref (비우면 Auto)' },

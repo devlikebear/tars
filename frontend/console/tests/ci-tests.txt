@@ -30,6 +30,7 @@ tests/consoleUpdate.test.ts
 tests/devicePairing.test.ts
 tests/diff.test.ts
 tests/dockLayout.test.ts
+tests/e2eLock.test.ts
 tests/e2ePorts.test.ts
 tests/easy.test.ts
 tests/easyBoard.test.ts
@@ -58,6 +59,7 @@ tests/focusTemplateEdit.test.ts
 tests/focusTemplateProposals.test.ts
 tests/focusTemplateVersions.test.ts
 tests/focusTemplates.test.ts
+tests/focusVerifyWait.test.ts
 tests/folderPicker.test.ts
 tests/formatDuration.test.ts
 tests/goalCommand.test.ts

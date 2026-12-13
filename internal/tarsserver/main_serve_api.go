@@ -25,6 +25,7 @@ import (
 	"github.com/devlikebear/tars/internal/initiative"
 	"github.com/devlikebear/tars/internal/llm"
 	"github.com/devlikebear/tars/internal/localembed"
+	"github.com/devlikebear/tars/internal/machinelock"
 	"github.com/devlikebear/tars/internal/mcp"
 	"github.com/devlikebear/tars/internal/notification"
 	"github.com/devlikebear/tars/internal/ops"
@@ -579,6 +580,8 @@ func buildAPIMux(
 	focusDriver.engineDefaults = newFocusEngineDefaults(cfg)
 	chatTooling.Engines = deps.llmEngines
 	focusDriver.maxRunning = cfg.FocusMaxRunning
+	focusDriver.maxVerifying = cfg.FocusMaxVerifying
+	focusDriver.verifyLockDir = machinelock.DefaultDir()
 	focusDriver.hookBin = focusHookBin
 	chatTooling.Focus = focusDriver
 	chatTooling.Case = caseBridge

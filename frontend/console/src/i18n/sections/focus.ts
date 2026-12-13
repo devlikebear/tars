@@ -640,6 +640,10 @@ export const focusEn = {
     reused: (command: string, index: number, total: number) =>
       `${command}: skipped, passed on this unchanged work tree (${index}/${total})`,
     secondOpinion: (tier: string) => `second opinion review · ${tier}`,
+    verifyWaitAhead: (n: number) =>
+      n <= 0 ? 'Waiting to verify · next in line' : `Waiting to verify · ${n} ${n === 1 ? 'verification' : 'verifications'} ahead`,
+    verifyWaitOutside: (pid: number) =>
+      pid > 0 ? `Waiting to verify · another console-e2e run (pid ${pid}) is using this computer` : 'Waiting to verify · another console-e2e run is using this computer',
     next: 'Sent by the pipeline',
   },
   failure: {
@@ -1540,6 +1544,9 @@ export const focusKo: FocusTranslations = {
     reused: (command: string, index: number, total: number) =>
       `${command}: 건너뜀, 바뀌지 않은 작업 트리에서 이미 통과 (${index}/${total})`,
     secondOpinion: (tier: string) => `세컨드 오피니언 리뷰 중 · ${tier}`,
+    verifyWaitAhead: (n: number) => (n <= 0 ? '검증 대기 중 · 다음 차례' : `검증 대기 중 · 앞에 검증 ${n}개`),
+    verifyWaitOutside: (pid: number) =>
+      pid > 0 ? `검증 대기 중 · 다른 console-e2e 실행(pid ${pid})이 이 컴퓨터를 쓰는 중` : '검증 대기 중 · 다른 console-e2e 실행이 이 컴퓨터를 쓰는 중',
     next: '파이프라인이 보낸 지시',
   },
   failure: {

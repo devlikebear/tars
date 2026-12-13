@@ -19,6 +19,7 @@ import type {
   FocusStageId,
   FocusStageKind,
   FocusStageStatus,
+  FocusVerifyWait,
   SessionMessage,
 } from './types.ts'
 
@@ -208,6 +209,15 @@ function describeTool(tool: RunningTool, text: FocusTranslations['progress']): s
   }
   if (readTools.has(name)) return text.reading
   return text.running(tool.name)
+}
+
+// verifyWaitLine is the progress line while the pipeline's verification
+// waits for this machine's verification slot: how many are ahead, or the
+// console-e2e run outside TARS it waits for. '' when it does not wait.
+export function verifyWaitLine(wait: FocusVerifyWait | null | undefined, text: FocusTranslations['progress'] = focusEn.progress): string {
+  if (!wait) return ''
+  if (wait.outside) return text.verifyWaitOutside(wait.outside_pid ?? 0)
+  return text.verifyWaitAhead(wait.behind ?? 0)
 }
 
 // progressLine is the one line shown while a turn runs: what the stage is

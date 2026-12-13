@@ -129,6 +129,24 @@ func verifyScopeFrom(ctx context.Context) *procscope.Scope {
 	return scope
 }
 
+type verifyEnvKey struct{}
+
+// withVerifyEnv adds NAME=value entries to the environment of the
+// verification commands run under ctx (a focus verification passes the
+// machine-wide console-e2e lock's holder, focus_verify_slot.go).
+func withVerifyEnv(ctx context.Context, env ...string) context.Context {
+	if len(env) == 0 {
+		return ctx
+	}
+	all := append(append([]string(nil), verifyEnvFrom(ctx)...), env...)
+	return context.WithValue(ctx, verifyEnvKey{}, all)
+}
+
+func verifyEnvFrom(ctx context.Context) []string {
+	env, _ := ctx.Value(verifyEnvKey{}).([]string)
+	return env
+}
+
 type taskVerificationRun struct {
 	taskID    string
 	results   []taskVerificationResult
@@ -171,7 +189,7 @@ func verifySessionTask(ctx context.Context, store *session.Store, sessionID, tas
 	}
 	verifier, err := proofverifier.New(proofverifier.Options{
 		ID: "session-proof-verifier", RootDir: workDir, Timeout: timeout, Excerpt: excerpt,
-		Scope: verifyScopeFrom(ctx),
+		Scope: verifyScopeFrom(ctx), Env: verifyEnvFrom(ctx),
 	})
 	if err != nil {
 		return taskVerificationRun{}, err
