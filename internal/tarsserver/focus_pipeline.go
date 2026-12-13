@@ -553,6 +553,10 @@ type focusCreateRequest struct {
 	// included — runs on it (focus_session_tier.go). Only an admin at this
 	// computer may send it; a phone never. Empty pins nothing.
 	Tier string `json:"tier,omitempty"`
+	// Engine is the engine ref every turn of the task runs on, "auto" for
+	// the tiers, empty for the development role default
+	// (focus_task_engine.go). Admin at this computer only; never a phone.
+	Engine string `json:"engine,omitempty"`
 	// WorktreeBase is "" (a feature pipeline's isolated worktree branches
 	// from the fetched remote default branch, a release from HEAD) or
 	// "head" (from the folder's HEAD, no fetch).
@@ -626,7 +630,7 @@ func (a *focusAPI) create(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "starting a focus task in a folder needs the admin token"})
 		return
 	}
-	if refuseFocusTier(w, r, req) {
+	if refuseFocusTier(w, r, req) || refuseFocusEngine(w, r, req) {
 		return
 	}
 	req.atDesk = focusBotsAtDesk(r) == nil
@@ -725,6 +729,10 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 	if err != nil {
 		return status, map[string]any{"error": err.Error()}
 	}
+	engine, status, err := a.driver.checkTaskEngine(req, team != nil)
+	if err != nil {
+		return status, map[string]any{"error": err.Error()}
+	}
 	title := strings.TrimSpace(req.Title)
 	if title == "" {
 		title = focusTitleFromGoal(goal)
@@ -809,6 +817,7 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 	p.E2EChecker = checker
 	p.SecondOpinion = secondOpinion
 	p.ExecTier = execTier
+	p.Engine = engine
 	p.Harness, p.HarnessFrom = harness, req.harnessFrom
 	p.MemoryFrom = req.memoryFrom
 	p.Promotion = promotion

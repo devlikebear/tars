@@ -971,10 +971,12 @@ export function execTierNotice(card: Pick<FocusCard, 'kind' | 'title' | 'payload
 // localized; null for any other card.
 export function engineSwitchNotice(card: Pick<FocusCard, 'kind' | 'title' | 'payload'>, text: FocusTranslations['notice'] = focusEn.notice): { title: string; body: string } | null {
   if (card.kind !== 'notice' || card.title !== 'engine switched') return null
-  const p = (card.payload ?? {}) as { reason?: unknown; from?: unknown; to?: unknown; to_tier?: unknown; fresh?: unknown }
+  const p = (card.payload ?? {}) as { reason?: unknown; from?: unknown; to?: unknown; to_tier?: unknown; to_ref?: unknown; fresh?: unknown }
   const str = (v: unknown) => (typeof v === 'string' ? v : '')
   const reason = text.engineSwitchReasons[str(p.reason)] ?? str(p.reason)
-  const to = [str(p.to), str(p.to_tier) ? `(${str(p.to_tier)})` : ''].filter(Boolean).join(' ')
+  // A switch names its engine by ref; one recorded before refs, by tier.
+  const named = str(p.to_ref) || str(p.to_tier)
+  const to = [str(p.to), named ? `(${named})` : ''].filter(Boolean).join(' ')
   return { title: text.engineSwitched, body: text.engineSwitchedBody(str(p.from), to, reason, p.fresh === true) }
 }
 

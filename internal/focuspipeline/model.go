@@ -408,6 +408,11 @@ type Pipeline struct {
 	// made, at most one.
 	SecondEngine   string        `json:"second_engine,omitempty"`
 	EngineSwitched *EngineSwitch `json:"engine_switched,omitempty"`
+	// Engine is the engine the task runs on when it named one (engine.go):
+	// nil — every task on Auto — runs on the tiers. EngineLog is every
+	// engine switch the task made, manual or automatic, in one form.
+	Engine    *EngineChoice  `json:"engine,omitempty"`
+	EngineLog []EngineSwitch `json:"engine_log,omitempty"`
 	// Harness opts the pipeline in to a harness proposal once it finishes
 	// with its work merged (harness.go). Nil — every pipeline that did not
 	// ask for it — is off. HarnessFrom marks a pipeline that is itself a
@@ -680,6 +685,11 @@ func (p Pipeline) clone() Pipeline {
 		sw := *p.EngineSwitched
 		out.EngineSwitched = &sw
 	}
+	if p.Engine != nil {
+		e := *p.Engine
+		out.Engine = &e
+	}
+	out.EngineLog = append([]EngineSwitch(nil), p.EngineLog...)
 	out.SecretsAllowed = append([]string(nil), p.SecretsAllowed...)
 	out.CriticalSeen = append([]string(nil), p.CriticalSeen...)
 	out.MemoryUsed = append([]string(nil), p.MemoryUsed...)

@@ -44,7 +44,7 @@ func checkDeviceCreate(store *consoleauth.Store, req focusCreateRequest) (int, s
 	case req.HandedOff != nil:
 		return http.StatusForbidden, errDeviceCreateOption.Error()
 	case req.e2eAsked(), req.HarnessProposal, req.VerifyPromotion, req.Checks != nil, strings.TrimSpace(req.Tier) != "",
-		strings.TrimSpace(req.ExecTier) != "", req.SecondOpinion != nil:
+		strings.TrimSpace(req.ExecTier) != "", strings.TrimSpace(req.Engine) != "", req.SecondOpinion != nil:
 		return http.StatusForbidden, errDeviceCreateOption.Error()
 	}
 	if store == nil {

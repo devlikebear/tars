@@ -47,6 +47,9 @@ type Chat struct {
 	// DeviceID is the paired phone that started the chat, when one did.
 	DeviceID string `json:"device_id,omitempty"`
 	Tasks    []Task `json:"tasks"`
+	// Engine is the engine ref the chat's turns run on, chosen when it was
+	// made; "" is Auto, the tiers.
+	Engine string `json:"engine,omitempty"`
 	// SeenAt is when someone last had the chat open; a reply after it is
 	// unread.
 	SeenAt *time.Time `json:"seen_at,omitempty"`

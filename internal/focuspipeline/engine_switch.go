@@ -51,12 +51,23 @@ type EngineSwitch struct {
 	// limit, pr_fix_limit, no_progress) or the goal-mode end it replaced
 	// (no_progress, exhausted).
 	Reason string `json:"reason"`
-	// From and To are the provider kinds, FromTier and ToTier the tiers
-	// ("" for the session's own). Fresh says To is the same engine in a new
-	// conversation (no other engine could be used).
-	From     string `json:"from,omitempty"`
+	// Kind is what switched: stuck (this automatic switch), manual (a
+	// person's handoff) or limit (a usage limit); "" on a record written
+	// before kinds, which is stuck.
+	Kind string `json:"kind,omitempty"`
+	// FromRef and ToRef are the engines (engine refs), Gen the generation
+	// the switch started. A switch made on a tier records the engine that
+	// tier was bound to.
+	FromRef string `json:"from_ref,omitempty"`
+	ToRef   string `json:"to_ref,omitempty"`
+	Gen     int    `json:"gen,omitempty"`
+	// From and To are the provider kinds. Fresh says To is the same
+	// engine in a new conversation (no other engine could be used).
+	From string `json:"from,omitempty"`
+	To   string `json:"to,omitempty"`
+	// FromTier and ToTier are read only: switches recorded before engine
+	// refs named tiers, and such a pipeline still runs on ToTier.
 	FromTier string `json:"from_tier,omitempty"`
-	To       string `json:"to,omitempty"`
 	ToTier   string `json:"to_tier,omitempty"`
 	Fresh    bool   `json:"fresh,omitempty"`
 	// Retries is how many retries and pushes goal mode had spent when it
@@ -128,16 +139,16 @@ func SwitchEngine(p Pipeline, sw EngineSwitch, now time.Time) Pipeline {
 	if f := next.openBlockedFact().Failure; f != nil {
 		sw.Command, sw.ExitCode = clip(firstLine(f.Command), maxCriticalDetail), f.ExitCode
 	}
+	if sw.Kind == "" {
+		sw.Kind = EngineSwitchStuck
+	}
 	next.EngineSwitched = &sw
+	next.EngineLog = append(next.EngineLog, sw)
 	g.LastRetry, g.EmptyRetries = nil, 0
 	if room := g.MaxPushes - EngineSwitchPushes; g.Pushes > room {
 		g.Pushes = max(room, 0)
 	}
-	next.addCard(CardNotice, 0, NoticeEngineSwitched, map[string]any{
-		"reason": sw.Reason, "stage": string(sw.Stage),
-		"from": sw.From, "from_tier": sw.FromTier, "to": sw.To, "to_tier": sw.ToTier,
-		"fresh": sw.Fresh, "retries": sw.Retries, "new_conversation": true,
-	}, at)
+	next.addCard(CardNotice, 0, NoticeEngineSwitched, engineSwitchPayload(sw), at)
 	next.UpdatedAt = at
 	return next
 }
@@ -243,6 +254,19 @@ func clipTail(s string, n int) string {
 	return "…" + string(r[len(r)-n:])
 }
 
+// engineSwitchPayload is a switch's notice card payload.
+func engineSwitchPayload(sw EngineSwitch) map[string]any {
+	payload := map[string]any{
+		"kind": sw.Kind, "reason": sw.Reason, "stage": string(sw.Stage),
+		"from": sw.From, "from_ref": sw.FromRef, "to": sw.To, "to_ref": sw.ToRef,
+		"fresh": sw.Fresh, "retries": sw.Retries, "new_conversation": true,
+	}
+	if sw.Gen > 0 {
+		payload["gen"] = sw.Gen
+	}
+	return payload
+}
+
 // engineSwitchLabel names a switch's engines: "claude-code-cli → codex-cli
 // (codex)", or "same engine, new conversation".
 func engineSwitchLabel(sw EngineSwitch) string {
@@ -250,7 +274,10 @@ func engineSwitchLabel(sw EngineSwitch) string {
 		return "same engine, new conversation"
 	}
 	to := sw.To
-	if sw.ToTier != "" {
+	switch {
+	case sw.ToRef != "":
+		to = sw.ToRef
+	case sw.ToTier != "":
 		to += " (" + sw.ToTier + ")"
 	}
 	if sw.From == "" {
