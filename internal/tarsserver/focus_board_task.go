@@ -207,7 +207,8 @@ func (a *focusAPI) boardTask(w http.ResponseWriter, r *http.Request) {
 }
 
 // checkBoardTask refuses what a board task cannot be: a release, a bot
-// template, or a chat whose engine the plan mode cannot hold. The rest is
+// template, or an engine (chosen, the development default, or the chat
+// tier's) the plan mode cannot hold — before anything is made or queued. The rest is
 // checked by the create itself.
 func (a *focusAPI) checkBoardTask(req focusCreateRequest) (int, error) {
 	if strings.TrimSpace(req.Goal) == "" {
@@ -226,9 +227,22 @@ func (a *focusAPI) checkBoardTask(req focusCreateRequest) (int, error) {
 	if a.driver == nil || a.driver.tierKind == nil {
 		return http.StatusServiceUnavailable, errors.New("the task's engine is unknown")
 	}
-	kind, err := a.driver.tierKind(strings.ToLower(strings.TrimSpace(req.Tier)))
+	// The engine the task runs on — the one asked for or the development
+	// default — when it has one, else the chat tier's.
+	choice, status, err := a.driver.checkTaskEngine(req, false)
 	if err != nil {
-		return http.StatusBadRequest, err
+		return status, err
+	}
+	kind := ""
+	if choice != nil && a.driver.engineReg != nil {
+		if e, ok := a.driver.engineReg.Get(choice.Ref); ok {
+			kind = e.Kind
+		}
+	}
+	if kind == "" {
+		if kind, err = a.driver.tierKind(strings.ToLower(strings.TrimSpace(req.Tier))); err != nil {
+			return http.StatusBadRequest, err
+		}
 	}
 	if !focusPlanModeKinds[kind] {
 		return http.StatusBadRequest, errors.New("a task from the board needs an engine that can be held in plan mode until its plan is approved; " + kind + " cannot")

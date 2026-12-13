@@ -340,3 +340,32 @@ func TestRegisterAPIRoutesMountsTheBoardTaskRoute(t *testing.T) {
 		}
 	}
 }
+
+// The engine a board task runs on — the one asked for, or the development
+// default — must be one the plan mode can hold, as the chat tier must.
+func TestFocusBoardTaskChecksTheTaskEngine(t *testing.T) {
+	f, d, h := boardTaskFixture(t, "claude-code-cli")
+	d.engineReg = testEngineRegistry(t)
+	body := func(engine, request string) string {
+		return `{"goal":"g","cwd":` + jsonString(f.repo) + `,"engine":` + jsonString(engine) + `,"request_id":"` + request + `"}`
+	}
+	if code, out := boardTaskCreate(t, h, body("api:claude-opus-5-5", "plan-capable")); code != http.StatusCreated && code != http.StatusAccepted {
+		t.Fatalf("an engine plan mode holds = %d %v", code, out)
+	}
+	// Antigravity's mode is the CLI's own: refused before anything is made
+	// or queued, whether asked for or the development default.
+	d.engineDefaults = focusEngineDefaults{Dev: "agy:gemini-3"}
+	for _, engine := range []string{"", "agy:gemini-3"} {
+		if code, out := boardTaskCreate(t, h, body(engine, "agy-"+engine)); code < 400 || code >= 500 || out["queue_id"] != nil {
+			t.Fatalf("engine %q = %d %v", engine, code, out)
+		}
+	}
+	if list, _ := f.store.List(); len(list) != 1 {
+		t.Fatalf("sessions = %d, want only the first task's", len(list))
+	}
+	if q := d.queueOrNil(); q != nil {
+		if ids := q.queuedIDs(); len(ids) > 1 {
+			t.Fatalf("queue = %v, want nothing from the refused tasks", ids)
+		}
+	}
+}
