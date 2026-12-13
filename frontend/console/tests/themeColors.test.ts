@@ -53,3 +53,47 @@ test('no component hard-codes the retired amber accent', () => {
     assert.doesNotMatch(source, /#e09145|224,\s*145,\s*69/i, file)
   }
 })
+
+test('muted labels and primary actions meet normal text contrast', () => {
+  function luminance(name: string) {
+    const hex = token(name).slice(1)
+    return [0.2126, 0.7152, 0.0722].reduce((sum, weight, i) => {
+      const channel = parseInt(hex.slice(i * 2, i * 2 + 2), 16) / 255
+      return sum + weight * (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)
+    }, 0)
+  }
+  for (const [light, dark] of [['text-tertiary', 'surface-elevated'], ['primary', 'primary-contrast'], ['primary-text', 'surface-hover']]) {
+    assert.ok((luminance(light) + 0.05) / (luminance(dark) + 0.05) >= 4.5, light)
+  }
+})
+
+test('published design colors match the console, including translucent fills over cards', () => {
+  const read = (file: string) => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
+  const design = read('DESIGN.md')
+  const tailwind = JSON.parse(read('tailwind.theme.json')).theme.extend.colors
+  const tokens = JSON.parse(read('tokens.json')).color
+  const surface = token('surface').slice(1)
+  for (const [name, hex] of Object.entries(tailwind)) {
+    let expected = token(name)
+    if (expected.startsWith('rgba(')) {
+      const channels = expected.slice(5, -1).split(',').map(Number)
+      const alpha = channels[3]
+      expected = '#' + channels.slice(0, 3).map((value, i) => {
+        const bg = parseInt(surface.slice(i * 2, i * 2 + 2), 16)
+        return Math.round(value * alpha + bg * (1 - alpha)).toString(16).padStart(2, '0')
+      }).join('')
+    }
+    assert.equal(hex, expected, name)
+    assert.equal(tokens[name].$value.hex, expected, name)
+    assert.ok(design.includes(`  ${name}: "${expected}"`), name)
+  }
+})
+
+test('browser and installed console use the base surface at launch', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+  const manifest = JSON.parse(readFileSync(new URL('../public/manifest.webmanifest', import.meta.url), 'utf8'))
+  const base = token('surface-base')
+  assert.equal(manifest.background_color, base)
+  assert.equal(manifest.theme_color, base)
+  assert.ok(html.includes(`name="theme-color" content="${base}"`))
+})

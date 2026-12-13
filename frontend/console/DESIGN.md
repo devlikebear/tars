@@ -1,43 +1,43 @@
 ---
 version: alpha
-name: Graphite Signal
-description: TARS Console — cool graphite base, one signal-green accent, engineering type, tight corners for a tool you work in all day.
+name: Observatory
+description: TARS Console — midnight surfaces, lavender controls and an illustrated horizon on entry screens.
 colors:
   # Brand
-  primary: "#3ee07f"
-  primary-hover: "#2fc56b"
-  primary-muted: "#192f26"
-  primary-text: "#7cf0a8"
-  primary-contrast: "#06140c"
+  primary: "#b8abff"
+  primary-hover: "#cec5ff"
+  primary-muted: "#292a3e"
+  primary-text: "#d1c9ff"
+  primary-contrast: "#181331"
 
   # Surface
-  surface-base: "#0d0f11"
-  surface: "#14171a"
-  surface-elevated: "#1b1f23"
-  surface-hover: "#21262b"
-  surface-active: "#282e34"
-  surface-inset: "#0a0c0e"
+  surface-base: "#0c0e17"
+  surface: "#151824"
+  surface-elevated: "#1d2131"
+  surface-hover: "#252a3d"
+  surface-active: "#30354b"
+  surface-inset: "#10121d"
 
   # Border
-  border-subtle: "#1f2428"
-  border-default: "#2b3137"
-  border-strong: "#3a4148"
+  border-subtle: "#272b3c"
+  border-default: "#373c53"
+  border-strong: "#565d7a"
 
   # Text
-  text-primary: "#e6e9ec"
-  text-secondary: "#9aa4ad"
-  text-tertiary: "#6b757e"
-  text-ghost: "#454d55"
+  text-primary: "#f5f5ff"
+  text-secondary: "#bbc0d5"
+  text-tertiary: "#989fb9"
+  text-ghost: "#848ba6"
 
   # Semantic
   success: "#3fd4b4"
-  success-muted: "#192e2c"
+  success-muted: "#1a2f35"
   warning: "#f5c542"
-  warning-muted: "#2f2c1f"
+  warning-muted: "#302d28"
   error: "#ff5d5d"
-  error-muted: "#2c1e21"
+  error-muted: "#2c1f2a"
   info: "#5cb8ff"
-  info-muted: "#1b2731"
+  info-muted: "#1c283a"
 
 typography:
   h1:
@@ -85,9 +85,9 @@ typography:
     lineHeight: 1.5
 
 rounded:
-  sm: 2px
-  md: 4px
-  lg: 6px
+  sm: 5px
+  md: 9px
+  lg: 15px
 
 spacing:
   xs: 4px
@@ -215,7 +215,7 @@ components:
     padding: "{spacing.md}"
 ---
 
-# TARS Console — Graphite Signal
+# TARS Console — Observatory
 
 A canonical specification of the TARS Console design system. The YAML front matter is the normative source of truth for tokens; the prose below explains intent and application.
 
@@ -223,13 +223,9 @@ A canonical specification of the TARS Console design system. The YAML front matt
 
 The TARS Console is the maintainer's primary AI development workbench, and it is also the operator surface for the runtime behind it. It is where you run and review agent sessions, and where you read system signals, edit memory, and run jobs. The workbench direction is recorded in [`docs/decisions/console-workbench.md`](../../docs/decisions/console-workbench.md) (#967). It should feel like a well-kept instrument: dark, exact, quiet until something needs you. Not a chat product and not a SaaS dashboard, closer to the editors and terminals it sits next to.
 
-The aesthetic resists three temptations:
+Observatory uses a midnight canvas and lavender actions. The illustrated skyline marks places where a person starts something. The first Focus board offers two large choices. On a working board, the illustration shrinks to a strip behind the live summary and creation controls. Opening an editor removes the illustration so that inputs, approval requests and task rows have room.
 
-- **Decoration for its own sake.** Borders are thin, shadows are absent, accents are rationed. Visual noise distracts from signal.
-- **Assistant-product styling.** Warm terracotta or amber accents on beige-tinted greys, soft rounded humanist type, and roomy chat bubbles read as a consumer AI chat app. This is a development tool: cool graphite neutrals, one signal-green accent, and engineering type (IBM Plex). Until 2026-09 the console used exactly that warm styling ("Warm Workshop"); the maintainer retired it because it looked like Claude.
-- **Density theatre.** Spacing is generous because most surfaces (memory, sessions, pulse) involve reading prose, not packing rows.
-
-The system is dark-first. There is no light theme; the green accent and the tonal graphite steps are tuned for dark backgrounds.
+Use the local artwork in `src/assets/observatory.webp` as a decorative background. Keep text in HTML, over the shaded side. Use the same treatment on the engine choice and Easy home. Dense work surfaces use the palette, typography and focus rings without the landscape.
 
 ## Console Purpose & Surface Policy (#931)
 
@@ -434,15 +430,15 @@ Endpoints the console stopped calling in this cut:
 
 ## Colors
 
-The palette is rooted in cool graphite neutrals, a single signal-green accent, and four semantic states.
+The palette uses blue-black surfaces, lavender controls and four semantic states. Sky blue distinguishes the conversation choice on the first Focus board.
 
-- **Primary (`#3ee07f`):** Signal green, like a terminal's ready light. The sole driver of interaction: primary buttons, focus rings, the selected row, link emphasis, focused borders. Used sparingly so that when it appears, it commands attention. Pair `primary-hover` (`#2fc56b`) for hover/pressed, `primary-muted` (alpha 0.12) for accent backgrounds, and `primary-text` (`#7cf0a8`) for text on muted accent surfaces. Text on a solid green fill is always `primary-contrast` (`#06140c`), never white: white on this green fails contrast. In CSS, tint with `rgba(var(--primary-rgb), α)`; never hard-code the accent (a test fails on the retired amber). Canvas and Mermaid colors, which cannot read CSS variables, come from `src/lib/themeColors.ts`, tested against these tokens.
-- **Surfaces (`surface-base` → `surface-active`):** A six-step neutral elevation ladder. `surface-base` (`#141414`) is the page; `surface` (`#1c1c1c`) is a card; `surface-elevated` (`#242424`) is hover/header; `surface-inset` (`#111111`) is for inputs and code. Steps are tonal, not shadow-driven.
+- **Primary** (`#b8abff`) highlights the main action, focus rings and selected controls. Use `primary-contrast` on a filled primary button.
+- **Surfaces** progress from the page (`surface-base`) to a card (`surface`) and raised controls (`surface-elevated`). Inputs use `surface-inset`.
 - **Borders (`border-subtle` → `border-strong`):** Three weights of grey for separation. `border-subtle` divides cards from background; `border-default` outlines secondary buttons and inputs; `border-strong` is reserved for hover/focus states on outlined surfaces.
 - **Text (`text-primary` → `text-ghost`):** Four levels of cool, neutral off-white. `text-primary` for body, `text-secondary` for labels and metadata, `text-tertiary` for placeholders and inactive captions, `text-ghost` for nearly-decorative micro-labels (code-block lang badges, etc.).
 - **Semantic (`success`, `warning`, `error`, `info`):** Each ships with a `*-muted` tinted-background variant. Use the muted variant as the background and the solid variant as the text — never the reverse, and never solid-on-solid.
 
-> **On muted tokens.** The DESIGN.md spec requires opaque sRGB hex values, so each `*-muted` token (including `primary-muted`) is the pre-blended result of the corresponding tint at low alpha (`primary` 12%, semantic states 10–12%) composited over `surface` (`#14171a`). The runtime CSS in `src/app.css` still expresses these as `rgba()` so they remain translucent on whatever surface they sit on; the design tokens here are the canonical *flat* values for tooling that requires opaque colors (Tailwind, Figma, DTCG export). If you change the runtime alpha, recompute the hex here.
+> **On muted tokens.** The DESIGN.md spec requires opaque sRGB hex values, so each `*-muted` token (including `primary-muted`) is the pre-blended result of the corresponding tint at low alpha (`primary` 12%, semantic states 10–12%) composited over `surface` (`#151824`). The runtime CSS in `src/app.css` still expresses these as `rgba()` so they remain translucent on whatever surface they sit on; the design tokens here are the canonical *flat* values for tooling that requires opaque colors (Tailwind, Figma, DTCG export). If you change the runtime alpha, recompute the hex here.
 
 ### Pairings to avoid
 
@@ -451,7 +447,7 @@ The palette is rooted in cool graphite neutrals, a single signal-green accent, a
 
 ### Brand mark
 
-The mark is a T on graphite: a pale bar (`#dfe3e8`) across the top and, under a gap, a stem in signal green (`#3ee07f`). The T is the name; the stem is a terminal's block cursor, the place where the agent is working. It replaced an earlier photorealistic robot icon, which looked out of step with the rest of the console and lost all detail below ~32px. Two flat marks were tried and dropped on the way: a four-point spark (the generic "AI" glyph, it said nothing about TARS) and four upright slabs (they read as an equaliser or a bar chart).
+The console header has a tapered T with a lavender stem. The installed app icon retains the original T on graphite with a pale bar (`#dfe3e8`) across the top and, under a gap, a stem in signal green (`#3ee07f`). The T is the name; the stem is a terminal's block cursor, the place where the agent is working. It replaced an earlier photorealistic robot icon, which looked out of step with the rest of the console and lost all detail below ~32px. Two flat marks were tried and dropped on the way: a four-point spark (the generic "AI" glyph, it said nothing about TARS) and four upright slabs (they read as an equaliser or a bar chart).
 
 - **Source of truth**: `desktop/internal/icon/icon.go` (`mark`, called by `App`/`Mobile`/`Launch`/`Tray`/`Template`/`Maskable`). Every shipped icon file is a rendering of this one Go function — there is no hand-edited raster source. `desktop/tools/appicon`'s header comment has the full list of `go run ./tools/appicon -kind … -size … -out …` commands that regenerate every committed file (console public assets, `docs/brand/`, `mobile/ios/` app icon and launch image, the desktop app icon). The README header PNGs are `docs/brand/tars-readme-header*.svg` (which embed `tars-icon.png`) rendered at 760×220 on a transparent background. The iOS launch cover (`LaunchMarkView` in `mobile/ios/App/App/SceneDelegate.swift`) draws the same proportions natively and must change with `markRects`.
 - **Shape**: two rounded rectangles only (`markRects`): the bar 53% of the mark's box wide, the stem 17% wide and about two and a half times the bar's height, a gap of under 5% between them. Only the stem is green — a green bar as well reads as a plain letter, and the cursor is lost.
@@ -463,17 +459,17 @@ The mark is a T on graphite: a pale bar (`#dfe3e8`) across the top and, under a 
 
 ## Typography
 
-Three families, each with one job:
+The console uses two font families with system fallbacks for Korean and offline use.
 
 - **IBM Plex Sans** handles headings (`h1`–`h4`, 600) and running prose (`body-md`, `body-sm`, 400). It is an engineering grotesque: neutral, compact, readable at small sizes, with none of the friendly roundness of consumer chat apps.
 - **IBM Plex Mono** handles code (`code`) and `label-caps`: inline code, code blocks, log output, and every small uppercase label (card titles, badges, group labels). Mono labels are what make the UI read as a tool.
 
-Headings step down narrowly (1.75 → 1.375 → 1.125 → 1 rem) because most of the UI is mid-density list/card surfaces — large hero type would feel out of register. `label-caps` (IBM Plex Mono 0.6875rem, uppercase, 0.06em tracking) is reserved for slot labels above editable fields, card section titles, group labels, and badges.
+The welcome headline scales from 30 to 42px. Other headings use the standard 1.75, 1.375, 1.125 and 1rem steps. `label-caps` (IBM Plex Mono 0.6875rem, uppercase, 0.06em tracking) is reserved for slot labels above editable fields, card section titles, group labels, and badges.
 
 ### Rules
 
-- Do not introduce a fourth font family.
-- Do not use weights below 400 or above 600 — the scale only exercises 400/500/600.
+- Keep the same two families across views.
+- Use 400, 500 and 600 for interface text. The TARS wordmark uses 700.
 - Do not set `text-transform: uppercase` outside of `label-caps`-derived classes.
 
 ## Layout
@@ -488,19 +484,11 @@ Don't crowd. The system has so much spacing tokenized because the worst failure 
 
 ## Elevation & Depth
 
-There are no shadows. Depth is conveyed entirely through:
-
-1. **Tonal layering.** Stack `surface-base` → `surface` → `surface-elevated` to suggest hierarchy.
-2. **Border subtlety.** A single `border-subtle` (`#282828`) line is enough to separate a card from its background — anything heavier reads as a heavy outline.
-3. **Accent borders for focus.** Focused inputs and active tabs get a 1px `primary` border. This is the only place pure accent appears as an outline.
-
-Reasoning: shadows on dark surfaces tend to either disappear (low contrast) or look like halos (high contrast). Tonal stepping reads cleanly at every brightness setting.
+Use tonal steps and a subtle border to distinguish surfaces. Cards and the illustrated header have soft shadows. Primary controls and focused inputs use a lavender edge. Keyboard focus on links and buttons has a separate outline.
 
 ## Shapes
 
-Three corner radii: `sm` (2px), `md` (4px), `lg` (6px). Buttons, inputs, and badges use `md` or smaller; cards and elevated surfaces use `lg`. Nothing is fully pill-shaped — the system has no `full` radius.
-
-Rationale: generous rounding reads as approachable consumer software. Tight 2–6px corners read as a precise tool and keep dense rows aligned.
+Use `sm` (5px) for badges, `md` (9px) for controls, and `lg` (15px) for panels. The welcome illustration and its two choices use 20px and 18px corners respectively.
 
 ## Motion
 
@@ -586,7 +574,7 @@ Two additions to a server line (#1192 above), both carried on the same `category
 | `actions` | a check-in's answer buttons: `ok`, `snooze`, `quiet_today` |
 | `entry_id` | the initiative entry the buttons answer |
 
-- **Brief lines.** Under the greeting line, one full-width row per item (`.companion-brief-line`, the waiting-line button recipe): a mono uppercase chip with the urgency in words ("Needs you" in signal green for block, "Update" muted for info) and the server's sentence in the console's language (`companionBriefText`). A block row also gets the signal-green border tint; colour never carries the urgency alone. Clicking a row goes to its `href` and closes the bubble, like the server line. The server writes every word and every link (`internal/initiative/brief.go`); the console validates them (`companionBriefFromWire`: known kind and severity, both languages present, a `/console/` path only — an outside URL drops that row, never the greeting) and builds nothing itself.
+- **Brief lines.** Under the greeting line, one full-width row per item (`.companion-brief-line`, the waiting-line button recipe): a mono uppercase chip with the urgency in words ("Needs you" in lavender for block, "Update" muted for info) and the server's sentence in the console's language (`companionBriefText`). A block row also gets the lavender border tint; colour never carries the urgency alone. Clicking a row goes to its `href` and closes the bubble, like the server line. The server writes every word and every link (`internal/initiative/brief.go`); the console validates them (`companionBriefFromWire`: known kind and severity, both languages present, a `/console/` path only — an outside URL drops that row, never the greeting) and builds nothing itself.
 - **Morning brief and evening recap (tars#1001).** Same rows, same recipe, no new styling: the morning brief's lines (the cron runs left today, yesterday in counts, the work in progress, all "Update") follow the arrival lines under the day's first greeting or follow-up, and an evening recap's line carries its own rows ("Update" for done and open, "Needs you" for a failure). The list's label reads "Brief" / "브리핑" since it is no longer only "while you were away". The server dedups (a pipeline an arrival line names is not listed again), so the console only renders.
 - **Check-in answers.** A row of three small buttons under the check-in line (`.companion-checkin`, wraps on a narrow bubble): **I'm fine** / **Again in 20 min** / **Quiet for today** (괜찮아 / 20분 뒤 다시 / 오늘은 조용히). Each posts to `POST /v1/initiative/checkin/answer` — the button is the answer, nothing reads the user's words. "I'm fine" closes the bubble at once; the other two close it once the server has the answer, and otherwise keep it open with one line in the error red ("Couldn't save that") so a lost "quiet for today" is never silently dropped. The buttons are disabled while an answer is in flight.
 - Both are pure layout on top of the server line: no new expression, action or animation, so nothing new to stop under reduced motion.
@@ -597,7 +585,7 @@ Typing into CASE's own input and sending no longer opens a new session: the word
 
 The turn runs on the **light tier**, this turn only — `tier_recommendation.chosen_tier: "light"` with no `pin`, so the session's own `tier_pin` is untouched (`resolveChatTierRecommendation` only pins when asked to). `lib/companionAsk.ts`'s `companionAskTierRecommendation` skips light — falling back to the session's own tier instead — only when that tier would resume the main session's CLI session (`upstream_session_id` made by its kind, claude-code-cli/antigravity-cli) and light is another kind, native or CLI. The server never hands a CLI's session to another kind; a turn on another kind makes it drop that session (`chat_upstream_session.go`), so one small question would cost the next turn a fresh start from the whole transcript. Same-kind CLI resume (a different model, same CLI) is unaffected.
 
-The bubble shows the question and the streamed answer as plain text only — never `{@html}` — in a `.companion-qa` block that sits above the waiting lines, the same position the server line (#1192) uses; the two can show together, independent signals. The answer reads in the normal body text colour (`--text-primary`), not `--primary-text` (the signal-green accent tint badges and links use) — it is prose, not a signal; the question above it is a muted, bold label, clamped to 2 lines (`-webkit-line-clamp`) with the full text as its `title` tooltip rather than pushing the answer down the bubble. It holds the bubble open the same way a server line does (`companionShouldAutoClose`'s extra boolean, now `hasServerLine || holdOpenForAsk`) and survives other lines coming and going — the last question/answer stays until the user dismisses it (`.companion-qa-dismiss`) or asks again, never auto-closed or pushed out on its own. A long answer is capped in the bubble (`lib/companionAsk.ts`'s `truncateCompanionAnswer`, cut at a word/line boundary near 480 characters) with a **Continue in chat** link to the main session — the full answer is already in its transcript regardless, since only the *bubble's own display* is capped, not what the server saved. Refused/failed sends (`busy`/`network`/`limit`/generic `error`, `lib/companionAsk.ts`'s `classifyCompanionAskError`) show a short note in the same block and leave the typed text in the input — nothing is cleared until a send actually succeeds. While CASE's own turn streams, the expression is forced to `working` unless a real failure or approval wait already outranks it (`companionAskExpressionOverride`, the same priority order `companionExpression` uses for its own lines), and the main session's own "running" line is left out of what the bubble *renders* (`suppressRunningLine`) — the Q&A block already shows that; a pending tool approval still shows the ordinary waiting-list line, unsuppressed. The same turn finishing is also left out of the `justFinished` cue (`companionTurnsJustFinished`'s extra excluded-id argument) and of a browser notification (`sessionActivity.svelte.ts`'s one-shot `suppressNextDoneNotify`, armed right before the send) — both would otherwise read CASE's own answer as some unrelated session finishing; a successful send also calls `sessionActivity.markSeen` on the main session so the board does not show it `done_unread` either. The ask input and its submit button both refuse a second question while the first is still streaming (`companionAsk.busy`) — `CompanionAskStore.ask` itself also refuses a second, overlapping call as a backstop, since two concurrent sends would otherwise mutate the same `question`/`answer`/`status` fields through two live `streamChat` callbacks and corrupt each other's display.
+The bubble shows the question and the streamed answer as plain text only — never `{@html}` — in a `.companion-qa` block that sits above the waiting lines, the same position the server line (#1192) uses; the two can show together, independent signals. The answer reads in the normal body text colour (`--text-primary`), not `--primary-text` (the lavender accent tint badges and links use) — it is prose, not a signal; the question above it is a muted, bold label, clamped to 2 lines (`-webkit-line-clamp`) with the full text as its `title` tooltip rather than pushing the answer down the bubble. It holds the bubble open the same way a server line does (`companionShouldAutoClose`'s extra boolean, now `hasServerLine || holdOpenForAsk`) and survives other lines coming and going — the last question/answer stays until the user dismisses it (`.companion-qa-dismiss`) or asks again, never auto-closed or pushed out on its own. A long answer is capped in the bubble (`lib/companionAsk.ts`'s `truncateCompanionAnswer`, cut at a word/line boundary near 480 characters) with a **Continue in chat** link to the main session — the full answer is already in its transcript regardless, since only the *bubble's own display* is capped, not what the server saved. Refused/failed sends (`busy`/`network`/`limit`/generic `error`, `lib/companionAsk.ts`'s `classifyCompanionAskError`) show a short note in the same block and leave the typed text in the input — nothing is cleared until a send actually succeeds. While CASE's own turn streams, the expression is forced to `working` unless a real failure or approval wait already outranks it (`companionAskExpressionOverride`, the same priority order `companionExpression` uses for its own lines), and the main session's own "running" line is left out of what the bubble *renders* (`suppressRunningLine`) — the Q&A block already shows that; a pending tool approval still shows the ordinary waiting-list line, unsuppressed. The same turn finishing is also left out of the `justFinished` cue (`companionTurnsJustFinished`'s extra excluded-id argument) and of a browser notification (`sessionActivity.svelte.ts`'s one-shot `suppressNextDoneNotify`, armed right before the send) — both would otherwise read CASE's own answer as some unrelated session finishing; a successful send also calls `sessionActivity.markSeen` on the main session so the board does not show it `done_unread` either. The ask input and its submit button both refuse a second question while the first is still streaming (`companionAsk.busy`) — `CompanionAskStore.ask` itself also refuses a second, overlapping call as a backstop, since two concurrent sends would otherwise mutate the same `question`/`answer`/`status` fields through two live `streamChat` callbacks and corrupt each other's display.
 
 Asking while the main session is already on screen (`activeChatSessionId === companionAsk.mainSessionId`) does not duplicate the stream in the bubble: CASE pushes `{ kind: 'companion-ask', text, context }` onto `lib/stores/chatCommandQueue.svelte.ts` (the same cross-component queue other global commands use), `Chat.svelte` drains it into `ChatPanel.sendCompanionMessage`, which calls `submitChat`'s own `companion` option — the same send path, and the same stopped/refused/dropped handling (including dropped-turn reattach), every other turn gets, rather than a second, separately-written one: Stop reads as the turn simply ending, not a failure, and a connection drop still reattaches instead of showing a false error. It bypasses the composer draft entirely (not `chatInput`, not the attachment/mention/review-notes state), so a message the user was mid-typing there is never clobbered, and reports back through `companionAsk.beginInThread`/`finishInThread` rather than the bubble's own `question`/`answer` fields, so the bubble shows only a short "answering in this chat" note while the thread streams the real reply. Two independent connections (the bubble's own `streamChat` call when asking from elsewhere, `ChatPanel`'s own call when already on the main session) never run at once for the same question — the routing decision picks exactly one.
 
@@ -609,7 +597,7 @@ Removed: the old handoff (`navigateWithPrompt`'s `context` argument, `aiContext`
 
 A panel for asking CASE about TARS as a whole (`CaseBridge.svelte`, `lib/stores/caseBridgeStore.svelte.ts`, decision record `docs/decisions/case-bridge.md`). Mod+/ toggles it on every screen; the palette and **Ask about TARS** in the bubble's options menu (⋯) open it too — a menu item, not a line under the input, so the bubble that opens by itself never grows over the needs-input bar's buttons. It goes with CASE: when the companion is off (config, zen mode, setup, login) the panel and its shortcut are off.
 
-- **Place.** A panel on the right edge, 480px wide, `top/right/bottom: --space-4`, z-index 95 — above the page and CASE (90), below the palette and help. Full screen below 900px. Same surface recipe as CASE's bubble (signal-green border tint, elevated surface, the bubble's shadow). Opening the Bridge from the bubble closes the bubble so the two never stack in one corner. Escape closes the panel.
+- **Place.** A panel on the right edge, 480px wide, `top/right/bottom: --space-4`, z-index 95 — above the page and CASE (90), below the palette and help. Full screen below 900px. Same surface recipe as CASE's bubble (lavender border tint, elevated surface, the bubble's shadow). Opening the Bridge from the bubble closes the bubble so the two never stack in one corner. Escape closes the panel.
 - **Header.** CASE's own figure at 64px (`CaseFigure`) — neutral at rest, `working` with the thinking/speaking overlay while an answer streams — then "Bridge" and a one-line subtitle, and a close button.
 - **Context row.** "Looking at: <screen>" and a two-button scope toggle (All of TARS / This screen). "This screen" is enabled only where a chat or a focus pipeline is on screen; elsewhere a question is about all of TARS.
 - **Conversation.** This page's questions (muted, bold, small) and answers (body text, `pre-wrap`), plain text only — never HTML. While an answer streams, the `<case-cards>` block is never shown, not even half-typed (`caseBridgeVisibleText`). Before the first text, "Reading the status...". An error is one line in `--error`.
@@ -669,7 +657,7 @@ When the pointer is within 200px of CASE's centre, the eyes lean up to 3px towar
 
 Five variants — `primary`, `secondary`, `ghost`, `danger`, `warning` — plus a `sm` size modifier.
 
-- `button-primary` is the only filled button. Use it once per screen for the main commit/run/save action. Background is the green accent; text is `primary-contrast` at weight 600, which passes WCAG AA comfortably. (The old amber/white pair failed at about 2.5:1.)
+- `button-primary` is the only filled button. Use it once per screen for the main commit/run/save action. Background is the lavender accent; text is `primary-contrast` at weight 600, which passes WCAG AA comfortably. (The old amber/white pair failed at about 2.5:1.)
 - `button-secondary` is the workhorse outlined button. Transparent background, `border-default`, `text-primary`. Most actions land here.
 - `button-ghost` removes the border entirely. Use for tertiary or in-table actions where outlines would multiply visual weight.
 - `button-danger` is a ghost variant tinted red. Always confirm the destructive action with a second affordance (modal, inline confirmation) before letting the click do work.
@@ -693,7 +681,7 @@ Cards are the primary chunking device. When you want users to perceive "these th
 
 ### CWD chip (composer status bar)
 
-Sits in the status bar under the composer (it lived in the session header until #968). Compact mono chip (3px / `space-2` padding, `radius-sm`) that shrinks and truncates before crowding the bar. The active path renders in **`primary` (green)** with `font-mono`, prefixed by the dimmed label `cwd`. Click toggles a `position: absolute` dropdown that opens upward from the chip's right edge, listing every eligible cwd; the active row also reads in green with a small bullet marker. Disabled state uses `opacity 0.7` while a transition is in flight. The chip is hidden until the session has loaded (no eligible-cwd payload → no chip), so empty states never show a phantom widget.
+Sits in the status bar under the composer (it lived in the session header until #968). Compact mono chip (3px / `space-2` padding, `radius-sm`) that shrinks and truncates before crowding the bar. The active path renders in **`primary` (lavender)** with `font-mono`, prefixed by the dimmed label `cwd`. Click toggles a `position: absolute` dropdown that opens upward from the chip's right edge, listing every eligible cwd; the active row also reads in lavender with a small bullet marker. Disabled state uses `opacity 0.7` while a transition is in flight. The chip is hidden until the session has loaded (no eligible-cwd payload → no chip), so empty states never show a phantom widget.
 
 ### Folder picker (shared `FolderPickerDialog.svelte`)
 
@@ -707,11 +695,11 @@ A failed browse — missing path, a file, an unreadable folder — shows the con
 
 ### "TARS spoke first" badge (chat thread, #1220)
 
-Initiative's live mode (`initiative.mode: live`) can write a real assistant message to the main session on its own — a greet or check-in nobody asked for. The bubble that message lands in (`ChatMessageItem.svelte`) carries one small marker so the user can tell it from a reply: a mono `10px` pill (`.chat-spoke-first-badge`) right after the role label in the bubble's heading row, signal-green on a `rgba(var(--primary-rgb), 0.12)` tint with a matching `0.28`-alpha 1px border — quieter than the usage badge's neutral grey, since this is provenance, not metering, but still restrained: the message text is the point, not the badge. Text comes from `$t.chatThread.spokeFirst` (`TARS spoke first` / `TARS가 먼저 말함`). Shown only on an `assistant` message whose transcript entry carries `Initiative` metadata (`ChatMessage.spokeFirst`); every other message — including a normal reply that happens to follow one — has no badge.
+Initiative's live mode (`initiative.mode: live`) can write a real assistant message to the main session on its own — a greet or check-in nobody asked for. The bubble that message lands in (`ChatMessageItem.svelte`) carries one small marker so the user can tell it from a reply: a mono `10px` pill (`.chat-spoke-first-badge`) right after the role label in the bubble's heading row, lavender on a `rgba(var(--primary-rgb), 0.12)` tint with a matching `0.28`-alpha 1px border — quieter than the usage badge's neutral grey, since this is provenance, not metering, but still restrained: the message text is the point, not the badge. Text comes from `$t.chatThread.spokeFirst` (`TARS spoke first` / `TARS가 먼저 말함`). Shown only on an `assistant` message whose transcript entry carries `Initiative` metadata (`ChatMessage.spokeFirst`); every other message — including a normal reply that happens to follow one — has no badge.
 
 ### Memory question buttons (chat thread, #1001)
 
-When initiative asks "should I remember this?" (`confirm_memory`), the bubble (`ChatMemoryQuestion.svelte`, under the message text) carries two small buttons — **Remember** (signal-green tint, the same `0.12`/`0.4` alpha recipe as the badge) and **Don't remember** (neutral: `--surface-elevated` on a `--border-default` border), `--text-xs`, `--radius-sm`. Once answered — here or on the Memory screen — the buttons give way to one `--text-secondary` line saying what happened (saved / won't remember / already handled). A failed request keeps the buttons with a short retry note. Text comes from `$t.chatThread.memoryQuestion`.
+When initiative asks "should I remember this?" (`confirm_memory`), the bubble (`ChatMemoryQuestion.svelte`, under the message text) carries two small buttons — **Remember** (lavender tint, the same `0.12`/`0.4` alpha recipe as the badge) and **Don't remember** (neutral: `--surface-elevated` on a `--border-default` border), `--text-xs`, `--radius-sm`. Once answered — here or on the Memory screen — the buttons give way to one `--text-secondary` line saying what happened (saved / won't remember / already handled). A failed request keeps the buttons with a short retry note. Text comes from `$t.chatThread.memoryQuestion`.
 
 ### Turn change card (chat thread, #969)
 
@@ -801,11 +789,14 @@ A second console mode next to the workbench (Advanced): one development pipeline
 - **Default mode**: `console_default_mode` (`focus` | `advanced`, empty = advanced). With `focus`, the *landing* on `/console` goes to the focus home; the board stays in the nav. Finishing the onboarding wizard (not re-entry) writes `focus`. In the English UI the workbench's distraction-free toggle is "zen mode" so the two never share a name.
 - **Focus mode only** (focus-first phase 2, `docs/decisions/focus-first-autonomy.md` §2): with `console_expert_mode` (**Show all screens**) off — the default, also when absent — the console is focus mode alone. `/console` and every workbench or system address open `/console/focus` (`focusOnlyRedirect`, also on back/forward); the wizard and vibe mode's own addresses stay; a chat address naming a session opens its pipeline, or the board (`lib/focusChatLink.ts`). The sidebar is hidden on every route, the command palette, shortcut help and keyboard shortcuts are off, CASE does not show (`shouldShowCompanion`'s `focusOnly`), and the header keeps the title, the language toggle and **Sign out** (`Header.svelte` `focusOnly`). Focus screens leave out *Open the board*, **View in Advanced** and the templates screen's *Find on the hub*. A server that needs setup shows the first run on the board (see **Focus first run** below). The setup-only banner is hidden on focus routes. `e2e/focus-only.spec.ts` covers it off; the e2e server runs with it on.
 - **Focus first run** (`FocusSetup.svelte`, `lib/focusSetup.ts`; 880px column like the home): a row of four steps on top — *Choose an AI · Install <engine> · Sign in · GitHub (optional)* — each a 3px top rule (`border-strong`; `primary` when done or current), a mono number (a `✓` when done) and `body-sm` text; the current one is `text-primary` semibold. Two per row under 640px. Below it one panel (max 720px) for the current step only, `text-2xl` title and dim lines: **Choose** — two cards side by side (the recommended one has a `primary` border and `surface-elevated`): Claude Code with `button-primary` **Use Claude Code**, and *Another AI* with `button-secondary` **Choose another AI** (the wizard); while it works, one pulsing `primary` dot line; a failure is one `error` line and the button reads **Try again**. **Install** — the one-line command for the server's operating system (readiness `os`) in a `surface-inset` box with **Copy**; every command box starts with a small bordered `text-xs` label naming its shell (**PowerShell** on a Windows server, **Terminal** elsewhere), and on Windows a dim line says where PowerShell is, a dim line on the paid plan, and a waiting line with the dot. **Sign in** — `button-primary` **Open the sign-in window** where the server offers it (else the command box), a bordered note that TARS stays out of the sign-in, and the waiting line. **GitHub** — a fact row with a `warning` ring (not installed / not signed in), the command box(es), `button-primary` **Check again** and `button-secondary` **Later**. Restarting and "could not start the AI" are a title plus one line (the latter with **Open the setup wizard**). The screen never offers a way round a step and never names a step done that the server has not confirmed. An empty board with no chats then shows the **first-run card** in place of the empty line: `text-2xl` *Ready. What first?*, two cards (*Hand over a task* with `button-primary`, *Ask first* with `button-secondary`), and `body-sm` lines with text links for GitHub (only when it was put off) and pairing a phone.
+- **Navigation** (`FocusNav.svelte`) connects Focus, Release train, Templates, Memory and Settings. The current page has `aria-current`. The Focus link returns to the board. Below 700px the icons sit above the labels.
+- **Starting work** uses two full-card buttons on an empty board. N opens a new task and C opens a chat outside inputs and dialogs. Switching editors keeps each draft in memory while the board remains mounted. Closing one returns to the other if open. Leaving the board discards both.
+- **Search** matches task titles, goals and PR numbers, including earlier work. Escape clears the filter. Live totals, critical stops, chats and the queue remain independent of the query.
 - **The focus board** (focus-first phase 2, W1, `FocusHome.svelte`, `lib/focusBoard.ts`): the home lists every task in groups, in this order — **Waiting on you** (a critical stop, a tool call to answer, or a gate or card while goal mode is off), **Running** (a turn on the task or its Q&A session, from `/v1/chat/activity`), **Waiting on GitHub** (`pr`/`pr_review`/`merge` with no open gate; a dim hint says TARS reads it every minute), **In progress**, **Stopped**, **Finished today**, and **Finished earlier**, folded behind a ghost button. Each group is a `text-sm` `text-secondary` heading with a `text-tertiary` mono count, then the usual task rows (`warning` border on waiting rows). A row adds `PR #n` and the check counts (`✓ ✗ …`, the failed count in `error`) in mono `text-xs`, the tool calls to answer in `warning`, and "turn running" when a turn runs outside the Running group. The subtitle becomes the summary line (*N running · N waiting on you · N finished today*). Critical stops keep their answer-in-place cards above the groups (`focus-waiting`). The header adds a ghost **Settings** button. With focus mode only, a workspace that has vibe mode projects shows one dismissable notice row (surface, subtle border) that says where they went; dismissing it is kept in `localStorage`. The console decides no group itself.
 - **The task queue on the board** (focus-first phase 6, W1 ④, `FocusQueue.svelte`, `lib/focusQueue.ts`): while the queue has work the summary line ends with ` · Running n/max` (mono). A **Queue** section sits before **Finished today** (or last when nothing finished): the same `text-sm` heading and mono count, a `text-xs` `text-tertiary` hint, `warning` when nothing starts because of a usage limit. Its rows are surface cards with a **dashed** subtle border (not yet a task) — mono position, title, folder name in mono `text-xs`, then ghost `btn-sm` ↑ ↓ **Start now** **Remove**; a task that could not start has an `error` border and its reason in `error`, with **Try again**. A task row the queue started that waits for a slot carries a default badge *waiting for a slot*. New task shows one status line about the slots above its buttons, and the primary button reads **Add to queue** when every slot is busy. The console decides nothing: the server's queue answer is shown as it is.
 - **Focus chats** (`docs/plans/focus-chat` W1–W3, `FocusChat.svelte`, `FocusNewChat.svelte`, `lib/focusChat.ts`, strings in `focusChat`): a board item with no stages — one plain chat session. On the board the chats are a group of their own after the task groups and before *earlier* (`focus-group-chats`; never counted in a task group or the running slots), drawn only when a chat exists: each row is the task row's recipe with an 8px `primary` dot in front when a reply came after the last look, the title, the last message on one `text-xs` secondary line, and `default` badges for the folder (mono), *Read only* / *Asks before edits*, the engine (an `accent` mono tier, only when it is not the chat tier) and the task count; archived chats fold under a ghost *Show N earlier chats*. The header gains a `secondary` **New chat** beside **New task** (shortcut `C`): the sheet is message first — a plain question needs nothing else: the message box (focused; Enter sends, Shift+Enter is a new line) and **Send** (`button-primary`; off with one `error` line when readiness says the model is missing). Between them one secondary `text-sm` line (`▸ No folder · standard (default) · Read only`) folds the rest open, indented behind a `border-subtle` rule: recent folders, the checked folder field with Browse… (empty is fine; a typed path must check out before Send), an **Engine** select (the chat tier first, marked *(default)*) and *Files may be changed* (off = plan, on = Ask; auto is never offered; disabled without a folder). A chat with no folder shows no folder badge and its permission select keeps *Asks before edits* disabled. The chat screen (`/console/focus/chat/<id>`, 880px) has a head line — ghost *← Board*, the title as a text button that turns into an input to rename — then a facts line: folder and tier badges, a small permission select (*Read only*, *Asks before edits*, a disabled *Automatic* whose hint says to make a task), a ghost *Archive*/*Restore* and a secondary **Make a task** (it reads *Writing the task…* while the draft turn runs). The feed is the side session panel's: user bubbles `surface-active` on the right, replies `surface-inset` with Markdown, tool calls as one mono `text-xs` tertiary line with paths relative to the chat's folder, permission cards as in chat but without *Always allow* and without a plan card's mode buttons (*Allow … for this chat*). The composer stays open while a turn runs: what is sent then waits (one secondary line counts it) and goes after the reply; a ghost **Stop** cancels; a 409 says in one line that a reply is already being written. **Make a task** (W4, W6): one draft turn in the chat shows as a single *Make a task* bubble and its reply as *Task drafted: <goal>* (never the raw block); the New task card then opens above the feed (scrolls within 70vh) filled in — the chat's folder, the goal, a folding **Background from the chat** textarea (2,000 characters, sent once with the first turn) and a `default` badge *From the chat: <title>*; when the chat had no usable draft one secondary line says the last message was put in. The person starts it, and the task's screen opens. The chat then lists its tasks under *Tasks from this chat*: one line each — the title, the stage badge while it runs, a status badge (`success` *Merged #N*/*Done*, `warning` *Waiting on you*/*Stuck*, else `default`) and a ghost *Open task*. A task made from a chat shows an `accent` *Started from a chat ↗* badge under its title that opens the chat, or a dimmed `default` *Chat deleted* without a link.
-- **Focus settings** (`/console/focus/settings`): vibe mode's settings screen (`EasySettings.svelte`) with `focus` — focus mode's title and subtitle, a `← Back to the board` link above the title, the full phone card (with the folders a phone may start a task in), the team's tier, and **Show all screens** in place of expert mode. The restart bar and admin-only rules are the same.
-- **Home**: header with the screen's one `button-primary`, **New task** (folder — recent folders, a typed/pasted path, or **Browse…** opening the shared folder picker dialog (see above) at the checked folder or home, also on every extra-folder row; the same rules as New chat in a folder — a one-line goal, and *Isolate in a worktree* in a git repository). The form's first view is only what a first task needs: recent folders, the folder field with **Browse…**, the goal and **Start task**. Everything else — more folders, the template, *Isolate in a worktree*, **How much it decides by itself** and every opt-in below — folds under one `options-toggle` line (the New chat recipe: secondary `text-sm`, `▸`/`▾`, a real button with `aria-expanded`) reading *More options* and then, in `text-tertiary`, what Start does with them now (`Development · Run to the end`, plus `· 2 changed` once options differ). Opened, the options sit indented behind a `border-subtle` rule. The section opens by itself when an option holds another value than its default or something inside it keeps Start disabled (an extra folder that does not check out, a tier missing, images a bot team cannot take), and the person's own open/closed choice is remembered per browser (`localStorage` `tars.focus.newTask.options`, `lib/focusNewTaskOptions.ts`). Folding changes nothing that is sent. One `surface` row per pipeline: title and goal, then a `default` badge for the current stage, `success` *finished*, `warning` *waiting for you* while a gate is open, and a mono `warning` count of cards needing input. A row waiting for input takes a `warning` border.
+- **Focus settings** (`/console/focus/settings`): vibe mode's settings screen (`EasySettings.svelte`) with `focus` — focus mode's title and subtitle, shared Focus navigation and keyboard-accessible jumps to each section, the full phone card (with the folders a phone may start a task in), the team's tier, and **Show all screens** in place of expert mode. The restart bar and admin-only rules are the same.
+- **Home** offers **New task** (folder — recent folders, a typed/pasted path, or **Browse…** opening the shared folder picker dialog (see above) at the checked folder or home, also on every extra-folder row; the same rules as New chat in a folder — a one-line goal, and *Isolate in a worktree* in a git repository). The form's first view is only what a first task needs: recent folders, the folder field with **Browse…**, the goal and **Start task**. Everything else — more folders, the template, *Isolate in a worktree*, **How much it decides by itself** and every opt-in below — folds under one `options-toggle` line (the New chat recipe: secondary `text-sm`, `▸`/`▾`, a real button with `aria-expanded`) reading *More options* and then, in `text-tertiary`, what Start does with them now (`Development · Run to the end`, plus `· 2 changed` once options differ). Opened, the options sit indented behind a `border-subtle` rule. The section opens by itself when an option holds another value than its default or something inside it keeps Start disabled (an extra folder that does not check out, a tier missing, images a bot team cannot take), and the person's own open/closed choice is remembered per browser (`localStorage` `tars.focus.newTask.options`, `lib/focusNewTaskOptions.ts`). Folding changes nothing that is sent. One `surface` row per pipeline: title and goal, then a `default` badge for the current stage, `success` *finished*, `warning` *waiting for you* while a gate is open, and a mono `warning` count of cards needing input. A row waiting for input takes a `warning` border.
 - **Chrome**: focus routes hide the app sidebar; the top header stays, and the companion (CASE) shows here too (tars#1247) — only its own settings/onboarding/login/zen rule hides it. Each focus screen leads back out: the home has *Open the board*, the pipeline screen *All tasks*, **View in Advanced** and *Open the board*. Every focus screen's max-880px column reserves only as much of CASE's own corner as the column's own centering would otherwise land under (`App.svelte`'s `.focus-companion-space`): `padding-right: max(0, 880px + 2×share − 100vw)`, where `share` is CASE's actual button-offset + bubble-width + gap (`app.css`'s `--case-button-width`/`--case-bubble-width` tokens, also what `CompanionPet.svelte` itself sizes off, so the two cannot drift apart). A window wide enough to center the column clear of the bubble on its own (≈1552px+) pays nothing; narrower ones pay a little (≈112px at 1440px — half that, 56px, of actual leftward shift). Below ≈1216px that same formula would squeeze the column under 880px, so there the reservation drops to just the button's own footprint and an open bubble free-floats over content instead, same as every non-focus route — a row whose own button sits at the column's right edge (the stage instruction's **Send**, the Q&A drawer's **Ask**) can be covered there; a left-aligned row (a gate's Approve/Request changes/Stop, a finding's Fix/Dismiss, Add finding, New task's Start) never reaches that edge and stays clear at any width. Closing the bubble clears whatever it covers either way — the reservation itself never changes while the bubble opens/closes, so a self-opened bubble cannot move a button out from under a click already in flight. The pipeline screen's own session, plus its hidden Q&A session (below), counts as "already on screen" for CASE the same way the chat route's active session always has.
 - **Screen**, top to bottom, max-readable width (880px, `min-width: 0` so wide content never widens the page): header (← All tasks, title, mono cwd and — for an isolated pipeline — an `accent` `⑂ branch` chip for the session worktree, secondary **View in Advanced**, *Open the board*, ⋯ menu with *Stop pipeline* behind a confirm; a stopped pipeline shows the plain *The pipeline is stopped.* banner with a secondary small **Resume** at its end, disabled while a turn runs on the session, which reopens the gate it stopped at or continues the stage), the stepper with a ghost *Mark stage done* when the current stage has no open gate (never for plan), one progress line while a turn runs, the card deck, and the stage instruction input (disabled while a turn runs on the session, wherever it was started). Hidden here: dock, tool cards, sidebar, tier/cost/permission details.
 - **Critical stop** (focus-first 1a, `FocusCritical.svelte`): a task that goal mode holds for its developer shows one card — `surface`, `md` radius, `border-default` with a 3px `warning` left rule — with a `badge-warning` *Critical stop*, the server's first line (what stopped, semibold `text-base`), its second (why, `text-sm` secondary) and one small button per answer in the server's order: the first is `button-primary`, **Stop** is ghost, the rest secondary. **Send instructions** swaps the buttons for a textarea on `surface-inset` with **Send** (disabled while empty) and **Cancel**. The lines are shown as written, never reworded. On the pipeline screen the card sits above the stepper, where the goal-mode banner sits; on the home it leads the list under a label-caps *Waiting on you N* (longest-waiting first) with a ghost **Open**, and the task's row carries a `badge-warning` *Critical stop* instead of the goal-mode badge. The phone app answers it the same way on its Tasks tab (the card above the groups, 48px rows below) and on a task's screen; only against a desk too old for the phone route do the buttons give way to one secondary sentence, *Answer this at the desk* (or, after a refused answer, the same advice as the card's error line). A task waiting out a usage limit shows a plain banner in the same place with the time it continues.
@@ -909,12 +900,12 @@ The matrix surfaces a "restart required to activate Telegram/Webhook" notice whe
 
 ## Do's and Don'ts
 
-- **Do** use `primary` (green) only once per screen, for the single most consequential action.
+- **Do** use `primary` (lavender) only once per screen, for the single most consequential action.
 - **Do** layer surfaces tonally (`surface-base` → `surface` → `surface-elevated`) instead of reaching for shadows or thicker borders.
 - **Do** pair muted-background semantic tokens (`success-muted`) with solid foreground (`success`) — never the reverse.
 - **Do** keep the two font families (IBM Plex Sans / IBM Plex Mono); each has a defined role.
-- **Don't** introduce a light theme. The tonal palette and green accent are calibrated for dark backgrounds.
-- **Don't** bring back warm accents (amber, terracotta, orange) or warm-tinted greys. That styling was retired because it read as a consumer AI chat app.
+- **Don't** introduce a light theme. The tonal palette and lavender accent are calibrated for dark backgrounds.
+- **Do** reserve peach and coral for the illustrated horizon. Keep control colors consistent across screens.
 - **Don't** mix sharp corners and pill shapes in the same view; use the `sm`/`md`/`lg` radii consistently.
 - **Don't** use `text-ghost` for any copy that the user is meant to read — it's for purely decorative micro-labels.
 - **Don't** add another button variant before exhausting the existing five; new variants dilute meaning.

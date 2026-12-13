@@ -2,32 +2,32 @@
   "theme": {
     "extend": {
       "colors": {
-        "primary": "#3ee07f",
-        "primary-hover": "#2fc56b",
-        "primary-muted": "#192f26",
-        "primary-text": "#7cf0a8",
-        "primary-contrast": "#06140c",
-        "surface-base": "#0d0f11",
-        "surface": "#14171a",
-        "surface-elevated": "#1b1f23",
-        "surface-hover": "#21262b",
-        "surface-active": "#282e34",
-        "surface-inset": "#0a0c0e",
-        "border-subtle": "#1f2428",
-        "border-default": "#2b3137",
-        "border-strong": "#3a4148",
-        "text-primary": "#e6e9ec",
-        "text-secondary": "#9aa4ad",
-        "text-tertiary": "#6b757e",
-        "text-ghost": "#454d55",
+        "primary": "#b8abff",
+        "primary-hover": "#cec5ff",
+        "primary-muted": "#292a3e",
+        "primary-text": "#d1c9ff",
+        "primary-contrast": "#181331",
+        "surface-base": "#0c0e17",
+        "surface": "#151824",
+        "surface-elevated": "#1d2131",
+        "surface-hover": "#252a3d",
+        "surface-active": "#30354b",
+        "surface-inset": "#10121d",
+        "border-subtle": "#272b3c",
+        "border-default": "#373c53",
+        "border-strong": "#565d7a",
+        "text-primary": "#f5f5ff",
+        "text-secondary": "#bbc0d5",
+        "text-tertiary": "#989fb9",
+        "text-ghost": "#848ba6",
         "success": "#3fd4b4",
-        "success-muted": "#192e2c",
+        "success-muted": "#1a2f35",
         "warning": "#f5c542",
-        "warning-muted": "#2f2c1f",
+        "warning-muted": "#302d28",
         "error": "#ff5d5d",
-        "error-muted": "#2c1e21",
+        "error-muted": "#2c1f2a",
         "info": "#5cb8ff",
-        "info-muted": "#1b2731"
+        "info-muted": "#1c283a"
       },
       "fontFamily": {
         "h1": [
@@ -109,9 +109,9 @@
         ]
       },
       "borderRadius": {
-        "sm": "2px",
-        "md": "4px",
-        "lg": "6px"
+        "sm": "5px",
+        "md": "9px",
+        "lg": "15px"
       },
       "spacing": {
         "xs": "4px",

@@ -12,6 +12,7 @@ test('the nav shows Work, Build, and System groups and navigates', async ({ page
   await nav(page).getByRole('link', { name: 'Memory' }).click()
   await expect(page).toHaveURL(/\/console\/memory$/)
   await expect(nav(page).getByRole('link', { name: 'Memory' })).toHaveClass(/active/)
+  await expect(nav(page).locator('[aria-current="page"]')).toHaveAccessibleName('Memory')
   await expect(nav(page).getByRole('link', { name: 'Chat' })).not.toHaveClass(/active/)
 })
 

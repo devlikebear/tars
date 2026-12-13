@@ -204,7 +204,7 @@
 
   <div class="panel" aria-live="polite">
     {#if view === 'choose'}
-      <h1>{$t.focus.setup.choose.title}</h1>
+      <h1 class="observatory">{$t.focus.setup.choose.title}</h1>
       {#if choosing === 'working' || choosing === 'ready'}
         {@render watching($t.focus.setup.working)}
       {:else}
@@ -363,7 +363,15 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
-    max-width: 720px;
+    width: 100%;
+  }
+  h1.observatory {
+    padding: 48px 42% 48px 30px;
+    color: white;
+    text-shadow: 0 1px 8px #090b19;
+  }
+  @media (max-width: 640px) {
+    h1.observatory { padding: 24px 24% 24px 20px; font-size: 23px; }
   }
   h1 {
     font-size: var(--text-2xl);
@@ -391,6 +399,7 @@
     gap: var(--space-4);
   }
   .choice {
+    background: var(--surface);
     display: flex;
     flex-direction: column;
     align-items: flex-start;

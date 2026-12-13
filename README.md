@@ -23,6 +23,10 @@ It runs locally as one Go binary with a browser console, uses the model provider
 
 ## A task, start to finish
 
+On the **Focus** board, press **N** to start a task or **C** to talk through an idea. Switch between the two editors to keep both drafts open. Drafts stay in memory until you close the editor or leave the board.
+
+Search by title, goal or PR number to find earlier tasks. The live totals and critical decisions stay visible while you search.
+
 Focus mode runs one task as a pipeline of stages.
 
 | Stage | What happens | What moves it on |

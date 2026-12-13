@@ -117,7 +117,7 @@
     <EasyStart {readiness} {checking} onCheck={check} {onNavigate} />
   {:else}
     <section class="make">
-      <h1>{$t.easy.home.title}</h1>
+      <h1 class="observatory">{$t.easy.home.title}</h1>
       <div class="idea-box">
         <label for="easy-idea">{$t.easy.home.subtitle}</label>
         <textarea
@@ -196,6 +196,14 @@
     max-width: 960px;
     margin: 0 auto;
     padding: 44px var(--space-6) 28px;
+  }
+  h1.observatory {
+    padding: 52px 40% 52px 32px;
+    text-shadow: 0 1px 8px #090b19;
+    color: white;
+  }
+  @media (max-width: 640px) {
+    h1.observatory { padding: 30px 20% 30px 20px; }
   }
   h1 {
     font-family: var(--font-display);

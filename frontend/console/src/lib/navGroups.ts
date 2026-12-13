@@ -34,7 +34,6 @@ export type NavItem = {
   view: PageView
   label: NavItemLabel
   path: string
-  icon: string
 }
 
 export type NavGroup = {
@@ -42,36 +41,36 @@ export type NavGroup = {
   items: NavItem[]
 }
 
-const groupViews: { id: NavGroupId; items: { view: PageView; label: NavItemLabel; icon: string }[] }[] = [
+const groupViews: { id: NavGroupId; items: { view: PageView; label: NavItemLabel }[] }[] = [
   {
     id: 'work',
     items: [
-      { view: 'easy', label: 'easy', icon: '✦' },
-      { view: 'board', label: 'board', icon: '▦' },
-      { view: 'focus', label: 'focus', icon: '◉' },
-      { view: 'chat', label: 'chat', icon: '◎' },
+      { view: 'easy', label: 'easy' },
+      { view: 'board', label: 'board' },
+      { view: 'focus', label: 'focus' },
+      { view: 'chat', label: 'chat' },
     ],
   },
   {
     id: 'build',
     items: [
-      { view: 'agentruntime', label: 'agentruntime', icon: '⧉' },
-      { view: 'memory', label: 'memory', icon: '◈' },
-      { view: 'extensions', label: 'extensions', icon: '⊞' },
-      { view: 'sysprompt', label: 'sysprompt', icon: '¶' },
+      { view: 'agentruntime', label: 'agentruntime' },
+      { view: 'memory', label: 'memory' },
+      { view: 'extensions', label: 'extensions' },
+      { view: 'sysprompt', label: 'sysprompt' },
     ],
   },
   {
     id: 'system',
     items: [
-      { view: 'home', label: 'overview', icon: '◇' },
-      { view: 'ops', label: 'ops', icon: '⚙' },
-      { view: 'pulse', label: 'pulse', icon: '♡' },
-      { view: 'reflection', label: 'reflection', icon: '☾' },
-      { view: 'cron', label: 'cron', icon: '◷' },
-      { view: 'logs', label: 'logs', icon: '≡' },
-      { view: 'analytics', label: 'analytics', icon: '▤' },
-      { view: 'config', label: 'config', icon: '☸' },
+      { view: 'home', label: 'overview' },
+      { view: 'ops', label: 'ops' },
+      { view: 'pulse', label: 'pulse' },
+      { view: 'reflection', label: 'reflection' },
+      { view: 'cron', label: 'cron' },
+      { view: 'logs', label: 'logs' },
+      { view: 'analytics', label: 'analytics' },
+      { view: 'config', label: 'config' },
     ],
   },
 ]

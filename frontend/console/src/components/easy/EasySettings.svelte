@@ -12,6 +12,7 @@
   // A change that needs a restart offers one and never restarts by itself
   // (the Local embeddings panel's rule). Every route here is admin-only; a
   // console without admin gets a sentence saying so.
+  import FocusNav from '../focus/FocusNav.svelte'
   import { onMount } from 'svelte'
   import { t } from '../../i18n'
   import {
@@ -232,16 +233,20 @@
     onNavigate(path)
   }
 
+  function jumpTo(section: string) {
+    const target = document.getElementById(`settings-${section}`)
+    target?.focus({ preventScroll: true })
+    target?.scrollIntoView({ block: 'start' })
+  }
+
   onMount(() => {
     void load()
   })
 </script>
 
 <div class="settings-page" data-testid={focus ? 'focus-settings' : 'easy-settings'} data-state={phase}>
+  {#if focus}<FocusNav active="settings" {onNavigate} />{/if}
   <header>
-    {#if focus}
-      <a class="back" href="/console/focus" onclick={(e) => go(e, '/console/focus')} data-testid="focus-settings-back">← {$t.focus.settings.back}</a>
-    {/if}
     <h1>{s.title}</h1>
     <p class="muted">{s.subtitle}</p>
   </header>
@@ -254,6 +259,14 @@
     <p class="error" role="alert">{s.loadFailed}</p>
     <div><button type="button" class="btn btn-secondary btn-sm" onclick={load}>{s.retry}</button></div>
   {:else}
+    <nav aria-label={s.title}>
+      <button type="button" onclick={() => jumpTo('phone')}>{s.phone.title}</button>
+      <button type="button" data-testid="settings-jump-ai" onclick={() => jumpTo('ai')}>{s.ai.title}</button>
+      {#if focus}
+        <button type="button" onclick={() => jumpTo('engine')}>{$t.focus.settings.engine.title}</button>
+      {/if}
+      <button type="button" onclick={() => jumpTo('expert')}>{s.expert.title}</button>
+    </nav>
     {#if pending}
       <div class="restart" role="status" data-testid="easy-settings-restart">
         <span>{restarting ? s.restart.restarting : restartFailed ? s.restart.failed : s.restart.needed}</span>
@@ -263,8 +276,8 @@
       </div>
     {/if}
 
-    <section class="block" data-testid="easy-settings-phone">
-      <h2>{s.phone.title}</h2>
+    <section class="block" id="settings-phone" tabindex="-1" aria-labelledby="settings-phone-heading" data-testid="easy-settings-phone">
+      <h2 id="settings-phone-heading">{s.phone.title}</h2>
       <p class="muted">{s.phone.body}</p>
       <div class="access" data-testid="easy-settings-access" data-access={access}>
         <span class="dot {access === 'on' ? 'on' : access === 'checking' ? '' : 'warn'}" aria-hidden="true"></span>
@@ -311,8 +324,8 @@
       {/key}
     </section>
 
-    <section class="block" data-testid="easy-settings-ai">
-      <h2>{s.ai.title}</h2>
+    <section class="block" id="settings-ai" tabindex="-1" aria-labelledby="settings-ai-heading" data-testid="easy-settings-ai">
+      <h2 id="settings-ai-heading">{s.ai.title}</h2>
       <p class="muted" data-testid="easy-settings-engine">
         {currentChoice ? s.ai.engine(engineName(currentChoice.kind)) : s.ai.engineUnknown}
       </p>
@@ -352,8 +365,8 @@
 
     {#if focus}
       {@const e = $t.focus.settings.engine}
-      <section class="block" data-testid="focus-settings-engine">
-        <h2>{e.title}</h2>
+      <section class="block" id="settings-engine" tabindex="-1" aria-labelledby="settings-engine-heading" data-testid="focus-settings-engine">
+        <h2 id="settings-engine-heading">{e.title}</h2>
         <p class="muted">{e.body}</p>
         {#if codexState}<p class="muted small" data-testid="focus-settings-codex" data-state={codexState}>{e.codex[codexState] ?? e.codex.unknown}</p>{/if}
         <fieldset class="choices">
@@ -376,8 +389,8 @@
       </section>
     {/if}
 
-    <section class="block" data-testid="easy-settings-expert">
-      <h2>{s.expert.title}</h2>
+    <section class="block" id="settings-expert" tabindex="-1" aria-labelledby="settings-expert-heading" data-testid="easy-settings-expert">
+      <h2 id="settings-expert-heading">{s.expert.title}</h2>
       <p class="muted">{consoleMode.expert ? s.expert.on : s.expert.body}</p>
       <div class="actions">
         {#if consoleMode.expert}
@@ -403,34 +416,42 @@
 </div>
 
 <style>
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  nav button {
+    font: inherit;
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+    padding: 8px 14px;
+    background: var(--surface);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+  }
+  nav button:hover { color: var(--text-primary); background: var(--surface-hover); }
+  .block { scroll-margin-top: var(--space-4); }
+  .block:focus { border-color: var(--primary); outline: none; }
   .settings-page {
     display: flex;
     flex-direction: column;
     gap: var(--space-5);
-    max-width: 760px;
+    max-width: 880px;
     margin: 0 auto;
     padding: var(--space-6) var(--space-6) var(--space-8);
     box-sizing: border-box;
   }
   h1 {
     margin: 0;
-    font-size: var(--text-xl);
+    font-size: var(--text-2xl);
     font-weight: 600;
   }
   h2 {
     margin: 0;
     font-size: var(--text-lg);
     font-weight: 600;
-  }
-  .back {
-    display: inline-block;
-    margin-bottom: var(--space-2);
-    font-size: var(--text-sm);
-    color: var(--text-secondary);
-    text-decoration: none;
-  }
-  .back:hover {
-    color: var(--text-primary);
   }
   header {
     display: flex;
@@ -549,7 +570,7 @@
   }
   @media (max-width: 640px) {
     .settings-page {
-      padding: var(--space-4);
+      padding: 6px 0 20px;
     }
     .block {
       padding: var(--space-4);

@@ -3,6 +3,8 @@
   import { locale, locales, setLocale, t } from '../i18n'
   import { getEventsHistory, getTodayUsage, markEventsRead } from '../lib/api'
   import type { NotificationMessage, UsageToday } from '../lib/types'
+  import ConsoleBrand from './ConsoleBrand.svelte'
+  import ConsoleIcon from './ConsoleIcon.svelte'
   import StatusPill from './StatusPill.svelte'
 
   interface Props {
@@ -181,7 +183,10 @@
       <span class="hamburger-line"></span>
     </button>
     {/if}
-    <h1 class="header-title">{$t.header.title}</h1>
+    <h1 class="header-title">
+      <span class="brand"><ConsoleBrand /></span>
+      <span class="console-name">{$t.header.title}</span>
+    </h1>
   </div>
 
   <div class="header-right">
@@ -234,8 +239,8 @@
     <!-- Notification badge + panel -->
     {#if !focusOnly}
     <div class="header-notif-wrapper">
-      <button class="header-badge-btn" class:has-unread={unreadCount > 0} onclick={togglePanel} title={$t.header.notifications}>
-        <span class="badge-icon">{'\u266a'}</span>
+      <button class="header-badge-btn" class:has-unread={unreadCount > 0} onclick={togglePanel} aria-label={$t.header.notifications} title={$t.header.notifications}>
+        <ConsoleIcon name="bell" size={18} />
         {#if unreadCount > 0}
           <span class="badge-count">{unreadCount}</span>
         {/if}
@@ -299,7 +304,8 @@
     justify-content: space-between;
     height: var(--header-height);
     padding: 0 var(--space-6);
-    background: var(--surface-base);
+    background: #0e101bea;
+    backdrop-filter: blur(16px);
     border-bottom: 1px solid var(--border-subtle);
   }
 
@@ -309,6 +315,23 @@
     gap: var(--space-4);
   }
 
+  .header-title, .brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+
+  .brand {
+    font-size: 17px;
+  }
+
+  :global(.shell-main:not(.no-nav)) .brand { display: none; }
+  :global(.no-nav) .console-name { padding-left: 12px; border-left: 1px solid var(--border-default); }
+  @media (max-width: 640px) {
+    :global(.no-nav) .console-name { display: none; }
+    .brand { font-size: 14px; }
+    .header .header-right { gap: 6px; }
+  }
   .header-title {
     font-size: var(--text-md);
     font-weight: 500;
@@ -345,7 +368,7 @@
 
   .locale-btn:hover,
   .locale-btn.active {
-    background: var(--surface);
+    background: var(--surface-active);
     color: var(--text-primary);
   }
 
@@ -454,9 +477,7 @@
     border-color: var(--primary);
   }
 
-  .badge-icon {
-    line-height: 1;
-  }
+
 
   .badge-count {
     position: absolute;
