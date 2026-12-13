@@ -66,6 +66,12 @@ for (const expert of [false, true]) {
 test.describe('on an iPhone', () => {
   test.use({ userAgent: iPhone, viewport: { width: 390, height: 844 } })
 
+  // The offer can render while the desk proxy is still fetching background
+  // requests. Finish those handlers before Playwright closes the context.
+  test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: 'wait' })
+  })
+
   const appLink = (session: string) => `tars-mobile://focus?url=${encodeURIComponent(desk)}&session=${session}`
 
   // The console at the desk's https address, answered by the e2e server.
