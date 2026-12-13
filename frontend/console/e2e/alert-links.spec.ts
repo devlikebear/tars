@@ -82,9 +82,10 @@ test.describe('on an iPhone', () => {
         return await route.fulfill({ response: await route.fetch({ url: local(route.request().url()) }) })
       } catch (err) {
         // A reload while a request is still being answered disposes its
-        // response (seen under the full suite's load): the page that asked
-        // is gone, so the request is dropped, not the test.
-        if (String(err).includes('disposed')) return
+        // response, or has Playwright settle the route itself (both seen
+        // under CI load): the page that asked is gone, so the request is
+        // dropped, not the test.
+        if (/disposed|already handled/.test(String(err))) return
         throw err
       }
     })
