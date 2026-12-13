@@ -4,6 +4,8 @@
   import { getServerStatus } from '../lib/api'
   import { resolveRoute } from '../lib/router'
   import { visibleNavGroups, type NavGroupId, type NavItem, type NavItemLabel } from '../lib/navGroups'
+  import ConsoleBrand from './ConsoleBrand.svelte'
+  import ConsoleIcon from './ConsoleIcon.svelte'
   import StatusStrip from './StatusStrip.svelte'
 
   interface Props {
@@ -58,10 +60,7 @@
 <nav class="nav" style={navOpen ? 'transform: translateX(0)' : undefined} aria-label={$t.nav.mainNavigation}>
   <div class="nav-brand">
     <button type="button" class="nav-logo" onclick={(e: MouseEvent) => handleClick(e, '/console')}>
-      <span class="nav-logo-frame" aria-hidden="true">
-        <img class="nav-logo-mark" src="/console/tars-icon.png" alt="" width="28" height="28" />
-      </span>
-      <span class="nav-logo-text">TARS</span>
+      <ConsoleBrand />
     </button>
     <button type="button" class="nav-close-btn" aria-label="Close navigation" onclick={handleClose}>✕</button>
   </div>
@@ -75,9 +74,10 @@
             href={item.path}
             class="nav-item"
             class:active={isActive(item)}
+            aria-current={isActive(item) ? 'page' : undefined}
             onclick={(e: MouseEvent) => handleClick(e, item.path)}
           >
-            <span class="nav-icon">{item.icon}</span>
+            <ConsoleIcon name={item.label} size={18} />
             <span class="nav-label">{itemLabel(item.label)}</span>
           </a>
         {/each}
@@ -100,7 +100,7 @@
     height: 100vh;
     display: flex;
     flex-direction: column;
-    background: var(--surface);
+    background: linear-gradient(165deg, #1a1c30, var(--surface) 42%);
     border-right: 1px solid var(--border-subtle);
     z-index: 40;
     overflow-y: auto;
@@ -111,6 +111,7 @@
   }
 
   .nav-logo {
+    font-size: 17px;
     display: flex;
     align-items: center;
     gap: var(--space-2);
@@ -123,37 +124,6 @@
   }
   .nav-logo:hover {
     background: var(--surface-elevated);
-  }
-
-  .nav-logo-frame {
-    width: 34px;
-    height: 34px;
-    padding: 3px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--radius-md);
-    border: 1px solid rgba(var(--primary-rgb), 0.32);
-    background:
-      linear-gradient(145deg, rgba(var(--primary-rgb), 0.22), transparent),
-      var(--surface-elevated);
-    box-shadow: 0 0 0 2px rgba(var(--primary-rgb), 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-    box-sizing: border-box;
-    flex-shrink: 0;
-  }
-
-  .nav-logo-mark {
-    width: 28px;
-    height: 28px;
-    object-fit: contain;
-  }
-
-  .nav-logo-text {
-    font-family: var(--font-display);
-    font-weight: 600;
-    font-size: var(--text-md);
-    color: var(--text-primary);
-    letter-spacing: 0.02em;
   }
 
   .nav-items {
@@ -172,12 +142,12 @@
 
   .nav-group-label {
     padding: 0 var(--space-3) var(--space-1);
-    color: var(--text-ghost);
+    color: var(--text-tertiary);
     font-family: var(--font-display);
     font-size: var(--text-xs);
     font-weight: 600;
     text-transform: uppercase;
-    letter-spacing: 0;
+    letter-spacing: 0.08em;
   }
 
   .nav-item {
@@ -203,13 +173,6 @@
   .nav-item.active {
     background: var(--primary-muted);
     color: var(--primary-text);
-  }
-
-  .nav-icon {
-    font-size: var(--text-md);
-    width: 20px;
-    text-align: center;
-    flex-shrink: 0;
   }
 
   .nav-label {

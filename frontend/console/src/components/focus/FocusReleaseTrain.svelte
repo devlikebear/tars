@@ -3,6 +3,8 @@
   // tag, grouped by repository, and the "Start release" gate that starts a
   // focus pipeline asking for the fixed release plan (lib/focusRelease).
   // The plan gate of that pipeline still applies.
+  import ConsoleIcon from '../ConsoleIcon.svelte'
+  import FocusNav from './FocusNav.svelte'
   import { onMount } from 'svelte'
   import { t } from '../../i18n'
   import { getReleaseTrain, startFocusRelease } from '../../lib/api'
@@ -63,12 +65,12 @@
 </script>
 
 <div class="release-train" data-testid="focus-release-train">
+  <FocusNav active="release" {onNavigate} />
   <header class="release-header">
     <div>
       <h2>{$t.focus.release.title}</h2>
       <p class="subtitle">{$t.focus.release.subtitle}</p>
     </div>
-    <button type="button" class="btn btn-ghost btn-sm" onclick={() => onNavigate('/console/focus')}>{$t.focus.release.back}</button>
   </header>
 
   {#if error}
@@ -76,7 +78,7 @@
   {/if}
 
   {#if loaded && groups.length === 0 && !error}
-    <p class="empty" data-testid="focus-release-empty">{$t.focus.release.empty}</p>
+    <p class="empty" data-testid="focus-release-empty"><ConsoleIcon name="release" size={32} />{$t.focus.release.empty}</p>
   {/if}
 
   {#each groups as group (group.repo)}
@@ -283,13 +285,19 @@
   }
 
   .empty {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-4);
+    background: var(--surface);
     margin: 0;
     padding: var(--space-8) var(--space-4);
     text-align: center;
     color: var(--text-tertiary);
-    border: 1px dashed var(--border-default);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
   }
+
+  .empty :global(svg) { color: var(--primary); }
 
   .banner.warning {
     margin: 0;
@@ -307,5 +315,8 @@
     background: var(--error-muted);
     color: var(--error);
     font-size: var(--text-sm);
+  }
+  @media (max-width: 700px) {
+    .release-train { padding: 6px 0 20px; }
   }
 </style>

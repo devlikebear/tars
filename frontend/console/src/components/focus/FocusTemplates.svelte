@@ -5,6 +5,7 @@
   // LLM for a proposal and validates it, but never writes anything. The
   // preview here is the only place a save or delete actually happens
   // (PUT/DELETE /v1/focus/templates/{id}).
+  import FocusNav from './FocusNav.svelte'
   import { onMount } from 'svelte'
   import { t } from '../../i18n'
   import { consoleMode } from '../../lib/stores/consoleMode.svelte'
@@ -236,13 +237,13 @@
 </script>
 
 <div class="focus-templates" data-testid="focus-templates">
+  <FocusNav active="templates" {onNavigate} />
   <header class="templates-header">
     <div>
       <h2>{$t.focus.templateEditor.title}</h2>
       <p class="subtitle">{$t.focus.templateEditor.subtitle}</p>
     </div>
     <div class="header-actions">
-      <button type="button" class="btn btn-ghost btn-sm" onclick={() => onNavigate('/console/focus')} data-testid="focus-templates-back">{$t.focus.templateEditor.back}</button>
       {#if consoleMode.expert}
         <button type="button" class="btn btn-ghost btn-sm" onclick={() => onNavigate('/console/extensions?tab=hub')} data-testid="focus-templates-find-on-hub">{$t.focus.templateEditor.findOnHub}</button>
       {/if}
@@ -579,10 +580,11 @@
   }
 
   .template-row {
+    overflow-wrap: anywhere;
+    gap: 8px;
+    padding: 18px 20px;
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
-    padding: var(--space-3) var(--space-4);
     background: var(--surface);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
@@ -594,7 +596,14 @@
     gap: var(--space-2);
   }
 
+  .template-main, .template-actions, .header-actions, .confirm-delete { flex-wrap: wrap; }
+  .template-stages {
+    padding: 10px 12px;
+    background: var(--surface-inset);
+    border-radius: var(--radius-md);
+  }
   .template-name {
+    font-size: var(--text-md);
     font-weight: 600;
   }
 
@@ -664,5 +673,9 @@
   .banner.success {
     background: var(--success-muted);
     color: var(--success);
+  }
+  @media (max-width: 700px) {
+    .focus-templates { padding: 6px 0 20px; }
+    .templates-header { flex-direction: column; }
   }
 </style>

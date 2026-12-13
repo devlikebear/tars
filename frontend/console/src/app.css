@@ -1,41 +1,40 @@
 /* ═══════════════════════════════════════════════════
    TARS Console — Design System
-   Aesthetic: "Graphite Signal"
-   Cool graphite base, one signal-green accent,
-   engineering type, tight corners
+   Aesthetic: "Observatory"
+   Midnight surfaces and lavender actions
    ═══════════════════════════════════════════════════ */
 
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
 
 :root {
-  /* surface — cool graphite, stepped tonally */
-  --surface-base: #0d0f11;
-  --surface: #14171a;
-  --surface-elevated: #1b1f23;
-  --surface-hover: #21262b;
-  --surface-active: #282e34;
-  --surface-inset: #0a0c0e;
+  /* surface — midnight, stepped tonally */
+  --surface-base: #0c0e17;
+  --surface: #151824;
+  --surface-elevated: #1d2131;
+  --surface-hover: #252a3d;
+  --surface-active: #30354b;
+  --surface-inset: #10121d;
 
   /* border */
-  --border-subtle: #1f2428;
-  --border-default: #2b3137;
-  --border-strong: #3a4148;
+  --border-subtle: #272b3c;
+  --border-default: #373c53;
+  --border-strong: #565d7a;
 
   /* text — neutral-cool, no warm tint */
-  --text-primary: #e6e9ec;
-  --text-secondary: #9aa4ad;
-  --text-tertiary: #6b757e;
-  --text-ghost: #454d55;
+  --text-primary: #f5f5ff;
+  --text-secondary: #bbc0d5;
+  --text-tertiary: #989fb9;
+  --text-ghost: #848ba6;
 
-  /* accent — signal green. Use --primary-rgb for alpha tints:
+  /* accent — lavender. Use --primary-rgb for alpha tints:
      rgba(var(--primary-rgb), 0.12). Text on a solid primary fill uses
      --primary-contrast, never white. */
-  --primary: #3ee07f;
-  --primary-rgb: 62, 224, 127;
-  --primary-hover: #2fc56b;
-  --primary-muted: rgba(62, 224, 127, 0.12);
-  --primary-text: #7cf0a8;
-  --primary-contrast: #06140c;
+  --primary: #b8abff;
+  --primary-rgb: 184, 171, 255;
+  --primary-hover: #cec5ff;
+  --primary-muted: rgba(184, 171, 255, 0.12);
+  --primary-text: #d1c9ff;
+  --primary-contrast: #181331;
 
   /* semantic — success is teal so it never reads as the accent */
   --success: #3fd4b4;
@@ -48,8 +47,8 @@
   --info-muted: rgba(92, 184, 255, 0.10);
 
   /* typography */
-  --font-display: 'IBM Plex Sans', ui-sans-serif, sans-serif;
-  --font-body: 'IBM Plex Sans', ui-sans-serif, sans-serif;
+  --font-display: 'IBM Plex Sans', system-ui, 'Apple SD Gothic Neo', sans-serif;
+  --font-body: 'IBM Plex Sans', system-ui, 'Apple SD Gothic Neo', sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', monospace;
 
   --text-xs: 0.75rem;
@@ -81,10 +80,10 @@
   --case-button-width: 74px;
   --case-bubble-width: 300px;
 
-  /* radius — tight, tool-like */
-  --radius-sm: 2px;
-  --radius-md: 4px;
-  --radius-lg: 6px;
+  /* radius — controls and panels */
+  --radius-sm: 5px;
+  --radius-md: 9px;
+  --radius-lg: 15px;
 
   /* motion */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -116,7 +115,7 @@ body {
   font-size: var(--text-base);
   line-height: var(--leading-normal);
   color: var(--text-primary);
-  background: var(--surface-base);
+  background: radial-gradient(ellipse at 50% 0%, #191b31, transparent 65vh), var(--surface-base);
   min-width: 320px;
   min-height: 100vh;
 }
@@ -142,7 +141,7 @@ h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-display);
   font-weight: 600;
   line-height: var(--leading-tight);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.025em;
   color: var(--text-primary);
 }
 h1 { font-size: var(--text-2xl); }
@@ -169,6 +168,7 @@ code, .mono {
 
 /* ── Card ──────────────────────────────────────── */
 .card {
+  box-shadow: 0 6px 22px #05071326;
   background: var(--surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
@@ -224,13 +224,13 @@ code, .mono {
   font-size: var(--text-sm);
   font-weight: 500;
   cursor: pointer;
-  transition: all var(--duration-fast) var(--ease-out);
+  transition: background-color 140ms, border-color 140ms, box-shadow 140ms;
   white-space: nowrap;
 }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-.btn-primary { background: var(--primary); color: var(--primary-contrast); font-weight: 600; }
+.btn-primary { box-shadow: inset 0 1px 0 #ffffff52, 0 3px 12px #100c2833; background: var(--primary); color: var(--primary-contrast); font-weight: 600; }
 .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
-.btn-secondary { background: transparent; border-color: var(--border-default); color: var(--text-primary); }
+.btn-secondary { background: var(--surface); border-color: var(--border-default); color: var(--text-primary); }
 .btn-secondary:hover:not(:disabled) { background: var(--surface-elevated); border-color: var(--border-strong); }
 .btn-ghost { background: transparent; color: var(--text-secondary); }
 .btn-ghost:hover:not(:disabled) { background: var(--surface-elevated); color: var(--text-primary); }
@@ -255,6 +255,7 @@ textarea:focus, input[type="text"]:focus, input[type="search"]:focus {
   outline: none;
   border-color: var(--primary);
 }
+textarea::placeholder, input::placeholder { color: var(--text-tertiary); }
 textarea { resize: vertical; min-height: 80px; }
 
 /* ── Settings controls (#1242) ─────────────────────
@@ -475,7 +476,7 @@ textarea { resize: vertical; min-height: 80px; }
   font-family: var(--font-mono);
   font-size: 10px;
   cursor: pointer;
-  transition: all var(--duration-fast) var(--ease-out);
+  transition: background-color 140ms, border-color 140ms, box-shadow 140ms;
 }
 .chat-md .code-toggle:hover {
   color: var(--text-secondary);
@@ -494,7 +495,7 @@ textarea { resize: vertical; min-height: 80px; }
   font-family: var(--font-mono);
   font-size: 10px;
   cursor: pointer;
-  transition: all var(--duration-fast) var(--ease-out);
+  transition: background-color 140ms, border-color 140ms, box-shadow 140ms;
 }
 .chat-md .code-copy:hover {
   background: var(--surface-hover);
@@ -605,7 +606,7 @@ textarea { resize: vertical; min-height: 80px; }
   border-color: rgba(255, 93, 93, 0.3);
 }
 
-/* highlight.js token colors — Graphite Signal theme */
+/* highlight.js token colors — Observatory theme */
 .chat-md .hljs { color: var(--text-primary); }
 .chat-md .hljs-keyword,
 .chat-md .hljs-selector-tag,
@@ -634,4 +635,29 @@ textarea { resize: vertical; min-height: 80px; }
 
 @media (max-width: 900px) {
   :root { --nav-width: 0px; }
+}
+
+
+:where(button, a, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
+.observatory {
+  background: linear-gradient(90deg, #10132bf2, #10132bb3 36%, transparent 70%),
+    url('./assets/observatory.webp') center 46% / cover no-repeat, var(--surface);
+  border: 1px solid #ffffff1f;
+  border-radius: 20px;
+  box-shadow: inset 0 1px 0 #ffffff0a, 0 12px 36px #04061433;
+  text-wrap: balance;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .observatory {
+    background-position: center, 78% center;
+    background-image: linear-gradient(90deg, #10132be6, #10132b66 70%, transparent),
+      url('./assets/observatory.webp');
+  }
 }
