@@ -45,6 +45,7 @@ tests/focusCritical.test.ts
 tests/focusDecided.test.ts
 tests/focusEngine.test.ts
 tests/focusGraph.test.ts
+tests/focusMain.test.ts
 tests/focusMemory.test.ts
 tests/focusMemoryScreen.test.ts
 tests/focusNewTask.test.ts

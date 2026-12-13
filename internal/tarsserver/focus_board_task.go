@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/devlikebear/tars/internal/apihandlers"
 	"github.com/devlikebear/tars/internal/focuspipeline"
 	"github.com/devlikebear/tars/internal/serverauth"
 )
@@ -32,7 +33,7 @@ import (
 //
 // request_id makes a double click one task: the same id answers with the
 // task (or queue entry) the first request made. Admin only, never in
-// focusEndpointRules.
+// focusEndpointRules. Both routes exist only while focus.main_enabled is on.
 //
 //	POST /v1/focus/board/tasks {…create request, request_id} → 201 like POST
 //	  /v1/focus/pipelines (or 202 queued like POST /v1/focus/queue); 200 with
@@ -110,7 +111,35 @@ func (b *focusBoardRequests) remember(id string, a focusBoardAnswer) {
 	b.answers[id] = a
 }
 
+// board answers whether the board input is on (focus.main_enabled) and,
+// when it is, the registered folders a draft may preselect. Off, it says
+// only that: the board is the board it was.
+//
+//	GET /v1/focus/board → {enabled, folders?: [{path, name, exists}]}
+func (a *focusAPI) boardState(w http.ResponseWriter, _ *http.Request) {
+	if !a.driver.boardEnabled() {
+		writeJSON(w, http.StatusOK, map[string]any{"enabled": false})
+		return
+	}
+	folders := []apihandlers.DeviceFolderView{}
+	if store := focusDeviceStore(a.sessions); store != nil {
+		if views, err := apihandlers.DeviceFolderViews(store); err == nil {
+			folders = views
+		} else {
+			a.logger.Warn().Err(err).Msg("focus: read registered folders for the board")
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"enabled": true, "folders": folders})
+}
+
+// boardEnabled reports whether the board input is on.
+func (d *focusDriver) boardEnabled() bool { return d != nil && d.mainEnabled }
+
 func (a *focusAPI) boardTask(w http.ResponseWriter, r *http.Request) {
+	if !a.driver.boardEnabled() {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "the board input is off (focus.main_enabled)"})
+		return
+	}
 	if serverauth.RoleFromRequest(r) != serverauth.RoleAdmin {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "proposing a task from the board needs the admin token"})
 		return

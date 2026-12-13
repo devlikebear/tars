@@ -15,7 +15,7 @@
   import { onDestroy, onMount, tick, untrack } from 'svelte'
   import { t } from '../../i18n'
   import { botRefusal, templateTeam } from '../../lib/focusBots'
-  import { APIRequestError, addFocusQueue, checkSessionFolder, createFocusPipeline, listAgentRuntimeSubagents, listFocusEngines, listFocusTemplates, listRecentSessionFolders, type SessionFolder } from '../../lib/api'
+  import { APIRequestError, addFocusQueue, checkSessionFolder, createBoardTask, createFocusPipeline, listAgentRuntimeSubagents, listFocusEngines, listFocusTemplates, listRecentSessionFolders, type SessionFolder } from '../../lib/api'
   import { engineOptions, engineRequest } from '../../lib/focusEngine'
   import { autonomyRequest, defaultVisualPlan, visualPlanAutonomy, FOCUS_AUTONOMY_LEVELS, FOCUS_VISUAL_PLANS, defaultExecTier, defaultSecondOpinionTier, execTierChoices, secondOpinionTierChoices, stageLabel, templateText, type ExecTierChoice, type FocusAutonomy, type FocusVisualPlan, type SecondOpinionTierChoice } from '../../lib/focus'
   import { shortCwdLabel } from '../../lib/sessionLabels'
@@ -26,6 +26,7 @@
   import type { FocusEngine, FocusQueue as FocusQueueState, FocusTemplate } from '../../lib/types'
   import FolderPickerDialog from '../FolderPickerDialog.svelte'
   import type { FocusTaskFromChat } from '../../lib/focusChat'
+  import type { BoardDraft } from '../../lib/focusMain'
 
   interface Props {
     active?: boolean
@@ -41,9 +42,15 @@
     // chat's folder, the drafted goal and background, filled in for the
     // person to edit before they start it.
     fromChat?: FocusTaskFromChat | null
+    // A task drafted from the board's input (Focus v3 phase 4): the goal,
+    // a folder only when the registered folders leave no doubt (else their
+    // candidates), and the request id Start sends. The server holds such a
+    // task in plan mode until its plan is approved, so how much it decides
+    // by itself is fixed: goal mode after the plan.
+    boardDraft?: BoardDraft | null
   }
 
-  let { active = true, onCreated, onCancel, queue = null, onQueued, fromChat = null }: Props = $props()
+  let { active = true, onCreated, onCancel, queue = null, onQueued, fromChat = null, boardDraft = null }: Props = $props()
 
   let free = $derived(queue ? freeSlots(queue) : 0)
   let queueing = $derived(!!queue && free === 0)
@@ -58,7 +65,7 @@
   let path = $state('')
   let folderInput: HTMLInputElement | undefined = $state()
   $effect(() => {
-    if (active && !fromChat) folderInput?.focus()
+    if (active && !fromChat && !boardDraft?.cwd) folderInput?.focus()
   })
   let goal = $state('')
   let background = $state('')
@@ -70,7 +77,9 @@
   // How much the task decides by itself. The default runs it to the end
   // (focus-first-autonomy.md, A8): goal mode from the plan gate on, calling
   // the developer only for a critical stop.
-  let autonomy = $state<FocusAutonomy>('auto')
+  // The sheet is remounted for each board draft ({#key} on the board), so
+  // its first value is the one that holds.
+  let autonomy = $state<FocusAutonomy>(untrack(() => boardDraft) ? 'plan' : 'auto')
   // The visual plan is opt-in per task: the plan carries screen sketches
   // or a diagram, shown at the plan gate. Its kind follows the template
   // until the developer picks one; turning it on moves "run to the end"
@@ -277,6 +286,13 @@
   }
 
   onMount(async () => {
+    if (boardDraft) {
+      goal = boardDraft.goal
+      if (boardDraft.cwd) {
+        path = boardDraft.cwd
+        void runCheck(boardDraft.cwd)
+      }
+    }
     if (fromChat) {
       goal = fromChat.goal
       background = fromChat.background
@@ -495,6 +511,19 @@
         ...(!execTierOn && team.length === 0 && engines.length > 0 ? engineRequest(enginePicked, engineDefault) : {}),
         ...(fromChat ? { from_chat: fromChat.sessionId, ...(background.trim() ? { from_chat_background: background.trim() } : {}) } : {}),
       }
+      if (boardDraft) {
+        // The board's own route: held in plan mode until the plan is
+        // approved; through the queue when the desk has one; the same
+        // request id opens the same task on a second click.
+        const made = await createBoardTask({ ...request, request_id: boardDraft.requestId })
+        if (made.queued || !made.session_id) {
+          onQueued?.()
+          return
+        }
+        if (attachments && !made.repeated) stashKickoffAttachments(made.session_id, attachments)
+        onCreated(made.session_id)
+        return
+      }
       if (queue) {
         // The server decides: started now (this console sends the first
         // turn, images included) or queued (the server sends it later).
@@ -521,6 +550,23 @@
 
 <form class="new-task" aria-label={$t.focus.newTask.title} data-testid="focus-new-task" onsubmit={(e) => { e.preventDefault(); void start() }}>
   <h3>{$t.focus.newTask.title}</h3>
+  {#if boardDraft}
+    <p class="status" data-testid="focus-new-from-board">{$t.focusMain.draftNote}</p>
+    {#if boardDraft.candidates.length > 0}
+      <div class="field">
+        <span class="label">{$t.focusMain.candidates}</span>
+        <div class="recent">
+          {#each boardDraft.candidates as item (item.path)}
+            <span class="folder-chip">
+              <button type="button" class="folder" class:selected={path === item.path} title={item.path} onclick={() => { path = item.path; onPathInput() }} data-testid="focus-new-board-candidate">
+                <span class="mono" data-content>{shortCwdLabel(item.path)}</span>
+              </button>
+            </span>
+          {/each}
+        </div>
+      </div>
+    {/if}
+  {/if}
   {#if fromChat}
     <p class="from-chat">
       <span class="badge badge-default" data-testid="focus-new-from-chat" data-content>{$t.focusChat.task.fromChat(fromChat.title)}</span>
@@ -664,11 +710,11 @@
         <span class="label">{$t.focus.newTask.autonomy.label}</span>
         {#each FOCUS_AUTONOMY_LEVELS as level (level)}
           <label class="check">
-            <input type="radio" name="focus-new-autonomy" value={level} bind:group={autonomy} onchange={() => { autonomyMoved = false }} data-testid={`focus-new-autonomy-${level}`} />
+            <input type="radio" name="focus-new-autonomy" value={level} bind:group={autonomy} disabled={!!boardDraft} onchange={() => { autonomyMoved = false }} data-testid={`focus-new-autonomy-${level}`} />
             {$t.focus.newTask.autonomy[level]}
           </label>
         {/each}
-        <p class="status" data-testid="focus-new-autonomy-hint">{$t.focus.newTask.autonomy.hint[autonomy]}</p>
+        <p class="status" data-testid="focus-new-autonomy-hint">{boardDraft ? $t.focusMain.autonomyFixed : $t.focus.newTask.autonomy.hint[autonomy]}</p>
       </div>
 
       <div class="field">

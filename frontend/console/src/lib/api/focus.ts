@@ -462,3 +462,22 @@ export function cancelFocusQueue(id: string): Promise<{ ok: boolean }> {
 export function startFocusQueue(id: string): Promise<{ session_id: string }> {
   return requestJSON(`${queueBase}/${encodeURIComponent(id)}/start`, { method: 'POST' })
 }
+
+// The focus board's input (Focus v3 phase 4): whether it is on
+// (focus.main_enabled) and the registered folders a draft may preselect.
+export type FocusBoardState = { enabled: boolean; folders?: { path: string; name: string; exists?: boolean }[] }
+
+export function getFocusBoard(): Promise<FocusBoardState> {
+  return requestJSON<FocusBoardState>('/v1/focus/board')
+}
+
+// createBoardTask starts a task drafted from the board's input. The server
+// holds it in plan mode until its plan is approved, and the same
+// request_id answers with the task the first click made (repeated).
+export function createBoardTask(request: FocusCreateRequest & { request_id: string }): Promise<FocusQueueAddResult & { repeated?: boolean }> {
+  return requestJSON('/v1/focus/board/tasks', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(request),
+  })
+}

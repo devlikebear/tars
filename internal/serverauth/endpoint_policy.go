@@ -96,6 +96,10 @@ var defaultEndpointPolicyRules = []EndpointPolicyRule{
 	userRule([]string{http.MethodGet}, "/v1/focus/chats/:id/history", "focus chat transcript"),
 	userRule([]string{http.MethodPost}, "/v1/focus/chats/:id/draft-task", "focus chat task draft"),
 	userRule([]string{http.MethodGet}, "/v1/focus/folders", "folders registered for phones"),
+	// The board input (focus.main_enabled): whether it shows, and the
+	// registered folders a draft may name. Creating a task from it
+	// (POST /v1/focus/board/tasks) stays admin, as creating one is.
+	userRule([]string{http.MethodGet}, "/v1/focus/board", "focus board input state"),
 	userRule([]string{http.MethodGet}, "/v1/focus/readiness", "whether a focus task can run here end to end"),
 	userRule([]string{http.MethodGet}, "/v1/focus/events", "which focus pipeline changed, as it changes"),
 	userRule([]string{http.MethodGet}, "/v1/focus/release-train", "focus release train read"),

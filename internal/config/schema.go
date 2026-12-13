@@ -117,6 +117,7 @@ func Schema() []FieldMeta {
 		f("focus_engine_chat", "Automation", "string", "Focus Engine (chat)", "Engine ref a new focus chat runs on (empty: Auto, the tiers)"),
 		f("focus_limit_handoff_enabled", "Automation", "bool", "Focus Limit Handoff", "Hand an Auto focus task to another allowed subscription once when its own hits a usage limit (off: wait for the reset)"),
 		f("focus_limit_handoff_order_json", "Automation", "string_list", "Focus Limit Handoff Order", "Engine refs a limit handoff tries, in order (empty: the registered order)"),
+		f("focus_main_enabled", "Automation", "bool", "Focus Board Input", "Show one input line above the focus board: status questions, plain questions and task drafts (off by default)"),
 		f("focus_second_engine", "Automation", "string", "Focus Second Engine", "Tier a focus task switches to once after repeated failures on one step (empty: Codex when installed, else a fresh conversation; off: never)"),
 		f("focus_critical_extra_commands_json", "Automation", "string_list", "Focus Irreversible Commands", "Extra command patterns a focus pipeline in goal mode stops to ask about"),
 		f("pulse_allowed_autofixes_json", "Automation", "string_list", "Pulse Autofix Allowlist", "Autofixes the decider may invoke"),
@@ -433,6 +434,8 @@ func extractValue(yamlKey string, cfg Config) any {
 		return cfg.PulseDecider
 	case "focus_max_running":
 		return cfg.FocusMaxRunning
+	case "focus_main_enabled":
+		return cfg.FocusMainEnabled
 	case "focus_second_engine":
 		return cfg.FocusSecondEngine
 	case "focus_engine_dev":

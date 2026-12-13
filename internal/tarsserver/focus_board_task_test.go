@@ -24,6 +24,7 @@ func boardTaskFixture(t *testing.T, chatKind string) (*worktreeFixture, *focusDr
 	t.Cleanup(func() { d.Close(context.Background()) })
 	d.sessions = f.store
 	d.tierKind = execTierKinds(map[string]string{"chat": chatKind, "light": "antigravity-cli"})
+	d.mainEnabled = true
 	return f, d, newFocusPipelineHandler(f.store, f.c, d, zerolog.Nop())
 }
 
@@ -218,9 +219,9 @@ func TestFocusBoardTaskRefusesExitPlanMode(t *testing.T) {
 
 func TestFocusBoardTaskWithoutQueueOrEngine(t *testing.T) {
 	f := newWorktreeFixture(t)
-	// No driver: the engine is unknown, nothing is made.
+	// No driver: the board input is off, nothing is made.
 	h := newFocusPipelineHandler(f.store, f.c, nil, zerolog.Nop())
-	if code, out := boardTaskCreate(t, h, `{"goal":"g","cwd":`+jsonString(f.repo)+`,"request_id":"r"}`); code != http.StatusServiceUnavailable {
+	if code, out := boardTaskCreate(t, h, `{"goal":"g","cwd":`+jsonString(f.repo)+`,"request_id":"r"}`); code != http.StatusNotFound {
 		t.Fatalf("no driver: %d %v", code, out)
 	}
 	// A driver made without the queue (an older wiring): the task opens
@@ -230,6 +231,7 @@ func TestFocusBoardTaskWithoutQueueOrEngine(t *testing.T) {
 	h = newFocusPipelineHandler(f.store, f.c, d, zerolog.Nop())
 	d.queue = nil
 	d.sessions = f.store
+	d.mainEnabled = true
 	d.tierKind = execTierKinds(map[string]string{"heavy": "anthropic"})
 	if code, out := boardTaskCreate(t, h, `{"goal":"g","cwd":`+jsonString(f.repo)+`,"request_id":"r"}`); code != http.StatusBadRequest {
 		t.Fatalf("an unresolved chat tier: %d %v", code, out)
@@ -292,6 +294,36 @@ func TestPlanApprovalHeldSkipsTheQuestion(t *testing.T) {
 	}
 }
 
+// focus.main_enabled off (the default): no board input, and no board task.
+func TestFocusBoardInputFlag(t *testing.T) {
+	f, d, h := boardTaskFixture(t, "claude-code-cli")
+	registerDeviceFolders(t, f, f.repo)
+	rec := focusRequest(t, h, http.MethodGet, "/v1/focus/board", "", true)
+	var on struct {
+		Enabled bool `json:"enabled"`
+		Folders []struct {
+			Path string `json:"path"`
+			Name string `json:"name"`
+		} `json:"folders"`
+	}
+	decodeInto(t, rec, &on)
+	if rec.Code != http.StatusOK || !on.Enabled || len(on.Folders) != 1 || on.Folders[0].Path != f.repo {
+		t.Fatalf("board on: %d %s", rec.Code, rec.Body.String())
+	}
+
+	d.mainEnabled = false
+	rec = focusRequest(t, h, http.MethodGet, "/v1/focus/board", "", true)
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"enabled":false}` {
+		t.Fatalf("board off: %d %s", rec.Code, rec.Body.String())
+	}
+	if code, out := boardTaskCreate(t, h, `{"goal":"g","cwd":`+jsonString(f.repo)+`,"request_id":"r"}`); code != http.StatusNotFound {
+		t.Fatalf("a board task with the input off: %d %v", code, out)
+	}
+	if list, _ := f.store.List(); len(list) != 0 {
+		t.Fatalf("the input off left %d sessions", len(list))
+	}
+}
+
 // The server's own mux reaches the board route: the focus handler serves
 // only the paths registerAPIRoutes mounts for it.
 func TestRegisterAPIRoutesMountsTheBoardTaskRoute(t *testing.T) {
@@ -300,9 +332,11 @@ func TestRegisterAPIRoutesMountsTheBoardTaskRoute(t *testing.T) {
 	handlers := testAPIRouteHandlers(handler, handler)
 	handlers.focus = handler
 	registerAPIRoutes(mux, handlers)
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/focus/board/tasks", nil))
-	if rec.Code != http.StatusNoContent {
-		t.Fatalf("POST /v1/focus/board/tasks = %d, want the focus handler", rec.Code)
+	for _, path := range []string{"/v1/focus/board/tasks", "/v1/focus/board"} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, path, nil))
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("%s = %d, want the focus handler", path, rec.Code)
+		}
 	}
 }

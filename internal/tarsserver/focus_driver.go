@@ -178,6 +178,9 @@ type focusDriver struct {
 	// (focus.max_running, 0 = the default).
 	queue      *focusQueue
 	maxRunning int
+	// mainEnabled is focus.main_enabled: the board input and its board
+	// tasks (focus_board_task.go).
+	mainEnabled bool
 	// closers run when the driver closes, after its runs: what the focus
 	// API started beside the pipelines (easy-mode previews).
 	closers []func()

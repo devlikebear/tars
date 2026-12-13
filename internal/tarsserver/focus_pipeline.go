@@ -436,6 +436,7 @@ func newFocusPipelineHandler(sessions *session.Store, worktrees *chatWorktrees, 
 	mux.HandleFunc("GET /v1/focus/pipelines", api.list)
 	mux.HandleFunc("POST /v1/focus/pipelines", api.create)
 	mux.HandleFunc("POST /v1/focus/board/tasks", api.boardTask)
+	mux.HandleFunc("GET /v1/focus/board", api.boardState)
 	mux.HandleFunc("GET /v1/focus/pipelines/{id}", api.get)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/gates/{gate}", api.gate)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/cards/{card}", api.card)

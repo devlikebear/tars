@@ -302,7 +302,10 @@ type AutomationConfig struct {
 	FocusLimitHandoffOrder []string
 	// FocusMaxRunning is how many focus tasks the queue runs at once
 	// (focus-first phase 6): 0 is the default 2, and 1 to 4 is used.
-	FocusMaxRunning               int
+	FocusMaxRunning int
+	// FocusMainEnabled shows the input line above the focus board (Focus v3
+	// phase 4): off by default; off, the board and its records are as before.
+	FocusMainEnabled              bool
 	PulseNotifyTelegram           bool
 	PulseNotifySessionEvents      bool
 	PulseCronFailureThreshold     int
