@@ -27,6 +27,9 @@
   import type { FocusCleanupAction, FocusCleanupOutcome } from '../../lib/types'
   import { consoleMode } from '../../lib/stores/consoleMode.svelte'
   import { SETUP_KEYS, setupFlag } from '../../lib/focusSetup'
+  import { getFocusBoard, type FocusBoardState } from '../../lib/api'
+  import type { BoardDraft } from '../../lib/focusMain'
+  import FocusMainInput from './FocusMainInput.svelte'
 
   interface Props {
     onNavigate: (path: string) => void
@@ -72,6 +75,11 @@
   let noModel = $state(false)
   let chatTier = $state('')
   let events: AbortController | null = null
+  // The board's input line (focus.main_enabled, off by default): off or on
+  // an older desk, the board is exactly what it was.
+  let mainBoard = $state<FocusBoardState | null>(null)
+  // A draft the input opened in the New task sheet.
+  let boardDraft = $state<BoardDraft | null>(null)
 
   async function refreshChats() {
     try {
@@ -114,11 +122,19 @@
   }
 
   function openNewTask() {
+    boardDraft = null
+    taskOpen = true
+    editor = 'task'
+  }
+
+  function openBoardDraft(draft: BoardDraft) {
+    boardDraft = draft
     taskOpen = true
     editor = 'task'
   }
 
   function closeTask() {
+    boardDraft = null
     taskOpen = false
     editor = chatOpen ? 'chat' : null
   }
@@ -195,6 +211,7 @@
     void refreshChats()
     void checkVibeProjects()
     void listAgentRuntimeSubagents().then((resp) => { chatTier = resp.default_tier ?? '' }).catch(() => {})
+    void getFocusBoard().then((state) => { mainBoard = state }).catch(() => { mainBoard = null })
     timer = setInterval(() => { void refresh(); void refreshChats() }, 15_000)
     events = new AbortController()
     void followEvents()
@@ -367,6 +384,10 @@
     </div>
   {/if}
 
+  {#if mainBoard?.enabled && loaded}
+    <FocusMainInput {items} {activity} folders={mainBoard.folders ?? []} onOpenTask={open} onOpenChat={openChat} onOpenDraft={openBoardDraft} />
+  {/if}
+
   {#if vibeHidden}
     <p class="banner notice" data-testid="focus-vibe-hidden">
       <span>{$t.focus.home.vibeHidden}</span>
@@ -382,7 +403,9 @@
 
   {#if taskOpen}
     <div hidden={!creating}>
-      <FocusNewTask active={creating} {queue} onCreated={open} onQueued={() => { closeTask(); void refresh() }} onCancel={closeTask} />
+      {#key boardDraft?.requestId ?? ''}
+        <FocusNewTask active={creating} {queue} {boardDraft} onCreated={open} onQueued={() => { closeTask(); void refresh() }} onCancel={closeTask} />
+      {/key}
     </div>
   {/if}
 

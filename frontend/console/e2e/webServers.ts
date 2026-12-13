@@ -86,6 +86,10 @@ export function tarsServeWebServer(opts: { repoRoot: string; workspace: string; 
       // goal mode keep their running slots: the most the queue allows keeps
       // a spec's new task from waiting behind an earlier spec's.
       TARS_FOCUS_MAX_RUNNING: '4',
+      // The board's input line (focus.main_enabled, off by default):
+      // focus-main.spec.ts drives it, and every other focus spec runs with
+      // it on the home screen.
+      TARS_FOCUS_MAIN_ENABLED: 'true',
     },
     reuseExistingServer: false,
     // The first `go run` compiles the binary.

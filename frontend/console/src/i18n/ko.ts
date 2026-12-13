@@ -11,6 +11,7 @@ import { sideSessionKo } from './sections/sideSession.ts'
 import { focusChatKo } from './sections/focusChat.ts'
 import { focusTaskCleanupKo } from './sections/focusTaskCleanup.ts'
 import { focusEngineKo } from './sections/focusEngine.ts'
+import { focusMainKo } from './sections/focusMain.ts'
 import { memoryScreenKo } from './sections/memoryScreen.ts'
 import { sessionWorktreeKo } from './sections/sessionWorktree.ts'
 import { newChatFolderKo } from './sections/newChatFolder.ts'
@@ -1530,6 +1531,7 @@ export const ko = {
   focusChat: focusChatKo,
   focusTaskCleanup: focusTaskCleanupKo,
   focusEngine: focusEngineKo,
+  focusMain: focusMainKo,
   memoryScreen: memoryScreenKo,
   sessionWorktree: sessionWorktreeKo,
   newChatFolder: newChatFolderKo,

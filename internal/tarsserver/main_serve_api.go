@@ -580,6 +580,7 @@ func buildAPIMux(
 	focusDriver.limitCfg = focusLimitHandoff{Enabled: cfg.FocusLimitHandoff, Order: cfg.FocusLimitHandoffOrder}
 	chatTooling.Engines = deps.llmEngines
 	focusDriver.maxRunning = cfg.FocusMaxRunning
+	focusDriver.mainEnabled = cfg.FocusMainEnabled
 	focusDriver.hookBin = focusHookBin
 	chatTooling.Focus = focusDriver
 	chatTooling.Case = caseBridge
@@ -1059,6 +1060,7 @@ func registerAPIRoutes(mux *http.ServeMux, handlers apiRouteHandlers) {
 		mux.Handle("/v1/focus/folders", handlers.focus)
 		mux.Handle("/v1/focus/queue", handlers.focus)
 		mux.Handle("/v1/focus/queue/", handlers.focus)
+		mux.Handle("/v1/focus/board", handlers.focus)
 		mux.Handle("/v1/focus/board/tasks", handlers.focus)
 		mux.Handle("/v1/focus/exec-report", handlers.focus)
 		mux.Handle("/v1/focus/engines", handlers.focus)

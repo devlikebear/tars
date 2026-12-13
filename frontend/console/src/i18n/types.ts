@@ -10,6 +10,7 @@ import type { SideSessionTranslations } from './sections/sideSession.ts'
 import type { FocusChatTranslations } from './sections/focusChat.ts'
 import type { FocusTaskCleanupTranslations } from './sections/focusTaskCleanup.ts'
 import type { FocusEngineTranslations } from './sections/focusEngine.ts'
+import type { FocusMainTranslations } from './sections/focusMain.ts'
 import type { MemoryScreenTranslations } from './sections/memoryScreen.ts'
 import type { SessionWorktreeTranslations } from './sections/sessionWorktree.ts'
 import type { NewChatFolderTranslations } from './sections/newChatFolder.ts'
@@ -1477,6 +1478,7 @@ export type Translations = {
   focusChat: FocusChatTranslations
   focusTaskCleanup: FocusTaskCleanupTranslations
   focusEngine: FocusEngineTranslations
+  focusMain: FocusMainTranslations
   memoryScreen: MemoryScreenTranslations
   sessionWorktree: SessionWorktreeTranslations
   newChatFolder: NewChatFolderTranslations
