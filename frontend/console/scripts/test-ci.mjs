@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Runs the stable frontend CI test slice (`npm run test:ci`).
 //
-// The files are listed in tests/ci-tests.txt, one path per line in sorted
-// order, so two branches that each add a test touch different lines and do
+// The files are listed in tests/ci-tests.txt, one path per line in byte order
+// (`LC_ALL=C sort`), so two branches that each add a test touch different lines and do
 // not conflict. A test that is not listed does not run in CI.
 //
 //   node scripts/test-ci.mjs          check the list, then run the tests
@@ -60,6 +60,10 @@ function main(argv) {
   if (problems.length > 0) {
     console.error(`${LIST_FILE} has problems:`)
     for (const problem of problems) console.error(`  ${problem}`)
+    if (problems.some((problem) => problem.includes('out of sorted order'))) {
+      console.error('Keep the list in byte order, as `LC_ALL=C sort` gives it; a plain `sort` in a')
+      console.error('language locale puts some lines elsewhere (focusTemplates before focusTemplateEdit).')
+    }
     return 1
   }
   if (paths.length === 0) {

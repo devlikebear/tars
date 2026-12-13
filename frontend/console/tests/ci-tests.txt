@@ -1,3 +1,5 @@
+# Tests that `npm run test:ci` runs (scripts/test-ci.mjs). One path per line,
+# in byte order: keep the file as `LC_ALL=C sort` gives it.
 tests/agentRuntimeGraph.test.ts
 tests/agentRuntimeRunView.test.ts
 tests/agentRuntimeView.test.ts
