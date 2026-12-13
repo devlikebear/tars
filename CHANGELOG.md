@@ -56,6 +56,7 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 
 ### Fixed
 
+- **`pulse.enabled: false` and `reflection.enabled: false` now turn them off.** Both default to on, and the config loader dropped an explicit `false` from the config file, so pulse and reflection kept running. That held for the YAML and for Settings, which writes the file. Environment variables (`TARS_PULSE_ENABLED`, `TARS_REFLECTION_ENABLED`) already worked. The console e2e server relied on this setting, so its pulse read the developer's real disk: on a nearly full disk it raised a critical alert, and `companion-events` failed only on that machine. A new e2e spec checks that both are off on the test server.
 - **Opening a task that was stopped or archived before its first turn no longer starts it.** The pipeline screen used to send the goal as the first turn whenever it found an empty transcript.
 - **Development memory on Windows no longer fails when two writers meet.** After one writer released the memory lock, Windows keeps the file in a delete-pending state for a moment. The next writer's attempt to create it got "Access is denied" and failed. On Windows that error now counts as "still held", and the writer waits for the lock as usual.
 

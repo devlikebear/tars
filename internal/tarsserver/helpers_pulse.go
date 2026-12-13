@@ -44,6 +44,19 @@ type pulseSetup struct {
 	Handler http.Handler
 }
 
+// pulseThresholdsFromConfig maps the pulse_* config thresholds onto the scanner's.
+func pulseThresholdsFromConfig(cfg config.Config) pulse.Thresholds {
+	return pulse.Thresholds{
+		CronConsecutiveFailures:       cfg.PulseCronFailureThreshold,
+		StuckRunMinutes:               cfg.PulseStuckRunMinutes,
+		DiskUsedPercentWarn:           cfg.PulseDiskWarnPercent,
+		DiskUsedPercentCritical:       cfg.PulseDiskCriticalPercent,
+		DeliveryFailuresWithinWindow:  cfg.PulseDeliveryFailureThreshold,
+		DeliveryFailureWindow:         parsePulseDuration(cfg.PulseDeliveryFailureWindow, 10*time.Minute),
+		ReflectionConsecutiveFailures: cfg.PulseReflectionFailureThreshold,
+	}
+}
+
 // buildPulseRuntime assembles scanner + decider + notify router +
 // autofix registry + state + runtime from config and wired dependencies.
 //
@@ -60,17 +73,7 @@ func buildPulseRuntime(in pulseSetupInputs) pulseSetup {
 
 	interval := parsePulseDuration(in.Config.PulseInterval, time.Minute)
 	timeout := parsePulseDuration(in.Config.PulseTimeout, 2*time.Minute)
-	deliveryWindow := parsePulseDuration(in.Config.PulseDeliveryFailureWindow, 10*time.Minute)
-
-	thresholds := pulse.Thresholds{
-		CronConsecutiveFailures:       in.Config.PulseCronFailureThreshold,
-		StuckRunMinutes:               in.Config.PulseStuckRunMinutes,
-		DiskUsedPercentWarn:           in.Config.PulseDiskWarnPercent,
-		DiskUsedPercentCritical:       in.Config.PulseDiskCriticalPercent,
-		DeliveryFailuresWithinWindow:  in.Config.PulseDeliveryFailureThreshold,
-		DeliveryFailureWindow:         deliveryWindow,
-		ReflectionConsecutiveFailures: in.Config.PulseReflectionFailureThreshold,
-	}
+	thresholds := pulseThresholdsFromConfig(in.Config)
 
 	sources := pulse.ScannerSources{
 		Cron:         in.CronStore,

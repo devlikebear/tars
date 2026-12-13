@@ -72,7 +72,9 @@ var configInputFields = []configInputField{
 	stringField("usage_limit_mode", []string{"USAGE_LIMIT_MODE", "TARS_USAGE_LIMIT_MODE"}, func(cfg *Config) *string { return &cfg.UsageLimitMode }, lowerTrimmedString),
 	usagePriceOverridesField("usage_price_overrides_json", []string{"USAGE_PRICE_OVERRIDES_JSON", "TARS_USAGE_PRICE_OVERRIDES_JSON"}),
 	intField("agent_max_iterations", []string{"AGENT_MAX_ITERATIONS", "TARS_AGENT_MAX_ITERATIONS"}, func(cfg *Config) *int { return &cfg.AgentMaxIterations }, parsePositiveInt),
-	boolField("pulse_enabled", []string{"PULSE_ENABLED", "TARS_PULSE_ENABLED"}, func(cfg *Config) *bool { return &cfg.PulseEnabled }),
+	// With presence: the default is true, and boolField's merge drops a
+	// false, so `pulse.enabled: false` in YAML was silently ignored.
+	boolFieldWithPresence("pulse_enabled", []string{"PULSE_ENABLED", "TARS_PULSE_ENABLED"}, func(cfg *Config) *bool { return &cfg.PulseEnabled }, func(cfg *Config) *bool { return &cfg.pulseEnabledSet }),
 	stringField("pulse_interval", []string{"PULSE_INTERVAL", "TARS_PULSE_INTERVAL"}, func(cfg *Config) *string { return &cfg.PulseInterval }, strings.TrimSpace),
 	stringField("pulse_timeout", []string{"PULSE_TIMEOUT", "TARS_PULSE_TIMEOUT"}, func(cfg *Config) *string { return &cfg.PulseTimeout }, strings.TrimSpace),
 	stringField("pulse_active_hours", []string{"PULSE_ACTIVE_HOURS", "TARS_PULSE_ACTIVE_HOURS"}, func(cfg *Config) *string { return &cfg.PulseActiveHours }, strings.TrimSpace),
@@ -98,7 +100,7 @@ var configInputFields = []configInputField{
 	intField("pulse_delivery_failure_threshold", []string{"PULSE_DELIVERY_FAILURE_THRESHOLD", "TARS_PULSE_DELIVERY_FAILURE_THRESHOLD"}, func(cfg *Config) *int { return &cfg.PulseDeliveryFailureThreshold }, parsePositiveInt),
 	stringField("pulse_delivery_failure_window", []string{"PULSE_DELIVERY_FAILURE_WINDOW", "TARS_PULSE_DELIVERY_FAILURE_WINDOW"}, func(cfg *Config) *string { return &cfg.PulseDeliveryFailureWindow }, strings.TrimSpace),
 	intField("pulse_reflection_failure_threshold", []string{"PULSE_REFLECTION_FAILURE_THRESHOLD", "TARS_PULSE_REFLECTION_FAILURE_THRESHOLD"}, func(cfg *Config) *int { return &cfg.PulseReflectionFailureThreshold }, parsePositiveInt),
-	boolField("reflection_enabled", []string{"REFLECTION_ENABLED", "TARS_REFLECTION_ENABLED"}, func(cfg *Config) *bool { return &cfg.ReflectionEnabled }),
+	boolFieldWithPresence("reflection_enabled", []string{"REFLECTION_ENABLED", "TARS_REFLECTION_ENABLED"}, func(cfg *Config) *bool { return &cfg.ReflectionEnabled }, func(cfg *Config) *bool { return &cfg.reflectionEnabledSet }),
 	stringField("reflection_sleep_window", []string{"REFLECTION_SLEEP_WINDOW", "TARS_REFLECTION_SLEEP_WINDOW"}, func(cfg *Config) *string { return &cfg.ReflectionSleepWindow }, strings.TrimSpace),
 	stringField("reflection_timezone", []string{"REFLECTION_TIMEZONE", "TARS_REFLECTION_TIMEZONE"}, func(cfg *Config) *string { return &cfg.ReflectionTimezone }, strings.TrimSpace),
 	stringField("reflection_tick_interval", []string{"REFLECTION_TICK_INTERVAL", "TARS_REFLECTION_TICK_INTERVAL"}, func(cfg *Config) *string { return &cfg.ReflectionTickInterval }, strings.TrimSpace),

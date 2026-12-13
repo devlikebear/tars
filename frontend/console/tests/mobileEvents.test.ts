@@ -32,6 +32,13 @@ function desk(id: string, token = 'tok'): PairedDesktop {
 
 const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms))
 
+// The 5 ms retry can land after a fixed 15 ms wait on a busy machine (it
+// did, while the console e2e ran next to it), so a retry is waited for.
+async function untilStreams(streams: FakeStream[], count: number) {
+  for (let waited = 0; streams.length < count && waited < 2_000; waited += 5) await tick(5)
+  assert.equal(streams.length, count, 'retried')
+}
+
 function setup() {
   const { api, streams } = fakeAPI()
   const events = new DesktopEvents({ api, retryMs: [5], settleMs: 5 })
@@ -85,12 +92,10 @@ test('a dropped stream opens again and reads the desktop once it is back', async
   events.watch([desk('https://a.ts.net')])
   streams[0].send({ type: 'connected' })
   streams[0].fail(new TypeError('network connection was lost'))
-  await tick(15)
-  assert.equal(streams.length, 2, 'retried')
+  await untilStreams(streams, 2)
   // A desktop that ended the stream (restarting) is retried too.
   streams[1].end()
-  await tick(15)
-  assert.equal(streams.length, 3)
+  await untilStreams(streams, 3)
   assert.deepEqual(heard, [])
   streams[2].send({ type: 'connected' })
   await tick(15)
@@ -155,7 +160,7 @@ test('a call back names the pipelines that changed, or all of them after a drop'
   assert.deepEqual(changes, [{ desktopID: 'https://a.ts.net', sessions: ['s1', 's2'], chats: [], all: false }])
 
   streams[0].fail(new TypeError('lost'))
-  await tick(15)
+  await untilStreams(streams, 2)
   streams[1].send({ type: 'connected' })
   streams[1].send({ type: 'pipeline', session_id: 's3' })
   await tick(15)
@@ -172,7 +177,7 @@ test('a stream is live from "connected" until it ends', async () => {
   streams[0].fail(new TypeError('lost'))
   await tick(0)
   assert.equal(events.isLive('https://a.ts.net'), false, 'a dropped stream is not live while it retries')
-  await tick(15)
+  await untilStreams(streams, 2)
   streams[1].send({ type: 'connected' })
   assert.equal(events.isLive('https://a.ts.net'), true)
   events.reconnect()
