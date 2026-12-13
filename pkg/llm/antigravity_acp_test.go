@@ -464,11 +464,18 @@ func TestAntigravityACPMCPServers(t *testing.T) {
 }
 
 func TestBuildAntigravityACPArgs(t *testing.T) {
-	if got := buildAntigravityACPArgs(""); !reflect.DeepEqual(got, []string{"acp"}) {
+	home := filepath.Join(t.TempDir(), "home")
+	if got := buildAntigravityACPArgs("", home); !reflect.DeepEqual(got, []string{"acp"}) {
 		t.Errorf("args = %v", got)
 	}
-	if got := buildAntigravityACPArgs(" linetta "); !reflect.DeepEqual(got, []string{"acp", "--cli_dir_name", "linetta"}) {
-		t.Errorf("args = %v", got)
+	// The person's MCP servers live under ~/.gemini, not in the CLI
+	// directory, so only a Gemini directory of its own leaves them out.
+	want := []string{"acp", "--gemini-dir", filepath.Join(home, ".gemini", "linetta"), "--cli_dir_name", "linetta"}
+	if got := buildAntigravityACPArgs(" linetta ", home); !reflect.DeepEqual(got, want) {
+		t.Errorf("args = %v, want %v", got, want)
+	}
+	if got := buildAntigravityACPArgs("linetta", " "); !reflect.DeepEqual(got, []string{"acp", "--cli_dir_name", "linetta"}) {
+		t.Errorf("args without a home = %v", got)
 	}
 }
 
@@ -512,6 +519,10 @@ func TestAntigravityACPClient_ChatRejectsAnEmptyPrompt(t *testing.T) {
 func TestAntigravityACPClient_ChatDrivesAProcess(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("GO_WANT_ANTIGRAVITY_ACP_HELPER_PROCESS", "1")
+	home := t.TempDir()
+	previousHome := antigravityACPHomeDir
+	antigravityACPHomeDir = func() string { return home }
+	t.Cleanup(func() { antigravityACPHomeDir = previousHome })
 	client := &AntigravityACPClient{cliPath: "agy", workDir: dir, model: "m1"}
 	client = client.WithSettingsDir("mine")
 	var gotArgs []string
@@ -527,7 +538,7 @@ func TestAntigravityACPClient_ChatDrivesAProcess(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Chat: %v", err)
 	}
-	if !reflect.DeepEqual(gotArgs, []string{"acp", "--cli_dir_name", "mine"}) {
+	if !reflect.DeepEqual(gotArgs, []string{"acp", "--gemini-dir", filepath.Join(home, ".gemini", "mine"), "--cli_dir_name", "mine"}) {
 		t.Errorf("args = %v", gotArgs)
 	}
 	// The helper echoes back what it was sent.

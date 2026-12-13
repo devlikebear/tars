@@ -172,10 +172,14 @@ agent does:
   their names (`run_command`, `read_file`, `write_file`, `search_web`, ...).
   With no handler every request is refused.
 - **A settings directory of its own.** `ProviderOptions.AntigravitySettingsDir`
-  (`--cli_dir_name`) starts agy on a directory beside its own under
-  `~/.gemini`. The person's `settings.json` — which may say "always proceed" —
-  and the MCP servers they added are then not loaded; the sign-in still works.
-  Without it, their rules decide what is asked and what just runs.
+  starts agy on `--gemini-dir ~/.gemini/<name> --cli_dir_name <name>`. The
+  person's `settings.json` — which may say "always proceed" — the MCP servers
+  they added (`~/.gemini/config/mcp_config.json`) and their `GEMINI.md` are
+  then not loaded; the sign-in is in the system keyring and still works.
+  `--cli_dir_name` alone is not enough: agy still starts the person's MCP
+  servers, and an agent that sees two copies of a server may reach for a shell
+  to tell them apart. Without it, their rules decide what is asked and what
+  just runs.
 
 What it cannot do:
 
