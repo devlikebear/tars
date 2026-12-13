@@ -18,7 +18,9 @@ import (
 // checker in turn —
 //
 //  1. Aside: `aside exec --incognito --json --permission guard --timeout`,
-//     a private window on a local address (aside.VerifyIncognito);
+//     a private window on a local address (aside.Client.VerifyDelegated);
+//     without --incognito when the pipeline opted in to the regular
+//     window (focus_e2e_window.go);
 //  2. Claude Code with Chrome (`claude -p --chrome`), when Aside is not
 //     installed or gave no verdict. It uses the developer's own signed-in
 //     Chrome, and the origin limit is only the prompt's, so it is second.
@@ -55,7 +57,11 @@ func withDelegatedE2E(checkers []delegatedChecker, next focusE2ERunner) focusE2E
 		if !strings.EqualFold(app, browserE2EApp) {
 			return next(ctx, sessionID, goal)
 		}
-		return runDelegatedE2E(ctx, checkers, goal, text), nil
+		r := runDelegatedE2E(ctx, checkers, goal, text)
+		if regularE2EWindow(ctx) && r.Checker == checkerAside {
+			r.Window = focuspipeline.E2EWindowRegular
+		}
+		return r, nil
 	}
 }
 
@@ -147,10 +153,18 @@ func firstLineOf(s string) string {
 	return strings.TrimSpace(strings.SplitN(strings.TrimSpace(s), "\n", 2)[0])
 }
 
-// asideDelegatedCheck is the Aside checker.
+// asideDelegatedCheck is the Aside checker: an incognito window unless the
+// pipeline opted in to the regular one (focus_e2e_window.go).
 func asideDelegatedCheck(client aside.Client) delegatedCheckFunc {
+	return asideDelegatedCheckWith(client.VerifyDelegated)
+}
+
+// asideVerifyFunc is aside.Client.VerifyDelegated, swapped in tests.
+type asideVerifyFunc func(ctx context.Context, check aside.Check, timeout time.Duration, opts aside.VerifyOptions) (aside.CheckResult, error)
+
+func asideDelegatedCheckWith(verify asideVerifyFunc) delegatedCheckFunc {
 	return func(ctx context.Context, check aside.Check) (aside.CheckResult, error) {
-		return client.VerifyIncognito(ctx, check, delegatedCheckTimeout)
+		return verify(ctx, check, delegatedCheckTimeout, aside.VerifyOptions{Incognito: !regularE2EWindow(ctx)})
 	}
 }
 

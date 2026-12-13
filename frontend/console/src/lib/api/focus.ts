@@ -129,6 +129,9 @@ export type FocusCreateRequest = {
   critical_stops?: boolean
   // Opt in to end-to-end goals run through computer use; off when absent.
   e2e?: boolean | 'auto'
+  // With e2e 'auto': run Aside's delegated checks in the profile's regular,
+  // signed-in window instead of an incognito one. Admin at the desk only.
+  e2e_window?: 'regular'
   // Opt in to the second opinion review on a pinnable tier; off when absent.
   second_opinion?: { tier: string }
   // Opt in to a visual plan shown at the plan gate; off when absent.

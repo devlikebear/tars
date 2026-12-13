@@ -691,7 +691,7 @@ func (a *focusAPI) queueAdd(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSONBody(w, r, &req) {
 		return
 	}
-	if refuseFocusTier(w, r, req) || refuseFocusEngine(w, r, req) {
+	if refuseFocusTier(w, r, req) || refuseFocusEngine(w, r, req) || refuseFocusE2EWindow(w, r, req) {
 		return
 	}
 	if _, status, err := a.driver.checkSessionTier(req); err != nil {

@@ -12,8 +12,12 @@ import (
 // §5, phase 5a) call `aside exec` differently from the @Browser goals of a
 // pipeline that opted in to computer_use goals:
 //
-//   - --incognito: a private window, so the check never sees the
-//     developer's signed-in sessions.
+//   - --incognito (the default, VerifyOptions.Incognito): a private window,
+//     so the check never sees the developer's signed-in sessions. Aside
+//     uses only an incognito window already open in the profile; with none
+//     it refuses the run (NoIncognitoWindowReason). A pipeline may opt in
+//     to the profile's regular window instead (e2e_window: regular), which
+//     drops this flag and nothing else.
 //   - --json: stdout is one JSON object with the session, its outcome and
 //     the agent's answer; the verdict is read from the answer.
 //   - --timeout: Aside stops waiting by itself, and a run that times out is
@@ -26,13 +30,30 @@ import (
 // delegatedStepsBytes bounds the stderr kept as a run's steps.
 const delegatedStepsBytes = 16 << 10
 
-// VerifyIncognito runs one delegated check through `aside exec --incognito
-// --json --permission guard --timeout <timeout>`. A run with no verdict —
-// a non-zero exit, Aside's own model error, a time-out, JSON that says the
-// run failed — is Incomplete, never a pass and never a failure of the app.
-// A run that completed and printed no verdict is a failure, as in
-// ParseVerdict. ErrNotFound and ErrNotLocal come back as errors.
-func (c Client) VerifyIncognito(ctx context.Context, check Check, timeout time.Duration) (CheckResult, error) {
+// VerifyOptions says how a delegated check runs.
+type VerifyOptions struct {
+	// Incognito runs the check in a private window (--incognito). Off is
+	// the profile's regular window, signed in to the developer's accounts:
+	// only a pipeline that opted in asks for it.
+	Incognito bool
+}
+
+// NoIncognitoWindowCode and NoIncognitoWindowReason are the result of a run
+// Aside refused because the profile has no incognito window open. The
+// fixed text replaces Aside's own message, which names the account.
+const (
+	NoIncognitoWindowCode   = "no_incognito_window"
+	NoIncognitoWindowReason = "Aside has no incognito window open in this profile: open one in the Aside browser, or start the task with a regular window (e2e_window: regular)"
+)
+
+// VerifyDelegated runs one delegated check through `aside exec
+// [--incognito] --json --permission guard --timeout <timeout>`. A run with
+// no verdict — a non-zero exit, Aside's own model error, a time-out, JSON
+// that says the run failed — is Incomplete, never a pass and never a
+// failure of the app. A run that completed and printed no verdict is a
+// failure, as in ParseVerdict. ErrNotFound and ErrNotLocal come back as
+// errors.
+func (c Client) VerifyDelegated(ctx context.Context, check Check, timeout time.Duration, opts VerifyOptions) (CheckResult, error) {
 	u, err := LocalStartURL(check.StartURL)
 	if err != nil {
 		return CheckResult{}, err
@@ -45,7 +66,11 @@ func (c Client) VerifyIncognito(ctx context.Context, check Check, timeout time.D
 	if run == nil {
 		run = runCommand
 	}
-	args := []string{"exec", "--incognito", "--json", "--permission", "guard"}
+	args := []string{"exec"}
+	if opts.Incognito {
+		args = append(args, "--incognito")
+	}
+	args = append(args, "--json", "--permission", "guard")
 	if timeout > 0 {
 		args = append(args, "--timeout", timeout.Round(time.Second).String())
 	}
@@ -80,6 +105,10 @@ func ParseDelegated(stdout, stderr []byte, runErr error) CheckResult {
 		return res // a FAIL verdict stands, however the process ended
 	}
 	// No verdict line.
+	if runErr != nil && noIncognitoWindow(StripANSI(string(stderr))+"\n"+StripANSI(string(stdout))) {
+		// Aside's message names the account; only the fixed reason is kept.
+		return CheckResult{Incomplete: true, Code: NoIncognitoWindowCode, Reason: NoIncognitoWindowReason}
+	}
 	if checkerErr := lastCheckerError(strings.Split(strings.TrimSpace(steps), "\n")); checkerErr != "" {
 		return CheckResult{Incomplete: true, Reason: "the checker stopped on an error: " + checkerErr, Transcript: res.Transcript, Steps: steps}
 	}
@@ -93,6 +122,16 @@ func ParseDelegated(stdout, stderr []byte, runErr error) CheckResult {
 		return CheckResult{Incomplete: true, Reason: reason, Transcript: res.Transcript, Steps: steps}
 	}
 	return res
+}
+
+// noIncognitoWindow reports Aside's refusal of an --incognito run in a
+// profile with no incognito window open. Aside 2.26 says the profile "is
+// not connected to the daemon" and asks to "Open an incognito window in
+// that profile"; both must be there, so another connection error keeps
+// its own reason.
+func noIncognitoWindow(out string) bool {
+	lower := strings.ToLower(out)
+	return strings.Contains(lower, "open an incognito window") && strings.Contains(lower, "not connected to the daemon")
 }
 
 // delegatedAnswer is the answer text and outcome word of a --json run; a

@@ -368,6 +368,12 @@ type Pipeline struct {
 	// pipeline that never asked for delegated checks, which keep the
 	// computer_use path above.
 	E2EChecker string `json:"e2e_checker,omitempty"`
+	// E2EWindow is E2EWindowRegular when a person at the desk opted the
+	// pipeline in to running Aside's delegated checks in the profile's
+	// regular, signed-in window; "" is the private (incognito) window.
+	// Only set with E2EChecker, only from a create request (never from a
+	// repository file or config).
+	E2EWindow string `json:"e2e_window,omitempty"`
 	// E2ESkipped are the stages a person let go on without their delegated
 	// checks after the checker gave no answer (GateSkipCheck).
 	E2ESkipped []StageID `json:"e2e_skipped,omitempty"`

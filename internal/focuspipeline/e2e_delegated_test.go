@@ -8,6 +8,32 @@ import (
 
 const browserGoal = "@Browser http://127.0.0.1:5199/ the list shows three items"
 
+func TestCleanE2EWindow(t *testing.T) {
+	for raw, want := range map[string]string{"": "", "incognito": "", " Regular ": E2EWindowRegular} {
+		if got, ok := CleanE2EWindow(raw); !ok || got != want {
+			t.Fatalf("CleanE2EWindow(%q) = %q, %v", raw, got, ok)
+		}
+	}
+	if _, ok := CleanE2EWindow("private"); ok {
+		t.Fatal("an unknown window was accepted")
+	}
+}
+
+func TestRegularE2EWindowNeedsDelegatedChecks(t *testing.T) {
+	p := Pipeline{E2E: true, E2EChecker: CheckerAside, E2EWindow: E2EWindowRegular}
+	if !p.RegularE2EWindow() {
+		t.Fatal("regular window not reported")
+	}
+	p.E2EChecker = ""
+	if p.RegularE2EWindow() {
+		t.Fatal("regular window without a delegated checker")
+	}
+	data, err := json.Marshal(Pipeline{})
+	if err != nil || strings.Contains(string(data), "e2e_window") {
+		t.Fatalf("an empty window is written: %s, %v", data, err)
+	}
+}
+
 // inDelegatedReview is a pipeline with delegated checks, in review after a
 // review turn with no findings: verification is owed.
 func inDelegatedReview(t *testing.T) Pipeline {

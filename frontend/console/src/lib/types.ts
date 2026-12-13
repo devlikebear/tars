@@ -3093,6 +3093,9 @@ export type FocusPipeline = {
   template?: string
   // True when the pipeline opted in to end-to-end goals (computer use).
   e2e_enabled?: boolean
+  // 'regular' when the delegated checks run in Aside's regular, signed-in
+  // window; absent for an incognito window.
+  e2e_window?: 'regular'
   goal_mode?: FocusGoalMode
   // Critical stops: the opt-in, and the stop goal mode is held at.
   critical_stops?: boolean

@@ -971,7 +971,12 @@ func (d *focusDriver) runVerification(run *focusRun, log zerolog.Logger) (focusp
 				runner = d.delegatedE2E
 			}
 			if !runOne(goal, func() (focuspipeline.VerificationResult, error) {
-				return runner(run.ctx, run.sessionID, goal)
+				if !p.DelegatedE2E() {
+					return runner(run.ctx, run.sessionID, goal)
+				}
+				result, err := runner(e2eRunContext(run.ctx, p), run.sessionID, goal)
+				d.auditRegularWindowCheck(run.sessionID, result)
+				return result, err
 			}) {
 				return none, true
 			}
