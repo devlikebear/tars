@@ -197,9 +197,6 @@ func (a *focusAPI) checkBoardTask(req focusCreateRequest) (int, error) {
 	if a.driver == nil || a.driver.tierKind == nil {
 		return http.StatusServiceUnavailable, errors.New("the task's engine is unknown")
 	}
-	if _, status, err := a.driver.checkSessionTier(req); err != nil {
-		return status, err
-	}
 	kind, err := a.driver.tierKind(strings.ToLower(strings.TrimSpace(req.Tier)))
 	if err != nil {
 		return http.StatusBadRequest, err

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/devlikebear/tars/internal/focuspipeline"
+	"github.com/devlikebear/tars/internal/llm"
 	"github.com/devlikebear/tars/internal/serverauth"
 	"github.com/rs/zerolog"
 )
@@ -211,5 +212,81 @@ func TestFocusBoardTaskRefusesExitPlanMode(t *testing.T) {
 	plain := focusSession(t, f.store, "plain")
 	if msg := sessionModeSwitch(f.store, plain.ID).heldMessage(); msg != "" {
 		t.Fatalf("a plain pipeline refuses: %q", msg)
+	}
+}
+
+func TestFocusBoardTaskWithoutQueueOrEngine(t *testing.T) {
+	f := newWorktreeFixture(t)
+	// No driver: the engine is unknown, nothing is made.
+	h := newFocusPipelineHandler(f.store, f.c, nil, zerolog.Nop())
+	if code, out := boardTaskCreate(t, h, `{"goal":"g","cwd":`+jsonString(f.repo)+`,"request_id":"r"}`); code != http.StatusServiceUnavailable {
+		t.Fatalf("no driver: %d %v", code, out)
+	}
+	// A driver made without the queue (an older wiring): the task opens
+	// directly, still held.
+	d := newFocusDriver(zerolog.Nop())
+	t.Cleanup(func() { d.Close(context.Background()) })
+	h = newFocusPipelineHandler(f.store, f.c, d, zerolog.Nop())
+	d.queue = nil
+	d.sessions = f.store
+	d.tierKind = execTierKinds(map[string]string{"heavy": "anthropic"})
+	if code, out := boardTaskCreate(t, h, `{"goal":"g","cwd":`+jsonString(f.repo)+`,"request_id":"r"}`); code != http.StatusBadRequest {
+		t.Fatalf("an unresolved chat tier: %d %v", code, out)
+	}
+	d.tierKind = execTierKinds(map[string]string{"chat": "anthropic"})
+	code, out := boardTaskCreate(t, h, `{"goal":"g","cwd":`+jsonString(f.repo)+`,"request_id":"r"}`)
+	if code != http.StatusCreated || out["queued"] != nil {
+		t.Fatalf("direct create: %d %v", code, out)
+	}
+	if p := pipelineOf(t, f.store, out["session_id"].(string)); !p.PlanHeld() {
+		t.Fatal("a direct board task is not held")
+	}
+}
+
+func TestFocusBoardTaskQueueChecksTheFolder(t *testing.T) {
+	_, _, h := boardTaskFixture(t, "claude-code-cli")
+	if code, out := boardTaskCreate(t, h, `{"goal":"g","cwd":"/no/such/folder/anywhere","request_id":"r"}`); code != http.StatusNotFound && code != http.StatusBadRequest {
+		t.Fatalf("missing folder: %d %v", code, out)
+	}
+}
+
+func TestFocusBoardRequestsForgetAndEvict(t *testing.T) {
+	var b focusBoardRequests
+	t0 := time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)
+	b.remember("old", focusBoardAnswer{at: t0})
+	if _, ok := b.lookup("old", t0.Add(focusBoardRequestTTL+time.Second)); ok {
+		t.Fatal("an expired request id was remembered")
+	}
+	for i := 0; i < focusBoardRequestsMax+3; i++ {
+		b.remember(string(rune('a'+i%26))+strings.Repeat("x", i), focusBoardAnswer{at: t0.Add(time.Duration(i) * time.Second)})
+	}
+	if len(b.answers) != focusBoardRequestsMax {
+		t.Fatalf("remembered %d, want %d", len(b.answers), focusBoardRequestsMax)
+	}
+	if _, ok := b.lookup("a", t0); ok {
+		t.Fatal("the oldest request id was not evicted")
+	}
+}
+
+func TestPlanApprovalHeldSkipsTheQuestion(t *testing.T) {
+	if sessionModeSwitch(nil, "x") != nil {
+		t.Fatal("a switch without a store")
+	}
+	var none *chatModeSwitch
+	if none.heldMessage() != "" {
+		t.Fatal("a nil switch holds")
+	}
+	modes := &chatModeSwitch{held: func() string { return focusPlanHoldMessage }}
+	decision, err := askPlanApproval(context.Background(), nil, "s", "", nil, llm.ClaudeCodePermissionRequest{ToolName: chatExitPlanModeTool}, modes)
+	if err != nil || decision.Allow || decision.Message != focusPlanHoldMessage {
+		t.Fatalf("held plan approval = %+v %v", decision, err)
+	}
+	f := newWorktreeFixture(t)
+	sess := focusSession(t, f.store, "g")
+	if err := sessionModeSwitch(f.store, sess.ID).set(chatPermissionModeAuto); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := f.store.Get(sess.ID); got.PermissionMode != chatPermissionModeAuto {
+		t.Fatalf("mode = %q", got.PermissionMode)
 	}
 }
