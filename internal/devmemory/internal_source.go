@@ -1,10 +1,10 @@
 package devmemory
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"hash/fnv"
+	"strconv"
 	"sort"
 	"strings"
 	"time"
@@ -238,11 +238,14 @@ func prepareFact(f InternalFact, sessionID string) (prepared, bool) {
 	if f.Text == "" || f.Quote == "" || f.Ref == "" {
 		return prepared{}, false
 	}
-	sum := sha256.Sum256([]byte(f.Quote + "\x00" + f.Text))
+	// The version only tells a changed text from the same one: a plain
+	// checksum, not a secure hash (the text is the task's own words).
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(f.Quote + "\x00" + f.Text))
 	return prepared{
 		fact:    f,
 		noteID:  NoteID(ToolTARS, sessionID, f.Ref+"\x00"+f.Text),
-		version: hex.EncodeToString(sum[:6]),
+		version: strconv.FormatUint(h.Sum64(), 16),
 	}, true
 }
 
