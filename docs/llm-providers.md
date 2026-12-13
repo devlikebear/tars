@@ -225,6 +225,30 @@ Applies to the `openai`, `kimi` and `gemini` labels, including local servers
   with a top-level `error`, or any chunk of an SSE `event: error`. It comes
   back as a `ProviderError` with operation `stream`.
 
+## Subscription engines as installed (Focus v3 survey, 2026-12-13)
+
+Focus v3 (`focus-first-autonomy.md` §11) moves one task between subscription engines. Before any engine is offered for that, this is what each CLI does on the desk where it was surveyed, from the installed version's help, its sign-in status, and TARS's own provider code. Only short version, help and status calls were made (plus one `agy acp` `initialize` + `session/new`, no prompt). **Anything marked unverified stays unselectable until a live check confirms it.**
+
+| | Claude Code (`claude-code-cli`) | Codex (`codex-cli`) | Antigravity CLI (`antigravity-cli`) | Antigravity ACP (`antigravity-acp`) | Grok Build |
+| --- | --- | --- | --- | --- | --- |
+| Installed version | 2.1.331 | 0.147.0 (= `CodexCLIMinVersion`) | `agy` 1.5.30 | `agy acp` 1.5.30 (docs above verified on 1.5.20) | **Not installed** (`grok` not on PATH): not selectable |
+| Sign-in | `claude auth login`; claude.ai OAuth. TARS reads only `claude auth status --json` | `codex login`; ChatGPT account or API key. TARS reads only `codex login status` | `agy login`; Google account in the system keyring | Same keyring sign-in; `initialize` also lists `gemini-api-key` and `agent-platform` methods | — |
+| Uses the subscription | Yes: counts against the plan's usage limit | Yes when signed in with ChatGPT; an API-key sign-in is billed separately (must not be a handover target) | Yes: `agy usage` shows separate pools ("Gemini models", "Claude and GPT models"), weekly and five-hour, with reset times | Same pools as the CLI | — |
+| Model choice | `--model` alias (`opus`/`sonnet`/`haiku`) or full id | `-m`; the tier must name a model the account accepts | `--model` slug from `agy models` | `session/set_model`; `session/new` lists Gemini, Orchestrator and `claude-opus-5-5`/`claude-sonnet-5-5` | — |
+| Working folder | Process cwd = `WorkDir`; `--add-dir` per extra folder | Process cwd = `WorkDir`; extra folders as sandbox `writable_roots` | Process cwd; `--add-dir` | `session/new` `cwd`; capability `additionalDirectories` | — |
+| Cancel | Own process group, killed whole (`Setpgid` + SIGKILL) | Same | Same | `session/cancel`, then the process ends with the call | — |
+| Tool approval | `--permission-mode` (`manual`, `acceptEdits`, `auto`, `dontAsk`, `plan`, `bypassPermissions`), deny rules through `--settings`, per call through the stdio `can_use_tool` control protocol | None per call: TARS runs `approval_policy="never"`; the sandbox (`read-only`/`workspace-write`) is the only boundary | `--mode` (`accept-edits`, `auto`, `plan`; TARS passes only the first and last); no per-call answer in `--print` | Every unlisted tool call asks the client (`session/request_permission`); built-in tools can be refused, not removed. Modes `default`/`accept-edits`/`auto`/`plan` exist (`session/set_mode`); TARS does not set one | — |
+| Usage-limit signal | Error text "You've hit your session limit · resets 2:40pm (Zone)" / "Claude AI usage limit reached\|<epoch>"; `UsageLimitError` and `UsageLimitResets` read both | `turn.failed` text "You've hit your usage limit" (`UsageLimitError` matches it); no reset time read. Unverified live | No known error wording; `agy usage` gives remaining % and reset time as a pre-check. **Unverified** | Same as the CLI. **Unverified** | — |
+| Can be held in plan mode (V3) | Yes: `--permission-mode plan`; also decision-only (empty tool list, `SupportsDecisionOnly`) | Partly: plan maps to the `read-only` sandbox, which blocks writes, but commands still run; not decision-only | `--mode plan` exists; whether it blocks every write is **unverified**; not decision-only | `plan` mode exists ("Plan carefully before executing"), unused and **unverified**; not decision-only | — |
+| Resume | `--resume <id>`, same kind only (`UpstreamSessionKind`) | `codex exec resume <thread_id>` | `--conversation <id>` | `session/resume` | — |
+
+What this means for Focus v3:
+
+- **Phase 1–2 handover pair**: Claude Code ↔ Codex is the first pair. Both run on subscriptions, both have a usage-limit wording TARS already reads (Codex's reset time is not read), and a new conversation is started on every handover (V2).
+- **Board-proposed tasks (V3)** may run only on Claude Code until another engine's plan mode is shown to block writes; Codex's read-only sandbox blocks writes but is not a plan mode.
+- **The board's classifier** (phase 4) may use only a kind `SupportsDecisionOnly` accepts: Claude Code and the API providers. Measured on that desk, a light-tier Claude Code decision-only call takes p50 1.29 s and p95 1.56 s (40 calls), above phase 4's 1.5 s budget, so phase 4 ships without it.
+- **Antigravity** stays out of the automatic handover until its limit signal and plan mode are checked live; **Grok Build** is not installed and cannot be chosen.
+
 ## System One (not an LLM provider)
 
 `internal/jev` talks to a `/v1/systemone` server (hosted TypeSafe Jev, or a
