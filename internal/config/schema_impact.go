@@ -156,6 +156,15 @@ var configFieldImpactHints = map[string][]string{
 	"focus_max_running": {
 		"Changing this number changes how many queued focus tasks hold a running slot at once: more tasks finish sooner and use the subscription faster.",
 	},
+	"focus_engine_dev": {
+		"Changing the development default changes which engine new focus tasks run on; tasks already made keep theirs.",
+	},
+	"focus_engine_chat": {
+		"Changing the chat default changes which engine new focus chats run on; chats already made keep theirs.",
+	},
+	"llm_engines": {
+		"Changing engines changes which engines a focus task can be moved to; a task on an engine you remove stops instead of running elsewhere.",
+	},
 	"focus_second_engine": {
 		"Changing the second engine changes which engine a focus task in goal mode switches to after repeated failures on one step: empty picks Codex when it is installed and signed in, else a fresh conversation on the same engine; off never switches.",
 	},

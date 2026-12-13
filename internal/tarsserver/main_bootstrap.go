@@ -12,6 +12,7 @@ import (
 
 	"github.com/devlikebear/tars/internal/config"
 	"github.com/devlikebear/tars/internal/llm"
+	"github.com/devlikebear/tars/internal/llmengine"
 	"github.com/devlikebear/tars/internal/onboarding"
 	"github.com/devlikebear/tars/internal/session"
 	"github.com/devlikebear/tars/internal/usage"
@@ -22,6 +23,9 @@ type runtimeDeps struct {
 	sessionStore         *session.Store
 	sessionStoreResolver func(workspaceID string) *session.Store
 	llmRouter            llm.Router
+	// llmEngines are the registered engines a focus task can run on by
+	// ref (focus v3 phase 1); nil in setup-only mode.
+	llmEngines *llmengine.Registry
 	usageTracker         *usage.Tracker
 	runPrompt            func(ctx context.Context, runLabel string, prompt string) (string, error)
 	runPromptWithTools   agentRuntimePromptRunner

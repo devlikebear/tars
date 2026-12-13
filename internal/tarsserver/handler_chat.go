@@ -16,6 +16,7 @@ import (
 	"github.com/devlikebear/tars/internal/config"
 	"github.com/devlikebear/tars/internal/extensions"
 	"github.com/devlikebear/tars/internal/llm"
+	"github.com/devlikebear/tars/internal/llmengine"
 	"github.com/devlikebear/tars/internal/memory"
 	"github.com/devlikebear/tars/internal/ops"
 	"github.com/devlikebear/tars/internal/prompt"
@@ -1187,6 +1188,9 @@ func sumHistoryTokens(messages []session.Message) int {
 }
 
 type chatToolingOptions struct {
+	// Engines are the registered engines a turn can be sent to by ref
+	// (focus_engines.go); nil registers none.
+	Engines                     *llmengine.Registry
 	ProcessManager              *tool.ProcessManager
 	Extensions                  *extensions.Manager
 	AgentRuntime                *agentruntime.Runtime

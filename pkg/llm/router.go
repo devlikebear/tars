@@ -31,6 +31,19 @@ type TierResolution struct {
 	ContextWindow  int
 	MaxTokens      int
 	ThinkingBudget int
+
+	// EngineRef is the registered engine that served the call when a caller
+	// asked for one by reference (EngineResolver); empty for a tier or role.
+	EngineRef string
+}
+
+// EngineResolver resolves a server-registered engine — a provider
+// connection and a model — by an opaque reference, next to the tiers. It is
+// optional: a Router need not implement it, and Auto (role → tier) never
+// goes through it. A reference that is not registered, or no longer is, is
+// an error: a caller that named an engine never gets another one.
+type EngineResolver interface {
+	ClientForEngine(ref string) (Client, TierResolution, error)
 }
 
 // Router resolves (Role | Tier) to a concrete llm.Client.

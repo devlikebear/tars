@@ -575,6 +575,9 @@ func buildAPIMux(
 	templateEvidence.onRecord = templateProposals.kick
 	focusDriver.irreversibleExtra = cfg.FocusCriticalExtraCommands
 	focusDriver.engines = newFocusEngineSetup(cfg)
+	focusDriver.engineReg = deps.llmEngines
+	focusDriver.engineDefaults = newFocusEngineDefaults(cfg)
+	chatTooling.Engines = deps.llmEngines
 	focusDriver.maxRunning = cfg.FocusMaxRunning
 	focusDriver.hookBin = focusHookBin
 	chatTooling.Focus = focusDriver
@@ -1057,6 +1060,7 @@ func registerAPIRoutes(mux *http.ServeMux, handlers apiRouteHandlers) {
 		mux.Handle("/v1/focus/queue/", handlers.focus)
 		mux.Handle("/v1/focus/board/tasks", handlers.focus)
 		mux.Handle("/v1/focus/exec-report", handlers.focus)
+		mux.Handle("/v1/focus/engines", handlers.focus)
 		mux.Handle("/v1/focus/answer-report", handlers.focus)
 		mux.Handle("/v1/focus/chats", handlers.focus)
 		mux.Handle("/v1/focus/chats/", handlers.focus)
