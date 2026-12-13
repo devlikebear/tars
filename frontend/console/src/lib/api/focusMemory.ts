@@ -50,7 +50,21 @@ export type MemoryOverview = {
   last_run?: MemoryRun | null
 }
 
-export type MemorySource = { tool: string; session_id: string; session_end: string; quote: string }
+// A source from a TARS focus task (tool "tars") also says whose words it
+// is (origin person, or model for the approved plan's own text), what
+// it was (fact: approval_note, gate_note, answer, …), the task and where
+// in it (context). session_id is then the task's pipeline session.
+export type MemorySource = {
+  tool: string
+  session_id: string
+  session_end: string
+  quote: string
+  origin?: string
+  fact?: string
+  task?: string
+  context?: string
+  by?: string
+}
 
 export type MemoryPromotion = { pipeline_session_id: string; at: string; open: boolean }
 
@@ -67,6 +81,19 @@ export type MemoryItem = {
   last_seen: string
   sources: MemorySource[]
   promoted?: MemoryPromotion | null
+  // text_origin person: the memory's text is a person's own words.
+  text_origin?: string
+  // revalidate: the code a task source checked changed since; the first
+  // turn leaves the memory out until it is seen again.
+  revalidate?: boolean
+}
+
+// MemoryRecall is a recall answer: kind reason (a person's words say
+// why), decision_only (a decision with no reason written down) or none.
+// text is the server's sentence in each language.
+export type MemoryRecall = {
+  answer: { kind: 'reason' | 'decision_only' | 'none' | string; hits: unknown[] }
+  text: { en: string; ko: string }
 }
 
 export type MemorySettingsPatch = { enabled?: boolean; sources?: Partial<MemorySources>; repos?: string[] }
@@ -82,6 +109,7 @@ export type FocusMemoryAPI = {
   forget(id: string, repo: string): Promise<void>
   promote(id: string, repo: string): Promise<MemoryPromoted>
   settings(patch: MemorySettingsPatch): Promise<MemorySettingsSaved>
+  recall(repo: string, q: string): Promise<MemoryRecall>
 }
 
 const json = (method: string, body: unknown): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -107,5 +135,8 @@ export const focusMemoryAPI: FocusMemoryAPI = {
   },
   settings(patch) {
     return requestJSON<MemorySettingsSaved>(`${base}/settings`, json('PUT', patch))
+  },
+  recall(repo, q) {
+    return requestJSON<MemoryRecall>(`${base}/recall?${new URLSearchParams({ repo, q }).toString()}`)
   },
 }
