@@ -418,6 +418,8 @@ type focusAPI struct {
 	now    func() time.Time
 	// qaMu makes finding or creating a pipeline's Q&A session one step.
 	qaMu sync.Mutex
+	// board remembers board task requests (focus_board_task.go).
+	board focusBoardRequests
 }
 
 func newFocusPipelineHandler(sessions *session.Store, worktrees *chatWorktrees, driver *focusDriver, logger zerolog.Logger) http.Handler {
@@ -433,6 +435,7 @@ func newFocusPipelineHandler(sessions *session.Store, worktrees *chatWorktrees, 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/focus/pipelines", api.list)
 	mux.HandleFunc("POST /v1/focus/pipelines", api.create)
+	mux.HandleFunc("POST /v1/focus/board/tasks", api.boardTask)
 	mux.HandleFunc("GET /v1/focus/pipelines/{id}", api.get)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/gates/{gate}", api.gate)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/cards/{card}", api.card)
@@ -580,6 +583,10 @@ type focusCreateRequest struct {
 	// the folder, not move into a worktree the project never sees. Never
 	// read from a request.
 	stayInFolder bool
+	// boardProposed holds the session in the plan permission mode until
+	// the plan is approved (a task proposed from the board,
+	// focus_board_task.go). Never read from a request.
+	boardProposed bool
 	// atDesk says that an admin at this computer, on the console's own
 	// page, sent the request (focusBotsAtDesk). Never read from a request.
 	atDesk bool
@@ -771,6 +778,15 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 		}
 	}
 	p := focuspipeline.NewFromTemplate(sess.ID, goal, tpl, a.now())
+	if req.boardProposed {
+		restore, err := a.holdBoardPlan(sess.ID)
+		if err != nil {
+			a.worktrees.retire(context.WithoutCancel(ctx), sess)
+			_ = a.sessions.Delete(sess.ID)
+			return http.StatusInternalServerError, map[string]any{"error": "the task could not be held in plan mode"}
+		}
+		p = focuspipeline.HoldPlan(p, restore, a.now())
+	}
 	// Which version of the template the stages were copied from: a file
 	// changed since its last version is recorded first, as found.
 	ref, err := focuspipeline.EnsureTemplateVersion(focusTemplateDir(a.sessions), tpl, a.now())
@@ -1163,6 +1179,12 @@ func (a *focusAPI) goal(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "the pipeline is finished or stopped", "pipeline": focusView(current)})
 		return
 	}
+	if current.PlanHeld() {
+		// A board task: goal mode would approve the plan in the person's
+		// place (focus_board_task.go). It starts by itself at approval.
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "approve the plan first: goal mode starts by itself when it is approved", "pipeline": focusView(current)})
+		return
+	}
 	p, _, err := a.store().Update(id, func(p focuspipeline.Pipeline) (focuspipeline.Pipeline, error) {
 		return focuspipeline.StartGoal(p, req.MaxPushes, a.now()), nil
 	})
@@ -1274,9 +1296,9 @@ func focusApplyGate(ctx context.Context, sessions *session.Store, driver *focusD
 	}
 	now := clock()
 	act := none
-	goalOn := false
+	goalOn, released := false, false
 	p, _, err := store.Update(id, func(p focuspipeline.Pipeline) (focuspipeline.Pipeline, error) {
-		goalOn = focuspipeline.GoalDueOnApproval(p, gate, action)
+		goalOn, released = focuspipeline.GoalDueOnApproval(p, gate, action), false
 		next, result, err := focuspipeline.Apply(p, focuspipeline.Event{
 			Kind:   focuspipeline.EventGate,
 			Gate:   gate,
@@ -1293,6 +1315,10 @@ func focusApplyGate(ctx context.Context, sessions *session.Store, driver *focusD
 			return p, err
 		}
 		act = result
+		if gate == focuspipeline.GatePlan && action == focuspipeline.GateApprove {
+			// A board task's plan hold ends with the approval itself.
+			next, released = focuspipeline.ReleasePlanHold(next, now)
+		}
 		if goalOn {
 			// An easy-mode project: from the approved plan on, goal mode
 			// decides the gates and findings (vibe-coder-identity.md §4).
@@ -1302,6 +1328,9 @@ func focusApplyGate(ctx context.Context, sessions *session.Store, driver *focusD
 	})
 	if err != nil {
 		return p, none, "", err
+	}
+	if released {
+		driver.releasePlanHold(id, p)
 	}
 	if goalOn {
 		// Before the build turn starts, so it runs in goal mode's
