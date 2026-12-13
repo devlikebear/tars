@@ -91,6 +91,11 @@ func EngineSwitchTrigger(p Pipeline, step GoalStep) string {
 	if p.SecondEngine == "" || !p.CriticalStops || !p.GoalActive() || p.GoalMode.Held || p.EngineSwitched != nil || p.HasBots() {
 		return ""
 	}
+	if p.EngineReservation.Pending() {
+		// The person's handoff comes first: the blocked gate's retry is its
+		// boundary (HandoffDue), and no automatic switch is spent.
+		return ""
+	}
 	return engineFailureReason(p, step)
 }
 

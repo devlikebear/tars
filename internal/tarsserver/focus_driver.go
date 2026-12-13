@@ -357,9 +357,13 @@ func (d *focusDriver) bind(deps chatHandlerDeps) {
 		if err != nil {
 			return err
 		}
+		// A person's handoff to another engine takes effect here, before
+		// the turn and never during one (focus_engine_handoff.go).
+		p = d.applyDueHandoff(ctx, sessionID, p)
 		// A pipeline with bots: the saved worker's own conversation, or no
 		// turn at all.
 		var tier, engine string
+		gen := 0
 		switch {
 		case p.EngineActive():
 			// The second engine works on the stage it switched for, in its
@@ -377,6 +381,7 @@ func (d *focusDriver) bind(deps chatHandlerDeps) {
 				if ctx, err = focusGenTurnContext(ctx, deps.store, p); err != nil {
 					return err
 				}
+				gen = p.EngineGen()
 			} else if ctx, err = focusTurnContext(ctx, deps.store, p); err != nil {
 				return err
 			}
@@ -392,6 +397,9 @@ func (d *focusDriver) bind(deps chatHandlerDeps) {
 			_, err = runServerChatTurnOnEngine(ctx, deps, sessionID, message, engine)
 		} else {
 			_, err = runServerChatTurnOnTier(ctx, deps, sessionID, message, tier)
+		}
+		if err == nil {
+			d.confirmHandoff(sessionID, gen)
 		}
 		return err
 	}

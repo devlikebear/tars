@@ -456,6 +456,8 @@ func newFocusPipelineHandler(sessions *session.Store, worktrees *chatWorktrees, 
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/instruct", api.instruct)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/cards/{card}/reopen", api.reopen)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/plan", api.planEdit)
+	mux.HandleFunc("POST /v1/focus/pipelines/{id}/engine", api.engineReserve)
+	mux.HandleFunc("POST /v1/focus/pipelines/{id}/engine/cancel", api.engineCancel)
 	mux.HandleFunc("GET /v1/focus/queue", api.queueList)
 	mux.HandleFunc("POST /v1/focus/queue", api.queueAdd)
 	mux.HandleFunc("PATCH /v1/focus/queue/{id}", api.queueMove)
