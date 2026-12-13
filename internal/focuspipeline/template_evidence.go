@@ -26,7 +26,7 @@ import (
 // Kinds of words a person added (SaidNote.Kind).
 const (
 	SaidInstruct = "instruct" // …/instruct, a note on a card, an answer given on reopen
-	SaidGate     = "gate"     // the note with a gate's request changes or instruct
+	SaidGate     = "gate"     // the note with a gate's request changes, instruct or approve
 )
 
 // SaidMax and CriticalMarksMax bound what a pipeline keeps for its
@@ -74,16 +74,19 @@ func recordSaid(p Pipeline, n SaidNote) Pipeline {
 	return p
 }
 
-// recordGateSaid keeps a person's note on a gate's answer. Goal mode's own
-// answers are not a person's words.
-func recordGateSaid(next Pipeline, ev Event, now time.Time) Pipeline {
+// recordGateSaid keeps a person's note on a gate's answer — request
+// changes, instruct, or the note given with an approval (often the reason
+// for it). The note belongs to the stage the gate was open in (prev's),
+// which an approval leaves. Goal mode's own answers are not a person's
+// words.
+func recordGateSaid(prev, next Pipeline, ev Event, now time.Time) Pipeline {
 	if ev.Kind != EventGate || ev.By == AnswerGoal || strings.TrimSpace(ev.Note) == "" {
 		return next
 	}
-	if ev.Action != GateRequestChanges && ev.Action != GateInstruct {
+	if ev.Action != GateRequestChanges && ev.Action != GateInstruct && ev.Action != GateApprove {
 		return next
 	}
-	return recordSaid(next, SaidNote{Kind: SaidGate, Stage: next.Current, Gate: ev.Gate, Action: ev.Action, Note: ev.Note, By: ev.By, At: now})
+	return recordSaid(next, SaidNote{Kind: SaidGate, Stage: prev.Current, Gate: ev.Gate, Action: ev.Action, Note: ev.Note, By: ev.By, At: now})
 }
 
 // How a pipeline ended, in its evidence.

@@ -131,6 +131,7 @@ type focusChatView struct {
 	Title          string           `json:"title"`
 	Cwd            string           `json:"cwd"`
 	Tier           string           `json:"tier,omitempty"`
+	Engine         string           `json:"engine,omitempty"`
 	PermissionMode string           `json:"permission_mode"`
 	Edit           bool             `json:"edit"`
 	CreatedBy      string           `json:"created_by"`
@@ -174,6 +175,7 @@ func (a *focusChatAPI) view(sess session.Session, rec focuschat.Chat) focusChatV
 		Title:          sess.Title,
 		Cwd:            cwd,
 		Tier:           sess.TierPin,
+		Engine:         rec.Engine,
 		PermissionMode: mode,
 		Edit:           mode == chatPermissionModeManual,
 		CreatedBy:      rec.CreatedBy,
@@ -225,6 +227,7 @@ func (a *focusChatAPI) list(w http.ResponseWriter, r *http.Request) {
 type focusChatCreateRequest struct {
 	Cwd     string `json:"cwd"`
 	Tier    string `json:"tier,omitempty"`
+	Engine  string `json:"engine,omitempty"`
 	Edit    bool   `json:"edit,omitempty"`
 	Message string `json:"message"`
 }
@@ -250,7 +253,7 @@ func (a *focusChatAPI) create(w http.ResponseWriter, r *http.Request) {
 	rec := focuschat.Chat{CreatedBy: focuschat.CreatedByDesk}
 	switch serverauth.RoleFromRequest(r) {
 	case serverauth.RoleAdmin:
-		if refuseFocusTier(w, r, focusCreateRequest{Tier: req.Tier}) {
+		if refuseFocusTier(w, r, focusCreateRequest{Tier: req.Tier}) || refuseFocusEngine(w, r, focusCreateRequest{Engine: req.Engine}) {
 			return
 		}
 	case serverauth.RoleFocus:
@@ -258,6 +261,10 @@ func (a *focusChatAPI) create(w http.ResponseWriter, r *http.Request) {
 		// tier spends the owner's money on every later turn).
 		if strings.TrimSpace(req.Tier) != "" {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "a paired device cannot pin a session's tier"})
+			return
+		}
+		if raw := strings.TrimSpace(req.Engine); raw != "" && !strings.EqualFold(raw, focusEngineAuto) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "a paired device cannot choose an engine"})
 			return
 		}
 		if !noFolder {
@@ -278,6 +285,11 @@ func (a *focusChatAPI) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tier, status, err := a.driver.checkSessionTier(focusCreateRequest{Tier: req.Tier})
+	if err != nil {
+		writeJSON(w, status, map[string]string{"error": err.Error()})
+		return
+	}
+	engine, status, err := a.driver.checkChatEngine(req.Engine, req.Tier)
 	if err != nil {
 		writeJSON(w, status, map[string]string{"error": err.Error()})
 		return
@@ -307,7 +319,7 @@ func (a *focusChatAPI) create(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	now := a.now().UTC()
-	rec.SessionID, rec.SeenAt = sess.ID, &now
+	rec.SessionID, rec.SeenAt, rec.Engine = sess.ID, &now, engine
 	if err := a.store().Add(rec); err != nil {
 		undo("the chat could not be recorded")
 		return

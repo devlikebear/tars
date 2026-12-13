@@ -2797,6 +2797,9 @@ export type FocusGoalMode = {
   held?: boolean
   // When goal mode retries by itself after a subscription's usage limit.
   resume_at?: string
+  // Why that limit is waited out instead of handed to another
+  // subscription, when the limit handoff is on (focus v3 phase 2).
+  limit_note?: string
 }
 
 // A critical stop's three lines in one language, written by the server:
@@ -2862,6 +2865,16 @@ export type FocusReport = { summary: string; decisions?: FocusDecision[]; risks?
 // backend or driver configured — rather than one that ran and failed; it
 // counts as passed.
 export type FocusVerificationResult = { command: string; exit_code: number; passed: boolean; timed_out?: boolean; excerpt?: string; skipped?: boolean }
+// FocusVerifyWait is a verification waiting its turn on this machine:
+// behind verifications are queued ahead of it, or outside says a
+// console-e2e run outside TARS holds the machine-wide lock.
+export type FocusVerifyWait = {
+  since: string
+  behind: number
+  outside?: boolean
+  outside_pid?: number
+}
+
 export type FocusFailure = {
   command: string
   exit_code: number
@@ -3068,8 +3081,14 @@ export type FocusPipeline = {
   // The turn the server owes the pipeline (sent, not yet completed).
   pending_turn?: string
   worktree_end?: FocusWorktreeEnd
+  // Set once the person archived the task (focus_task_cleanup.go).
+  archived_at?: string
   tasks_done?: boolean
   awaiting_verification?: boolean
+  // Set while the verification waits for this machine's verification slot
+  // (one at a time, focus.max_verifying) or for a console-e2e run outside
+  // TARS (focus_verify_slot.go).
+  verify_waiting?: FocusVerifyWait
   last_failure?: FocusFailure
   // The commit the review diff starts from, and the review round (P3).
   base_commit?: string
@@ -3088,6 +3107,9 @@ export type FocusPipeline = {
   template?: string
   // True when the pipeline opted in to end-to-end goals (computer use).
   e2e_enabled?: boolean
+  // 'regular' when the delegated checks run in Aside's regular, signed-in
+  // window; absent for an incognito window.
+  e2e_window?: 'regular'
   goal_mode?: FocusGoalMode
   // Critical stops: the opt-in, and the stop goal mode is held at.
   critical_stops?: boolean
@@ -3123,6 +3145,65 @@ export type FocusPipeline = {
   bots?: FocusPipelineBot[]
   worker?: string
   turn_log?: FocusTurnLogEntry[]
+  // The engine the task runs on by ref (focus v3; absent on Auto), every
+  // switch between engines, and a person's handoff waiting for its stage
+  // boundary or what became of it.
+  engine?: FocusEngineChoice
+  engine_log?: FocusEngineSwitch[]
+  engine_reservation?: FocusEngineReservation
+  // The automatic switch to a second engine, which works while its stage is
+  // current.
+  engine_switched?: FocusEngineSwitch & { to_tier?: string }
+}
+
+export type FocusEngineChoice = { ref: string; session_ref: string; gen?: number; source: 'task' | 'default' | string; at: string }
+
+export type FocusEngineSwitch = {
+  kind?: 'stuck' | 'manual' | 'limit' | string
+  reason?: string
+  from?: string
+  to?: string
+  from_ref?: string
+  to_ref?: string
+  gen?: number
+  stage?: string
+  at?: string
+}
+
+export type FocusEngineReservationState = 'reserved' | 'applying' | 'applied' | 'cancelled' | 'ended' | 'failed'
+
+export type FocusEngineReservation = {
+  request_id: string
+  expect_gen: number
+  to: string
+  state: FocusEngineReservationState
+  stage: string
+  at: string
+  gen?: number
+  reason?: string
+  done_at?: string
+}
+
+// A registered engine (GET /v1/focus/engines): a connection and a model,
+// addressed by ref.
+export type FocusEngine = {
+  ref: string
+  label?: string
+  provider: string
+  kind: string
+  vendor: string
+  model: string
+  tiers?: string[]
+  context_window?: number
+  max_tokens?: number
+  selectable: boolean
+  reason?: string
+}
+
+export type FocusEngineList = {
+  engines: FocusEngine[]
+  defaults: { dev?: string; chat?: string }
+  default_problems?: { dev?: string; chat?: string }
 }
 
 // outcome: proposed | no_candidates | no_checks | failed | unavailable; absent until it ran.
@@ -3162,7 +3243,29 @@ export type FocusListItem = {
   // What a task the queue started does with a running slot; absent for
   // a task created without the queue.
   slot?: FocusSlot
+  // Set on an archived task (listed with ?archived=1).
+  archived_at?: string
 }
+
+// Archiving or deleting a focus task (GET …/cleanup-plan): what it removes,
+// what it keeps and why, and the warnings. Acting needs the plan's token.
+export type FocusCleanupAction = 'archive' | 'delete'
+export type FocusCleanupItem = {
+  id: string
+  kind: 'worktree' | 'local_branch' | 'remote_branch' | 'temp_dir' | 'artifacts' | string
+  target: string
+  detail?: string
+  skip?: string
+}
+export type FocusCleanupPlan = {
+  action: FocusCleanupAction
+  items: FocusCleanupItem[]
+  warnings?: { code: string; detail: string }[]
+  needs_force?: boolean
+  token: string
+}
+export type FocusCleanupResult = { id: string; kind: string; target: string; status: 'done' | 'failed'; error?: string }
+export type FocusCleanupOutcome = { results: FocusCleanupResult[]; deleted?: boolean; pipeline?: FocusPipeline }
 
 // GET /v1/focus/answer-report: gate and card answers by where they were
 // given, since a time. Only answers that recorded a source count.

@@ -32,6 +32,29 @@ const (
 	MaxRunningMax     = 4
 )
 
+// MaxVerifyingDefault, MaxVerifyingMin and MaxVerifyingMax bound
+// focus.max_verifying, the number of focus verification runs this machine
+// runs at once.
+const (
+	MaxVerifyingDefault = 1
+	MaxVerifyingMin     = 1
+	MaxVerifyingMax     = 4
+)
+
+// ClampMaxVerifying reads focus.max_verifying: 0 (unset) is the default 1,
+// and a value outside 1 to 4 is brought inside.
+func ClampMaxVerifying(n int) int {
+	switch {
+	case n == 0:
+		return MaxVerifyingDefault
+	case n < MaxVerifyingMin:
+		return MaxVerifyingMin
+	case n > MaxVerifyingMax:
+		return MaxVerifyingMax
+	}
+	return n
+}
+
 // ClampMaxRunning reads focus.max_running: 0 (unset) is the default, and
 // a value outside 1 to 4 is brought inside.
 func ClampMaxRunning(n int) int {

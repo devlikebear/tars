@@ -29,7 +29,9 @@ func DistinctSessions(sources []MemorySource) int {
 
 // ConfirmState applies the confirmation rule (decision M5): a memory is
 // confirmed when its sources come from at least confirmSessions distinct
-// sessions (≤ 0: DefaultConfirmSessions), or when it is pinned. A
+// sessions (≤ 0: DefaultConfirmSessions), when it is pinned, or when a
+// person's own words written to a task stand behind it (the internal
+// source, OriginPerson: once is enough). A
 // confirmed memory stays confirmed. It reports whether m was confirmed
 // just now (ConfirmedAt is set to now then).
 func ConfirmState(m *Memory, confirmSessions int, now time.Time) bool {
@@ -39,7 +41,7 @@ func ConfirmState(m *Memory, confirmSessions int, now time.Time) bool {
 	if m.State == StateConfirmed {
 		return false
 	}
-	if m.Pinned || DistinctSessions(m.Sources) >= confirmSessions {
+	if m.Pinned || hasPersonSource(m.Sources) || DistinctSessions(m.Sources) >= confirmSessions {
 		m.State = StateConfirmed
 		m.ConfirmedAt = now.UTC()
 		return true

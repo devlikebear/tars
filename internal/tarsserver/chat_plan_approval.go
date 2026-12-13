@@ -25,16 +25,40 @@ const chatPlanKeepPlanningMessage = "The user did not approve the plan yet. Keep
 // approved. A nil switch approves the plan without changing the session.
 type chatModeSwitch struct {
 	set func(mode string) error
+	// held says why the plan cannot be approved here ("" when it can): a
+	// focus task proposed from the board waits for its plan gate
+	// (focus_board_task.go).
+	held func() string
 }
 
 func sessionModeSwitch(store *session.Store, sessionID string) *chatModeSwitch {
 	if store == nil {
 		return nil
 	}
-	return &chatModeSwitch{set: func(mode string) error { return store.SetPermissionMode(sessionID, mode) }}
+	return &chatModeSwitch{
+		set: func(mode string) error { return store.SetPermissionMode(sessionID, mode) },
+		held: func() string {
+			if p, ok, err := focusStoreFor(store).Get(sessionID); err == nil && ok && p.PlanHeld() {
+				return focusPlanHoldMessage
+			}
+			return ""
+		},
+	}
+}
+
+// heldMessage is why the plan cannot be approved through Claude Code, ""
+// when it can.
+func (m *chatModeSwitch) heldMessage() string {
+	if m == nil || m.held == nil {
+		return ""
+	}
+	return m.held()
 }
 
 func askPlanApproval(ctx context.Context, broker *chatPermissionBroker, sessionID, cwd string, stream *chatStreamWriter, req llm.ClaudeCodePermissionRequest, modes *chatModeSwitch) (llm.ClaudeCodePermissionDecision, error) {
+	if message := modes.heldMessage(); message != "" {
+		return llm.ClaudeCodePermissionDecision{Message: message}, nil
+	}
 	id, answer, err := askChatPermission(ctx, broker, sessionID, stream, req, "", "")
 	if err != nil {
 		return llm.ClaudeCodePermissionDecision{}, err

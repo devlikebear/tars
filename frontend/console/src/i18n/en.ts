@@ -9,6 +9,9 @@ import { gitInspectorEn } from './sections/gitInspector.ts'
 import { changesEn } from './sections/changes.ts'
 import { sideSessionEn } from './sections/sideSession.ts'
 import { focusChatEn } from './sections/focusChat.ts'
+import { focusTaskCleanupEn } from './sections/focusTaskCleanup.ts'
+import { focusEngineEn } from './sections/focusEngine.ts'
+import { focusMainEn } from './sections/focusMain.ts'
 import { memoryScreenEn } from './sections/memoryScreen.ts'
 import { sessionWorktreeEn } from './sections/sessionWorktree.ts'
 import { newChatFolderEn } from './sections/newChatFolder.ts'
@@ -1528,6 +1531,9 @@ export const en = {
   changes: changesEn,
   sideSession: sideSessionEn,
   focusChat: focusChatEn,
+  focusTaskCleanup: focusTaskCleanupEn,
+  focusEngine: focusEngineEn,
+  focusMain: focusMainEn,
   memoryScreen: memoryScreenEn,
   sessionWorktree: sessionWorktreeEn,
   newChatFolder: newChatFolderEn,

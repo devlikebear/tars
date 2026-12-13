@@ -10,7 +10,8 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+import { openNewTaskOptions } from './focusNewTask'
 
 function newRepo(prefix: string): string {
   const repo = realpathSync(mkdtempSync(join(tmpdir(), prefix)))
@@ -99,4 +100,68 @@ test('the memory screen lists, opens sources, pins and forgets with a confirm', 
   // Back to the board.
   await page.getByTestId('focus-memory-back').click()
   await expect(page).toHaveURL(/\/console\/focus$/)
+})
+
+const sessionId = (page: Page) => decodeURIComponent(page.url().split('/').pop() ?? '')
+
+// Focus v3 phase 3: what a person wrote to a focus task is memory. The
+// note given with the plan's approval is kept, confirmed at once as the
+// person's words, shown with its source and its task, and answers "why".
+test("a person's approval note becomes memory that answers why", async ({ page }) => {
+  const repo = newRepo('tars-e2e-focus-memory-note-')
+  const seeded = await page.request.post('/v1/e2e/dev-memory', { data: { enabled: true, folder: repo, memories: [] } })
+  expect(seeded.ok()).toBe(true)
+  const { root } = (await seeded.json()) as { root: string }
+
+  await page.goto('/console/focus')
+  await page.getByTestId('focus-new-task-open').click()
+  await page.getByTestId('focus-new-folder').fill(repo)
+  await expect(page.getByTestId('focus-new-folder-status')).toHaveText('Git repository')
+  await page.getByTestId('focus-new-goal').fill('[e2e:focus-plan] Refactor the server')
+  await openNewTaskOptions(page)
+  await page.getByTestId('focus-new-autonomy-ask').check()
+  await page.getByTestId('focus-new-start').click()
+  await expect(page).toHaveURL(/\/console\/focus\/[^/]+$/)
+  const id = sessionId(page)
+
+  // Approve with the developer's own reason.
+  await expect(page.getByTestId('focus-plan-gate')).toBeVisible()
+  await page.getByTestId('focus-plan-approve-note').fill('Keep the API so the mobile app stays compatible.')
+  await page.getByTestId('focus-gate-approve').click()
+  await expect(page.getByTestId('focus-gate-approve')).toHaveCount(0)
+
+  // The note is on record as said with the approval.
+  await expect
+    .poll(async () => {
+      const p = await (await page.request.get(`/v1/focus/pipelines/${encodeURIComponent(id)}`)).json()
+      return (p.said ?? []).map((s: { action?: string; note: string }) => `${s.action}:${s.note}`)
+    })
+    .toContain('approve:Keep the API so the mobile app stays compatible.')
+
+  // A stopped task gives its facts to the repository's memory.
+  expect((await page.request.post(`/v1/focus/pipelines/${encodeURIComponent(id)}/stop`)).ok()).toBe(true)
+  await expect
+    .poll(async () => {
+      const items = await (await page.request.get(`/v1/focus/memory/items?repo=${encodeURIComponent(root)}&all=1`)).json()
+      return (items.items ?? []).filter((m: { text_origin?: string; state: string }) => m.text_origin === 'person' && m.state === 'confirmed').length
+    })
+    .toBe(1)
+
+  await page.goto('/console/focus/memory')
+  await page.getByTestId('focus-memory-repo').selectOption(root)
+  const note = page.getByTestId('focus-memory-confirmed').getByTestId('focus-memory-row').filter({ hasText: 'Keep the API so the mobile app stays compatible.' })
+  await expect(note).toHaveCount(1)
+  await expect(note.getByTestId('focus-memory-person')).toHaveText('person')
+  await note.getByTestId('focus-memory-sources-toggle').click()
+  await expect(note.getByTestId('focus-memory-source-line')).toContainText('person · approval note')
+
+  // Ask why: the answer quotes the note and names where it was written.
+  await page.getByTestId('focus-memory-question').fill('Why did we keep the API?')
+  await page.getByTestId('focus-memory-ask-button').click()
+  await expect(page.getByTestId('focus-memory-answer')).toContainText('Keep the API so the mobile app stays compatible.')
+  await expect(page.getByTestId('focus-memory-answer')).toContainText('approval note')
+
+  // The source opens its task.
+  await note.getByTestId('focus-memory-evidence').click()
+  await expect(page).toHaveURL(new RegExp(`/console/focus/${encodeURIComponent(id)}$`))
 })

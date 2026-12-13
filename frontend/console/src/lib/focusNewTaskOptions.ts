@@ -22,6 +22,9 @@ export interface NewTaskOptionsState {
   visualPlan: boolean
   // On by default: off is the change.
   screenChecks: boolean
+  // Aside's regular (signed-in) window for those checks; off by default.
+  // It counts only while it would be sent (screen checks on, e2e off).
+  regularWindow: boolean
   e2e: boolean
   secondOpinion: boolean
   execTier: boolean
@@ -39,6 +42,7 @@ export function changedOptions(state: NewTaskOptionsState): number {
     state.isolateChanged,
     state.visualPlan,
     !state.screenChecks,
+    state.regularWindow && state.screenChecks && !state.e2e,
     state.e2e,
     state.secondOpinion,
     state.execTier,

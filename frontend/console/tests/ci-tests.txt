@@ -30,6 +30,7 @@ tests/consoleUpdate.test.ts
 tests/devicePairing.test.ts
 tests/diff.test.ts
 tests/dockLayout.test.ts
+tests/e2eLock.test.ts
 tests/e2ePorts.test.ts
 tests/easy.test.ts
 tests/easyBoard.test.ts
@@ -43,8 +44,11 @@ tests/focusBots.test.ts
 tests/focusChat.test.ts
 tests/focusCritical.test.ts
 tests/focusDecided.test.ts
+tests/focusE2EWindow.test.ts
+tests/focusEngine.test.ts
 tests/focusGraph.test.ts
 tests/focusIsolation.test.ts
+tests/focusMain.test.ts
 tests/focusMemory.test.ts
 tests/focusMemoryScreen.test.ts
 tests/focusNewTask.test.ts
@@ -53,10 +57,12 @@ tests/focusQueue.test.ts
 tests/focusRelease.test.ts
 tests/focusSetup.test.ts
 tests/focusStore.test.ts
+tests/focusTaskCleanup.test.ts
 tests/focusTemplateEdit.test.ts
 tests/focusTemplateProposals.test.ts
 tests/focusTemplateVersions.test.ts
 tests/focusTemplates.test.ts
+tests/focusVerifyWait.test.ts
 tests/folderPicker.test.ts
 tests/formatDuration.test.ts
 tests/goalCommand.test.ts

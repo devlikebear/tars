@@ -495,6 +495,18 @@ test('a pipeline the server starts (start: true) gets no kickoff from the consol
   assert.equal(fake.state.sent.length, 0)
 })
 
+test('a task stopped or archived before its first turn gets no kickoff when its screen opens', async () => {
+  const stopped = pipeline('2026-10-01T00:00:00Z')
+  stopped.stages = stopped.stages.map((s) => (s.id === 'plan' ? { ...s, status: 'blocked' } : s))
+  for (const p of [stopped, { ...pipeline('2026-10-01T00:00:00Z'), archived_at: '2026-10-02T00:00:00Z' }]) {
+    const fake = fakeApi({ ...p, goal: 'Ship it' })
+    const store = newStore(fake)
+    await store.load('s1')
+    await settle(store)
+    assert.equal(fake.state.sent.length, 0)
+  }
+})
+
 test('an empty transcript the server answers as null still kicks off the goal', async () => {
   const fake = fakeApi({ ...pipeline('2026-10-01T00:00:00Z'), goal: 'Ship it' })
   fake.api.getHistory = async () => null as never

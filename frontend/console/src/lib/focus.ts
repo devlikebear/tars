@@ -19,6 +19,7 @@ import type {
   FocusStageId,
   FocusStageKind,
   FocusStageStatus,
+  FocusVerifyWait,
   SessionMessage,
 } from './types.ts'
 
@@ -208,6 +209,15 @@ function describeTool(tool: RunningTool, text: FocusTranslations['progress']): s
   }
   if (readTools.has(name)) return text.reading
   return text.running(tool.name)
+}
+
+// verifyWaitLine is the progress line while the pipeline's verification
+// waits for this machine's verification slot: how many are ahead, or the
+// console-e2e run outside TARS it waits for. '' when it does not wait.
+export function verifyWaitLine(wait: FocusVerifyWait | null | undefined, text: FocusTranslations['progress'] = focusEn.progress): string {
+  if (!wait) return ''
+  if (wait.outside) return text.verifyWaitOutside(wait.outside_pid ?? 0)
+  return text.verifyWaitAhead(wait.behind ?? 0)
 }
 
 // progressLine is the one line shown while a turn runs: what the stage is
@@ -971,10 +981,12 @@ export function execTierNotice(card: Pick<FocusCard, 'kind' | 'title' | 'payload
 // localized; null for any other card.
 export function engineSwitchNotice(card: Pick<FocusCard, 'kind' | 'title' | 'payload'>, text: FocusTranslations['notice'] = focusEn.notice): { title: string; body: string } | null {
   if (card.kind !== 'notice' || card.title !== 'engine switched') return null
-  const p = (card.payload ?? {}) as { reason?: unknown; from?: unknown; to?: unknown; to_tier?: unknown; fresh?: unknown }
+  const p = (card.payload ?? {}) as { reason?: unknown; from?: unknown; to?: unknown; to_tier?: unknown; to_ref?: unknown; fresh?: unknown }
   const str = (v: unknown) => (typeof v === 'string' ? v : '')
   const reason = text.engineSwitchReasons[str(p.reason)] ?? str(p.reason)
-  const to = [str(p.to), str(p.to_tier) ? `(${str(p.to_tier)})` : ''].filter(Boolean).join(' ')
+  // A switch names its engine by ref; one recorded before refs, by tier.
+  const named = str(p.to_ref) || str(p.to_tier)
+  const to = [str(p.to), named ? `(${named})` : ''].filter(Boolean).join(' ')
   return { title: text.engineSwitched, body: text.engineSwitchedBody(str(p.from), to, reason, p.fresh === true) }
 }
 
@@ -1055,6 +1067,21 @@ export function inFolderNotice(
   const branch = typeof p.branch === 'string' ? p.branch : ''
   const dirty = typeof p.dirty_files === 'number' ? p.dirty_files : 0
   return { title: text.inFolder, body: text.inFolderBody(branch, p.on_default === true, dirty) }
+}
+
+// e2eRequest is what the new-task screen's end-to-end choices add to the
+// create request: computer_use goals (e2e: true), else delegated screen
+// checks (e2e: 'auto'), which Aside runs in an incognito window unless the
+// person ticked the regular (signed-in) window. The window is sent only
+// with delegated checks and only when ticked.
+export function e2eRequest(
+  e2e: boolean,
+  screenChecks: boolean,
+  regularWindow: boolean,
+): { e2e?: true | 'auto'; e2e_window?: 'regular' } {
+  if (e2e) return { e2e: true }
+  if (!screenChecks) return {}
+  return regularWindow ? { e2e: 'auto', e2e_window: 'regular' } : { e2e: 'auto' }
 }
 
 // How much a new task decides by itself (the new-task screen's choice).

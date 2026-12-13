@@ -71,6 +71,30 @@ const (
 // DelegatedE2E reports whether p's end-to-end goals go to a checker.
 func (p Pipeline) DelegatedE2E() bool { return p.E2E && p.E2EChecker != "" }
 
+// The values of Pipeline.E2EWindow. "" is the incognito window.
+const (
+	E2EWindowIncognito = "incognito"
+	E2EWindowRegular   = "regular"
+)
+
+// CleanE2EWindow reads a request's e2e_window: "" and "incognito" are the
+// default (""), "regular" is the opt-in; anything else is not ok.
+func CleanE2EWindow(raw string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", E2EWindowIncognito:
+		return "", true
+	case E2EWindowRegular:
+		return E2EWindowRegular, true
+	}
+	return "", false
+}
+
+// RegularE2EWindow reports whether p's delegated checks run in Aside's
+// regular, signed-in window.
+func (p Pipeline) RegularE2EWindow() bool {
+	return p.DelegatedE2E() && p.E2EWindow == E2EWindowRegular
+}
+
 // E2ESkippedHere reports whether a person let the current stage go on
 // without its delegated checks.
 func (p Pipeline) E2ESkippedHere() bool { return slices.Contains(p.E2ESkipped, p.Current) }

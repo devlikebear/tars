@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -134,6 +135,7 @@ func TestFocusMemoryRoutesNeedAdmin(t *testing.T) {
 		{http.MethodDelete, "/v1/focus/memory/items/m_pit?repo=_developer"},
 		{http.MethodPost, "/v1/focus/memory/items/m_pit/promote"},
 		{http.MethodPut, "/v1/focus/memory/settings"},
+		{http.MethodGet, "/v1/focus/memory/recall?q=why"},
 	}
 	for _, role := range []string{serverauth.RoleUser, serverauth.RoleFocus, ""} {
 		for _, rt := range routes {
@@ -375,5 +377,48 @@ func TestFocusMemoryPromoteWithoutOpener(t *testing.T) {
 	f.driver.openPipeline = nil
 	if w := f.do(t, serverauth.RoleAdmin, http.MethodPost, "/v1/focus/memory/items/m_pit/promote", map[string]any{"repo": f.repo}); w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("no opener = %d", w.Code)
+	}
+}
+
+func TestFocusMemoryRecallAnswersFromAPersonsNote(t *testing.T) {
+	f := newMemoryFixture(t)
+	facts, _ := devmemory.PipelineFacts(stoppedWithNote(t, "s1", "기존 모바일 앱과 호환되도록 API 유지"))
+	if _, err := devmemory.RecordPipeline(f.workspace, f.repo, devmemory.TaskInfo{SessionID: "s1", Title: "TARS 서버 리팩터링"}, facts, 0, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	q := "/v1/focus/memory/recall?repo=" + url.QueryEscape(f.repo) + "&q=" + url.QueryEscape("왜 API를 유지했지?")
+	w := f.do(t, serverauth.RoleAdmin, http.MethodGet, q, nil)
+	var body struct {
+		Answer devmemory.RecallAnswer `json:"answer"`
+		Text   map[string]string      `json:"text"`
+	}
+	decodeBody(t, w, &body)
+	if w.Code != http.StatusOK || body.Answer.Kind != devmemory.RecallReason || body.Answer.Hits[0].Task != "TARS 서버 리팩터링" ||
+		!strings.Contains(body.Text["ko"], "승인 메모에 “기존 모바일 앱과 호환되도록 API 유지”") || body.Text["en"] == "" {
+		t.Fatalf("recall %d %s", w.Code, w.Body.String())
+	}
+	// The memory screen shows who wrote it.
+	var items struct {
+		Items []memoryItemView `json:"items"`
+	}
+	decodeBody(t, f.do(t, serverauth.RoleAdmin, http.MethodGet, "/v1/focus/memory/items?repo="+f.repo, nil), &items)
+	found := false
+	for _, it := range items.Items {
+		if it.TextOrigin == devmemory.OriginPerson && it.Sources[0].Origin == devmemory.OriginPerson && it.Sources[0].Fact == devmemory.FactApprovalNote &&
+			it.Sources[0].Task == "TARS 서버 리팩터링" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("items %+v", items.Items)
+	}
+	for _, bad := range []string{
+		"/v1/focus/memory/recall?repo=" + url.QueryEscape(f.repo),
+		"/v1/focus/memory/recall?repo=_developer&q=why",
+		"/v1/focus/memory/recall?repo=/elsewhere&q=why",
+	} {
+		if w := f.do(t, serverauth.RoleAdmin, http.MethodGet, bad, nil); w.Code != http.StatusBadRequest && w.Code != http.StatusNotFound {
+			t.Fatalf("%s = %d", bad, w.Code)
+		}
 	}
 }

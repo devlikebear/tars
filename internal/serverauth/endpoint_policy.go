@@ -71,6 +71,12 @@ var defaultEndpointPolicyRules = []EndpointPolicyRule{
 	userRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/stop", "focus pipeline stop"),
 	userRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/resume", "focus pipeline resume"),
 	userRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/cleanup", "focus pipeline worktree cleanup"),
+	// Archiving and deleting a task with what it left (worktree, branches,
+	// artifacts) is admin-only in the handler, and never a phone's.
+	userRule([]string{http.MethodGet}, "/v1/focus/pipelines/:id/cleanup-plan", "focus task archive/delete plan"),
+	userRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/archive", "focus task archive"),
+	userRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/unarchive", "focus task restore"),
+	userRule([]string{http.MethodPost}, "/v1/focus/pipelines/:id/delete", "focus task delete"),
 	// Goal mode: turning it on is admin-only in the handler (it hands every
 	// gate and tool permission to the server); anyone at the console may
 	// turn it off.
@@ -82,6 +88,7 @@ var defaultEndpointPolicyRules = []EndpointPolicyRule{
 	userRule([]string{http.MethodPatch, http.MethodDelete}, "/v1/focus/queue/:id", "focus queued task move/cancel"),
 	userRule([]string{http.MethodPost}, "/v1/focus/queue/:id/start", "focus queued task start now"),
 	userRule([]string{http.MethodGet}, "/v1/focus/templates", "focus template list"),
+	userRule([]string{http.MethodGet}, "/v1/focus/engines", "registered engines and role defaults"),
 	// Focus chats: creating one in a folder is admin-only in the handler.
 	userRule([]string{http.MethodGet, http.MethodPost}, "/v1/focus/chats", "focus chat list/create"),
 	userRule([]string{http.MethodGet, http.MethodPatch, http.MethodDelete}, "/v1/focus/chats/:id", "focus chat read/rename/archive/edit/delete"),
@@ -89,6 +96,10 @@ var defaultEndpointPolicyRules = []EndpointPolicyRule{
 	userRule([]string{http.MethodGet}, "/v1/focus/chats/:id/history", "focus chat transcript"),
 	userRule([]string{http.MethodPost}, "/v1/focus/chats/:id/draft-task", "focus chat task draft"),
 	userRule([]string{http.MethodGet}, "/v1/focus/folders", "folders registered for phones"),
+	// The board input (focus.main_enabled): whether it shows, and the
+	// registered folders a draft may name. Creating a task from it
+	// (POST /v1/focus/board/tasks) stays admin, as creating one is.
+	userRule([]string{http.MethodGet}, "/v1/focus/board", "focus board input state"),
 	userRule([]string{http.MethodGet}, "/v1/focus/readiness", "whether a focus task can run here end to end"),
 	userRule([]string{http.MethodGet}, "/v1/focus/events", "which focus pipeline changed, as it changes"),
 	userRule([]string{http.MethodGet}, "/v1/focus/release-train", "focus release train read"),

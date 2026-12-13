@@ -47,9 +47,16 @@ type Chat struct {
 	// DeviceID is the paired phone that started the chat, when one did.
 	DeviceID string `json:"device_id,omitempty"`
 	Tasks    []Task `json:"tasks"`
+	// Engine is the engine ref the chat's turns run on, chosen when it was
+	// made; "" is Auto, the tiers.
+	Engine string `json:"engine,omitempty"`
 	// SeenAt is when someone last had the chat open; a reply after it is
 	// unread.
 	SeenAt *time.Time `json:"seen_at,omitempty"`
+	// Board marks the focus board input's chat (Focus v3 phase 4): one
+	// per server, where the board's plain questions go. At most one record
+	// carries it.
+	Board bool `json:"board,omitempty"`
 }
 
 type file struct {
@@ -211,6 +218,35 @@ func (s *Store) AddTask(sessionID, pipelineSessionID string, at time.Time) (Chat
 		return nil
 	})
 	return out, err
+}
+
+// Board is the board input's chat record, when one carries the mark.
+func (s *Store) Board() (Chat, bool, error) {
+	chats, err := s.List()
+	if err != nil {
+		return Chat{}, false, err
+	}
+	for _, c := range chats {
+		if c.Board {
+			return c, true, nil
+		}
+	}
+	return Chat{}, false, nil
+}
+
+// MarkBoard makes the chat the board input's, taking the mark off any
+// other.
+func (s *Store) MarkBoard(sessionID string) error {
+	return s.update(func(f *file) error {
+		i := index(*f, sessionID)
+		if i < 0 {
+			return ErrNotFound
+		}
+		for j := range f.Chats {
+			f.Chats[j].Board = j == i
+		}
+		return nil
+	})
 }
 
 // Remove drops a chat's record; it reports whether there was one.

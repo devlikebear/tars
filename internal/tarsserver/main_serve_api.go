@@ -25,6 +25,7 @@ import (
 	"github.com/devlikebear/tars/internal/initiative"
 	"github.com/devlikebear/tars/internal/llm"
 	"github.com/devlikebear/tars/internal/localembed"
+	"github.com/devlikebear/tars/internal/machinelock"
 	"github.com/devlikebear/tars/internal/mcp"
 	"github.com/devlikebear/tars/internal/notification"
 	"github.com/devlikebear/tars/internal/ops"
@@ -575,7 +576,16 @@ func buildAPIMux(
 	templateEvidence.onRecord = templateProposals.kick
 	focusDriver.irreversibleExtra = cfg.FocusCriticalExtraCommands
 	focusDriver.engines = newFocusEngineSetup(cfg)
+	focusDriver.engineReg = deps.llmEngines
+	focusDriver.engineDefaults = newFocusEngineDefaults(cfg)
+	focusDriver.limitCfg = focusLimitHandoff{Enabled: cfg.FocusLimitHandoff, Order: cfg.FocusLimitHandoffOrder}
+	chatTooling.Engines = deps.llmEngines
 	focusDriver.maxRunning = cfg.FocusMaxRunning
+	focusDriver.maxVerifying = cfg.FocusMaxVerifying
+	focusDriver.verifyLockDir = machinelock.DefaultDir()
+	// The console e2e suite's own server runs inside its run's lock.
+	focusDriver.verifyLockHolder = machinelock.InheritedHolder()
+	focusDriver.mainEnabled = cfg.FocusMainEnabled
 	focusDriver.hookBin = focusHookBin
 	chatTooling.Focus = focusDriver
 	chatTooling.Case = caseBridge
@@ -584,6 +594,12 @@ func buildAPIMux(
 	// switch at each use, so nothing changes while it is off.
 	templateProposals.memoryEvidence = devMemoryEvidence(chatTooling.DevMemory, cfg)
 	templateEvidence.repoOf = devMemoryEvidenceRepo(chatTooling.DevMemory, sessionStore)
+	// Development memory's internal source: what a person wrote to a task,
+	// read when it ends (each reads the switch at use).
+	chatTooling.DevMemory.confirmSessions = cfg.DevMemoryConfirmSessions
+	templateEvidence.onPipeline = chatTooling.DevMemory.pipelineRecorder(sessionStore)
+	templateEvidence.onGone = chatTooling.DevMemory.pipelineGone
+	templateEvidence.onSweep = chatTooling.DevMemory.sweepGone
 	chatTooling.OverrideService = overrideService
 	checkpointStore := openCheckpointStore(cfg.WorkspaceDir, logger)
 	chatTooling.Checkpoints = checkpointStore
@@ -597,11 +613,12 @@ func buildAPIMux(
 		workLedgerSessionCleanup(workLedger, logger),
 	)
 	retention := &sessionRetention{
-		store:     sessionStore,
-		policy:    sessionRetentionPolicyFromDays(cfg.SessionAutoArchiveDays, cfg.SessionAutoDeleteDays),
-		defaultID: cfg.SessionDefaultID,
-		retire:    sessionWorktrees.retire,
-		notify:    dispatcher.Emit,
+		store:        sessionStore,
+		policy:       sessionRetentionPolicyFromDays(cfg.SessionAutoArchiveDays, cfg.SessionAutoDeleteDays),
+		defaultID:    cfg.SessionDefaultID,
+		retire:       sessionWorktrees.retire,
+		beforeDelete: chatTooling.DevMemory.taskRemoved,
+		notify:       dispatcher.Emit,
 		audit: func(entry ops.AutomationAuditEntry) {
 			_, _ = opsManager.RecordAutomationAudit(entry)
 		},
@@ -1049,7 +1066,11 @@ func registerAPIRoutes(mux *http.ServeMux, handlers apiRouteHandlers) {
 		mux.Handle("/v1/focus/folders", handlers.focus)
 		mux.Handle("/v1/focus/queue", handlers.focus)
 		mux.Handle("/v1/focus/queue/", handlers.focus)
+		mux.Handle("/v1/focus/board", handlers.focus)
+		mux.Handle("/v1/focus/board/tasks", handlers.focus)
+		mux.Handle("/v1/focus/board/chat", handlers.focus)
 		mux.Handle("/v1/focus/exec-report", handlers.focus)
+		mux.Handle("/v1/focus/engines", handlers.focus)
 		mux.Handle("/v1/focus/answer-report", handlers.focus)
 		mux.Handle("/v1/focus/chats", handlers.focus)
 		mux.Handle("/v1/focus/chats/", handlers.focus)

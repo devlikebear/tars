@@ -218,6 +218,8 @@ export const focusEn = {
     visualPlanAuto: 'With "Run to the end" the plan is approved at once: the picture stays on the plan card as a record.',
     e2e: 'End-to-end goals: let TARS check the running app',
     screenChecks: 'Check web screens in a private browser',
+    regularWindow: 'Use a regular Aside window (signed-in browser)',
+    regularWindowWarn: 'The checker then acts in a browser signed in to your real accounts. It still stays on the local app\'s address; use this only when no incognito window can be open.',
     screenChecksHint: 'When the task changes a web screen and a checker is installed (Aside, or Claude Code with Chrome), the plan may add @Browser goals that a separate checker runs in a private window against the local app. A failed check becomes a finding the team must fix. Turn off to rely on the plan\'s shell commands.',
     e2eHint: 'Off, the plan\'s shell commands are the only checks. On, the plan may add plain-language goals that TARS drives on this desktop after them: each one calls the model step by step, takes over the named app\'s window, and can read text and controls but not images or video. A web app can use an @Browser goal instead: it runs in your Aside browser, which sees the rendered page, images included.',
     secondOpinion: 'Second opinion review: another tier reviews too',
@@ -249,6 +251,8 @@ export const focusEn = {
   },
   screen: {
     back: 'All tasks',
+    regularWindow: 'Signed-in browser',
+    regularWindowTitle: 'Screen checks run in a regular Aside window, signed in to your accounts',
     viewAdvanced: 'View in Advanced',
     viewAdvancedTitle: 'Open this session in the workbench',
     more: 'More actions',
@@ -468,6 +472,8 @@ export const focusEn = {
     e2eTeardown: 'After the end-to-end goals (shell)',
     e2eNoSetup: 'No setup commands: the goals run against whatever is on screen, not a build of this work.',
     approve: 'Approve',
+    approveNote: 'Why (optional)',
+    approveNotePlaceholder: 'Why this plan, in your words. It goes to the agent and is kept with the decision.',
     requestChanges: 'Request changes',
     stop: 'Stop',
     notePlaceholder: 'What should change?',
@@ -646,6 +652,10 @@ export const focusEn = {
     reused: (command: string, index: number, total: number) =>
       `${command}: skipped, passed on this unchanged work tree (${index}/${total})`,
     secondOpinion: (tier: string) => `second opinion review · ${tier}`,
+    verifyWaitAhead: (n: number) =>
+      n <= 0 ? 'Waiting to verify · next in line' : `Waiting to verify · ${n} ${n === 1 ? 'verification' : 'verifications'} ahead`,
+    verifyWaitOutside: (pid: number) =>
+      pid > 0 ? `Waiting to verify · another console-e2e run (pid ${pid}) is using this computer` : 'Waiting to verify · another console-e2e run is using this computer',
     next: 'Sent by the pipeline',
   },
   failure: {
@@ -1128,6 +1138,8 @@ export const focusKo: FocusTranslations = {
     visualPlanAuto: '"끝까지 알아서"에서는 계획이 바로 승인됩니다. 그림은 계획 카드에 기록으로 남습니다.',
     e2e: '종단 검증: 실행 중인 앱을 TARS가 확인',
     screenChecks: '비공개 브라우저로 웹 화면 확인',
+    regularWindow: '일반 Aside 창 사용 (로그인된 브라우저)',
+    regularWindowWarn: '검사자가 실제 계정에 로그인된 브라우저에서 동작합니다. 여전히 로컬 앱 주소 안에서만 움직이지만, 시크릿 창을 열어 둘 수 없을 때만 쓰세요.',
     screenChecksHint: '작업이 웹 화면을 바꾸고 검사자(Aside, 또는 크롬을 쓰는 클로드 코드)가 설치되어 있으면, 계획에 @Browser 목표를 넣을 수 있고 별도 검사자가 비공개 창에서 로컬 앱을 확인합니다. 실패한 검사는 팀이 고쳐야 할 지적이 됩니다. 끄면 계획의 셸 명령만으로 검증합니다.',
     e2eHint: '끄면 계획의 셸 명령만으로 검증합니다. 켜면 계획에 자연어 목표를 넣을 수 있고, TARS가 셸 명령 뒤에 이 데스크톱에서 직접 조작해 확인합니다. 목표마다 단계별로 모델을 호출하고, 지정한 앱의 창을 조작하며, 글자와 컨트롤은 읽지만 이미지나 영상 내용은 볼 수 없습니다. 웹 앱은 대신 @Browser 목표를 쓸 수 있고, 이 목표는 Aside 브라우저에서 돌아 이미지를 포함한 화면을 봅니다.',
     secondOpinion: '세컨드 오피니언 리뷰: 다른 tier가 한 번 더 리뷰',
@@ -1159,6 +1171,8 @@ export const focusKo: FocusTranslations = {
   },
   screen: {
     back: '모든 작업',
+    regularWindow: '로그인된 브라우저',
+    regularWindowTitle: '화면 검사가 계정에 로그인된 일반 Aside 창에서 실행됩니다',
     viewAdvanced: '고급 모드로 보기',
     viewAdvancedTitle: '이 세션을 작업대에서 열기',
     more: '더 보기',
@@ -1374,6 +1388,8 @@ export const focusKo: FocusTranslations = {
     e2eTeardown: '종단 간 목표 후에 실행 (셸)',
     e2eNoSetup: '준비 명령이 없습니다. 목표는 이 작업의 빌드가 아니라 지금 화면에 떠 있는 것을 대상으로 실행됩니다.',
     approve: '승인',
+    approveNote: '이유 (선택)',
+    approveNotePlaceholder: '이 계획으로 가는 이유를 직접 적어 주세요. 에이전트에게 전해지고 결정과 함께 남습니다.',
     requestChanges: '수정 요청',
     stop: '중지',
     notePlaceholder: '무엇을 바꿔야 하나요?',
@@ -1552,6 +1568,9 @@ export const focusKo: FocusTranslations = {
     reused: (command: string, index: number, total: number) =>
       `${command}: 건너뜀, 바뀌지 않은 작업 트리에서 이미 통과 (${index}/${total})`,
     secondOpinion: (tier: string) => `세컨드 오피니언 리뷰 중 · ${tier}`,
+    verifyWaitAhead: (n: number) => (n <= 0 ? '검증 대기 중 · 다음 차례' : `검증 대기 중 · 앞에 검증 ${n}개`),
+    verifyWaitOutside: (pid: number) =>
+      pid > 0 ? `검증 대기 중 · 다른 console-e2e 실행(pid ${pid})이 이 컴퓨터를 쓰는 중` : '검증 대기 중 · 다른 console-e2e 실행이 이 컴퓨터를 쓰는 중',
     next: '파이프라인이 보낸 지시',
   },
   failure: {
