@@ -7,6 +7,7 @@
 #
 # Outputs:
 #   code=false     every file is documentation: skip builds, tests and CodeQL
+#   console=false  docs or Go files outside the E2E server build only
 #   desktop=false  nothing the desktop shell is built from changed
 #
 # Jobs test for `!= 'false'`, so anything that goes wrong here — no token, an
@@ -37,24 +38,33 @@ is_desktop() {
 }
 
 classify() {
-  local code=false desktop=false seen=false file
-  while IFS= read -r file; do
+  local code=false desktop=false console=false seen=false file
+  while IFS= read -r file || [ -n "$file" ]; do
     [ -n "$file" ] || continue
     seen=true
-    if ! is_doc "$file"; then code=true; fi
+    if is_doc "$file"; then continue; fi
+    code=true
+    # Only skip known test-only Go code. Server dependencies, UI files,
+    # build inputs and unrecognized paths all exercise the entire console.
+    case "$file" in
+      internal/*_test.go | pkg/*_test.go | cmd/*_test.go) ;;
+      internal/architecture/*.go | internal/testutil/*.go | internal/agentharness/evalpack/*.go | internal/agentruntime/agentruntimetest/*.go) ;;
+      *) console=true ;;
+    esac
     if is_desktop "$file"; then desktop=true; fi
   done
   # An empty list is not "nothing changed", it is "could not tell".
   if [ "$seen" = false ]; then
     code=true
     desktop=true
+    console=true
   fi
-  printf 'code=%s\ndesktop=%s\n' "$code" "$desktop"
+  printf 'code=%s\ndesktop=%s\nconsole=%s\n' "$code" "$desktop" "$console"
 }
 
 run_everything() {
   printf '::notice title=CI changes::%s; running every job\n' "$1"
-  printf 'code=true\ndesktop=true\n'
+  printf 'code=true\ndesktop=true\nconsole=true\n'
 }
 
 # The compare API returns at most 300 files and does not say when it cut the
@@ -65,13 +75,16 @@ list_files() {
   local files
   case "${GITHUB_EVENT_NAME:-}" in
     pull_request)
-      gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files" --jq '.[].filename'
+      # Include both sides of renames. The PR files endpoint stops at 3000.
+      files="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)')" || return 1
+      if [ "$(printf '%s\n' "$files" | grep -c .)" -ge 3000 ]; then return 1; fi
+      printf '%s\n' "$files"
       ;;
     push)
       case "${PUSH_BEFORE:-}" in
         "" | 0000000000000000000000000000000000000000) return 1 ;;
       esac
-      files="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${PUSH_BEFORE}...${GITHUB_SHA}" --jq '.files[].filename')"
+      files="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${PUSH_BEFORE}...${GITHUB_SHA}" --jq '.files[] | .filename, (.previous_filename // empty)')" || return 1
       if [ "$(printf '%s\n' "$files" | grep -c .)" -ge "$compare_limit" ]; then
         return 1
       fi
@@ -92,7 +105,7 @@ main() {
   fi
   printf '%s\n' "$result"
   if [ -n "${GITHUB_OUTPUT:-}" ]; then
-    printf '%s\n' "$result" | grep -E '^(code|desktop)=' >> "$GITHUB_OUTPUT"
+    printf '%s\n' "$result" | grep -E '^(code|desktop|console)=' >> "$GITHUB_OUTPUT"
   fi
 }
 

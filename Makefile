@@ -88,7 +88,7 @@ AGENT_HARNESS_COMMIT ?= $(GIT_COMMIT)
 .PHONY: help \
 	test test-v test-one test-nocache test-race test-cover test-cover-check test-diff test-cover-diff \
 	agent-harness-eval agent-harness-baseline \
-	build build-bins windows-build-check windows-test release-asset clean tidy fmt vet lint \
+	build build-bins windows-build-check windows-test release-asset release-archive console-e2e-server clean tidy fmt vet lint \
 	lint-diff arch-check api-snapshot api-check ci-static-analysis-check github-actions-hardening-check codeql-workflow-check ci-changes-test \
 	ensure-console-assets console-install console-build console-e2e console-screenshots \
 	desktop-test desktop-build desktop-package desktop-server \
@@ -281,7 +281,17 @@ console-screenshots: console-build
 	cd frontend/console && npx playwright test -c playwright.capture.config.ts
 	./scripts/process_captures.sh
 
+# Build once for all CI shards. Local console-e2e still uses go run.
+console-e2e-server:
+	test -f internal/tarsserver/consoleassets/dist/index.html
+	$(GO) build -tags e2e -o bin/tars-e2e ./cmd/tars
+
 release-asset: console-build
+	$(MAKE) release-archive
+
+# CI builds the console once before packaging all target architectures.
+release-archive:
+	test -f internal/tarsserver/consoleassets/dist/index.html
 	mkdir -p "$(DIST_DIR)"
 	rm -rf "$(RELEASE_STAGE_DIR)"
 	mkdir -p "$(RELEASE_STAGE_DIR)/share/tars"

@@ -11,6 +11,11 @@ on:
       - reopened
       - ready_for_review
 
+# Only supersede an earlier run for the same pull request.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
@@ -31,6 +36,7 @@ jobs:
     outputs:
       code: ${{ steps.detect.outputs.code }}
       desktop: ${{ steps.detect.outputs.desktop }}
+      console: ${{ steps.detect.outputs.console }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -57,8 +63,8 @@ jobs:
       - name: Check gofmt
         run: make fmt-check
 
-      - name: Test the CI change classifier
-        run: make ci-changes-test
+      - name: Test CI change classification and the PR gate
+        run: make ci-changes-test ci-static-analysis-check
 
   security:
     runs-on: ubuntu-latest
@@ -236,12 +242,9 @@ jobs:
       - name: Run deterministic agent harness scenarios
         run: make agent-harness-eval
 
-  pr-diff:
-    needs: [security, changes]
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.security.result == 'success' && needs.changes.outputs.code != 'false' }}
-    # Pinned: ubuntu-latest moved to 26.04, where Playwright 1.58 refuses
-    # to install Chromium ("Playwright does not support chromium on
-    # ubuntu26.04-x64"). Move back once Playwright supports it.
+  pr-go:
+    needs: changes
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout PR head
@@ -255,39 +258,13 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Set up Node
-        uses: actions/setup-node@v6
+      - name: Cache Go lint analysis
+        uses: actions/cache@v4
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: frontend/console/package-lock.json
-
-      - name: Check frontend console
-        run: cd frontend/console && npm ci --ignore-scripts
-
-      - name: Run frontend console checks
-        run: cd frontend/console && npm run check
-
-      - name: Run frontend console tests
-        run: cd frontend/console && npm run test:ci
-
-      # Use the @playwright/test pinned in package-lock (installed by npm ci
-      # above) rather than npx, which could fetch an unpinned package.
-      - name: Install Playwright Chromium for console E2E
-        run: cd frontend/console && ./node_modules/.bin/playwright install --with-deps chromium
-
-      - name: Run console E2E
-        run: make console-e2e
-
-      - name: Upload console E2E report
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: console-e2e-report
-          path: |
-            frontend/console/playwright-report
-            frontend/console/test-results
-          retention-days: 7
+          path: ~/.cache/golangci-lint
+          key: lint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum', 'Makefile', '.golangci.*') }}-${{ github.sha }}
+          restore-keys: |
+            lint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum', 'Makefile', '.golangci.*') }}-
 
       - name: Check layer boundaries
         run: make arch-check
@@ -309,3 +286,145 @@ jobs:
 
       - name: Run deterministic agent harness scenarios
         run: make agent-harness-eval
+
+  pr-frontend:
+    needs: changes
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.console != 'false' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout PR head
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/console/package-lock.json
+
+      - name: Check frontend console
+        run: cd frontend/console && npm ci --ignore-scripts
+
+      - name: Run frontend console checks
+        run: cd frontend/console && npm run check
+
+      - name: Run frontend console tests
+        run: cd frontend/console && npm run test:ci
+
+  console-server:
+    needs: changes
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.console != 'false' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout PR head
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/console/package-lock.json
+
+      - name: Check frontend console
+        run: cd frontend/console && npm ci --ignore-scripts
+
+      - name: Build embedded console and tagged server once
+        run: |
+          npm --prefix frontend/console run build
+          make console-e2e-server
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: console-server-${{ github.run_id }}
+          path: bin/tars-e2e
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+          compression-level: 1
+
+  console-e2e:
+    needs: [changes, console-server]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.console != 'false' && needs.console-server.result == 'success' }}
+    # Playwright 1.58 needs Ubuntu 24.04. Keep a single worker per workspace.
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - name: Checkout PR head
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/console/package-lock.json
+
+      - name: Check frontend console
+        run: cd frontend/console && npm ci --ignore-scripts
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: console-server-${{ github.run_id }}
+          path: bin
+
+      - name: Install Playwright Chromium for console E2E
+        run: cd frontend/console && ./node_modules/.bin/playwright install --with-deps --only-shell chromium
+
+      - name: Run console E2E
+        env:
+          TARS_E2E_PREBUILT: "1"
+        run: |
+          chmod +x bin/tars-e2e
+          cd frontend/console && npm run test:e2e -- --shard=${{ matrix.shard }}/4
+
+      - name: Upload console E2E report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: console-e2e-report-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: |
+            frontend/console/playwright-report
+            frontend/console/test-results
+          retention-days: 7
+
+  # Keep the required check name. A skipped dependency is acceptable only
+  # when the classifier explicitly excluded it. Missing outputs run all jobs.
+  pr-diff:
+    needs: [changes, security, pr-go, pr-frontend, console-server, console-e2e]
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all selected checks
+        env:
+          SECURITY: ${{ needs.security.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          CONSOLE: ${{ needs.changes.outputs.console }}
+          GO_RESULT: ${{ needs.pr-go.result }}
+          FRONTEND: ${{ needs.pr-frontend.result }}
+          SERVER: ${{ needs.console-server.result }}
+          E2E: ${{ needs.console-e2e.result }}
+        run: |
+          test "$SECURITY" = success
+          if [ "$CODE" != false ]; then
+            test "$GO_RESULT" = success
+          fi
+          if [ "$CONSOLE" != false ]; then
+            test "$FRONTEND" = success
+            test "$SERVER" = success
+            test "$E2E" = success
+          fi
