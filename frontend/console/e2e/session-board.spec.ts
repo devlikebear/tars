@@ -41,8 +41,9 @@ test('the board is home and follows a session from needs input to its change', a
   await composer(page).press('Enter')
   await expect(pendingApproval(page)).toHaveCount(1)
 
-  // The sidebar marks the waiting session.
-  await expect(page.locator('.dock-left .live-status.needs-input')).toBeVisible()
+  // The sidebar marks the waiting session. Only this session's row: a task
+  // an earlier spec queued can start and wait on this shared server too.
+  await expect(page.locator('.dock-left .session-item.active .live-status.needs-input')).toBeVisible()
 
   // Another tab on the console home.
   const board = await context.newPage()
@@ -56,7 +57,8 @@ test('the board is home and follows a session from needs input to its change', a
 
   // The "Needs input" filter keeps only waiting sessions.
   await board.getByRole('button', { name: /^Needs input/ }).click()
-  await expect(board.locator('.session-card')).toHaveCount(1)
+  await expect(card).toBeVisible()
+  await expect(board.locator('.session-card:not(.needs-input)')).toHaveCount(0)
   await board.getByRole('button', { name: /^All/ }).click()
 
   // Answer in the chat tab; the board follows.
