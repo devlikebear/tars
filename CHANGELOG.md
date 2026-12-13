@@ -11,6 +11,10 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 - **Debug logging no longer writes what a model is sent and answers.** At debug level the HTTP providers (anthropic, openai-compatible, openai-codex, gemini-native) used to log every request, response and stream payload, plus each streamed piece of the answer. That put conversations, file contents and the person's own words into the log, redacted only for secret-shaped strings. They now log only metadata: provider, status and length. The text goes into the log only when the owner turns on the new `llm.log_payloads` setting (env `TARS_LLM_LOG_PAYLOADS`). It is off by default and off when absent. Even then the text is redacted and length-capped, and written only at debug level. `tars doctor` and the server's start-up log warn when the setting is on.
 - **Bot drafting works with debug logging on.** Drafting (`POST /v1/admin/bots/draft`) is now refused with `draft_would_be_logged` only when `llm.log_payloads` is on and the log level is debug. With debug alone, drafting works on every decision-only provider.
 
+### Fixed
+
+- **Development memory on Windows no longer fails when two writers meet.** After one writer released the memory lock, Windows keeps the file in a delete-pending state for a moment. The next writer's attempt to create it got "Access is denied" and failed. On Windows that error now counts as "still held", and the writer waits for the lock as usual.
+
 ## [0.77.1] - 2026-12-13
 
 ### Fixed
