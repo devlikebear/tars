@@ -133,6 +133,13 @@ type templateEvidenceRecorder struct {
 	// and nil — while development memory is off, so the files stay as
 	// they were).
 	repoOf func(p focuspipeline.Pipeline) string
+	// onPipeline is told every pipeline the recorder reads (the sweep's
+	// and each changed one), onGone each changed pipeline that no longer
+	// exists, and onSweep the store after the first sweep: development
+	// memory's internal source (dev_memory_internal.go). Nil: nothing.
+	onPipeline func(p focuspipeline.Pipeline)
+	onGone     func(sessionID string)
+	onSweep    func(store *focuspipeline.Store)
 
 	mu      sync.Mutex
 	pending map[string]bool
@@ -195,6 +202,9 @@ func (r *templateEvidenceRecorder) start(ctx context.Context) {
 			}
 			for _, id := range r.take() {
 				p, ok, err := store.Get(id)
+				if err == nil && !ok && r.onGone != nil {
+					r.onGone(id)
+				}
 				if err != nil || !ok {
 					continue
 				}
@@ -213,9 +223,15 @@ func (r *templateEvidenceRecorder) sweep(store *focuspipeline.Store) {
 	for _, p := range pipelines {
 		r.record(p)
 	}
+	if r.onSweep != nil {
+		r.onSweep(store)
+	}
 }
 
 func (r *templateEvidenceRecorder) record(p focuspipeline.Pipeline) {
+	if r.onPipeline != nil {
+		r.onPipeline(p)
+	}
 	repo := ""
 	if r.repoOf != nil {
 		repo = r.repoOf(p)
