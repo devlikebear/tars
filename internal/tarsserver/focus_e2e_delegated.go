@@ -22,7 +22,9 @@ import (
 // checker in turn —
 //
 //  1. Aside: `aside exec --incognito --json --permission guard --timeout`,
-//     a private window on a local address (aside.VerifyIncognito);
+//     a private window on a local address (aside.Client.VerifyDelegated);
+//     without --incognito when the pipeline opted in to the regular
+//     window (focus_e2e_window.go);
 //  2. Claude Code with Chrome (`claude -p --chrome`), when Aside is not
 //     installed or gave no verdict. It uses the developer's own signed-in
 //     Chrome, and the origin limit is only the prompt's, so it is second.
@@ -59,7 +61,11 @@ func withDelegatedE2E(checkers []delegatedChecker, next focusE2ERunner) focusE2E
 		if !strings.EqualFold(app, browserE2EApp) {
 			return next(ctx, sessionID, goal)
 		}
-		return runDelegatedE2E(ctx, checkers, goal, text), nil
+		r := runDelegatedE2E(ctx, checkers, goal, text)
+		if regularE2EWindow(ctx) && r.Checker == checkerAside {
+			r.Window = focuspipeline.E2EWindowRegular
+		}
+		return r, nil
 	}
 }
 
@@ -74,6 +80,9 @@ func runDelegatedE2E(ctx context.Context, checkers []delegatedChecker, goal, tex
 		Command: goal, ExitCode: -1, E2E: true, Incomplete: true,
 		Reason: "no end-to-end checker is installed (Aside's CLI or Claude Code)",
 	}
+	// Aside's "no incognito window" refusal is what the developer can fix:
+	// it stays in the reason even when a later checker gives no verdict too.
+	noIncognito := false
 	for _, c := range checkers {
 		res, err := checkWithRetries(ctx, c.check, check)
 		if errors.Is(err, aside.ErrNotFound) {
@@ -90,18 +99,29 @@ func runDelegatedE2E(ctx context.Context, checkers []delegatedChecker, goal, tex
 			return delegatedResult(goal, c.name, res)
 		}
 		last.Checker = c.name
-		last.Reason = fmt.Sprintf("%s, %d times", res.Reason, 1+len(browserE2ERetryWaits))
 		last.Excerpt = delegatedExcerpt(res)
+		if res.Code == aside.NoIncognitoWindowCode {
+			// Refused once and not retried: it cannot change until a
+			// person opens a window.
+			noIncognito = true
+			last.Reason = res.Reason
+			continue
+		}
+		last.Reason = fmt.Sprintf("%s, %d times", res.Reason, 1+len(browserE2ERetryWaits))
+		if noIncognito {
+			last.Reason += "; " + aside.NoIncognitoWindowReason
+		}
 	}
 	return last
 }
 
 // checkWithRetries runs a check, and again after each wait while it ends
-// with no verdict.
+// with no verdict — except Aside's "no incognito window" refusal, which a
+// retry cannot change.
 func checkWithRetries(ctx context.Context, run delegatedCheckFunc, check aside.Check) (aside.CheckResult, error) {
 	res, err := delegatedOnce(ctx, run, check)
 	for _, wait := range browserE2ERetryWaits {
-		if errors.Is(err, aside.ErrNotFound) || (err == nil && !res.Incomplete) {
+		if errors.Is(err, aside.ErrNotFound) || (err == nil && (!res.Incomplete || res.Code == aside.NoIncognitoWindowCode)) {
 			break
 		}
 		select {
@@ -151,10 +171,23 @@ func firstLineOf(s string) string {
 	return strings.TrimSpace(strings.SplitN(strings.TrimSpace(s), "\n", 2)[0])
 }
 
-// asideDelegatedCheck is the Aside checker.
+// asideDelegatedCheck is the Aside checker: an incognito window unless the
+// pipeline opted in to the regular one (focus_e2e_window.go).
 func asideDelegatedCheck(client aside.Client) delegatedCheckFunc {
+	return asideDelegatedCheckWith(client.VerifyDelegated)
+}
+
+// asideVerifyFunc is aside.Client.VerifyDelegated, swapped in tests.
+type asideVerifyFunc func(ctx context.Context, check aside.Check, timeout time.Duration, opts aside.VerifyOptions) (aside.CheckResult, error)
+
+func asideDelegatedCheckWith(verify asideVerifyFunc) delegatedCheckFunc {
 	return func(ctx context.Context, check aside.Check) (aside.CheckResult, error) {
-		return client.VerifyIncognito(ctx, check, delegatedCheckTimeout)
+		regular := regularE2EWindow(ctx)
+		res, err := verify(ctx, check, delegatedCheckTimeout, aside.VerifyOptions{Incognito: !regular})
+		if regular && !errors.Is(err, aside.ErrNotFound) {
+			noteRegularWindowRun(ctx, check, res, err)
+		}
+		return res, err
 	}
 }
 

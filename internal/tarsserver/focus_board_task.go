@@ -160,7 +160,7 @@ func (a *focusAPI) boardTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req := body.focusCreateRequest
-	if refuseFocusTier(w, r, req) {
+	if refuseFocusTier(w, r, req) || refuseFocusE2EWindow(w, r, req) {
 		return
 	}
 	a.board.mu.Lock()

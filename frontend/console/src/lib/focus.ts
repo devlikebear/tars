@@ -1017,6 +1017,21 @@ export function e2eScriptNotice(
   }
 }
 
+// e2eRequest is what the new-task screen's end-to-end choices add to the
+// create request: computer_use goals (e2e: true), else delegated screen
+// checks (e2e: 'auto'), which Aside runs in an incognito window unless the
+// person ticked the regular (signed-in) window. The window is sent only
+// with delegated checks and only when ticked.
+export function e2eRequest(
+  e2e: boolean,
+  screenChecks: boolean,
+  regularWindow: boolean,
+): { e2e?: true | 'auto'; e2e_window?: 'regular' } {
+  if (e2e) return { e2e: true }
+  if (!screenChecks) return {}
+  return regularWindow ? { e2e: 'auto', e2e_window: 'regular' } : { e2e: 'auto' }
+}
+
 // How much a new task decides by itself (the new-task screen's choice).
 // 'auto' is the default: goal mode from the start, the plan gate included.
 // 'plan' keeps the plan gate for the developer and turns goal mode on when

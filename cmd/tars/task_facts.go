@@ -40,6 +40,9 @@ type taskFacts struct {
 	// silent.
 	GoalDismissed []taskFinding `json:"goal_dismissed,omitempty"`
 	Critical      *taskCritical `json:"critical,omitempty"`
+	// E2EWindow is "regular" when the task's delegated end-to-end checks
+	// run in Aside's regular, signed-in window; "" otherwise.
+	E2EWindow string `json:"e2e_window,omitempty"`
 	// Now says what the task is doing right now, from the pipeline and the
 	// server's chat activity. Phase keeps the console's rule and is not
 	// changed by it. Nil only where no activity was looked at (task list).
@@ -187,6 +190,9 @@ func taskFactsOf(p focuspipeline.Pipeline, title string, wt *taskWorktree, withE
 		f.GoalMode = &taskGoalMode{AfterPlan: true}
 	}
 	f.GoalDismissed = taskGoalDismissed(p)
+	if p.RegularE2EWindow() {
+		f.E2EWindow = focuspipeline.E2EWindowRegular
+	}
 	if c := p.Critical; c != nil && p.GoalHeld() {
 		f.Critical = &taskCritical{Kind: c.Kind, Reason: c.Reason, Actions: c.Actions}
 		if c.Text != nil {

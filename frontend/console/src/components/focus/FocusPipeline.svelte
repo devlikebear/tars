@@ -319,6 +319,9 @@
           <span class="badge badge-default from-chat deleted" data-testid="focus-from-chat-deleted">{$t.focusChat.task.chatDeleted}</span>
         {/if}
       {/if}
+      {#if pipeline?.e2e_window === 'regular'}
+        <span class="badge badge-warning" title={$t.focus.screen.regularWindowTitle} data-testid="focus-regular-window">{$t.focus.screen.regularWindow}</span>
+      {/if}
       {#if cwd || worktree}
         <span class="where">
           <!-- One line; a long path loses its start (rtl ellipsis), the full

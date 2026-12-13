@@ -17,7 +17,7 @@
   import { botRefusal, templateTeam } from '../../lib/focusBots'
   import { APIRequestError, addFocusQueue, checkSessionFolder, createBoardTask, createFocusPipeline, listAgentRuntimeSubagents, listFocusEngines, listFocusTemplates, listRecentSessionFolders, type SessionFolder } from '../../lib/api'
   import { engineOptions, engineRequest } from '../../lib/focusEngine'
-  import { autonomyRequest, defaultVisualPlan, visualPlanAutonomy, FOCUS_AUTONOMY_LEVELS, FOCUS_VISUAL_PLANS, defaultExecTier, defaultSecondOpinionTier, execTierChoices, secondOpinionTierChoices, stageLabel, templateText, type ExecTierChoice, type FocusAutonomy, type FocusVisualPlan, type SecondOpinionTierChoice } from '../../lib/focus'
+  import { autonomyRequest, e2eRequest, defaultVisualPlan, visualPlanAutonomy, FOCUS_AUTONOMY_LEVELS, FOCUS_VISUAL_PLANS, defaultExecTier, defaultSecondOpinionTier, execTierChoices, secondOpinionTierChoices, stageLabel, templateText, type ExecTierChoice, type FocusAutonomy, type FocusVisualPlan, type SecondOpinionTierChoice } from '../../lib/focus'
   import { shortCwdLabel } from '../../lib/sessionLabels'
   import { clipboardImageFiles, filesToAttachments } from '../../lib/chatAttachments'
   import { stashKickoffAttachments } from '../../lib/focusKickoff'
@@ -92,6 +92,9 @@
   // Delegated web screen checks: on by default. The server turns them on only
   // when the template touches a web UI and a checker is installed ("auto").
   let screenChecks = $state(true)
+  // Aside's regular (signed-in) window for those checks: off by default,
+  // the incognito window is.
+  let regularWindow = $state(false)
   // The second opinion review is opt-in per task, on a tier picked here.
   let secondOpinion = $state(false)
   let harnessProposal = $state(false)
@@ -247,6 +250,7 @@
     isolate,
     visualPlan,
     screenChecks,
+    regularWindow,
     e2e,
     secondOpinion,
     execTier: execTierOn,
@@ -501,7 +505,7 @@
         ...(template ? { template: template.id } : {}),
         ...autonomyRequest(autonomy),
         ...(visualPlan ? { visual_plan: visualPlanKind } : {}),
-        ...(e2e ? { e2e: true } : screenChecks ? { e2e: 'auto' as const } : {}),
+        ...e2eRequest(e2e, screenChecks, regularWindow),
         ...(secondOpinion && secondOpinionChoice ? { second_opinion: { tier: secondOpinionChoice.name } } : {}),
         ...(harnessProposal ? { harness_proposal: true } : {}),
         ...(verifyPromotion ? { verify_promotion: true } : {}),
@@ -745,7 +749,14 @@
           <input type="checkbox" bind:checked={screenChecks} disabled={e2e} data-testid="focus-new-screen-checks" />
           {$t.focus.newTask.screenChecks}
         </label>
-        {#if screenChecks && !e2e}<p class="status" data-testid="focus-new-screen-checks-hint">{$t.focus.newTask.screenChecksHint}</p>{/if}
+        {#if screenChecks && !e2e}
+          <p class="status" data-testid="focus-new-screen-checks-hint">{$t.focus.newTask.screenChecksHint}</p>
+          <label class="check">
+            <input type="checkbox" bind:checked={regularWindow} data-testid="focus-new-regular-window" />
+            {$t.focus.newTask.regularWindow}
+          </label>
+          {#if regularWindow}<p class="status warn" data-testid="focus-new-regular-window-warn">{$t.focus.newTask.regularWindowWarn}</p>{/if}
+        {/if}
       </div>
 
       <div class="field">

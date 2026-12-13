@@ -32,10 +32,13 @@ type CheckResult struct {
 	// Reason is the text after "VERDICT: FAIL:", or why no verdict was
 	// read.
 	Reason string
+	// Code names a known reason for no verdict (NoIncognitoWindowCode), ""
+	// otherwise.
+	Code string
 	// Transcript is the agent's output without terminal colors.
 	Transcript string
 	// Steps is what a delegated run printed to stderr — the session, the
-	// agent's thinking and tool calls — bounded (VerifyIncognito).
+	// agent's thinking and tool calls — bounded (VerifyDelegated).
 	Steps string
 }
 

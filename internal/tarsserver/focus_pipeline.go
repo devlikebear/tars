@@ -531,6 +531,11 @@ type focusCreateRequest struct {
 	E2E    bool            `json:"-"`
 	// e2eAuto is "e2e": "auto".
 	e2eAuto bool
+	// E2EWindow "regular" opts the pipeline's delegated checks in to
+	// Aside's regular, signed-in window (focus_e2e_window.go); "" and
+	// "incognito" are the private window. Needs "e2e": "auto" and an admin
+	// at the desk; a phone never sends it.
+	E2EWindow string `json:"e2e_window,omitempty"`
 	// Checks pins verify commands and (with E2E) end-to-end goals, setup
 	// and teardown: every plan carries them and no edit removes them
 	// (focuspipeline/pinned.go). Absent pins nothing.
@@ -634,7 +639,7 @@ func (a *focusAPI) create(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "starting a focus task in a folder needs the admin token"})
 		return
 	}
-	if refuseFocusTier(w, r, req) || refuseFocusEngine(w, r, req) {
+	if refuseFocusTier(w, r, req) || refuseFocusEngine(w, r, req) || refuseFocusE2EWindow(w, r, req) {
 		return
 	}
 	req.atDesk = focusBotsAtDesk(r) == nil
@@ -648,6 +653,10 @@ func (a *focusAPI) create(w http.ResponseWriter, r *http.Request) {
 // as when req.Start asks the server to send it.
 func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string) (int, map[string]any) {
 	if err := req.readE2E(); err != nil {
+		return http.StatusBadRequest, map[string]any{"error": err.Error()}
+	}
+	e2eWindow, err := req.checkE2EWindow()
+	if err != nil {
 		return http.StatusBadRequest, map[string]any{"error": err.Error()}
 	}
 	goal := strings.TrimSpace(req.Goal)
@@ -819,6 +828,10 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 	}
 	p.E2E = req.E2E
 	p.E2EChecker = checker
+	if checker != "" {
+		// Only a pipeline whose checks go to a checker keeps the window.
+		p.E2EWindow = e2eWindow
+	}
 	p.SecondOpinion = secondOpinion
 	p.ExecTier = execTier
 	p.Engine = engine

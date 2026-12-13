@@ -43,6 +43,7 @@ tests/focusBots.test.ts
 tests/focusChat.test.ts
 tests/focusCritical.test.ts
 tests/focusDecided.test.ts
+tests/focusE2EWindow.test.ts
 tests/focusEngine.test.ts
 tests/focusGraph.test.ts
 tests/focusMain.test.ts

@@ -84,6 +84,10 @@ type VerificationResult struct {
 	// after "VERDICT: FAIL:", or why there was no verdict.
 	Checker string `json:"checker,omitempty"`
 	Reason  string `json:"reason,omitempty"`
+	// Window is E2EWindowRegular when Aside ran the delegated check in the
+	// profile's regular, signed-in window (Pipeline.E2EWindow); "" for an
+	// incognito window and every other check.
+	Window string `json:"window,omitempty"`
 	// NotRun is a command a re-verification never ran: an earlier command
 	// that failed last time still failed, so it stopped there
 	// (verify_order.go, Reason VerifyStoppedEarly). Never passed, never a
