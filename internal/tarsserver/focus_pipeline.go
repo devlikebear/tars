@@ -946,12 +946,15 @@ func isolateOn() *bool {
 // worktree (focuspipeline.IsolationFor) from the request and the folder:
 // whether it is in a git repository is read here, before the session
 // exists. A folder that cannot be read is not a repository; the session
-// create then refuses it with its own error.
+// create then refuses it with its own error. A repository with no commit
+// yet (a fresh `git init`) counts as none: a worktree needs a commit to
+// branch from, and the task works in the folder as it did before.
 func focusIsolation(ctx context.Context, req focusCreateRequest, tpl focuspipeline.Template, kind string) (bool, string) {
 	inRepo := false
 	if req.Isolate == nil && !req.stayInFolder && kind != focuspipeline.KindRelease {
-		if folder, err := resolveChatFolder(ctx, expandCwdHome(req.Cwd)); err == nil {
-			inRepo = folder.RepoRoot != ""
+		if folder, err := resolveChatFolder(ctx, expandCwdHome(req.Cwd)); err == nil && folder.RepoRoot != "" {
+			_, err := focusprobe.RunGit(ctx, focusprobe.GitTimeout, folder.Path, nil, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+			inRepo = err == nil
 		}
 	}
 	return focuspipeline.IsolationFor(focuspipeline.IsolationFacts{

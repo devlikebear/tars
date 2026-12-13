@@ -80,6 +80,26 @@ type focusQueueEntry struct {
 	StartedAt *time.Time `json:"started_at,omitempty"`
 	// Error is why opening failed.
 	Error string `json:"error,omitempty"`
+	// ThreeStateIsolate marks an entry written since isolate became
+	// three-state: its request's missing isolate means "the server
+	// decides". An entry without it was written when isolate was a plain
+	// bool with omitempty, so a missing isolate there was an explicit false
+	// (load restores it).
+	ThreeStateIsolate bool `json:"three_state_isolate,omitempty"`
+}
+
+// upgradeQueueEntry reads an entry written before isolate was three-state:
+// its missing isolate was false, never "the server decides".
+func upgradeQueueEntry(e focusQueueEntry) focusQueueEntry {
+	if e.ThreeStateIsolate {
+		return e
+	}
+	if e.Request.Isolate == nil {
+		off := false
+		e.Request.Isolate = &off
+	}
+	e.ThreeStateIsolate = true
+	return e
 }
 
 type focusQueueFile struct {
@@ -144,6 +164,9 @@ func (q *focusQueue) load() error {
 	var f focusQueueFile
 	if err := json.Unmarshal(raw, &f); err != nil {
 		return err
+	}
+	for i := range f.Entries {
+		f.Entries[i] = upgradeQueueEntry(f.Entries[i])
 	}
 	q.entries = f.Entries
 	return nil
@@ -507,7 +530,7 @@ func newFocusQueueID() string {
 // task waits ahead, opens it now (with the caller's own start: the console
 // sends the first turn itself, with the goal's attachments).
 func (q *focusQueue) add(ctx context.Context, req focusCreateRequest, role string) (int, map[string]any) {
-	e := focusQueueEntry{ID: newFocusQueueID(), State: focusQueueQueued, Request: req, Role: role, AtDesk: req.atDesk, QueuedAt: q.now().UTC()}
+	e := focusQueueEntry{ID: newFocusQueueID(), State: focusQueueQueued, Request: req, Role: role, AtDesk: req.atDesk, QueuedAt: q.now().UTC(), ThreeStateIsolate: true}
 	e.Request.Start = false
 	q.startMu.Lock()
 	defer q.startMu.Unlock()

@@ -16,7 +16,7 @@
   import { t } from '../../i18n'
   import { botRefusal, templateTeam } from '../../lib/focusBots'
   import { APIRequestError, addFocusQueue, checkSessionFolder, createFocusPipeline, listAgentRuntimeSubagents, listFocusTemplates, listRecentSessionFolders, type SessionFolder } from '../../lib/api'
-  import { autonomyRequest, defaultVisualPlan, isolateDefault, isolateRequest, visualPlanAutonomy, FOCUS_AUTONOMY_LEVELS, FOCUS_VISUAL_PLANS, defaultExecTier, defaultSecondOpinionTier, execTierChoices, secondOpinionTierChoices, stageLabel, templateText, type ExecTierChoice, type FocusAutonomy, type FocusVisualPlan, type SecondOpinionTierChoice } from '../../lib/focus'
+  import { autonomyRequest, defaultVisualPlan, isolateDefault, isolateOffHint, isolateRequest, visualPlanAutonomy, FOCUS_AUTONOMY_LEVELS, FOCUS_VISUAL_PLANS, defaultExecTier, defaultSecondOpinionTier, execTierChoices, secondOpinionTierChoices, stageLabel, templateText, type ExecTierChoice, type FocusAutonomy, type FocusVisualPlan, type SecondOpinionTierChoice } from '../../lib/focus'
   import { shortCwdLabel } from '../../lib/sessionLabels'
   import { clipboardImageFiles, filesToAttachments } from '../../lib/chatAttachments'
   import { stashKickoffAttachments } from '../../lib/focusKickoff'
@@ -657,7 +657,7 @@
           {$t.focus.newTask.isolate}
         </label>
         {#if !isolate}
-          <p class="status" data-testid="focus-new-isolate-off">{$t.focus.newTask.isolateOff}</p>
+          <p class="status" data-testid="focus-new-isolate-off">{isolateOffHint(template, $t.focus.newTask)}</p>
         {/if}
       {/if}
 

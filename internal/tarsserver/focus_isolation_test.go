@@ -27,6 +27,10 @@ func TestFocusCreateDecidesIsolation(t *testing.T) {
 	d, _ := createFocusDriver(t, f.store, focusPlanReply)
 	h := newFocusPipelineHandler(f.store, f.c, d, zerolog.Nop())
 	plain := t.TempDir()
+	// A fresh `git init` with no commit: a worktree has nothing to branch
+	// from, so the task works in the folder, as before.
+	empty := t.TempDir()
+	gitRun(t, empty, "init", "-q", "-b", "main")
 
 	cases := []struct {
 		name      string
@@ -37,6 +41,7 @@ func TestFocusCreateDecidesIsolation(t *testing.T) {
 		{"omitted, git folder, dev", `{"goal":"g","cwd":` + jsonString(f.repo) + `}`, true, focuspipeline.IsolationAuto},
 		{"omitted, git folder, writing", `{"goal":"g","template":"writing","cwd":` + jsonString(f.repo) + `}`, false, focuspipeline.IsolationAuto},
 		{"omitted, plain folder, dev", `{"goal":"g","cwd":` + jsonString(plain) + `}`, false, focuspipeline.IsolationAuto},
+		{"omitted, repository with no commit, dev", `{"goal":"g","cwd":` + jsonString(empty) + `}`, false, focuspipeline.IsolationAuto},
 		{"explicit false, git folder, dev", `{"goal":"g","isolate":false,"cwd":` + jsonString(f.repo) + `}`, false, focuspipeline.IsolationExplicit},
 		{"explicit true, git folder, writing", `{"goal":"g","isolate":true,"template":"writing","cwd":` + jsonString(f.repo) + `}`, true, focuspipeline.IsolationExplicit},
 	}
@@ -98,8 +103,9 @@ func TestFocusQueueDecidesIsolation(t *testing.T) {
 		t.Fatalf("queued task not isolated: %+v %v", sess, err)
 	}
 
+	// A new entry keeps a left-out isolate left out through the file.
 	var stored focusQueueEntry
-	if err := json.Unmarshal([]byte(`{"request":{"goal":"g","cwd":"/x"}}`), &stored); err != nil {
+	if err := json.Unmarshal([]byte(`{"request":{"goal":"g","cwd":"/x"},"three_state_isolate":true}`), &stored); err != nil {
 		t.Fatal(err)
 	}
 	again, err := json.Marshal(stored)
@@ -107,8 +113,40 @@ func TestFocusQueueDecidesIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	var back focusQueueEntry
-	if err := json.Unmarshal(again, &back); err != nil || back.Request.Isolate != nil {
+	if err := json.Unmarshal(again, &back); err != nil || upgradeQueueEntry(back).Request.Isolate != nil {
 		t.Fatalf("a left-out isolate did not stay left out: %s", again)
+	}
+}
+
+// An entry written while isolate was a plain bool with omitempty lost its
+// explicit false: it is read back as false, never as "the server decides".
+func TestFocusQueueReadsOldEntriesAsNotIsolated(t *testing.T) {
+	var old focusQueueEntry
+	if err := json.Unmarshal([]byte(`{"id":"q1","state":"queued","request":{"goal":"g","cwd":"/x"}}`), &old); err != nil {
+		t.Fatal(err)
+	}
+	up := upgradeQueueEntry(old)
+	if up.Request.Isolate == nil || *up.Request.Isolate || !up.ThreeStateIsolate {
+		t.Fatalf("old entry = %+v", up.Request.Isolate)
+	}
+	var oldOn focusQueueEntry
+	if err := json.Unmarshal([]byte(`{"id":"q2","state":"queued","request":{"goal":"g","cwd":"/x","isolate":true}}`), &oldOn); err != nil {
+		t.Fatal(err)
+	}
+	if up := upgradeQueueEntry(oldOn); up.Request.Isolate == nil || !*up.Request.Isolate {
+		t.Fatalf("old explicit true = %+v", up.Request.Isolate)
+	}
+
+	// Loading the queue file applies it.
+	q := &focusQueue{path: filepath.Join(t.TempDir(), focusQueueFileName)}
+	if err := os.WriteFile(q.path, []byte(`{"entries":[{"id":"q1","state":"failed","request":{"goal":"g","cwd":"/x"}}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.load(); err != nil {
+		t.Fatal(err)
+	}
+	if got := q.entries[0].Request.Isolate; got == nil || *got {
+		t.Fatalf("loaded old entry isolate = %v", got)
 	}
 }
 

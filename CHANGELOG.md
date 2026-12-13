@@ -9,7 +9,7 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 ### Changed
 
 - **Focus tasks that open a pull request now get their own worktree by default.** On 2026-12-13 a goal-mode task ran directly in the developer's own checkout, on `main`, and left more than 15 uncommitted files there. Three things caused it: `POST /v1/focus/pipelines` treated a missing `isolate` as "not isolated", the console's New task screen sent `false` by default, and a paired phone never sent the field at all.
-  - `isolate` now has three states. Left out, the server decides: the task gets a worktree when its folder is in a git repository and its template has a `pr` stage. An explicit `true` or `false` is used as given. `POST /v1/focus/queue` follows the same rule when it opens the task.
+  - `isolate` now has three states. Left out, the server decides: the task gets a worktree when its folder is in a git repository with at least one commit and its template has a `pr` stage. An explicit `true` or `false` is used as given. `POST /v1/focus/queue` follows the same rule when it opens the task.
   - Release pipelines, easy-mode projects and `tars task start` behave as before. `carry` still requires an explicit `isolate: true`.
   - The creation response and the pipeline say who decided, as `isolation: auto|explicit`, and `tars task status` prints it.
   - A phone that sends `isolate: false` gets 403: a task started from the phone runs while nobody is at the desk.

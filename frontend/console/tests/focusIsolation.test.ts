@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { inFolderNotice, isolateDefault, isolateRequest } from '../src/lib/focus.ts'
+import { inFolderNotice, isolateDefault, isolateOffHint, isolateRequest } from '../src/lib/focus.ts'
 import { focusKo } from '../src/i18n/sections/focus.ts'
 
 // The New task screen shows the server's own isolation choice
@@ -30,6 +30,14 @@ test('isolate is sent only when the person changed the checkbox, and never for a
   assert.deepEqual(isolateRequest(true, true, repo), { isolate: true })
   assert.deepEqual(isolateRequest(true, true, {}), {})
   assert.deepEqual(isolateRequest(true, false, null), {})
+})
+
+test('the unchecked hint names a pull request only for a template with a pr stage', () => {
+  assert.match(isolateOffHint(devStages), /pull request/)
+  assert.doesNotMatch(isolateOffHint(writingStages), /pull request/)
+  assert.doesNotMatch(isolateOffHint(null), /pull request/)
+  assert.match(isolateOffHint(devStages, focusKo.newTask), /PR/)
+  assert.doesNotMatch(isolateOffHint(writingStages, focusKo.newTask), /PR/)
 })
 
 test('the in-folder notice is told from its facts in both languages', () => {

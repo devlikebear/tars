@@ -1034,6 +1034,15 @@ export function isolateRequest(touched: boolean, value: boolean, folder: { repo_
   return { isolate: value }
 }
 
+// The line under an unchecked isolation box: a pull request is named only
+// when the template has a pr stage (writing and research push nothing).
+export function isolateOffHint(
+  template: { stages: { id: string }[] } | null,
+  text: Pick<FocusTranslations['newTask'], 'isolateOff' | 'isolateOffPR'> = focusEn.newTask,
+): string {
+  return template?.stages.some((s) => s.id === 'pr') ? text.isolateOffPR : text.isolateOff
+}
+
 // The notice a goal-mode task told to work in the folder itself leaves
 // (focuspipeline's NoticeWorkingInFolder), localized from its facts. null
 // for any other card.
