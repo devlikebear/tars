@@ -128,6 +128,12 @@ type LLMConfig struct {
 	// servers TARS is configured with (extensions.mcp, a session's
 	// mcp_servers_extra) and the TARS tool bridge.
 	ClaudeCodeCLIInheritMCP bool
+	// LLMLogPayloads (llm.log_payloads) writes the text a model is sent and
+	// answers — conversations, file contents, the person's own words — into
+	// the log at debug level, redacted for secret-shaped strings and cut to a
+	// fixed length. Off by default and off when absent: at debug level the
+	// payload logs keep only metadata.
+	LLMLogPayloads bool
 	// ClaudeCodeCLIFileEditHook gives every claude-code-cli call that can
 	// use file tools a PreToolUse hook on Bash (`tars claude-hook bash`)
 	// that refuses file edits made through the shell — sed -i, heredocs

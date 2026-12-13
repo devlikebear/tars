@@ -374,10 +374,12 @@ pkg/llm func ParseRoleOrKeep
 pkg/llm func ParseTier
 pkg/llm func ParseTierOrKeep
 pkg/llm func PartialUsageFromError
+pkg/llm func PayloadLoggingEnabled
 pkg/llm func ProbeCodexCLI
 pkg/llm func ReadClaudeCodeCLIModelCache
 pkg/llm func RecommendTierForTask
 pkg/llm func SelectionMetadataFromContext
+pkg/llm func SetPayloadLogging
 pkg/llm func SupportsCapability
 pkg/llm func SupportsDecisionOnly
 pkg/llm func ToolChoiceAuto

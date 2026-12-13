@@ -52,6 +52,8 @@ type BotsOptions struct {
 	Router llm.Router
 	// LogLevel is the level pkg/llm logs at; nil reads its global logger.
 	LogLevel func() zerolog.Level
+	// LogPayloads reports the llm.log_payloads opt-in; nil reads pkg/llm's.
+	LogPayloads func() bool
 }
 
 type botsHandler struct{ BotsOptions }
@@ -60,6 +62,9 @@ type botsHandler struct{ BotsOptions }
 func NewBotsHandler(opts BotsOptions) http.Handler {
 	if opts.LogLevel == nil {
 		opts.LogLevel = func() zerolog.Level { return max(zlog.Logger.GetLevel(), zerolog.GlobalLevel()) }
+	}
+	if opts.LogPayloads == nil {
+		opts.LogPayloads = llm.PayloadLoggingEnabled
 	}
 	h := &botsHandler{opts}
 	mux := http.NewServeMux()
@@ -222,8 +227,8 @@ func (h *botsHandler) draft(w http.ResponseWriter, r *http.Request) {
 		writeDraftUnavailable(w)
 		return
 	}
-	if payloadsAreLogged(resolution.Provider, h.LogLevel()) {
-		httpapi.WriteError(w, http.StatusServiceUnavailable, "draft_would_be_logged", "drafting is off while debug logging records what this provider is sent")
+	if payloadsAreLogged(resolution.Provider, h.LogLevel(), h.LogPayloads()) {
+		httpapi.WriteError(w, http.StatusServiceUnavailable, "draft_would_be_logged", "drafting is off while llm.log_payloads writes what this provider is sent into the debug log")
 		return
 	}
 	var base *bots.Record
@@ -268,11 +273,12 @@ func draftBaseProblem(b bots.Bot) error {
 	}
 }
 
-// payloadsAreLogged reports whether pkg/llm would write the whole request
-// and answer to the log: every provider but claude-code-cli does, to the
-// global logger at debug level. A draft's text must not be in the logs.
-func payloadsAreLogged(provider string, level zerolog.Level) bool {
-	return provider != "claude-code-cli" && level <= zerolog.DebugLevel
+// payloadsAreLogged reports whether pkg/llm would write the request and
+// answer text to the log: only with the owner's llm.log_payloads opt-in, at
+// debug level, and never for claude-code-cli (which logs no payloads).
+// Debug alone logs only metadata. A draft's text must not be in the logs.
+func payloadsAreLogged(provider string, level zerolog.Level, logPayloads bool) bool {
+	return logPayloads && provider != "claude-code-cli" && level <= zerolog.DebugLevel
 }
 
 func decodeBotRequest(w http.ResponseWriter, r *http.Request, dst any) bool {

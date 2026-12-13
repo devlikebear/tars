@@ -208,6 +208,14 @@ llm:
     # Edit/Write instead. A PreToolUse hook that runs `tars claude-hook bash`,
     # passed only in the run's own --settings file. false turns it off.
     file_edit_hook: true
+  # Write the text a model is sent and answers into the log. This puts
+  # conversations, file contents and the person's own words into the log at
+  # debug level (redacted only for secret-shaped strings, cut at 100,000
+  # characters per payload). Off by default and off when absent: at debug
+  # level the payload logs then keep only metadata (provider, status, length).
+  # Turning it on also stops bot drafting while the log level is debug.
+  # Env override: TARS_LLM_LOG_PAYLOADS.
+  log_payloads: false
 
 memory:
   semantic:
