@@ -268,11 +268,26 @@ func onStartOrigin(raw string, start *url.URL) bool {
 	if err != nil || u.Host == "" {
 		return false
 	}
-	if u.Port() != start.Port() {
+	if effectivePort(u) != effectivePort(start) {
 		return false
 	}
 	host, want := strings.ToLower(u.Hostname()), strings.ToLower(start.Hostname())
 	return host == want || (isLoopbackName(host) && isLoopbackName(want))
+}
+
+// effectivePort is u's port, with the scheme's default filled in when it is
+// left out, so http://localhost/ and http://localhost:80/ are the same.
+func effectivePort(u *url.URL) string {
+	if p := u.Port(); p != "" {
+		return p
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "http":
+		return "80"
+	case "https":
+		return "443"
+	}
+	return ""
 }
 
 func isLoopbackName(host string) bool {

@@ -27,7 +27,7 @@ func TestLocalStartURL(t *testing.T) {
 
 func TestCheckPrompt(t *testing.T) {
 	p := CheckPrompt(Check{StartURL: "http://localhost:5173/x", Goal: "the cart shows 2 items"}, "http://localhost:5173")
-	for _, want := range []string{"http://localhost:5173/x", "Stay on http://localhost:5173", "the cart shows 2 items", "VERDICT: PASS", "VERDICT: FAIL:", "VERDICT: UNABLE:"} {
+	for _, want := range []string{"http://localhost:5173/x", "Stay on http://localhost:5173", "the cart shows 2 items", "VERDICT: PASS", "VERDICT: FAIL:", "VERDICT: UNABLE:", "refuses the connection", "A page that a browser tried to load and could not is a FAIL, not UNABLE."} {
 		if !strings.Contains(p, want) {
 			t.Fatalf("prompt missing %q:\n%s", want, p)
 		}
@@ -66,10 +66,12 @@ func TestParseVerdictUnable(t *testing.T) {
 		incomplete bool
 		reason     string
 	}{
-		{"unable with reason", "tabs listed\nVERDICT: UNABLE: the browser extension is not connected", true, "the checker could not reach the page: the browser extension is not connected"},
-		{"unable without reason", "VERDICT: UNABLE", true, "the checker could not reach the page"},
-		{"markdown wrapped", "**VERDICT: UNABLE - connection refused**", true, "the checker could not reach the page: connection refused"},
-		{"lower case", "verdict: unable: no browser", true, "the checker could not reach the page: no browser"},
+		{"unable with reason", "tabs listed\nVERDICT: UNABLE: the browser extension is not connected", true, UnableReason + ": the browser extension is not connected"},
+		{"unable without reason", "VERDICT: UNABLE", true, UnableReason},
+		{"markdown wrapped", "**VERDICT: UNABLE - the browser tool failed**", true, UnableReason + ": the browser tool failed"},
+		{"lower case", "verdict: unable: no browser", true, UnableReason + ": no browser"},
+		// A page a browser tried and could not load is the app's failure.
+		{"page that refused the connection is a fail", "VERDICT: FAIL: the start URL refused the connection", false, "the start URL refused the connection"},
 		{"last verdict wins: fail after unable", "VERDICT: UNABLE: slow\nretried\nVERDICT: FAIL: button missing", false, "button missing"},
 		{"prose only", "I couldn't run the check. The browser extension isn't connected, so I never opened the page.", false, "the agent gave no verdict"},
 	}

@@ -239,6 +239,30 @@ func TestClaudeChromeReachedPage(t *testing.T) {
 	}
 }
 
+// A port left out is the scheme's default, on either side.
+func TestClaudeChromeReachedPageDefaultPorts(t *testing.T) {
+	cases := []struct {
+		start, url string
+		want       bool
+	}{
+		{"http://localhost/", "http://localhost:80/x", true},
+		{"http://localhost:80/", "http://127.0.0.1/", true},
+		{"https://app.localhost/", "https://app.localhost:443/", true},
+		{"http://localhost/", "http://localhost:8080/", false},
+		{"http://localhost/", "https://localhost/", false},
+	}
+	for _, c := range cases {
+		start, err := aside.LocalStartURL(c.start)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tools := []llm.ToolCall{chromeTool("navigate", `{"url":"`+c.url+`"}`)}
+		if got := claudeChromeReachedPage(tools, start); got != c.want {
+			t.Fatalf("start %s, navigate %s: reached = %v, want %v", c.start, c.url, got, c.want)
+		}
+	}
+}
+
 // The run seen on 2026-12-13: the extension was not connected, the checker
 // only listed tabs and browsers and explained in prose. That is no verdict
 // on the app — Incomplete, retried, never a failure that opens a fix turn —

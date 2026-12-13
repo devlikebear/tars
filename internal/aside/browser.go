@@ -71,10 +71,16 @@ func CheckPrompt(c Check, origin string) string {
 		"VERDICT: PASS\n" +
 		"if the goal is met as described, or\n" +
 		"VERDICT: FAIL: <one sentence on what you saw instead>\n" +
-		"otherwise, including when the page does not load, or\n" +
+		"otherwise, including when the page does not load, refuses the connection, times out or shows an error, or\n" +
 		"VERDICT: UNABLE: <one sentence on why>\n" +
-		"if you could not reach a browser or open " + c.StartURL + " at all, so you never looked at the app."
+		"only if no browser could be reached or driven at all (the browser extension is not connected, " +
+		"or the browser tool itself fails), so you never asked a browser to load " + c.StartURL + ". " +
+		"A page that a browser tried to load and could not is a FAIL, not UNABLE."
 }
+
+// UnableReason starts the Reason of a run that ended "VERDICT: UNABLE": the
+// agent says it reached no browser, so the run says nothing about the app.
+const UnableReason = "the checker could not reach a browser"
 
 // Verify runs one browser check through `aside exec`.
 func (c Client) Verify(ctx context.Context, check Check) (CheckResult, error) {
@@ -128,7 +134,7 @@ func ParseVerdict(out string) CheckResult {
 			}
 		case strings.HasPrefix(strings.ToUpper(rest), "UNABLE"):
 			res.Incomplete = true
-			res.Reason = "the checker could not reach the page"
+			res.Reason = UnableReason
 			if why := strings.TrimSpace(strings.TrimLeft(rest[len("UNABLE"):], ": -")); why != "" {
 				res.Reason += ": " + why
 			}
