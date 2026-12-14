@@ -22,22 +22,25 @@
   let { row, onOpen, onCleanup, refreshKey }: Props = $props()
 
   const item = $derived(row.item)
+  // The id alone: row is a new object on every board refresh, and the
+  // effects below must not re-run (and close the menu) for that.
+  const id = $derived(row.item.session_id)
   let pipeline = $state<FocusPipeline | null>(null)
   let menuOpen = $state(false)
 
   $effect(() => {
-    const id = item.session_id
+    const want = id
     void refreshKey
     let gone = false
-    getFocusPipeline(id)
-      .then((p) => { if (!gone && p.session_id === id) pipeline = p })
+    getFocusPipeline(want)
+      .then((p) => { if (!gone && p.session_id === want) pipeline = p })
       .catch(() => { if (!gone) pipeline = null })
     return () => { gone = true }
   })
 
   $effect(() => {
     // Another task: its own menu, its own stages.
-    void item.session_id
+    void id
     menuOpen = false
   })
 
@@ -62,6 +65,7 @@
   </header>
 
   <p class="facts">
+    <span class="state" data-testid="focus-board-detail-state">{$t.focus.home.groups[row.group]}</span>
     <span class="badge badge-default">{stage}</span>
     {#if item.engine}<span class="mono engine" data-testid="focus-board-detail-engine">{item.engine}</span>{/if}
     {#if item.goal_mode && !item.critical}<span class="badge badge-accent">{$t.focus.screen.goal}</span>{/if}
@@ -97,15 +101,16 @@
     padding: 12px 14px;
     border: 1px solid var(--border-default);
     border-radius: var(--radius-md, 6px);
-    background: var(--surface-raised);
+    background: var(--surface-elevated);
   }
   header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
   h3 { margin: 0; font-size: var(--text-base); font-weight: 600; overflow-wrap: anywhere; }
   .facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: var(--text-sm); color: var(--text-secondary); }
+  .state { color: var(--text-primary); }
   .engine { color: var(--text-secondary); }
   .pr { color: var(--text-secondary); }
-  .failed { color: var(--danger, #e05b5b); }
-  .waits { margin: 0; color: var(--warning, #e0b03e); font-size: var(--text-sm); }
+  .failed { color: var(--error); }
+  .waits { margin: 0; color: var(--warning); font-size: var(--text-sm); }
   .muted { margin: 0; color: var(--text-secondary); font-size: var(--text-sm); }
   .steps { overflow-x: auto; }
   .actions { display: flex; justify-content: flex-end; }
@@ -120,8 +125,8 @@
     padding: 4px;
     border: 1px solid var(--border-default);
     border-radius: var(--radius-md, 6px);
-    background: var(--surface-raised);
+    background: var(--surface-elevated);
   }
   .menu .btn { justify-content: flex-start; }
-  .danger { color: var(--danger, #e05b5b); }
+  .danger { color: var(--error); }
 </style>

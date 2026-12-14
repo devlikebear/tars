@@ -98,7 +98,7 @@
     padding: 4px;
     border: 1px solid var(--border-default);
     border-radius: var(--radius-md, 6px);
-    background: var(--surface-raised);
+    background: var(--surface-elevated);
   }
   .menu .btn { justify-content: flex-start; font-size: var(--text-sm); }
   @media (max-width: 700px) {

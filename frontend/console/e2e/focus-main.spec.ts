@@ -367,9 +367,12 @@ test('the draft form opens in the left column and closes back', async ({ page })
   await page.getByTestId('focus-main-open-draft').click()
   const left = page.getByTestId('focus-board-left')
   await expect(left.getByTestId('focus-new-from-board')).toBeVisible()
-  await expect(page.getByTestId('focus-main')).toBeHidden()
+  // The input stays on top; the cards and the thread make room for the form.
+  await expect(input(page)).toBeVisible()
+  await expect(page.getByTestId('focus-main-thread')).toBeHidden()
+  await expect(page.getByTestId('focus-fold')).toBeHidden()
   await left.getByTestId('focus-new-cancel').click()
-  await expect(page.getByTestId('focus-main')).toBeVisible()
+  await expect(page.getByTestId('focus-main-thread')).toBeVisible()
   await expect(reply(page)).toHaveAttribute('data-intent', 'task')
 })
 
@@ -389,4 +392,63 @@ test('the fold line counts finished work and chats', async ({ page }) => {
   await expect(page.getByTestId('focus-board-right')).toHaveCount(0)
   await page.getByTestId('focus-fold').click()
   await expect(page.getByTestId('focus-group-done').getByTestId('focus-task')).toHaveCount(2)
+})
+
+test('the first card is kept as the selection: a new stop elsewhere does not take it', async ({ page }) => {
+  const tag = `zk${Date.now().toString(36)}`
+  const mine = await makeTasks(page, 'tars-e2e-board2-keep-', [`Keep one ${tag}`, `Keep two ${tag}`])
+  let held = ''
+  await page.route((u) => u.pathname === '/v1/focus/pipelines', async (route) => {
+    if (route.request().method() !== 'GET' || new URL(route.request().url()).searchParams.get('archived')) return route.continue()
+    const list = (await (await route.fetch()).json()) as { session_id: string }[]
+    const critical = { kind: 'repetition', reason: 'exhausted', actions: ['retry'], at: '2026-12-05T05:00:00Z' }
+    await route.fulfill({ json: list.map((item) => (item.session_id === held ? { ...item, critical, goal_mode: true } : item)) })
+  })
+  await page.goto('/console/focus')
+  // Nobody clicks: the first card is shown.
+  const shown = (await page.getByTestId('focus-board-detail').getAttribute('data-session')) ?? ''
+  expect(shown).not.toBe('')
+  held = mine.find((id) => id !== shown) ?? ''
+  await page.reload()
+  await expect(card(page, held).getByTestId('focus-task-critical')).toBeVisible()
+  await expect(page.getByTestId('focus-board-detail')).toHaveAttribute('data-session', shown)
+})
+
+test('a card and the detail name the task\'s state in words, and status answers use clean titles', async ({ page }) => {
+  const tag = `zw${Date.now().toString(36)}`
+  const [id] = await makeTasks(page, 'tars-e2e-board2-words-', [`# Words ${tag}\n## Problem`])
+  await page.goto('/console/focus')
+  await expect(card(page, id).getByTestId('focus-task-state')).toHaveText('In progress')
+  await card(page, id).click()
+  await expect(page.getByTestId('focus-board-detail').getByTestId('focus-board-detail-state')).toHaveText('In progress')
+  await say(page, `how far is ${tag}?`)
+  const row = page.locator(`[data-testid="focus-main-status-row"][data-session="${id}"]`)
+  await expect(row).toContainText(`Words ${tag}`)
+  await expect(row).not.toContainText('#')
+})
+
+test('opening the board does not scroll to the thread', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 420 })
+  const log = Array.from({ length: 10 }, (_, i) => ({ at: `2026-12-14T0${i % 10}:00:00Z`, line: `status ${i}`, intent: 'status', tasks: [] }))
+  await page.addInitScript((value) => sessionStorage.setItem('tars.focus.main.log', value), JSON.stringify(log))
+  await page.goto('/console/focus')
+  await expect(page.getByTestId('focus-main-thread')).toBeVisible()
+  await page.waitForTimeout(500)
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+})
+
+test('the detail menu stays open while the board refreshes', async ({ page }) => {
+  const tag = `zm${Date.now().toString(36)}`
+  const [id] = await makeTasks(page, 'tars-e2e-board2-menu-', [`Menu ${tag}`])
+  await page.goto('/console/focus')
+  await card(page, id).click()
+  const detail = page.getByTestId('focus-board-detail')
+  await detail.getByTestId('focus-board-detail-more').click()
+  await expect(detail.getByTestId('focus-task-archive')).toBeVisible()
+  // Another task changes: the board reads its list again.
+  const refreshed = page.waitForResponse((r) => new URL(r.url()).pathname === '/v1/focus/pipelines')
+  await makeTasks(page, 'tars-e2e-board2-menu-other-', [`Menu other ${tag}`])
+  await refreshed
+  await page.waitForTimeout(300)
+  await expect(detail.getByTestId('focus-task-archive')).toBeVisible()
 })

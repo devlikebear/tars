@@ -108,6 +108,13 @@
     }
   }
 
+  // The card on the right stays the person's until they pick another: the
+  // first card shown is kept too, so a task that newly stops or waits
+  // (and so moves to the top) never takes the right column.
+  $effect(() => {
+    if (board2 && selected && selected !== picked) select(selected)
+  })
+
   function select(id: string) {
     picked = id
     writeTab(selectedKey, id)
@@ -433,6 +440,7 @@
             <span class="state" data-group={row.group} aria-hidden="true"></span>
             <span class="card-title" data-content>{cardTitle(item)}</span>
             <span class="card-facts">
+              <span class="group-word" data-testid="focus-task-state">{$t.focus.home.groups[row.group]}</span>
               <span class="stage">{stageLabel({ template: item.template, stages: [{ id: item.current, label: item.current_label }] }, item.current, $t.focus)}</span>
               {#if item.engine}<span class="mono engine" data-testid="focus-task-engine">{item.engine}</span>{/if}
               {#if item.pr}<span class="mono pr" data-testid="focus-task-pr">{$t.focus.home.pr(item.pr.number)}</span>{/if}
@@ -591,10 +599,8 @@
   {/if}
   <div class="board2" class:alone={stack.length === 0 && !selectedRow} data-testid="focus-board2">
     <div class="left" data-testid="focus-board-left">
+      <FocusMainInput layout="thread" collapsed={creating || chatting} between={boardCards} {items} {activity} folders={mainBoard.folders ?? []} chatId={mainBoard.chat_id ?? ""} onOpenTask={open} onOpenChat={openChat} onOpenDraft={openBoardDraft} />
       {@render editors()}
-      <div class="talk" hidden={creating || chatting}>
-        <FocusMainInput layout="thread" between={boardCards} {items} {activity} folders={mainBoard.folders ?? []} chatId={mainBoard.chat_id ?? ""} onOpenTask={open} onOpenChat={openChat} onOpenDraft={openBoardDraft} />
-      </div>
     </div>
     {#if stack.length > 0 || selectedRow}
       <aside class="right" data-testid="focus-board-right">
@@ -707,7 +713,6 @@
   .board2.alone { grid-template-columns: minmax(0, 1fr); }
   .left, .right, .fold-body { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
   .right { position: sticky; top: var(--space-4); }
-  .talk[hidden] { display: none; }
   .cards { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
   .card {
     display: flex;
@@ -734,6 +739,7 @@
   .card-title { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .card-facts { display: inline-flex; align-items: center; gap: var(--space-2); flex: none; font-size: var(--text-xs); color: var(--text-secondary); }
   .engine { color: var(--text-tertiary); }
+  .group-word { color: var(--text-primary); }
   .fold {
     display: flex;
     align-items: center;

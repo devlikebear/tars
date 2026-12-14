@@ -23,7 +23,7 @@
     BOARD_CHAT_KEY, BOARD_LAST_KEY, readBoardLast, writeBoardLast,
     type BoardDraft, type BoardFolder, type BoardIntent, type BoardLast,
   } from '../../lib/focusMain'
-  import { boardThread, readBoardLog, writeBoardLog, type BoardExchange } from '../../lib/focusBoardLayout'
+  import { boardThread, cardTitle, readBoardLog, writeBoardLog, type BoardExchange } from '../../lib/focusBoardLayout'
   import type { ChatEvent, FocusListItem, SessionMessage } from '../../lib/types'
   import MarkdownContent from '../MarkdownContent.svelte'
 
@@ -43,9 +43,12 @@
     // What the two-column board puts between the input and the
     // conversation: the task cards and the folded line.
     between?: Snippet
+    // A New task / New chat form is open under the input (thread layout):
+    // the cards and the conversation make room for it.
+    collapsed?: boolean
   }
 
-  let { items, activity, folders, chatId: serverChatId = '', onOpenTask, onOpenChat, onOpenDraft, layout = 'single', between }: Props = $props()
+  let { items, activity, folders, chatId: serverChatId = '', onOpenTask, onOpenChat, onOpenDraft, layout = 'single', between, collapsed = false }: Props = $props()
 
   const chatsApi = focusChatsAPI(null)
   const session = typeof sessionStorage === 'undefined' ? null : sessionStorage
@@ -128,27 +131,25 @@
     switch (route.intent) {
       case 'status':
         remember({ line, intent: 'status', tasks: route.tasks })
-        return
+        break
       case 'control':
         remember({ line, intent: 'control' })
-        return
+        break
       case 'task':
         propose(line)
-        return
+        break
       case 'question':
         void ask(line)
-        return
+        break
       default:
         remember({ line, intent: 'ambiguous' })
     }
+    // Only a send brings the newest exchange into view; opening the board
+    // never scrolls (thread layout).
+    void showNewest()
   }
 
-  $effect(() => {
-    // A new exchange: bring it into view (thread layout).
-    void log.length
-    void live
-    void showNewest()
-  })
+
 
   function propose(line: string) {
     const pick = boardFolder(line, folders)
@@ -173,6 +174,7 @@
     busyNote = false
     messages = []
     if (thread) live = { line, base: history.length }
+    void showNewest()
     const replyId = `board-reply-${Date.now()}`
     const onEvent = (event: ChatEvent) => {
       messages = applySideEvent(messages, event, replyId)
@@ -361,7 +363,7 @@
         {#each status.rows as row (row.item.session_id)}
           <li>
             <button type="button" class="row" onclick={() => onOpenTask(row.item.session_id)} data-testid={tid('focus-main-status-row', newest)} data-session={row.item.session_id}>
-              <span class="title" data-content>{row.item.title || row.item.goal}</span>
+              <span class="title" data-content>{cardTitle(row.item)}</span>
               <span class="facts">{rowLabel(row)} · {stageLabel({ template: row.item.template, stages: [{ id: row.item.current, label: row.item.current_label }] }, row.item.current, $t.focus)}</span>
             </button>
           </li>
@@ -377,7 +379,7 @@
       <div class="buttons">
         {#each targets as row (row.item.session_id)}
           <button type="button" class="btn btn-secondary btn-sm" onclick={() => onOpenTask(row.item.session_id)} data-testid={tid('focus-main-control-target', newest)} data-session={row.item.session_id}>
-            {$t.focusMain.open}: <span data-content>{row.item.title || row.item.goal}</span>
+            {$t.focusMain.open}: <span data-content>{cardTitle(row.item)}</span>
           </button>
         {/each}
       </div>
@@ -426,7 +428,7 @@
     <button type="submit" class="btn btn-primary btn-sm" disabled={!text.trim()} data-testid="focus-main-send">{$t.focusMain.send}</button>
   </form>
 
-  {@render between?.()}
+  {#if !collapsed}{@render between?.()}{/if}
 
   {#if layout === 'single'}
     {#if last}
@@ -444,7 +446,7 @@
         <button type="button" class="btn btn-ghost btn-xs clear" onclick={clear} data-testid="focus-main-clear">{$t.focusMain.clear}</button>
       </div>
     {/if}
-  {:else if conversation.entries.length > 0 || live || note || error}
+  {:else if !collapsed && (conversation.entries.length > 0 || live || note || error)}
     <div class="thread" aria-label={$t.focusMain.thread} data-testid="focus-main-thread" bind:this={threadEl}>
       {#if conversation.hidden > 0}
         <button type="button" class="btn btn-ghost btn-xs earlier" onclick={() => { showAll = true }} data-testid="focus-main-show-earlier">{$t.focusMain.showEarlier(conversation.hidden)}</button>
@@ -503,7 +505,7 @@
     padding: 8px 10px;
     border: 1px solid var(--border-default);
     border-radius: var(--radius-md, 6px);
-    background: var(--surface-raised);
+    background: var(--surface-elevated);
     color: var(--text-primary);
     font: inherit;
   }
@@ -514,7 +516,7 @@
     padding: 10px 12px;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md, 6px);
-    background: var(--surface-raised);
+    background: var(--surface-elevated);
   }
   .who {
     font-weight: 600;
@@ -541,8 +543,8 @@
   .facts { color: var(--text-secondary); white-space: nowrap; }
   .buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
   .muted { color: var(--text-secondary); }
-  .warn { color: var(--warning, #e0b03e); }
-  .error { color: var(--danger, #e05b5b); }
+  .warn { color: var(--warning); }
+  .error { color: var(--error); }
   .clear { position: absolute; top: 6px; right: 6px; }
   .thread { display: grid; gap: 8px; }
   .thread > .exchange { padding-right: 12px; }
