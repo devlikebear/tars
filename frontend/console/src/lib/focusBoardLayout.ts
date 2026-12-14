@@ -101,7 +101,6 @@ export function readBoardLog(store: KeyValueStore | null | undefined): BoardExch
 export function writeBoardLog(store: KeyValueStore | null | undefined, log: BoardExchange[]) {
   try {
     store?.setItem(BOARD_LOG_KEY, JSON.stringify(log.slice(-logMax)))
-    store?.removeItem(BOARD_LAST_KEY)
   } catch {
     // Not kept: a reload shows the board chat's transcript alone.
   }

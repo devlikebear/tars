@@ -9,7 +9,7 @@
   // same "after this answer" queue the chat screen keeps. Nothing here
   // starts, approves, stops or cancels a task: the one thing it cancels is
   // its own answer in the board chat.
-  import { onDestroy, onMount, untrack } from 'svelte'
+  import { onDestroy, onMount, tick, untrack, type Snippet } from 'svelte'
   import { t } from '../../i18n'
   import { askBoardChat, attachChatStream, cancelChat, streamChat } from '../../lib/api'
   import { focusChatsAPI } from '../../lib/api/focusChats'
@@ -21,9 +21,10 @@
   import {
     boardFolder, boardStatus, controlTargets, newBoardRequestID, routeBoardInput,
     BOARD_CHAT_KEY, BOARD_LAST_KEY, readBoardLast, writeBoardLast,
-    type BoardDraft, type BoardFolder, type BoardLast,
+    type BoardDraft, type BoardFolder, type BoardIntent, type BoardLast,
   } from '../../lib/focusMain'
-  import type { ChatEvent, FocusListItem } from '../../lib/types'
+  import { boardThread, readBoardLog, writeBoardLog, type BoardExchange } from '../../lib/focusBoardLayout'
+  import type { ChatEvent, FocusListItem, SessionMessage } from '../../lib/types'
   import MarkdownContent from '../MarkdownContent.svelte'
 
   interface Props {
@@ -35,9 +36,16 @@
     onOpenTask: (sessionId: string) => void
     onOpenChat: (sessionId: string) => void
     onOpenDraft: (draft: BoardDraft) => void
+    // single: the one exchange under the input (the board without the two
+    // columns). thread: the board conversation — this tab's rule answers
+    // and the board chat's transcript, merged by time (focusBoardLayout).
+    layout?: 'single' | 'thread'
+    // What the two-column board puts between the input and the
+    // conversation: the task cards and the folded line.
+    between?: Snippet
   }
 
-  let { items, activity, folders, chatId: serverChatId = '', onOpenTask, onOpenChat, onOpenDraft }: Props = $props()
+  let { items, activity, folders, chatId: serverChatId = '', onOpenTask, onOpenChat, onOpenDraft, layout = 'single', between }: Props = $props()
 
   const chatsApi = focusChatsAPI(null)
   const session = typeof sessionStorage === 'undefined' ? null : sessionStorage
@@ -56,15 +64,44 @@
   let error = $state('')
   let controller: AbortController | null = null
   let destroyed = false
+  // Thread layout: the tab's rule answers, the board chat's transcript, and
+  // the question being answered now (base = how much of the transcript was
+  // there before it, so it is not shown twice).
+  const thread = untrack(() => layout === 'thread')
+  let log = $state<BoardExchange[]>(thread ? readBoardLog(session) : [])
+  let history = $state<SessionMessage[]>([])
+  let live = $state<{ line: string; base: number } | null>(null)
+  let showAll = $state(false)
+  let threadEl = $state<HTMLElement | null>(null)
+  const shownHistory = $derived(live ? history.slice(0, live.base) : history)
+  const conversation = $derived(boardThread(log, shownHistory, showAll ? 1000 : live ? 5 : 6))
 
   const answer = $derived(messages.findLast((m) => m.role === 'assistant' && m.text.trim())?.text || last?.answer || '')
   const waitingApproval = $derived(messages.some((m) => m.role === 'approval' && m.approval?.state === 'pending'))
-  const status = $derived(last?.intent === 'status' ? boardStatus({ intent: 'status', tasks: last.tasks ?? [] }, items, activity, new Date()) : null)
-  const targets = $derived(last?.intent === 'control' ? controlTargets(items, activity, new Date()) : [])
 
   function remember(next: BoardLast | null) {
     last = next
     writeBoardLast(session, next)
+    if (thread && next && next.intent !== 'question') {
+      log = [...log, { at: new Date().toISOString(), line: next.line, intent: next.intent, tasks: next.tasks, draft: next.draft }].slice(-10)
+      writeBoardLog(session, log)
+    }
+  }
+
+  async function loadHistory() {
+    const id = chatId()
+    if (!thread || !id || destroyed) return
+    try {
+      history = await chatsApi.history(id)
+    } catch {
+      // Kept as it was; the chat screen has the transcript.
+    }
+  }
+
+  async function showNewest() {
+    if (!thread) return
+    await tick()
+    threadEl?.querySelector('[data-testid="focus-main-reply"]')?.scrollIntoView?.({ block: 'nearest' })
   }
 
   function chatId(): string {
@@ -100,13 +137,20 @@
     }
   }
 
+  $effect(() => {
+    // A new exchange: bring it into view (thread layout).
+    void log.length
+    void live
+    void showNewest()
+  })
+
   function propose(line: string) {
     const pick = boardFolder(line, folders)
     remember({ line, intent: 'task', draft: { goal: line, cwd: pick.cwd, candidates: pick.candidates, requestId: newBoardRequestID() } })
   }
 
-  function openDraft() {
-    if (last?.draft) onOpenDraft(last.draft)
+  function openDraft(draft: BoardDraft | undefined) {
+    if (draft) onOpenDraft(draft)
   }
 
   async function ask(line: string) {
@@ -122,6 +166,7 @@
     running = true
     busyNote = false
     messages = []
+    if (thread) live = { line, base: history.length }
     const replyId = `board-reply-${Date.now()}`
     const onEvent = (event: ChatEvent) => {
       messages = applySideEvent(messages, event, replyId)
@@ -192,6 +237,10 @@
     }
     if (last?.intent === 'question' && last.line === line) remember({ ...last, answer: text })
     void chatsApi.seen(id).catch(() => null)
+    if (thread) {
+      await loadHistory()
+      if (live?.line === line) live = null
+    }
   }
 
   // follow waits out a turn already running in the board chat — another
@@ -204,6 +253,11 @@
     controller = ac
     running = true
     messages = []
+    if (thread && last?.intent === 'question') {
+      const line = last.line
+      const at = history.findLastIndex((m) => m.role === 'user' && m.content.includes(line))
+      live = { line, base: at >= 0 ? at : history.length }
+    }
     const replyId = `board-follow-${Date.now()}`
     try {
       await attachChatStream(id, (event: ChatEvent) => {
@@ -215,6 +269,10 @@
       if (controller === ac) controller = null
       running = false
       if (last?.intent === 'question' && answer) remember({ ...last, answer: stripFocusBlocks(answer) })
+      if (thread) {
+        await loadHistory()
+        live = null
+      }
       void sendQueued()
     }
   }
@@ -235,16 +293,21 @@
     note = $t.focusMain.cancelled
   }
 
-  function asQuestion() {
-    if (last) void ask(last.line)
+  function asQuestion(line: string) {
+    void ask(line)
   }
 
-  function asTask() {
-    if (last) propose(last.line)
+  function asTask(line: string) {
+    propose(line)
   }
 
   function clear() {
     remember(null)
+    if (thread) {
+      // Only this tab's rule answers: the board chat keeps its transcript.
+      log = []
+      writeBoardLog(session, [])
+    }
     messages = []
     note = ''
     error = ''
@@ -270,7 +333,9 @@
     }
     // A reload while the board chat answered: follow it to its end.
     const id = chatId()
-    if (id && last?.intent === 'question' && activity?.running?.some((r) => r.session_id === id)) void follow()
+    const answering = !!id && last?.intent === 'question' && !!activity?.running?.some((r) => r.session_id === id)
+    if (thread) void loadHistory().then(() => { if (answering) void follow() })
+    else if (answering) void follow()
   })
 
   onDestroy(() => {
@@ -279,79 +344,137 @@
   })
 </script>
 
+{#snippet ruleBody(intent: BoardIntent, line: string, tasks: string[] | undefined, draft: BoardDraft | undefined)}
+  {#if intent === 'status'}
+    {@const status = boardStatus({ intent: 'status', tasks: tasks ?? [] }, items, activity, new Date())}
+    {#if status.rows.length === 0}
+      <p data-testid="focus-main-status-none">{$t.focusMain.statusNone}</p>
+    {:else}
+      {#if !status.named}<p data-testid="focus-main-status-counts">{$t.focusMain.statusCounts(status.running, status.waiting, status.working)}</p>{/if}
+      <ul class="rows">
+        {#each status.rows as row (row.item.session_id)}
+          <li>
+            <button type="button" class="row" onclick={() => onOpenTask(row.item.session_id)} data-testid="focus-main-status-row" data-session={row.item.session_id}>
+              <span class="title" data-content>{row.item.title || row.item.goal}</span>
+              <span class="facts">{rowLabel(row)} · {stageLabel({ template: row.item.template, stages: [{ id: row.item.current, label: row.item.current_label }] }, row.item.current, $t.focus)}</span>
+            </button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  {:else if intent === 'control'}
+    {@const targets = controlTargets(items, activity, new Date())}
+    {#if targets.length === 0}
+      <p data-testid="focus-main-control-none">{$t.focusMain.controlNone}</p>
+    {:else}
+      <p data-testid="focus-main-control">{$t.focusMain.control}</p>
+      <div class="buttons">
+        {#each targets as row (row.item.session_id)}
+          <button type="button" class="btn btn-secondary btn-sm" onclick={() => onOpenTask(row.item.session_id)} data-testid="focus-main-control-target" data-session={row.item.session_id}>
+            {$t.focusMain.open}: <span data-content>{row.item.title || row.item.goal}</span>
+          </button>
+        {/each}
+      </div>
+    {/if}
+  {:else if intent === 'task'}
+    <p>{$t.focusMain.taskProposed}</p>
+    <div class="buttons">
+      <button type="button" class="btn btn-primary btn-sm" onclick={() => openDraft(draft)} data-testid="focus-main-open-draft">{$t.focusMain.openDraft}</button>
+    </div>
+  {:else if intent === 'ambiguous'}
+    <p>{$t.focusMain.ambiguous}</p>
+    <div class="buttons">
+      <button type="button" class="btn btn-secondary btn-sm" onclick={() => asQuestion(line)} data-testid="focus-main-as-question">{$t.focusMain.asQuestion}</button>
+      <button type="button" class="btn btn-secondary btn-sm" onclick={() => asTask(line)} data-testid="focus-main-as-task">{$t.focusMain.asTask}</button>
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet questionBody()}
+  {#if answer}
+    <div class="answer" data-testid="focus-main-answer"><MarkdownContent text={stripFocusBlocks(answer)} /></div>
+  {:else if running}
+    <p class="muted" data-testid="focus-main-thinking">{$t.focusMain.thinking}</p>
+  {/if}
+  {#if waitingApproval}<p class="warn" data-testid="focus-main-needs-answer">{$t.focusMain.needsAnswer}</p>{/if}
+  {#if busyNote}<p class="muted">{$t.focusMain.busy}</p>{/if}
+  {#if queue.length > 0}<p class="muted" data-testid="focus-main-queued">{$t.focusMain.queued(queue.length)}</p>{/if}
+  <div class="buttons">
+    {#if chatId()}
+      <button type="button" class="btn btn-ghost btn-sm" onclick={() => onOpenChat(chatId())} data-testid="focus-main-open-chat">{$t.focusMain.openChat}</button>
+    {/if}
+    {#if running}
+      <button type="button" class="btn btn-ghost btn-sm" onclick={() => void cancelAnswer()} data-testid="focus-main-cancel">{$t.focusMain.cancel}</button>
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet notes()}
+  {#if note}<p class="muted" role="status" data-testid="focus-main-note">{note}</p>{/if}
+  {#if error}<p class="error" role="alert" data-testid="focus-main-error">{error}</p>{/if}
+{/snippet}
+
 <section class="main-input" aria-label={$t.focusMain.label} data-testid="focus-main">
   <form class="compose" onsubmit={(e) => { e.preventDefault(); submit() }}>
     <textarea rows="1" bind:value={text} onkeydown={onKeydown} placeholder={$t.focusMain.placeholder} aria-label={$t.focusMain.label} data-testid="focus-main-input"></textarea>
     <button type="submit" class="btn btn-primary btn-sm" disabled={!text.trim()} data-testid="focus-main-send">{$t.focusMain.send}</button>
   </form>
 
-  {#if last}
-    <div class="exchange" data-testid="focus-main-reply" data-intent={last.intent}>
-      <p class="me"><span class="who">{$t.focusMain.you}</span> <span data-content>{last.line}</span></p>
-      <div class="reply">
-        <span class="who">{$t.focusMain.tars}</span>
-        {#if last.intent === 'status' && status}
-          {#if status.rows.length === 0}
-            <p data-testid="focus-main-status-none">{$t.focusMain.statusNone}</p>
+  {@render between?.()}
+
+  {#if layout === 'single'}
+    {#if last}
+      <div class="exchange" data-testid="focus-main-reply" data-intent={last.intent}>
+        <p class="me"><span class="who">{$t.focusMain.you}</span> <span data-content>{last.line}</span></p>
+        <div class="reply">
+          <span class="who">{$t.focusMain.tars}</span>
+          {#if last.intent === 'question'}
+            {@render questionBody()}
           {:else}
-            {#if !status.named}<p data-testid="focus-main-status-counts">{$t.focusMain.statusCounts(status.running, status.waiting, status.working)}</p>{/if}
-            <ul class="rows">
-              {#each status.rows as row (row.item.session_id)}
-                <li>
-                  <button type="button" class="row" onclick={() => onOpenTask(row.item.session_id)} data-testid="focus-main-status-row" data-session={row.item.session_id}>
-                    <span class="title" data-content>{row.item.title || row.item.goal}</span>
-                    <span class="facts">{rowLabel(row)} · {stageLabel({ template: row.item.template, stages: [{ id: row.item.current, label: row.item.current_label }] }, row.item.current, $t.focus)}</span>
-                  </button>
-                </li>
-              {/each}
-            </ul>
+            {@render ruleBody(last.intent, last.line, last.tasks, last.draft)}
           {/if}
-        {:else if last.intent === 'control'}
-          {#if targets.length === 0}
-            <p data-testid="focus-main-control-none">{$t.focusMain.controlNone}</p>
-          {:else}
-            <p data-testid="focus-main-control">{$t.focusMain.control}</p>
-            <div class="buttons">
-              {#each targets as row (row.item.session_id)}
-                <button type="button" class="btn btn-secondary btn-sm" onclick={() => onOpenTask(row.item.session_id)} data-testid="focus-main-control-target" data-session={row.item.session_id}>
-                  {$t.focusMain.open}: <span data-content>{row.item.title || row.item.goal}</span>
-                </button>
-              {/each}
-            </div>
-          {/if}
-        {:else if last.intent === 'task'}
-          <p>{$t.focusMain.taskProposed}</p>
-          <div class="buttons">
-            <button type="button" class="btn btn-primary btn-sm" onclick={openDraft} data-testid="focus-main-open-draft">{$t.focusMain.openDraft}</button>
-          </div>
-        {:else if last.intent === 'ambiguous'}
-          <p>{$t.focusMain.ambiguous}</p>
-          <div class="buttons">
-            <button type="button" class="btn btn-secondary btn-sm" onclick={asQuestion} data-testid="focus-main-as-question">{$t.focusMain.asQuestion}</button>
-            <button type="button" class="btn btn-secondary btn-sm" onclick={asTask} data-testid="focus-main-as-task">{$t.focusMain.asTask}</button>
-          </div>
-        {:else if last.intent === 'question'}
-          {#if answer}
-            <div class="answer" data-testid="focus-main-answer"><MarkdownContent text={stripFocusBlocks(answer)} /></div>
-          {:else if running}
-            <p class="muted" data-testid="focus-main-thinking">{$t.focusMain.thinking}</p>
-          {/if}
-          {#if waitingApproval}<p class="warn" data-testid="focus-main-needs-answer">{$t.focusMain.needsAnswer}</p>{/if}
-          {#if busyNote}<p class="muted">{$t.focusMain.busy}</p>{/if}
-          {#if queue.length > 0}<p class="muted" data-testid="focus-main-queued">{$t.focusMain.queued(queue.length)}</p>{/if}
-          <div class="buttons">
-            {#if chatId()}
-              <button type="button" class="btn btn-ghost btn-sm" onclick={() => onOpenChat(chatId())} data-testid="focus-main-open-chat">{$t.focusMain.openChat}</button>
-            {/if}
-            {#if running}
-              <button type="button" class="btn btn-ghost btn-sm" onclick={() => void cancelAnswer()} data-testid="focus-main-cancel">{$t.focusMain.cancel}</button>
-            {/if}
-          </div>
-        {/if}
-        {#if note}<p class="muted" role="status" data-testid="focus-main-note">{note}</p>{/if}
-        {#if error}<p class="error" role="alert" data-testid="focus-main-error">{error}</p>{/if}
+          {@render notes()}
+        </div>
+        <button type="button" class="btn btn-ghost btn-xs clear" onclick={clear} data-testid="focus-main-clear">{$t.focusMain.clear}</button>
       </div>
-      <button type="button" class="btn btn-ghost btn-xs clear" onclick={clear} data-testid="focus-main-clear">{$t.focusMain.clear}</button>
+    {/if}
+  {:else if conversation.entries.length > 0 || live || note || error}
+    <div class="thread" aria-label={$t.focusMain.thread} data-testid="focus-main-thread" bind:this={threadEl}>
+      {#if conversation.hidden > 0}
+        <button type="button" class="btn btn-ghost btn-xs earlier" onclick={() => { showAll = true }} data-testid="focus-main-show-earlier">{$t.focusMain.showEarlier(conversation.hidden)}</button>
+      {/if}
+      {#each conversation.entries as entry, i (entry.kind === 'rule' ? `rule-${entry.at}-${entry.exchange.line}` : `chat-${entry.id}`)}
+        {@const newest = !live && i === conversation.entries.length - 1}
+        <div class="exchange" data-testid={newest ? 'focus-main-reply' : 'focus-main-exchange'} data-intent={entry.kind === 'rule' ? entry.exchange.intent : 'question'}>
+          <p class="me"><span class="who">{$t.focusMain.you}</span> <span data-content>{entry.kind === 'rule' ? entry.exchange.line : entry.line}</span></p>
+          <div class="reply">
+            <span class="who">{$t.focusMain.tars}</span>
+            {#if entry.kind === 'rule'}
+              {@render ruleBody(entry.exchange.intent, entry.exchange.line, entry.exchange.tasks, entry.exchange.draft)}
+            {:else if entry.answer}
+              <div class="answer" data-testid={newest ? 'focus-main-answer' : 'focus-main-earlier-answer'}><MarkdownContent text={entry.answer} /></div>
+              {#if newest && chatId()}
+                <div class="buttons">
+                  <button type="button" class="btn btn-ghost btn-sm" onclick={() => onOpenChat(chatId())} data-testid="focus-main-open-chat">{$t.focusMain.openChat}</button>
+                </div>
+              {/if}
+            {/if}
+          </div>
+        </div>
+      {/each}
+      {#if live}
+        <div class="exchange" data-testid="focus-main-reply" data-intent="question">
+          <p class="me"><span class="who">{$t.focusMain.you}</span> <span data-content>{live.line}</span></p>
+          <div class="reply">
+            <span class="who">{$t.focusMain.tars}</span>
+            {@render questionBody()}
+          </div>
+        </div>
+      {/if}
+      {@render notes()}
+      {#if log.length > 0}
+        <button type="button" class="btn btn-ghost btn-xs" onclick={clear} data-testid="focus-main-clear">{$t.focusMain.clear}</button>
+      {/if}
     </div>
   {/if}
 </section>
@@ -415,4 +538,7 @@
   .warn { color: var(--warning, #e0b03e); }
   .error { color: var(--danger, #e05b5b); }
   .clear { position: absolute; top: 6px; right: 6px; }
+  .thread { display: grid; gap: 8px; }
+  .thread > .exchange { padding-right: 12px; }
+  .earlier { justify-self: start; }
 </style>
