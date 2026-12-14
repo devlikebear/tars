@@ -3,7 +3,8 @@ package aside
 import (
 	"context"
 	"encoding/json"
-
+	"errors"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -72,7 +73,7 @@ func (c Client) VerifyDelegated(ctx context.Context, check Check, timeout time.D
 	}
 	args = append(args, "--json", "--permission", "guard")
 	if timeout > 0 {
-		args = append(args, "--timeout", timeout.Round(time.Second).String())
+		args = append(args, "--timeout", asideDuration(timeout))
 	}
 	args = append(args, CheckPrompt(check, u.Scheme+"://"+u.Host))
 	stdout, stderr, runErr := run(ctx, bin, args)
@@ -114,6 +115,15 @@ func ParseDelegated(stdout, stderr []byte, runErr error) CheckResult {
 	if runErr != nil && noIncognitoWindow(StripANSI(string(stderr))+"\n"+StripANSI(string(stdout))) {
 		// Aside's message names the account; only the fixed reason is kept.
 		return CheckResult{Incomplete: true, Code: NoIncognitoWindowCode, Reason: NoIncognitoWindowReason}
+	}
+	if exitCode(runErr) == asideUsageExit {
+		// Aside refused how TARS called it (a flag value it does not take):
+		// say so, so a bug in the arguments is not mistaken for a flaky run.
+		reason := RefusedArgumentsReason
+		if line := firstNonEmpty(StripANSI(string(stderr))); line != "" {
+			reason += ": " + clipLine(line)
+		}
+		return CheckResult{Incomplete: true, Reason: reason, Transcript: res.Transcript, Steps: steps}
 	}
 	if checkerErr := lastCheckerError(strings.Split(strings.TrimSpace(steps), "\n")); checkerErr != "" {
 		return CheckResult{Incomplete: true, Reason: "the checker stopped on an error: " + checkerErr, Transcript: res.Transcript, Steps: steps}
@@ -186,6 +196,49 @@ func lastVerdictLine(answer string) string {
 	for i := len(lines) - 1; i >= 0; i-- {
 		line := strings.TrimSpace(strings.Trim(lines[i], "*`_ "))
 		if strings.HasPrefix(strings.ToUpper(line), "VERDICT:") {
+			return line
+		}
+	}
+	return ""
+}
+
+// RefusedArgumentsReason starts the reason of a run Aside refused with its
+// usage exit code (2); Aside's first stderr line follows it.
+const RefusedArgumentsReason = "the checker refused its arguments"
+
+// asideUsageExit is the exit code Aside gives for invalid usage.
+const asideUsageExit = 2
+
+// exitCode is the process exit code carried by err, or -1.
+func exitCode(err error) int {
+	var coded interface{ ExitCode() int }
+	if errors.As(err, &coded) {
+		return coded.ExitCode()
+	}
+	return -1
+}
+
+// asideDuration formats d for Aside's --timeout, which takes one unit
+// only ("30s", "5m", "1h" — not Go's "10m0s"): whole hours as Nh, else
+// whole minutes as Nm, else seconds rounded up as Ns, never "0s". Callers
+// pass no flag for a non-positive d.
+func asideDuration(d time.Duration) string {
+	switch {
+	case d >= time.Hour && d%time.Hour == 0:
+		return strconv.FormatInt(int64(d/time.Hour), 10) + "h"
+	case d >= time.Minute && d%time.Minute == 0:
+		return strconv.FormatInt(int64(d/time.Minute), 10) + "m"
+	}
+	secs := int64((d + time.Second - 1) / time.Second)
+	if secs < 1 {
+		secs = 1
+	}
+	return strconv.FormatInt(secs, 10) + "s"
+}
+
+func firstNonEmpty(s string) string {
+	for _, line := range strings.Split(s, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
 			return line
 		}
 	}

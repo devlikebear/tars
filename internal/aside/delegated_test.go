@@ -16,7 +16,7 @@ func TestVerifyRegularWindowArgs(t *testing.T) {
 	if err != nil || !res.Passed {
 		t.Fatalf("res = %+v, err = %v", res, err)
 	}
-	want := []string{"exec", "--json", "--permission", "guard", "--timeout", "10m0s"}
+	want := []string{"exec", "--json", "--permission", "guard", "--timeout", "10m"}
 	if len(f.gotArgs) != len(want)+1 || !slices.Equal(f.gotArgs[:len(want)], want) {
 		t.Fatalf("args = %q", f.gotArgs)
 	}
@@ -57,7 +57,7 @@ func TestVerifyIncognitoArgs(t *testing.T) {
 	if !strings.Contains(res.Steps, "clicked Press") {
 		t.Fatalf("steps = %q", res.Steps)
 	}
-	want := []string{"exec", "--incognito", "--json", "--permission", "guard", "--timeout", "10m0s"}
+	want := []string{"exec", "--incognito", "--json", "--permission", "guard", "--timeout", "10m"}
 	if len(f.gotArgs) != len(want)+1 || !slices.Equal(f.gotArgs[:len(want)], want) {
 		t.Fatalf("args = %q", f.gotArgs)
 	}
