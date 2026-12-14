@@ -98,6 +98,12 @@
     }
   }
 
+  // tid names a control: the newest exchange's keep their own test ids,
+  // an earlier exchange's get "-earlier" (they still work).
+  function tid(name: string, newest: boolean): string {
+    return newest ? name : `${name}-earlier`
+  }
+
   async function showNewest() {
     if (!thread) return
     await tick()
@@ -344,17 +350,17 @@
   })
 </script>
 
-{#snippet ruleBody(intent: BoardIntent, line: string, tasks: string[] | undefined, draft: BoardDraft | undefined)}
+{#snippet ruleBody(intent: BoardIntent, line: string, tasks: string[] | undefined, draft: BoardDraft | undefined, newest: boolean)}
   {#if intent === 'status'}
     {@const status = boardStatus({ intent: 'status', tasks: tasks ?? [] }, items, activity, new Date())}
     {#if status.rows.length === 0}
-      <p data-testid="focus-main-status-none">{$t.focusMain.statusNone}</p>
+      <p data-testid={tid('focus-main-status-none', newest)}>{$t.focusMain.statusNone}</p>
     {:else}
-      {#if !status.named}<p data-testid="focus-main-status-counts">{$t.focusMain.statusCounts(status.running, status.waiting, status.working)}</p>{/if}
+      {#if !status.named}<p data-testid={tid('focus-main-status-counts', newest)}>{$t.focusMain.statusCounts(status.running, status.waiting, status.working)}</p>{/if}
       <ul class="rows">
         {#each status.rows as row (row.item.session_id)}
           <li>
-            <button type="button" class="row" onclick={() => onOpenTask(row.item.session_id)} data-testid="focus-main-status-row" data-session={row.item.session_id}>
+            <button type="button" class="row" onclick={() => onOpenTask(row.item.session_id)} data-testid={tid('focus-main-status-row', newest)} data-session={row.item.session_id}>
               <span class="title" data-content>{row.item.title || row.item.goal}</span>
               <span class="facts">{rowLabel(row)} · {stageLabel({ template: row.item.template, stages: [{ id: row.item.current, label: row.item.current_label }] }, row.item.current, $t.focus)}</span>
             </button>
@@ -365,12 +371,12 @@
   {:else if intent === 'control'}
     {@const targets = controlTargets(items, activity, new Date())}
     {#if targets.length === 0}
-      <p data-testid="focus-main-control-none">{$t.focusMain.controlNone}</p>
+      <p data-testid={tid('focus-main-control-none', newest)}>{$t.focusMain.controlNone}</p>
     {:else}
-      <p data-testid="focus-main-control">{$t.focusMain.control}</p>
+      <p data-testid={tid('focus-main-control', newest)}>{$t.focusMain.control}</p>
       <div class="buttons">
         {#each targets as row (row.item.session_id)}
-          <button type="button" class="btn btn-secondary btn-sm" onclick={() => onOpenTask(row.item.session_id)} data-testid="focus-main-control-target" data-session={row.item.session_id}>
+          <button type="button" class="btn btn-secondary btn-sm" onclick={() => onOpenTask(row.item.session_id)} data-testid={tid('focus-main-control-target', newest)} data-session={row.item.session_id}>
             {$t.focusMain.open}: <span data-content>{row.item.title || row.item.goal}</span>
           </button>
         {/each}
@@ -379,20 +385,20 @@
   {:else if intent === 'task'}
     <p>{$t.focusMain.taskProposed}</p>
     <div class="buttons">
-      <button type="button" class="btn btn-primary btn-sm" onclick={() => openDraft(draft)} data-testid="focus-main-open-draft">{$t.focusMain.openDraft}</button>
+      <button type="button" class="btn btn-primary btn-sm" onclick={() => openDraft(draft)} data-testid={tid('focus-main-open-draft', newest)}>{$t.focusMain.openDraft}</button>
     </div>
   {:else if intent === 'ambiguous'}
     <p>{$t.focusMain.ambiguous}</p>
-    <div class="buttons">
-      <button type="button" class="btn btn-secondary btn-sm" onclick={() => asQuestion(line)} data-testid="focus-main-as-question">{$t.focusMain.asQuestion}</button>
-      <button type="button" class="btn btn-secondary btn-sm" onclick={() => asTask(line)} data-testid="focus-main-as-task">{$t.focusMain.asTask}</button>
-    </div>
+    {#if newest}<div class="buttons">
+      <button type="button" class="btn btn-secondary btn-sm" onclick={() => asQuestion(line)} data-testid={tid('focus-main-as-question', newest)}>{$t.focusMain.asQuestion}</button>
+      <button type="button" class="btn btn-secondary btn-sm" onclick={() => asTask(line)} data-testid={tid('focus-main-as-task', newest)}>{$t.focusMain.asTask}</button>
+    </div>{/if}
   {/if}
 {/snippet}
 
 {#snippet questionBody()}
   {#if answer}
-    <div class="answer" data-testid="focus-main-answer"><MarkdownContent text={stripFocusBlocks(answer)} /></div>
+    <div class="answer" data-content data-testid="focus-main-answer"><MarkdownContent text={stripFocusBlocks(answer)} /></div>
   {:else if running}
     <p class="muted" data-testid="focus-main-thinking">{$t.focusMain.thinking}</p>
   {/if}
@@ -431,7 +437,7 @@
           {#if last.intent === 'question'}
             {@render questionBody()}
           {:else}
-            {@render ruleBody(last.intent, last.line, last.tasks, last.draft)}
+            {@render ruleBody(last.intent, last.line, last.tasks, last.draft, true)}
           {/if}
           {@render notes()}
         </div>
@@ -450,9 +456,9 @@
           <div class="reply">
             <span class="who">{$t.focusMain.tars}</span>
             {#if entry.kind === 'rule'}
-              {@render ruleBody(entry.exchange.intent, entry.exchange.line, entry.exchange.tasks, entry.exchange.draft)}
+              {@render ruleBody(entry.exchange.intent, entry.exchange.line, entry.exchange.tasks, entry.exchange.draft, newest)}
             {:else if entry.answer}
-              <div class="answer" data-testid={newest ? 'focus-main-answer' : 'focus-main-earlier-answer'}><MarkdownContent text={entry.answer} /></div>
+              <div class="answer" data-content data-testid={newest ? 'focus-main-answer' : 'focus-main-earlier-answer'}><MarkdownContent text={entry.answer} /></div>
               {#if newest && chatId()}
                 <div class="buttons">
                   <button type="button" class="btn btn-ghost btn-sm" onclick={() => onOpenChat(chatId())} data-testid="focus-main-open-chat">{$t.focusMain.openChat}</button>

@@ -45,6 +45,8 @@ test('the memory screen lists, opens sources, pins and forgets with a confirm', 
   const { root } = (await seeded.json()) as { root: string }
 
   await page.goto('/console/focus')
+  // With the board input on, the tools other than Settings are in More.
+  await page.getByTestId('focus-nav-more').click()
   await page.getByTestId('focus-memory-open').click()
   await expect(page).toHaveURL(/\/console\/focus\/memory$/)
   await expect(page.getByTestId('focus-memory')).toBeVisible()

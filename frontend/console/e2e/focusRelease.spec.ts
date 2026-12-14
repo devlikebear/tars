@@ -46,6 +46,8 @@ test('the release train lists merged work and Start release opens a release pipe
   )
 
   await page.goto('/console/focus')
+  // With the board input on, the tools other than Settings are in More.
+  await page.getByTestId('focus-nav-more').click()
   await page.getByTestId('focus-release-open').click()
   await expect(page).toHaveURL(/\/console\/focus\/release$/)
   const group = page.getByTestId('focus-release-group')

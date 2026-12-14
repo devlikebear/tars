@@ -36,6 +36,8 @@ const item = (id: string, extra: Record<string, unknown>) => ({
 })
 
 async function stubBoard(page: Page) {
+  // The grouped board: what every desk shows with the board input off.
+  await page.route('**/v1/focus/board', (route) => route.fulfill({ json: { enabled: false } }))
   await page.route('**/v1/focus/pipelines', (route) =>
     route.request().method() === 'GET'
       ? route.fulfill({
@@ -88,7 +90,10 @@ test('a new task shows on the board as in progress', async ({ page }) => {
   const row = page.locator(`[data-testid="focus-task"][data-session="${id}"]`)
   await expect(row).toBeVisible()
   await expect(row).toHaveAttribute('data-group', /working|running|waiting/)
+  // A card selects its task; the detail on the right opens it.
   await row.click()
+  await expect(page.getByTestId('focus-board-detail')).toHaveAttribute('data-session', id)
+  await page.getByTestId('focus-board-detail-open').click()
   await expect(page).toHaveURL(new RegExp(`/console/focus/${id}$`))
 })
 

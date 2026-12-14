@@ -244,3 +244,149 @@ test('with focus.main_enabled off the board has no input', async ({ page }) => {
   await expect(page.getByTestId('focus-new-task-open')).toBeVisible()
   await expect(page.getByTestId('focus-main')).toHaveCount(0)
 })
+
+// The two-column board (phase 4b): with the input on, the board is the
+// input, one card per unfinished task and one folded line on the left, and
+// the critical stops and the selected task on the right.
+
+async function makeTasks(page: Page, prefix: string, goals: string[]): Promise<string[]> {
+  const repo = newRepo(prefix)
+  const ids: string[] = []
+  for (const goal of goals) {
+    const created = (await (await page.request.post('/v1/focus/pipelines', { data: { goal, cwd: repo, isolate: false } })).json()) as { session_id: string }
+    ids.push(created.session_id)
+  }
+  return ids
+}
+
+const card = (page: Page, id: string) => page.locator(`[data-testid="focus-task"][data-session="${id}"]`)
+
+test('the board has two columns: cards and the thread on the left, the selected task on the right', async ({ page }) => {
+  const tag = `zt${Date.now().toString(36)}`
+  const ids = await makeTasks(page, 'tars-e2e-board2-', [`# Columns one ${tag}\n## Problem`, `Columns two ${tag}`])
+  await page.goto('/console/focus')
+  await expect(page.getByTestId('focus-board2')).toBeVisible()
+  const left = page.getByTestId('focus-board-left')
+  await expect(left.getByTestId('focus-main-input')).toBeVisible()
+  for (const id of ids) await expect(left.locator(`[data-testid="focus-task"][data-session="${id}"]`)).toBeVisible()
+  // The goal's markdown is not on the card.
+  await expect(card(page, ids[0])).toContainText(`Columns one ${tag}`)
+  await expect(card(page, ids[0])).not.toContainText('#')
+  // The first card is selected and shown on the right.
+  const first = (await left.getByTestId('focus-task').first().getAttribute('data-session')) ?? ''
+  await expect(page.getByTestId('focus-board-right').getByTestId('focus-board-detail')).toHaveAttribute('data-session', first)
+  await expect(left.getByTestId('focus-task').first()).toHaveAttribute('aria-pressed', 'true')
+  // Finished work, chats and search wait behind the one folded line.
+  await expect(page.locator('[data-testid^="focus-group-"]')).toHaveCount(0)
+  await expect(page.getByRole('searchbox')).toHaveCount(0)
+  await page.getByTestId('focus-fold').click()
+  await expect(page.getByTestId('focus-fold')).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByTestId('focus-fold-body')).toBeVisible()
+  await expect(page.getByRole('searchbox')).toBeVisible()
+  // Kept in the tab.
+  await page.reload()
+  await expect(page.getByTestId('focus-fold')).toHaveAttribute('aria-expanded', 'true')
+  await page.getByTestId('focus-fold').click()
+  await expect(page.getByTestId('focus-fold-body')).toHaveCount(0)
+})
+
+test('clicking a card selects it; Open task opens it', async ({ page }) => {
+  const tag = `zs${Date.now().toString(36)}`
+  const ids = await makeTasks(page, 'tars-e2e-board2-select-', [`Select one ${tag}`, `Select two ${tag}`])
+  await page.goto('/console/focus')
+  await card(page, ids[1]).click()
+  await expect(page.getByTestId('focus-board-detail')).toHaveAttribute('data-session', ids[1])
+  await expect(card(page, ids[1])).toHaveAttribute('aria-pressed', 'true')
+  await expect(page).toHaveURL(/\/console\/focus$/)
+  await card(page, ids[0]).click()
+  await expect(page.getByTestId('focus-board-detail')).toHaveAttribute('data-session', ids[0])
+  // The selection outlives a reload.
+  await page.reload()
+  await expect(page.getByTestId('focus-board-detail')).toHaveAttribute('data-session', ids[0])
+  await page.getByTestId('focus-board-detail-open').click()
+  await expect(page).toHaveURL(new RegExp(`/console/focus/${ids[0]}$`))
+})
+
+test('a critical stop shows in the right column while another task is selected', async ({ page }) => {
+  const tag = `zc${Date.now().toString(36)}`
+  const [a, b] = await makeTasks(page, 'tars-e2e-board2-critical-', [`Critical A ${tag}`, `Critical B ${tag}`])
+  const critical = {
+    kind: 'repetition', reason: 'exhausted', actions: ['retry', 'stop'], at: '2026-12-05T05:00:00Z',
+    text: {
+      en: { what: `Stopped: Critical B ${tag}`, why: 'The same check keeps failing', labels: ['Try again', 'Stop'] },
+      ko: { what: `멈춤: Critical B ${tag}`, why: '같은 검사가 계속 실패함', labels: ['한 번 더', '중지'] },
+    },
+  }
+  let held = false
+  await page.route((u) => u.pathname === '/v1/focus/pipelines', async (route) => {
+    if (route.request().method() !== 'GET' || new URL(route.request().url()).searchParams.get('archived')) return route.continue()
+    const list = (await (await route.fetch()).json()) as { session_id: string }[]
+    await route.fulfill({ json: list.map((item) => (item.session_id === b && held ? { ...item, critical, goal_mode: true } : item)) })
+  })
+  const answered: string[] = []
+  await page.route((u) => u.pathname.endsWith('/critical'), async (route) => {
+    answered.push(new URL(route.request().url()).pathname)
+    held = false
+    await route.fulfill({ json: { pipeline: await (await page.request.get(`/v1/focus/pipelines/${encodeURIComponent(b)}`)).json(), next_prompt: '' } })
+  })
+  await page.goto('/console/focus')
+  await card(page, a).click()
+  await expect(page.getByTestId('focus-board-detail')).toHaveAttribute('data-session', a)
+  held = true
+  await page.reload()
+  const waiting = page.getByTestId('focus-board-right').getByTestId('focus-waiting')
+  await expect(waiting.getByTestId('focus-critical-what')).toHaveText(`Stopped: Critical B ${tag}`)
+  // A new stop does not take the selection.
+  await expect(page.getByTestId('focus-board-detail')).toHaveAttribute('data-session', a)
+  await expect(card(page, b).getByTestId('focus-task-critical')).toBeVisible()
+  await waiting.getByTestId('focus-critical-retry').click()
+  await expect.poll(() => answered).toEqual([`/v1/focus/pipelines/${b}/critical`])
+  await expect(page.getByTestId('focus-waiting')).toHaveCount(0)
+})
+
+test('a status answer and a chat answer stack in one thread', async ({ page }) => {
+  await page.goto('/console/focus')
+  await say(page, '지금 진행 상황 알려줘')
+  await expect(reply(page)).toHaveAttribute('data-intent', 'status')
+  await say(page, 'What does the thread keep?')
+  await expect(page.getByTestId('focus-main-answer')).toContainText('Echo: What does the thread keep?', { timeout: 15_000 })
+  const thread = page.getByTestId('focus-main-thread')
+  const intents = async () => thread.locator('[data-intent]').evaluateAll((els) => els.map((e) => e.getAttribute('data-intent')))
+  await expect.poll(async () => (await intents()).slice(-2)).toEqual(['status', 'question'])
+  // Only the newest exchange carries the answer's controls.
+  await expect(page.getByTestId('focus-main-status-counts')).toHaveCount(0)
+  // Both survive a reload, in the same order.
+  await page.reload()
+  await expect.poll(async () => (await intents()).slice(-2)).toEqual(['status', 'question'])
+})
+
+test('the draft form opens in the left column and closes back', async ({ page }) => {
+  await page.goto('/console/focus')
+  await say(page, 'fix the typo in the readme')
+  await expect(reply(page)).toHaveAttribute('data-intent', 'task')
+  await page.getByTestId('focus-main-open-draft').click()
+  const left = page.getByTestId('focus-board-left')
+  await expect(left.getByTestId('focus-new-from-board')).toBeVisible()
+  await expect(page.getByTestId('focus-main')).toBeHidden()
+  await left.getByTestId('focus-new-cancel').click()
+  await expect(page.getByTestId('focus-main')).toBeVisible()
+  await expect(reply(page)).toHaveAttribute('data-intent', 'task')
+})
+
+test('the fold line counts finished work and chats', async ({ page }) => {
+  const at = new Date().toISOString()
+  const done = (id: string) => ({ session_id: id, title: id, goal: id, current: 'merge', open_gate: '', needs_input: 0, updated_at: at, phase: 'finished' })
+  await page.route((u) => u.pathname === '/v1/focus/pipelines', async (route) => {
+    if (new URL(route.request().url()).searchParams.get('archived')) return route.fulfill({ json: [] })
+    await route.fulfill({ json: [done('fold-done-1'), done('fold-done-2')] })
+  })
+  await page.route((u) => u.pathname === '/v1/focus/chats', (route) => route.fulfill({ json: { chats: [] } }))
+  await page.goto('/console/focus')
+  await expect(page.getByTestId('focus-fold')).toContainText('Finished today 2')
+  await expect(page.getByTestId('focus-fold')).toContainText('Chats 0')
+  // No unfinished task: no cards and no right column.
+  await expect(page.getByTestId('focus-task')).toHaveCount(0)
+  await expect(page.getByTestId('focus-board-right')).toHaveCount(0)
+  await page.getByTestId('focus-fold').click()
+  await expect(page.getByTestId('focus-group-done').getByTestId('focus-task')).toHaveCount(2)
+})

@@ -35,6 +35,9 @@ function msg(role: string, content: string, at: string): SessionMessage {
 test('cardTitle strips markdown from a goal', () => {
   assert.equal(cardTitle(item('a', { title: '', goal: '# Aside delegated checks: pass --timeout\n## Problem' })), 'Aside delegated checks: pass --timeout')
   assert.equal(cardTitle(item('a', { title: 'Fix login', goal: '# x' })), 'Fix login')
+  // The server titles a task with its goal's first line as written.
+  assert.equal(cardTitle(item('a', { title: '# Aside checks', goal: '# Aside checks\n## Problem' })), 'Aside checks')
+  assert.equal(cardTitle(item('a', { title: '**Bold** start', goal: '' })), 'Bold start')
   assert.equal(cardTitle(item('a', { title: '  ', goal: '\n\n**Use** `make` and [the docs](https://x.test) now' })), 'Use make and the docs now')
   const long = cardTitle(item('a', { title: '', goal: 'ㄱ'.repeat(200) }))
   assert.equal([...long].length, 120)

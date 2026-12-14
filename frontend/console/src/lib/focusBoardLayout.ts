@@ -13,18 +13,23 @@ import type { FocusListItem, SessionMessage } from './types.ts'
 const titleRunes = 120
 
 // cardTitle is a task's name on its card: the session title, else the
-// goal's first line with its markdown taken off — a goal pasted from an
-// issue starts "# Title", and a card must never show the "#".
+// goal's first line, with markdown taken off either — the server titles a
+// task with its goal's first line as written, and a goal pasted from an
+// issue starts "# Title"; a card must never show the "#".
 export function cardTitle(item: FocusListItem): string {
-  const title = (item.title ?? '').trim()
+  const title = plainLine(item.title ?? '')
   if (title) return clip(title)
   const line = (item.goal ?? '').split('\n').map((l) => l.trim()).find((l) => l.length > 0) ?? ''
-  const plain = line
+  return clip(plainLine(line))
+}
+
+function plainLine(line: string): string {
+  return line
+    .trim()
     .replace(/^#+\s*/, '')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\*\*|__|`/g, '')
     .trim()
-  return clip(plain)
 }
 
 function clip(text: string): string {
