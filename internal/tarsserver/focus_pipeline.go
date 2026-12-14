@@ -1064,6 +1064,9 @@ type focusListItem struct {
 	// VerifyWaiting is set while the task's verification waits for this
 	// machine's verification slot (focus_verify_slot.go).
 	VerifyWaiting *focuspipeline.VerifyWait `json:"verify_waiting,omitempty"`
+	// Engine is what the board's card names as the task's engine
+	// (focusListEngine); empty is Auto.
+	Engine string `json:"engine,omitempty"`
 }
 
 type focusListPR struct {
@@ -1071,6 +1074,18 @@ type focusListPR struct {
 	URL    string                    `json:"url,omitempty"`
 	State  string                    `json:"state,omitempty"`
 	Checks focuspipeline.CheckCounts `json:"checks"`
+}
+
+// focusListEngine is the engine a task was given: its engine ref, else
+// its execution tier, else "" (Auto, the tiers decide).
+func focusListEngine(p focuspipeline.Pipeline) string {
+	if p.Engine != nil && p.Engine.Ref != "" {
+		return p.Engine.Ref
+	}
+	if p.ExecTier != nil {
+		return p.ExecTier.Tier
+	}
+	return ""
 }
 
 func focusListPROf(p focuspipeline.Pipeline) *focusListPR {
@@ -1143,6 +1158,7 @@ func (a *focusAPI) list(w http.ResponseWriter, r *http.Request) {
 			Slot:          a.slotOf(p.SessionID),
 			ArchivedAt:    p.ArchivedAt,
 			VerifyWaiting: p.VerifyWaiting,
+			Engine:        focusListEngine(p),
 		})
 	}
 	writeJSON(w, http.StatusOK, out)

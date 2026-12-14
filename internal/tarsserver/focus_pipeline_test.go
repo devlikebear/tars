@@ -1168,3 +1168,22 @@ func TestFocusListPR(t *testing.T) {
 		t.Fatalf("PR: %+v", got)
 	}
 }
+
+func TestFocusListEngine(t *testing.T) {
+	cases := []struct {
+		name string
+		p    focuspipeline.Pipeline
+		want string
+	}{
+		{"engine ref", focuspipeline.Pipeline{Engine: &focuspipeline.EngineChoice{Ref: "codex:gpt-5.6-luna"}}, "codex:gpt-5.6-luna"},
+		{"exec tier", focuspipeline.Pipeline{ExecTier: &focuspipeline.ExecTier{Tier: "light"}}, "light"},
+		{"both", focuspipeline.Pipeline{Engine: &focuspipeline.EngineChoice{Ref: "claude:opus"}, ExecTier: &focuspipeline.ExecTier{Tier: "light"}}, "claude:opus"},
+		{"empty ref", focuspipeline.Pipeline{Engine: &focuspipeline.EngineChoice{}}, ""},
+		{"auto", focuspipeline.Pipeline{}, ""},
+	}
+	for _, c := range cases {
+		if got := focusListEngine(c.p); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}

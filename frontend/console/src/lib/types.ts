@@ -3245,6 +3245,9 @@ export type FocusListItem = {
   slot?: FocusSlot
   // Set on an archived task (listed with ?archived=1).
   archived_at?: string
+  // What the board's card names as the task's engine: its engine ref, else
+  // its execution tier; absent is Auto.
+  engine?: string
 }
 
 // Archiving or deleting a focus task (GET …/cleanup-plan): what it removes,
