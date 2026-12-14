@@ -40,6 +40,7 @@ tests/easySignIn.test.ts
 tests/extensionsHubSkills.test.ts
 tests/focus.test.ts
 tests/focusBoard.test.ts
+tests/focusBoardLayout.test.ts
 tests/focusBots.test.ts
 tests/focusChat.test.ts
 tests/focusCritical.test.ts
