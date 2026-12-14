@@ -16,6 +16,10 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 - **`make console-e2e` and `npm run test:e2e` take a machine-wide lock.** `frontend/console/scripts/e2e-lock.mjs` holds a lock folder (`<temp>/tars-console-e2e.lock`, or `TARS_E2E_LOCK_DIR`) and prints `waiting for another console-e2e run (pid …)` while another run holds it. A lock whose process is gone is taken over. TARS's focus verifications hold the same lock and pass their holder (`TARS_E2E_LOCK_HOLDER`) to their commands, so a `make console-e2e` inside a verification never waits on its own lock, and an agent's or a person's own run waits for the verification. A bare `npx playwright test` takes no lock.
 - **"No incognito window" says so.** When Aside refuses a check because the profile has no incognito window open, the check is incomplete with the fixed reason "Aside has no incognito window open in this profile" instead of Aside's message, which named the account.
 
+### Fixed
+
+- **Aside delegated checks run again.** TARS passed the 10-minute limit to `aside exec` as `--timeout 10m0s`, which Aside refuses (exit 2: "Use a duration like 30s, 5m, or 1h"), so every Aside check failed before it started, was retried twice and fell through to the Claude-in-Chrome checker. The limit is now written in one unit Aside takes (`10m`; whole hours as `Nh`, whole minutes as `Nm`, else seconds rounded up). When Aside exits 2 with no verdict, the check is incomplete with the reason "the checker refused its arguments" followed by Aside's first error line, so a wrong argument shows up as one.
+
 ## [0.79.0] - 2026-12-13
 
 ### Added
