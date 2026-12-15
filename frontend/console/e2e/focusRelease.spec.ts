@@ -109,7 +109,7 @@ test('the release train shows its empty state', async ({ page }) => {
 
 test('the pipeline graph opens from the stage bar with plan tasks inside the build node', async ({ page }) => {
   const repo = newRepo('tars-e2e-graph-')
-  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal: '[e2e:focus-plan] Add a greeting', cwd: repo } })).json()
+  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal: '[e2e:focus-plan] Add a greeting', cwd: repo, isolate: false } })).json()
   const id = created.session_id as string
 
   await page.goto(`/console/focus/${id}`)

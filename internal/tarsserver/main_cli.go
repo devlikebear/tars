@@ -62,6 +62,7 @@ func runServerRuntime(parentCtx context.Context, opts *options, cfg config.Confi
 		zlog.Logger = logger
 		logger.Debug().Msg("verbose logging enabled")
 	}
+	applyPayloadLogging(logger, cfg.LLMLogPayloads)
 
 	base, err := buildBaseDeps(opts, cfg, nowFn, logger)
 	if err != nil {

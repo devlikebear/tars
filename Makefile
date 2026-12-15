@@ -90,7 +90,7 @@ AGENT_HARNESS_COMMIT ?= $(GIT_COMMIT)
 	agent-harness-eval agent-harness-baseline \
 	build build-bins windows-build-check windows-test release-asset release-archive console-e2e-server clean tidy fmt vet lint \
 	lint-diff arch-check api-snapshot api-check ci-static-analysis-check github-actions-hardening-check codeql-workflow-check ci-changes-test \
-	ensure-console-assets console-install console-build console-e2e console-screenshots \
+	ensure-console-assets console-install console-build console-e2e console-e2e-unlocked console-screenshots \
 	desktop-test desktop-build desktop-package desktop-server \
 	browser-install \
 	install install-server install-assistant uninstall uninstall-server uninstall-assistant reinstall \
@@ -268,7 +268,14 @@ console-build: console-install
 # with freshly built embedded assets, a throwaway workspace, and the
 # deterministic mock LLM in frontend/console/e2e/mock-llm.mjs. Needs the
 # Playwright browser once: `cd frontend/console && ./node_modules/.bin/playwright install chromium`.
-console-e2e: console-build
+# The whole run (build included) holds the machine-wide console-e2e lock
+# (frontend/console/scripts/e2e-lock.mjs, internal/machinelock): a second run
+# on this computer waits for it, saying which pid it waits for. The nested
+# npm run test:e2e passes through with the same TARS_E2E_LOCK_HOLDER.
+console-e2e:
+	node frontend/console/scripts/e2e-lock.mjs -- $(MAKE) console-e2e-unlocked
+
+console-e2e-unlocked: console-build
 	cd frontend/console && npm run test:e2e
 
 # console-screenshots captures README/tars-site media: it walks the console

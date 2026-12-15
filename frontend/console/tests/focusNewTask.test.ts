@@ -87,9 +87,10 @@ const untouched: NewTaskOptionsState = {
   templateId: 'dev',
   autonomy: 'auto',
   extraDirs: 0,
-  isolate: false,
+  isolateChanged: false,
   visualPlan: false,
   screenChecks: true,
+  regularWindow: false,
   e2e: false,
   secondOpinion: false,
   execTier: false,
@@ -110,9 +111,10 @@ test('any option off its default, or a problem inside, opens the section', () =>
     { autonomy: 'ask' },
     { autonomy: 'plan' },
     { extraDirs: 1 },
-    { isolate: true },
+    { isolateChanged: true },
     { visualPlan: true },
     { screenChecks: false },
+    { regularWindow: true },
     { e2e: true },
     { secondOpinion: true },
     { execTier: true },
@@ -124,6 +126,9 @@ test('any option off its default, or a problem inside, opens the section', () =>
     assert.equal(optionsMustOpen({ ...untouched, ...change }, false), true, JSON.stringify(change))
   }
   assert.equal(changedOptions({ ...untouched, autonomy: 'ask', e2e: true }), 2)
+  // A ticked regular window counts only while it would be sent.
+  assert.equal(changedOptions({ ...untouched, regularWindow: true, screenChecks: false }), 1)
+  assert.equal(changedOptions({ ...untouched, regularWindow: true, e2e: true }), 1)
   assert.equal(optionsMustOpen(untouched, true), true)
 })
 

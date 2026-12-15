@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/devlikebear/tars/internal/focusprobe"
 	"github.com/devlikebear/tars/internal/serverauth"
 	"github.com/devlikebear/tars/internal/session"
 	"github.com/devlikebear/tars/internal/sessionworktree"
@@ -73,8 +74,25 @@ type chatFolder struct {
 	Path string `json:"path"`
 	// RepoRoot is the top level of the git repository the folder is in;
 	// empty outside one. Only such folders can be isolated.
-	RepoRoot   string     `json:"repo_root,omitempty"`
+	RepoRoot string `json:"repo_root,omitempty"`
+	// NoCommit marks a repository with no commit yet (a fresh `git init`):
+	// a worktree has nothing to branch from, so a focus task that leaves
+	// isolate out works in the folder (focusIsolation). Set only by the
+	// session-folders handler, which the New task screen reads.
+	NoCommit   bool       `json:"no_commit,omitempty"`
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+}
+
+// repoHasCommit reports whether the repository dir is in has a commit at
+// HEAD. Anything git cannot tell counts as none.
+func repoHasCommit(ctx context.Context, dir string) bool {
+	_, err := focusprobe.RunGit(ctx, focusprobe.GitTimeout, dir, nil, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+	return err == nil
+}
+
+// markNoCommit fills NoCommit for a folder in a repository.
+func markNoCommit(ctx context.Context, folder *chatFolder) {
+	folder.NoCommit = folder.RepoRoot != "" && !repoHasCommit(ctx, folder.Path)
 }
 
 // resolveChatFolder checks a folder someone typed or picked: "~" means the
@@ -333,6 +351,7 @@ func newSessionFoldersHandler(c *chatWorktrees) http.Handler {
 				writeJSON(w, folderErrorStatus(err), map[string]string{"error": err.Error()})
 				return
 			}
+			markNoCommit(r.Context(), &folder)
 			writeJSON(w, http.StatusOK, map[string]any{"folder": folder})
 			return
 		}
@@ -347,6 +366,7 @@ func newSessionFoldersHandler(c *chatWorktrees) http.Handler {
 		for i := range recent {
 			if root, err := sessionworktree.RepoRoot(r.Context(), recent[i].Path); err == nil {
 				recent[i].RepoRoot = root
+				markNoCommit(r.Context(), &recent[i])
 			}
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"recent": recent})

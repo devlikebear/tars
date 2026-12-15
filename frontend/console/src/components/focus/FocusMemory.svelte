@@ -6,11 +6,12 @@
   // {@html}.
   import FocusNav from './FocusNav.svelte'
   import { onMount } from 'svelte'
-  import { t } from '../../i18n'
+  import { locale, t } from '../../i18n'
   import { DEVELOPER_REPO, focusMemoryAPI, type FocusMemoryAPI, type MemoryItem, type MemoryOverview, type MemorySettings, type MemorySettingsPatch } from '../../lib/api/focusMemory'
   import {
+    askMemory,
+    evidencePath,
     forgetMemory,
-    memoryDay,
     memoryEmpty,
     memoryRowMeta,
     pickRepo,
@@ -20,7 +21,9 @@
     repoChoices,
     runLine,
     saveMemorySettings,
+    sourceLine,
     splitMemoryItems,
+    taskRemovedLine,
   } from '../../lib/focusMemoryScreen'
 
   interface Props {
@@ -43,6 +46,11 @@
   let confirming = $state('')
   let busy = $state('')
   let showCandidates = $state(false)
+  // A "why?" question asked of the chosen repository's memory; the answer
+  // is the server's sentence (Go matched it, no model).
+  let question = $state('')
+  let answer = $state('')
+  let asking = $state(false)
 
   let view = $derived(splitMemoryItems(items))
   let developer = $derived(repo === DEVELOPER_REPO)
@@ -70,10 +78,16 @@
 
   async function loadItems() {
     if (!repo) return
+    // Only the answer for the repository still chosen is shown: the first
+    // load's answer for the default repository can arrive after a choice.
+    const asked = repo
     try {
-      items = await api.items(repo, true)
+      const got = await api.items(asked, true)
+      if (asked !== repo) return
+      items = got
       loadError = ''
     } catch (err) {
+      if (asked !== repo) return
       items = []
       loadError = message(err)
     }
@@ -128,8 +142,22 @@
     })
   }
 
+  async function ask() {
+    asking = true
+    actionError = ''
+    try {
+      answer = await askMemory(api, repo, question, $locale)
+    } catch (err) {
+      answer = ''
+      actionError = $t.memoryScreen.askFailed(message(err))
+    } finally {
+      asking = false
+    }
+  }
+
   function chooseRepo(value: string) {
     repo = value
+    answer = ''
     open = {}
     confirming = ''
     showCandidates = false
@@ -155,7 +183,9 @@
     <div class="row-facts">
       <span class="mono meta" data-testid="focus-memory-meta">{memoryRowMeta(item, $t.memoryScreen, developer)}</span>
       {#if item.pinned}<span class="badge badge-accent" data-testid="focus-memory-pinned">{$t.memoryScreen.pinned}</span>{/if}
+      {#if item.text_origin === 'person'}<span class="badge badge-accent" title={$t.memoryScreen.personHint} data-testid="focus-memory-person">{$t.memoryScreen.person}</span>{/if}
       {#if item.stale}<span class="badge badge-warning" data-testid="focus-memory-stale">{$t.memoryScreen.stale}</span>{/if}
+      {#if item.revalidate}<span class="badge badge-warning" title={$t.memoryScreen.revalidateHint} data-testid="focus-memory-revalidate">{$t.memoryScreen.revalidate}</span>{/if}
       {#if promo === 'in_repo'}<span class="badge badge-success">{$t.memoryScreen.inRepo}</span>{/if}
     </div>
     <div class="row-actions">
@@ -187,9 +217,15 @@
     {#if open[item.id]}
       <ul class="sources" data-testid="focus-memory-sources">
         {#each item.sources as src, i (i)}
+          {@const to = evidencePath(src)}
           <li>
             <q class="quote" data-content>{src.quote}</q>
-            <span class="mono source-meta">{src.tool} · {memoryDay(src.session_end) || '—'} · {src.session_id}</span>
+            <span class="mono source-meta" data-testid="focus-memory-source-line">{sourceLine(src, $t.memoryScreen)}</span>
+            {#if to}
+              <button type="button" class="btn btn-ghost btn-sm evidence" onclick={() => onNavigate(to)} data-testid="focus-memory-evidence">{$t.memoryScreen.openEvidence} ↗</button>
+            {:else if src.task_removed_at}
+              <span class="mono source-meta" title={$t.memoryScreen.taskRemovedHint} data-testid="focus-memory-task-removed">{taskRemovedLine(src, $t.memoryScreen)}</span>
+            {/if}
           </li>
         {/each}
       </ul>
@@ -246,6 +282,17 @@
           {/each}
         </select>
       </div>
+
+      {#if !developer}
+        <form class="ask" onsubmit={(e) => { e.preventDefault(); void ask() }} data-testid="focus-memory-ask">
+          <label class="label" for="focus-memory-question">{$t.memoryScreen.ask}</label>
+          <div class="ask-row">
+            <input id="focus-memory-question" type="text" maxlength="500" bind:value={question} placeholder={$t.memoryScreen.askPlaceholder} disabled={asking} data-testid="focus-memory-question" />
+            <button type="submit" class="btn btn-secondary btn-sm" disabled={asking || !question.trim()} data-testid="focus-memory-ask-button">{$t.memoryScreen.askButton}</button>
+          </div>
+          {#if answer}<p class="answer" data-content data-testid="focus-memory-answer">{answer}</p>{/if}
+        </form>
+      {/if}
 
       <section class="list">
         <h3>{$t.memoryScreen.confirmedHeading(view.confirmed.length)}</h3>
@@ -488,6 +535,36 @@
   }
 
   .quote {
+    overflow-wrap: anywhere;
+  }
+
+  .evidence {
+    align-self: flex-start;
+  }
+
+  .ask {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .ask-row {
+    display: flex;
+    gap: var(--space-2);
+  }
+
+  .ask-row input {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .answer {
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    background: var(--surface-inset);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    font-size: var(--text-sm);
     overflow-wrap: anywhere;
   }
 

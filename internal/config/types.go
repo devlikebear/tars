@@ -107,6 +107,13 @@ type LLMConfig struct {
 	// does not import internal/llm.
 	LLMRoleDefaults map[string]string
 
+	// LLMEngines registers more engines — a provider alias and a model —
+	// than the tiers name (docs/plans focus v3 phase 1). Every tier binding
+	// is an engine already; an entry here adds one a task can be moved to
+	// without becoming a fourth tier. Each is addressed by an engine ref the
+	// server assigns (llmengine.RefOf), never by a token, command or URL.
+	LLMEngines []LLMEngineBinding
+
 	// ClaudeCodeCLIPermissionMode selects the value passed to
 	// `claude -p --permission-mode` when the active tier uses the
 	// claude-code-cli provider. Allowed values: "auto" (default), "default",
@@ -128,6 +135,12 @@ type LLMConfig struct {
 	// servers TARS is configured with (extensions.mcp, a session's
 	// mcp_servers_extra) and the TARS tool bridge.
 	ClaudeCodeCLIInheritMCP bool
+	// LLMLogPayloads (llm.log_payloads) writes the text a model is sent and
+	// answers — conversations, file contents, the person's own words — into
+	// the log at debug level, redacted for secret-shaped strings and cut to a
+	// fixed length. Off by default and off when absent: at debug level the
+	// payload logs keep only metadata.
+	LLMLogPayloads bool
 	// ClaudeCodeCLIFileEditHook gives every claude-code-cli call that can
 	// use file tools a PreToolUse hook on Bash (`tars claude-hook bash`)
 	// that refuses file edits made through the shell — sed -i, heredocs
@@ -197,6 +210,13 @@ type LLMTierBinding struct {
 	ContextWindow   int      `json:"context_window"   yaml:"context_window"`
 }
 
+// LLMEngineBinding is one llm_engines entry: the same binding a tier
+// has, plus a label the console shows.
+type LLMEngineBinding struct {
+	LLMTierBinding `yaml:",inline"`
+	Label          string `json:"label" yaml:"label"`
+}
+
 type MemoryConfig struct {
 	MemorySemanticEnabled bool
 	MemoryEmbedProvider   string
@@ -249,7 +269,10 @@ type AutomationConfig struct {
 
 	// Pulse is the system-surface watchdog. All fields default to
 	// conservative values so it runs silently until signals appear.
-	PulseEnabled     bool
+	PulseEnabled bool
+	// pulseEnabledSet records that a config layer named pulse_enabled, so
+	// an explicit false overrides the default true when layers merge.
+	pulseEnabledSet  bool
 	PulseInterval    string // duration string, e.g. "1m"
 	PulseTimeout     string // duration string, e.g. "2m"
 	PulseActiveHours string
@@ -269,9 +292,27 @@ type AutomationConfig struct {
 	// signed in, else a fresh conversation on the session's own engine;
 	// "off" never switches.
 	FocusSecondEngine string
+	// FocusEngineDev and FocusEngineChat are the role defaults (focus v3
+	// phase 1): the engine ref a new focus task or a new focus chat runs
+	// on, "" for Auto (the tiers). A task keeps the one it was made with.
+	FocusEngineDev  string
+	FocusEngineChat string
+	// FocusLimitHandoff hands an Auto focus task to another subscription
+	// once when its own hits a usage limit (focus v3 phase 2, off by
+	// default), and FocusLimitHandoffOrder is the order of engine refs it
+	// tries (empty: the registry's order).
+	FocusLimitHandoff      bool
+	FocusLimitHandoffOrder []string
 	// FocusMaxRunning is how many focus tasks the queue runs at once
 	// (focus-first phase 6): 0 is the default 2, and 1 to 4 is used.
-	FocusMaxRunning               int
+	FocusMaxRunning int
+	// FocusMaxVerifying is how many focus verification runs this machine
+	// runs at once (the verification slot): 0 is the default 1, and 1 to 4
+	// is used.
+	FocusMaxVerifying int
+	// FocusMainEnabled shows the input line above the focus board (Focus v3
+	// phase 4): off by default; off, the board and its records are as before.
+	FocusMainEnabled              bool
 	PulseNotifyTelegram           bool
 	PulseNotifySessionEvents      bool
 	PulseCronFailureThreshold     int
@@ -286,7 +327,9 @@ type AutomationConfig struct {
 	PulseReflectionFailureThreshold int
 
 	// Reflection is the nightly batch runner (memory + KB cleanup).
-	ReflectionEnabled             bool
+	ReflectionEnabled bool
+	// reflectionEnabledSet: as pulseEnabledSet, for reflection_enabled.
+	reflectionEnabledSet          bool
 	ReflectionSleepWindow         string // "HH:MM-HH:MM" in ReflectionTimezone
 	ReflectionTimezone            string
 	ReflectionTickInterval        string // duration string, e.g. "5m"

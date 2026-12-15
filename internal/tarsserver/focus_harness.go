@@ -279,7 +279,7 @@ func (d *focusDriver) proposeHarness(ctx context.Context, p focuspipeline.Pipeli
 	}
 	proposal, err := d.openPipeline(ctx, focusCreateRequest{
 		Goal: focuspipeline.HarnessProposalGoal(ev), Kickoff: focuspipeline.HarnessKickoff(ev, kept),
-		Cwd: p.Harness.Repo, Isolate: true, Start: true,
+		Cwd: p.Harness.Repo, Isolate: isolateOn(), Start: true,
 		harnessFrom: &focuspipeline.HarnessSource{SessionID: p.SessionID, Repo: p.Harness.Repo},
 	})
 	if err != nil {

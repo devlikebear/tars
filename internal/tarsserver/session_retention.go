@@ -119,10 +119,14 @@ type sessionRetention struct {
 	// retire keeps a deleted session's worktree changes on its branch
 	// (chatWorktrees.retire); nil when worktrees are not wired.
 	retire func(context.Context, session.Session)
-	notify func(context.Context, notificationEvent)
-	audit  func(ops.AutomationAuditEntry)
-	logger zerolog.Logger
-	now    func() time.Time
+	// beforeDelete runs before a session is deleted: retention removing a
+	// task is not a person taking back their words, so development memory
+	// keeps them (devMemoryTurns.taskRemoved). Nil when not wired.
+	beforeDelete func(session.Session)
+	notify       func(context.Context, notificationEvent)
+	audit        func(ops.AutomationAuditEntry)
+	logger       zerolog.Logger
+	now          func() time.Time
 	// statePath is where the time deletion was first switched on is kept
 	// (firstDeleteAt); empty skips the grace period.
 	statePath string
@@ -230,6 +234,9 @@ func (r *sessionRetention) sweep(ctx context.Context) sessionRetentionResult {
 	for _, sess := range plan.Delete {
 		if ctx.Err() != nil {
 			return result
+		}
+		if r.beforeDelete != nil {
+			r.beforeDelete(sess)
 		}
 		// The delete hooks take the transcript's neighbours: checkpoints,
 		// the pipeline, the ledger records. The worktree is not theirs.

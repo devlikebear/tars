@@ -59,6 +59,10 @@ type taskStartOptions struct {
 	// the start approves the plan before anyone sees the picture.
 	visualPlan  string
 	goalModeSet bool
+	// e2eWindow "regular" turns on delegated end-to-end checks ("e2e":
+	// "auto") and has Aside run them in the profile's regular, signed-in
+	// window instead of an incognito one. "" and "incognito" send nothing.
+	e2eWindow string
 }
 
 // defaultTaskStart is `tars task start` with no flags: the task runs to
@@ -137,6 +141,7 @@ func newTaskCommand(stdout, stderr io.Writer) *cobra.Command {
 	sf.StringVar(&start.tier, "tier", "", "run every turn of the task, plan and review included, on this tier: heavy, standard or light")
 	sf.StringVar(&start.execTier, "exec-tier", "", "run the execution turns (build, fixes) on this tier: heavy, standard or light")
 	sf.StringVar(&start.visualPlan, "visual-plan", "", "show the plan as a picture at the plan gate: wireframe or diagram (without --goal-mode, goal mode waits for your approval of the plan)")
+	sf.StringVar(&start.e2eWindow, "e2e-window", "", "regular: run delegated end-to-end checks (turned on) in Aside's regular, signed-in window instead of an incognito one")
 
 	statusCmd := &cobra.Command{
 		Use:   "status <id>",
@@ -208,6 +213,8 @@ type taskStartRequest struct {
 	Tier              string                      `json:"tier,omitempty"`
 	ExecTier          string                      `json:"exec_tier,omitempty"`
 	VisualPlan        string                      `json:"visual_plan,omitempty"`
+	E2E               string                      `json:"e2e,omitempty"`
+	E2EWindow         string                      `json:"e2e_window,omitempty"`
 }
 
 type taskWorktreeBase struct {
@@ -257,6 +264,10 @@ func runTaskStart(ctx context.Context, stdout, _ io.Writer, api taskAPI, opts ta
 	visualPlan, ok := focuspipeline.CleanVisualPlan(opts.visualPlan)
 	if !ok {
 		return fmt.Errorf("--visual-plan must be wireframe or diagram, not %q", opts.visualPlan)
+	}
+	e2eWindow, ok := focuspipeline.CleanE2EWindow(opts.e2eWindow)
+	if !ok {
+		return fmt.Errorf("--e2e-window must be incognito or regular, not %q", opts.e2eWindow)
 	}
 	// The picture is for the plan gate: goal mode from the start would
 	// approve the plan before anyone saw it.
@@ -319,6 +330,9 @@ func runTaskStart(ctx context.Context, stdout, _ io.Writer, api taskAPI, opts ta
 	if len(checks) > 0 {
 		req.Checks = &focuspipeline.PinnedChecks{Verify: checks}
 	}
+	if e2eWindow != "" {
+		req.E2E, req.E2EWindow = "auto", e2eWindow
+	}
 	switch mode {
 	case taskGoalOn:
 		req.GoalMode = true
@@ -356,6 +370,11 @@ func runTaskStart(ctx context.Context, stdout, _ io.Writer, api taskAPI, opts ta
 	if carry != "" && out.Base.Carried != carry {
 		out.Warnings = append(out.Warnings, "the server did not report carrying the uncommitted changes")
 	}
+	if e2eWindow != "" && resp.Pipeline.E2EWindow != e2eWindow {
+		// The server keeps the window only when a checker was chosen; an
+		// older server ignores the field.
+		out.Warnings = append(out.Warnings, "the server did not keep the regular browser window: no end-to-end checker was found on that computer, or the server is older than this CLI")
+	}
 	if visualPlan != "" && mode == taskGoalOn {
 		out.Warnings = append(out.Warnings, "goal mode approves the plan by itself, before anyone sees the picture: use --goal-mode after-plan to look first")
 	}
@@ -387,6 +406,9 @@ func runTaskStart(ctx context.Context, stdout, _ io.Writer, api taskAPI, opts ta
 			note = " (so goal mode waits for the plan; --goal-mode on runs straight through)"
 		}
 		fprintf(stdout, "visual plan: %s at the plan gate%s\n", visualPlan, note)
+	}
+	if resp.Pipeline.E2EWindow == focuspipeline.E2EWindowRegular {
+		fprintln(stdout, "end-to-end checks: delegated, in Aside's regular (signed-in) window")
 	}
 	if req.CriticalStops {
 		fprintln(stdout, "critical stops: on (it holds and tells you when only you can settle something)")
@@ -536,6 +558,9 @@ func writeTaskFacts(w io.Writer, f taskFacts, full bool) {
 	if f.Now != nil {
 		fprintln(w, "now: "+taskNowLine(*f.Now))
 	}
+	if f.VerifyWaiting != nil {
+		fprintln(w, "verify: "+verifyWaitLine(f.VerifyWaiting, time.Local))
+	}
 	if full {
 		var stages []string
 		for _, s := range f.Stages {
@@ -549,6 +574,13 @@ func writeTaskFacts(w io.Writer, f taskFacts, full bool) {
 	}
 	if wt := f.Worktree; wt != nil {
 		fprintf(w, "worktree: %s (branch %s, base %s)\n", wt.Path, wt.Branch, shortSHA(wt.BaseCommit))
+	}
+	if f.Isolation != "" {
+		if where := isolationWhere(f); where != "" {
+			fprintf(w, "isolation: %s (%s)\n", where, f.Isolation)
+		} else {
+			fprintf(w, "isolation: %s\n", f.Isolation)
+		}
 	}
 	if e := f.WorktreeEnd; e != nil {
 		fprintf(w, "worktree end: %s", e.Action)
@@ -614,6 +646,9 @@ func writeTaskFacts(w io.Writer, f taskFacts, full bool) {
 		default:
 			fprintf(w, "goal mode: ended (%s), pushes %d/%d\n", g.EndReason, g.Pushes, g.MaxPushes)
 		}
+	}
+	if f.E2EWindow == focuspipeline.E2EWindowRegular {
+		fprintln(w, "browser window: regular (signed-in)")
 	}
 	if len(f.GoalDismissed) > 0 {
 		fprintf(w, "dismissed by goal mode (%d):\n", len(f.GoalDismissed))
@@ -704,6 +739,24 @@ func writeTaskJSON(w io.Writer, v any) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(v)
+}
+
+// isolationWhere says where the task works from the facts that say so: a
+// live worktree, or a recorded worktree end (anything but "none" means one
+// was there). Without either it cannot be told — the worktree may already
+// be gone, or the session was not readable with this token — so it says
+// nothing rather than guess "in the folder".
+func isolationWhere(f taskFacts) string {
+	if f.Worktree != nil {
+		return "own worktree"
+	}
+	if e := f.WorktreeEnd; e != nil {
+		if e.Action == "none" {
+			return "in the folder"
+		}
+		return "own worktree"
+	}
+	return ""
 }
 
 func shortSHA(sha string) string {

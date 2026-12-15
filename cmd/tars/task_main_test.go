@@ -253,6 +253,47 @@ func TestTaskFactsOfAMergedHandoff(t *testing.T) {
 	}
 }
 
+func TestTaskFactsIsolation(t *testing.T) {
+	wt := &taskWorktree{Path: "/wt", Branch: "tars/session-abc", BaseCommit: fakeHead}
+	discarded := &focuspipeline.WorktreeEnd{Action: "discard"}
+	none := &focuspipeline.WorktreeEnd{Action: "none"}
+	cases := []struct {
+		isolation string
+		wt        *taskWorktree
+		end       *focuspipeline.WorktreeEnd
+		want      string
+	}{
+		{focuspipeline.IsolationAuto, wt, nil, "isolation: own worktree (auto)"},
+		// Merged: the worktree is gone from the session, its end says one was there.
+		{focuspipeline.IsolationAuto, nil, discarded, "isolation: own worktree (auto)"},
+		{focuspipeline.IsolationExplicit, nil, none, "isolation: in the folder (explicit)"},
+		// Nothing says where (worktree gone, or the session not readable): no guess.
+		{focuspipeline.IsolationAuto, nil, nil, "isolation: auto\n"},
+		{"", nil, discarded, ""},
+	}
+	for _, c := range cases {
+		p := mergedPipeline()
+		p.Isolation = c.isolation
+		p.WorktreeEnd = c.end
+		f := taskFactsOf(p, "", c.wt, false)
+		if f.Isolation != c.isolation {
+			t.Fatalf("facts isolation = %q, want %q", f.Isolation, c.isolation)
+		}
+		var out bytes.Buffer
+		writeTaskFacts(&out, f, false)
+		text := out.String()
+		if c.want == "" {
+			if strings.Contains(text, "isolation:") {
+				t.Fatalf("an older server's task prints isolation:\n%s", text)
+			}
+			continue
+		}
+		if !strings.Contains(text, c.want) {
+			t.Fatalf("output lacks %q:\n%s", c.want, text)
+		}
+	}
+}
+
 func TestTaskFactsWhatWaits(t *testing.T) {
 	p := focuspipeline.Pipeline{
 		SessionID: "abc", Goal: "g", Current: focuspipeline.StagePlan, OpenGate: focuspipeline.GatePlan,
@@ -729,6 +770,61 @@ func TestTaskFactsShowChecksNotRun(t *testing.T) {
 // A visual plan is for the plan gate: without --goal-mode it moves goal
 // mode to after-plan; an explicit --goal-mode stays, with a warning when
 // the plan would be approved unseen.
+func TestTaskStartE2EWindow(t *testing.T) {
+	withFakeGit(t, dirtyRepoGit())
+	answerWith := func(pipeline string) string {
+		return `{"session_id":"abc","pipeline":` + pipeline + `,"worktree_base":{"commit":"` + fakeHead + `","carried":"` + fakeCarry + `"}}`
+	}
+	answer := answerWith(`{"session_id":"abc","e2e_enabled":true,"e2e_checker":"aside","e2e_window":"regular"}`)
+	start := func(window string) (taskStartRequest, string) {
+		t.Helper()
+		api := &fakeTaskAPI{answers: map[string]string{"POST /v1/focus/pipelines": answer}}
+		opts := defaultTaskStart()
+		opts.goal, opts.cwd, opts.e2eWindow = "g", t.TempDir(), window
+		var out bytes.Buffer
+		if err := runTaskStart(context.Background(), &out, nil, api, opts, false); err != nil {
+			t.Fatal(err)
+		}
+		return api.sent["POST /v1/focus/pipelines"].(taskStartRequest), out.String()
+	}
+	req, out := start(" Regular ")
+	if req.E2E != "auto" || req.E2EWindow != focuspipeline.E2EWindowRegular || !strings.Contains(out, "regular (signed-in) window") || strings.Contains(out, "did not keep the regular") {
+		t.Fatalf("regular: %+v\n%s", req, out)
+	}
+	// The server kept no window (no checker on that computer): say so,
+	// never claim the regular window.
+	answer = answerWith(`{"session_id":"abc"}`)
+	if _, out := start("regular"); strings.Contains(out, "regular (signed-in) window") || !strings.Contains(out, "warning: the server did not keep the regular browser window") {
+		t.Fatalf("not kept:\n%s", out)
+	}
+	for _, w := range []string{"", "incognito"} {
+		if req, out := start(w); req.E2E != "" || req.E2EWindow != "" || strings.Contains(out, "signed-in") {
+			t.Fatalf("%q: %+v\n%s", w, req, out)
+		}
+	}
+	api := &fakeTaskAPI{}
+	opts := defaultTaskStart()
+	opts.goal, opts.e2eWindow = "g", "private"
+	if err := runTaskStart(context.Background(), &bytes.Buffer{}, nil, api, opts, false); err == nil || !strings.Contains(err.Error(), "--e2e-window must be") || len(api.sent) != 0 {
+		t.Fatalf("unknown window: %v", err)
+	}
+}
+
+func TestTaskFactsShowARegularE2EWindow(t *testing.T) {
+	p := mergedPipeline()
+	p.E2E, p.E2EChecker, p.E2EWindow = true, focuspipeline.CheckerAside, focuspipeline.E2EWindowRegular
+	var out bytes.Buffer
+	writeTaskFacts(&out, taskFactsOf(p, "", nil, false), false)
+	if !strings.Contains(out.String(), "browser window: regular (signed-in)") {
+		t.Fatalf("status:\n%s", out.String())
+	}
+	out.Reset()
+	writeTaskFacts(&out, taskFactsOf(mergedPipeline(), "", nil, false), false)
+	if strings.Contains(out.String(), "browser window") {
+		t.Fatalf("incognito status:\n%s", out.String())
+	}
+}
+
 func TestTaskStartVisualPlan(t *testing.T) {
 	withFakeGit(t, dirtyRepoGit())
 	answer := `{"session_id":"abc","pipeline":{"session_id":"abc"},"worktree_base":{"commit":"` + fakeHead + `","carried":"` + fakeCarry + `"}}`

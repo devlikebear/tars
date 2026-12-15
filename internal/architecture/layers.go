@@ -44,6 +44,9 @@ var CorePackages = []string{
 	"git",
 	"llm",
 	"llmdefaults",
+	// llmengine keeps the engines a server registered (a provider and a
+	// model each, addressed by an opaque ref) next to the tier Router.
+	"llmengine",
 	"mcp",
 	"memory",
 	"prompt",
@@ -130,6 +133,10 @@ var SharedPackages = []string{
 	// keepawake holds the OS's stay-awake assertion (macOS caffeinate);
 	// standard library only.
 	"keepawake",
+	// machinelock is the machine-wide console-e2e lock (a mkdir lock folder
+	// shared with frontend/console/scripts/e2e-lock.mjs); standard library
+	// only.
+	"machinelock",
 	// procscope marks the processes a turn or verification run starts and
 	// stops what they leave running; standard library only.
 	"procscope",

@@ -64,14 +64,41 @@ test('the light form starts with the defaults and sends the same request as befo
   expect(template).not.toBe('')
   expect(rest).toEqual({
     goal: 'Light form',
+    // No isolate: the person did not change it, so the server decides.
     cwd: repo,
-    isolate: false,
     goal_mode: true,
     critical_stops: true,
     e2e: 'auto',
   })
   // Nothing opened the section by itself.
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+})
+
+test('isolation shows the server default for the folder and template and is sent only once changed', async ({ page }) => {
+  const repo = newRepo()
+  const sent = await captureCreate(page)
+  await page.goto('/console/focus')
+  await page.getByTestId('focus-new-task-open').click()
+  await page.getByTestId('focus-new-folder').fill(repo)
+  await expect(page.getByTestId('focus-new-folder-status')).toHaveText('Git repository')
+  await openNewTaskOptions(page)
+  const box = page.getByTestId('focus-new-isolate')
+  // A template that opens a pull request: a worktree by default.
+  await page.getByTestId('focus-new-template').selectOption('dev')
+  await expect(box).toBeChecked()
+  // One without a pr stage: the folder itself, said in plain words.
+  await page.getByTestId('focus-new-template').selectOption('writing')
+  await expect(box).not.toBeChecked()
+  await expect(page.getByTestId('focus-new-isolate-off')).toBeVisible()
+  // Back on development, the person opts out: that is what is sent.
+  await page.getByTestId('focus-new-template').selectOption('dev')
+  await expect(box).toBeChecked()
+  await box.uncheck()
+  await expect(page.getByTestId('focus-new-isolate-off')).toBeVisible()
+  await page.getByTestId('focus-new-goal').fill('In the folder')
+  await page.getByTestId('focus-new-start').click()
+  await expect.poll(sent).not.toBeNull()
+  expect(sent()!.isolate).toBe(false)
 })
 
 test('opening More options shows every option and is remembered', async ({ page }) => {

@@ -40,6 +40,7 @@ import (
 //	POST /v1/focus/pipelines/{id}/stop            → {pipeline, next_prompt: ""}; 409 when already finished or stopped
 //	POST /v1/focus/pipelines/{id}/resume          → {pipeline, next_prompt}; reopens the gate the stop closed, or sends a turn that continues the stage (focuspipeline/resume.go); 409 when not stopped or a turn is running
 //	POST /v1/focus/pipelines/{id}/cleanup         {action?: "keep"|"discard"} → {pipeline, worktree_end}; finishes the session worktree a stopped or finished pipeline leaves behind (action defaults to "keep"); 409 while the pipeline is still active or a gate is open (focus_pr_poll.go's cleanupWorktree)
+//	GET  /v1/focus/pipelines/{id}/cleanup-plan?action=archive|delete, POST …/archive|delete {token, force?, leave_out?}, POST …/unarchive — archive or delete a task with its worktree, branches (local and its PR's remote), temporary folders and artifacts; admin only, never for a phone (focus_task_cleanup.go). GET /v1/focus/pipelines leaves archived tasks out; ?archived=1 lists only them
 //	POST /v1/focus/pipelines/{id}/qa              {card_id, question} → 202 {qa_session_id, turn} (focus_qa.go)
 //	POST /v1/focus/pipelines/{id}/goal            {enabled, max_pushes?} → {pipeline}; turning it on needs the admin token (focus_goal.go)
 //	POST /v1/focus/pipelines/{id}/plan            {goal?, verify?, e2e?, e2e_setup?, e2e_teardown?} → {pipeline, changed}; edits the approved plan, 409 before G1 or once finished (focus_plan_edit.go)
@@ -417,6 +418,8 @@ type focusAPI struct {
 	now    func() time.Time
 	// qaMu makes finding or creating a pipeline's Q&A session one step.
 	qaMu sync.Mutex
+	// board remembers board task requests (focus_board_task.go).
+	board focusBoardRequests
 }
 
 func newFocusPipelineHandler(sessions *session.Store, worktrees *chatWorktrees, driver *focusDriver, logger zerolog.Logger) http.Handler {
@@ -432,6 +435,9 @@ func newFocusPipelineHandler(sessions *session.Store, worktrees *chatWorktrees, 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/focus/pipelines", api.list)
 	mux.HandleFunc("POST /v1/focus/pipelines", api.create)
+	mux.HandleFunc("POST /v1/focus/board/tasks", api.boardTask)
+	mux.HandleFunc("GET /v1/focus/board", api.boardState)
+	mux.HandleFunc("POST /v1/focus/board/chat", api.boardChat)
 	mux.HandleFunc("GET /v1/focus/pipelines/{id}", api.get)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/gates/{gate}", api.gate)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/cards/{card}", api.card)
@@ -442,12 +448,18 @@ func newFocusPipelineHandler(sessions *session.Store, worktrees *chatWorktrees, 
 	mux.HandleFunc("GET /v1/focus/pipelines/{id}/held", api.held)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/recover", api.recover)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/cleanup", api.cleanup)
+	mux.HandleFunc("GET /v1/focus/pipelines/{id}/cleanup-plan", api.cleanupPlanRoute)
+	mux.HandleFunc("POST /v1/focus/pipelines/{id}/archive", api.archiveRoute)
+	mux.HandleFunc("POST /v1/focus/pipelines/{id}/unarchive", api.unarchiveRoute)
+	mux.HandleFunc("POST /v1/focus/pipelines/{id}/delete", api.deleteRoute)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/qa", api.qa)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/goal", api.goal)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/critical", api.critical)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/instruct", api.instruct)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/cards/{card}/reopen", api.reopen)
 	mux.HandleFunc("POST /v1/focus/pipelines/{id}/plan", api.planEdit)
+	mux.HandleFunc("POST /v1/focus/pipelines/{id}/engine", api.engineReserve)
+	mux.HandleFunc("POST /v1/focus/pipelines/{id}/engine/cancel", api.engineCancel)
 	mux.HandleFunc("GET /v1/focus/queue", api.queueList)
 	mux.HandleFunc("POST /v1/focus/queue", api.queueAdd)
 	mux.HandleFunc("PATCH /v1/focus/queue/{id}", api.queueMove)
@@ -456,6 +468,7 @@ func newFocusPipelineHandler(sessions *session.Store, worktrees *chatWorktrees, 
 	mux.HandleFunc("GET /v1/focus/templates", api.templates)
 	mux.HandleFunc("GET /v1/focus/folders", api.folders)
 	mux.HandleFunc("GET /v1/focus/exec-report", api.execReport)
+	mux.HandleFunc("GET /v1/focus/engines", api.engines)
 	mux.HandleFunc("GET /v1/focus/answer-report", api.answerReport)
 	registerEasyProjects(mux, api, logger)
 	registerFocusChats(mux, api)
@@ -465,9 +478,12 @@ func newFocusPipelineHandler(sessions *session.Store, worktrees *chatWorktrees, 
 func (a *focusAPI) store() *focuspipeline.Store { return focusStoreFor(a.sessions) }
 
 type focusCreateRequest struct {
-	Goal    string `json:"goal"`
-	Cwd     string `json:"cwd"`
-	Isolate bool   `json:"isolate,omitempty"`
+	Goal string `json:"goal"`
+	Cwd  string `json:"cwd"`
+	// Isolate is three-state: nil (left out) lets the server decide
+	// (focuspipeline.IsolationFor — a git folder and a template with a pr
+	// stage are isolated), true or false is the caller's own choice.
+	Isolate *bool `json:"isolate,omitempty"`
 	// ExtraDirs adds more folders the pipeline's session can reach
 	// (registered work dirs) besides Cwd, which stays the only active cwd —
 	// isolation, the git/PR probe and the release train all work from Cwd.
@@ -518,6 +534,11 @@ type focusCreateRequest struct {
 	E2E    bool            `json:"-"`
 	// e2eAuto is "e2e": "auto".
 	e2eAuto bool
+	// E2EWindow "regular" opts the pipeline's delegated checks in to
+	// Aside's regular, signed-in window (focus_e2e_window.go); "" and
+	// "incognito" are the private window. Needs "e2e": "auto" and an admin
+	// at the desk; a phone never sends it.
+	E2EWindow string `json:"e2e_window,omitempty"`
 	// Checks pins verify commands and (with E2E) end-to-end goals, setup
 	// and teardown: every plan carries them and no edit removes them
 	// (focuspipeline/pinned.go). Absent pins nothing.
@@ -544,6 +565,10 @@ type focusCreateRequest struct {
 	// included — runs on it (focus_session_tier.go). Only an admin at this
 	// computer may send it; a phone never. Empty pins nothing.
 	Tier string `json:"tier,omitempty"`
+	// Engine is the engine ref every turn of the task runs on, "auto" for
+	// the tiers, empty for the development role default
+	// (focus_task_engine.go). Admin at this computer only; never a phone.
+	Engine string `json:"engine,omitempty"`
 	// WorktreeBase is "" (a feature pipeline's isolated worktree branches
 	// from the fetched remote default branch, a release from HEAD) or
 	// "head" (from the folder's HEAD, no fetch).
@@ -575,6 +600,10 @@ type focusCreateRequest struct {
 	// the folder, not move into a worktree the project never sees. Never
 	// read from a request.
 	stayInFolder bool
+	// boardProposed holds the session in the plan permission mode until
+	// the plan is approved (a task proposed from the board,
+	// focus_board_task.go). Never read from a request.
+	boardProposed bool
 	// atDesk says that an admin at this computer, on the console's own
 	// page, sent the request (focusBotsAtDesk). Never read from a request.
 	atDesk bool
@@ -613,7 +642,7 @@ func (a *focusAPI) create(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "starting a focus task in a folder needs the admin token"})
 		return
 	}
-	if refuseFocusTier(w, r, req) {
+	if refuseFocusTier(w, r, req) || refuseFocusEngine(w, r, req) || refuseFocusE2EWindow(w, r, req) {
 		return
 	}
 	req.atDesk = focusBotsAtDesk(r) == nil
@@ -627,6 +656,10 @@ func (a *focusAPI) create(w http.ResponseWriter, r *http.Request) {
 // as when req.Start asks the server to send it.
 func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string) (int, map[string]any) {
 	if err := req.readE2E(); err != nil {
+		return http.StatusBadRequest, map[string]any{"error": err.Error()}
+	}
+	e2eWindow, err := req.checkE2EWindow()
+	if err != nil {
 		return http.StatusBadRequest, map[string]any{"error": err.Error()}
 	}
 	goal := strings.TrimSpace(req.Goal)
@@ -712,6 +745,10 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 	if err != nil {
 		return status, map[string]any{"error": err.Error()}
 	}
+	engine, status, err := a.driver.checkTaskEngine(req, team != nil)
+	if err != nil {
+		return status, map[string]any{"error": err.Error()}
+	}
 	title := strings.TrimSpace(req.Title)
 	if title == "" {
 		title = focusTitleFromGoal(goal)
@@ -729,8 +766,9 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 			return http.StatusConflict, map[string]any{"error": "a release is already running for this repository", "session_id": active}
 		}
 	}
+	isolate, isolation := focusIsolation(ctx, req, tpl, kind)
 	sess, worktreeNoticeResult, err := a.worktrees.createIn(ctx, newSessionRequest{
-		Title: title, Cwd: req.Cwd, Isolate: req.Isolate, ExtraDirs: req.ExtraDirs,
+		Title: title, Cwd: req.Cwd, Isolate: isolate, ExtraDirs: req.ExtraDirs,
 		// A feature pipeline's own worktree branches from the remote's
 		// default branch, not the checkout's HEAD (tars dogfooding fix
 		// #1): the checkout may sit on an unrelated feature branch with
@@ -766,6 +804,15 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 		}
 	}
 	p := focuspipeline.NewFromTemplate(sess.ID, goal, tpl, a.now())
+	if req.boardProposed {
+		restore, err := a.holdBoardPlan(sess.ID)
+		if err != nil {
+			a.worktrees.retire(context.WithoutCancel(ctx), sess)
+			_ = a.sessions.Delete(sess.ID)
+			return http.StatusInternalServerError, map[string]any{"error": "the task could not be held in plan mode"}
+		}
+		p = focuspipeline.HoldPlan(p, restore, a.now())
+	}
 	// Which version of the template the stages were copied from: a file
 	// changed since its last version is recorded first, as found.
 	ref, err := focuspipeline.EnsureTemplateVersion(focusTemplateDir(a.sessions), tpl, a.now())
@@ -783,10 +830,24 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 	if worktreeNoticeResult != nil && worktreeNoticeResult.Base.Fallback != "" {
 		p = focuspipeline.SetWorktreeBase(p, worktreeNoticeResult.Base.Fallback, a.now())
 	}
+	p.Isolation = isolation
+	if goalMode := req.GoalMode || req.GoalModeAfterPlan; !isolate && isolation == focuspipeline.IsolationExplicit && goalMode && tpl.HasPRStage() {
+		// Told to work in the folder itself, unattended, with a pull
+		// request to push: say so when the folder is the default branch or
+		// holds someone's uncommitted work.
+		if state := focusprobe.FolderState(ctx, sess.CurrentDir); focuspipeline.InFolderNoticeDue(isolate, isolation, goalMode, true, state) {
+			p = focuspipeline.AddInFolderNotice(p, state, a.now())
+		}
+	}
 	p.E2E = req.E2E
 	p.E2EChecker = checker
+	if checker != "" {
+		// Only a pipeline whose checks go to a checker keeps the window.
+		p.E2EWindow = e2eWindow
+	}
 	p.SecondOpinion = secondOpinion
 	p.ExecTier = execTier
+	p.Engine = engine
 	p.Harness, p.HarnessFrom = harness, req.harnessFrom
 	p.MemoryFrom = req.memoryFrom
 	p.Promotion = promotion
@@ -860,7 +921,7 @@ func (a *focusAPI) open(ctx context.Context, req focusCreateRequest, role string
 	if req.GoalMode {
 		p = a.driver.goalStartedBy(sess.ID, p, req.goalBy)
 	}
-	resp := map[string]any{"session_id": sess.ID, "pipeline": focusView(p), "started": req.Start}
+	resp := map[string]any{"session_id": sess.ID, "pipeline": focusView(p), "started": req.Start, "isolation": isolation}
 	if secondOpinionWarning != "" {
 		resp["second_opinion_warning"] = secondOpinionWarning
 	}
@@ -914,10 +975,39 @@ func checkWorktreeBase(req focusCreateRequest) (head bool, carry string, err err
 	if !focusCarryShape.MatchString(carry) {
 		return false, "", errors.New("carry must be a commit sha (40 or 64 lowercase hex characters)")
 	}
-	if !req.Isolate || !head {
+	// An explicit true only: the server's own decision comes later, after
+	// the folder is read, and carry must never land in the person's folder.
+	if req.Isolate == nil || !*req.Isolate || !head {
 		return false, "", errors.New(`carry needs isolate: true and worktree_base "head"`)
 	}
 	return head, carry, nil
+}
+
+// isolateOn is an explicit isolate: true, for the server's own create
+// requests (harness and verify promotions, memory promotions).
+func isolateOn() *bool {
+	on := true
+	return &on
+}
+
+// focusIsolation decides whether a new pipeline's session works in its own
+// worktree (focuspipeline.IsolationFor) from the request and the folder:
+// whether it is in a git repository is read here, before the session
+// exists. A folder that cannot be read is not a repository; the session
+// create then refuses it with its own error. A repository with no commit
+// yet (a fresh `git init`) counts as none: a worktree needs a commit to
+// branch from, and the task works in the folder as it did before.
+func focusIsolation(ctx context.Context, req focusCreateRequest, tpl focuspipeline.Template, kind string) (bool, string) {
+	inRepo := false
+	if req.Isolate == nil && !req.stayInFolder && kind != focuspipeline.KindRelease {
+		if folder, err := resolveChatFolder(ctx, expandCwdHome(req.Cwd)); err == nil && folder.RepoRoot != "" {
+			inRepo = repoHasCommit(ctx, folder.Path)
+		}
+	}
+	return focuspipeline.IsolationFor(focuspipeline.IsolationFacts{
+		Explicit: req.Isolate, InRepo: inRepo, HasPR: tpl.HasPRStage(),
+		Release: kind == focuspipeline.KindRelease, StayInFolder: req.stayInFolder,
+	})
 }
 
 // focusTeamClaimed runs while a new bot pipeline's session is claimed and
@@ -969,6 +1059,11 @@ type focusListItem struct {
 	// (focus_queue.go): running, waiting_slot, waiting_facts, held or done.
 	// Absent for a task that never went through the queue.
 	Slot string `json:"slot,omitempty"`
+	// ArchivedAt is set on an archived task (listed with ?archived=1).
+	ArchivedAt *time.Time `json:"archived_at,omitempty"`
+	// VerifyWaiting is set while the task's verification waits for this
+	// machine's verification slot (focus_verify_slot.go).
+	VerifyWaiting *focuspipeline.VerifyWait `json:"verify_waiting,omitempty"`
 }
 
 type focusListPR struct {
@@ -1011,7 +1106,10 @@ func focusListWaitingOf(p focuspipeline.Pipeline) focusListWaiting {
 	return focusListWaiting{Gate: w.Gate, Cards: len(w.Cards)}
 }
 
-func (a *focusAPI) list(w http.ResponseWriter, _ *http.Request) {
+func (a *focusAPI) list(w http.ResponseWriter, r *http.Request) {
+	// An archived task (focus_task_cleanup.go) leaves the board; ?archived=1
+	// lists only those.
+	archived := r.URL.Query().Get("archived") == "1"
 	pipelines, err := a.store().List()
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
@@ -1019,27 +1117,32 @@ func (a *focusAPI) list(w http.ResponseWriter, _ *http.Request) {
 	}
 	out := make([]focusListItem, 0, len(pipelines))
 	for _, p := range pipelines {
+		if p.Archived() != archived {
+			continue
+		}
 		sess, err := a.sessions.Get(p.SessionID)
 		if err != nil {
 			continue // its session is gone; the sweep removes the file
 		}
 		out = append(out, focusListItem{
-			SessionID:    p.SessionID,
-			Title:        sess.Title,
-			Goal:         p.Goal,
-			Current:      p.Current,
-			OpenGate:     p.OpenGate,
-			NeedsInput:   p.NeedsInput(),
-			UpdatedAt:    p.UpdatedAt,
-			CurrentLabel: focusCurrentLabel(p),
-			Template:     p.Template,
-			GoalMode:     p.GoalActive(),
-			Waiting:      focusListWaitingOf(p),
-			QASessionID:  p.QASessionID,
-			Phase:        focusListPhase(p),
-			Critical:     focusHeldCritical(p),
-			PR:           focusListPROf(p),
-			Slot:         a.slotOf(p.SessionID),
+			SessionID:     p.SessionID,
+			Title:         sess.Title,
+			Goal:          p.Goal,
+			Current:       p.Current,
+			OpenGate:      p.OpenGate,
+			NeedsInput:    p.NeedsInput(),
+			UpdatedAt:     p.UpdatedAt,
+			CurrentLabel:  focusCurrentLabel(p),
+			Template:      p.Template,
+			GoalMode:      p.GoalActive(),
+			Waiting:       focusListWaitingOf(p),
+			QASessionID:   p.QASessionID,
+			Phase:         focusListPhase(p),
+			Critical:      focusHeldCritical(p),
+			PR:            focusListPROf(p),
+			Slot:          a.slotOf(p.SessionID),
+			ArchivedAt:    p.ArchivedAt,
+			VerifyWaiting: p.VerifyWaiting,
 		})
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -1147,6 +1250,12 @@ func (a *focusAPI) goal(w http.ResponseWriter, r *http.Request) {
 	}
 	if focuspipeline.Finished(current) || (!current.Active() && current.OpenGate != focuspipeline.GateBlocked) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "the pipeline is finished or stopped", "pipeline": focusView(current)})
+		return
+	}
+	if current.PlanHeld() {
+		// A board task: goal mode would approve the plan in the person's
+		// place (focus_board_task.go). It starts by itself at approval.
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "approve the plan first: goal mode starts by itself when it is approved", "pipeline": focusView(current)})
 		return
 	}
 	p, _, err := a.store().Update(id, func(p focuspipeline.Pipeline) (focuspipeline.Pipeline, error) {
@@ -1260,9 +1369,9 @@ func focusApplyGate(ctx context.Context, sessions *session.Store, driver *focusD
 	}
 	now := clock()
 	act := none
-	goalOn := false
+	goalOn, released := false, false
 	p, _, err := store.Update(id, func(p focuspipeline.Pipeline) (focuspipeline.Pipeline, error) {
-		goalOn = focuspipeline.GoalDueOnApproval(p, gate, action)
+		goalOn, released = focuspipeline.GoalDueOnApproval(p, gate, action), false
 		next, result, err := focuspipeline.Apply(p, focuspipeline.Event{
 			Kind:   focuspipeline.EventGate,
 			Gate:   gate,
@@ -1279,6 +1388,10 @@ func focusApplyGate(ctx context.Context, sessions *session.Store, driver *focusD
 			return p, err
 		}
 		act = result
+		if gate == focuspipeline.GatePlan && action == focuspipeline.GateApprove {
+			// A board task's plan hold ends with the approval itself.
+			next, released = focuspipeline.ReleasePlanHold(next, now)
+		}
 		if goalOn {
 			// An easy-mode project: from the approved plan on, goal mode
 			// decides the gates and findings (vibe-coder-identity.md §4).
@@ -1288,6 +1401,9 @@ func focusApplyGate(ctx context.Context, sessions *session.Store, driver *focusD
 	})
 	if err != nil {
 		return p, none, "", err
+	}
+	if released {
+		driver.releasePlanHold(id, p)
 	}
 	if goalOn {
 		// Before the build turn starts, so it runs in goal mode's
@@ -1450,7 +1566,12 @@ func (a *focusAPI) stop(w http.ResponseWriter, r *http.Request) {
 // the turn resume sends would collide with it.
 func (a *focusAPI) resume(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if _, ok := a.load(w, id); !ok {
+	p, ok := a.load(w, id)
+	if !ok {
+		return
+	}
+	if p.Archived() {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "the task is archived; restore it first", "code": "archived", "pipeline": focusView(p)})
 		return
 	}
 	if a.driver.turnRunning(id) {

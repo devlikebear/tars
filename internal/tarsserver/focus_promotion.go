@@ -240,7 +240,7 @@ func (d *focusDriver) proposePromotion(ctx context.Context, p focuspipeline.Pipe
 	}
 	proposal, err := d.openPipeline(ctx, focusCreateRequest{
 		Goal: focuspipeline.PromotionGoal(checks), Kickoff: focuspipeline.PromotionKickoff(checks),
-		Cwd: p.Promotion.Repo, Isolate: true, Start: true,
+		Cwd: p.Promotion.Repo, Isolate: isolateOn(), Start: true,
 		// Marked as a harness proposal: when its pull request merges,
 		// harnessAfterFinish adopts its checks as enforced.
 		harnessFrom: &focuspipeline.HarnessSource{SessionID: p.SessionID, Repo: p.Promotion.Repo},

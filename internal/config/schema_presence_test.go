@@ -19,6 +19,8 @@ var presenceFieldKeys = map[string]bool{
 	"initiative_check_in_buttons":      true,
 	"dev_memory_sources_claude_code":   true,
 	"dev_memory_sources_codex":         true,
+	"pulse_enabled":                    true,
+	"reflection_enabled":               true,
 }
 
 func TestPresenceFieldListIsComplete(t *testing.T) {
@@ -72,6 +74,8 @@ func TestSchemaPresenceFieldsMatchRuntimeWhenUnset(t *testing.T) {
 		"initiative_check_in_buttons":      runtimeCfg.Initiative.CheckInButtons,
 		"dev_memory_sources_claude_code":   runtimeCfg.DevMemoryClaudeCode,
 		"dev_memory_sources_codex":         runtimeCfg.DevMemoryCodex,
+		"pulse_enabled":                    runtimeCfg.PulseEnabled,
+		"reflection_enabled":               runtimeCfg.ReflectionEnabled,
 	}
 	if len(want) != len(presenceFieldKeys) {
 		t.Fatalf("want covers %d fields, presenceFieldKeys has %d", len(want), len(presenceFieldKeys))
@@ -104,6 +108,8 @@ func TestSchemaPresenceFieldsKeepExplicitZero(t *testing.T) {
 		"initiative_check_in_buttons":      false,
 		"dev_memory_sources_claude_code":   false,
 		"dev_memory_sources_codex":         false,
+		"pulse_enabled":                    false,
+		"reflection_enabled":               false,
 	}
 	if err := PatchYAML(path, updates); err != nil {
 		t.Fatal(err)
@@ -116,7 +122,7 @@ func TestSchemaPresenceFieldsKeepExplicitZero(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if runtimeCfg.SessionAutoArchiveDays != 0 || runtimeCfg.SessionAutoDeleteDays != 0 || runtimeCfg.ToolsComputerUseEnabled || runtimeCfg.ToolsComputerUseExposeValues || runtimeCfg.Initiative.ArrivalBrief || runtimeCfg.Initiative.CheckInButtons {
+	if runtimeCfg.SessionAutoArchiveDays != 0 || runtimeCfg.SessionAutoDeleteDays != 0 || runtimeCfg.ToolsComputerUseEnabled || runtimeCfg.ToolsComputerUseExposeValues || runtimeCfg.Initiative.ArrivalBrief || runtimeCfg.Initiative.CheckInButtons || runtimeCfg.PulseEnabled || runtimeCfg.ReflectionEnabled {
 		t.Fatalf("runtime did not keep explicit zeros: %+v", runtimeCfg)
 	}
 	for name, values := range map[string]map[string]any{"file": ConfigToMap(fileCfg), "runtime": ConfigToMap(runtimeCfg)} {

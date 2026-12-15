@@ -17,6 +17,9 @@ var configYAMLRootAliases = map[string][]string{
 }
 
 var configYAMLPathAliases = map[string]string{
+	// The focus role defaults nest under engine_defaults.
+	"focus.engine_defaults.dev":  "focus_engine_dev",
+	"focus.engine_defaults.chat": "focus_engine_chat",
 	// The claude_code_cli keys carry no llm_ prefix, so the documented nested
 	// path does not resolve by joining its segments.
 	"llm.claude_code_cli.permission_mode":     "claude_code_cli_permission_mode",

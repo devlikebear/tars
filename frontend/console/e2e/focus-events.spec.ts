@@ -44,7 +44,7 @@ test('a pipeline that changes is named on the focus event stream', async ({ page
   // The server has its baseline before it says "connected".
   await expect.poll(async () => (await events())[0]?.type).toBe('connected')
 
-  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal: 'stream me', cwd: newRepo() } })).json()
+  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal: 'stream me', cwd: newRepo(), isolate: false } })).json()
   const id = created.session_id as string
   const about = async () => (await events()).filter((e) => e.session_id === id)
   await expect.poll(async () => (await about()).length).toBeGreaterThan(0)

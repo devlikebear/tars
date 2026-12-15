@@ -148,6 +148,69 @@ func llmTiersField(yamlKey string, envKeys []string) configInputField {
 	}
 }
 
+// parseLLMEnginesJSON parses a JSON-encoded list of engine bindings and
+// returns a normalized copy: strings trimmed and env-expanded like the
+// tiers', entries with no provider or model dropped. On parse error the
+// fallback is returned unchanged; an empty list is an empty registry.
+func parseLLMEnginesJSON(raw string, fallback []LLMEngineBinding) []LLMEngineBinding {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return fallback
+	}
+	var parsed []LLMEngineBinding
+	if err := json.Unmarshal([]byte(trimmed), &parsed); err != nil {
+		return fallback
+	}
+	out := make([]LLMEngineBinding, 0, len(parsed))
+	for _, e := range parsed {
+		b := LLMEngineBinding{
+			LLMTierBinding: LLMTierBinding{
+				Provider:        os.ExpandEnv(strings.TrimSpace(e.Provider)),
+				Model:           os.ExpandEnv(strings.TrimSpace(e.Model)),
+				ReasoningEffort: os.ExpandEnv(strings.TrimSpace(e.ReasoningEffort)),
+				ThinkingBudget:  e.ThinkingBudget,
+				ServiceTier:     os.ExpandEnv(strings.TrimSpace(e.ServiceTier)),
+				MaxTokens:       e.MaxTokens,
+				BetaFeatures:    normalizeLLMBetaFeatures(e.BetaFeatures),
+				ContextWindow:   e.ContextWindow,
+			},
+			Label: strings.TrimSpace(e.Label),
+		}
+		if b.Provider == "" || b.Model == "" {
+			continue
+		}
+		out = append(out, b)
+	}
+	return out
+}
+
+// llmEnginesField builds the configInputField entry for llm_engines.
+func llmEnginesField(yamlKey string, envKeys []string) configInputField {
+	return configInputField{
+		yamlKey: yamlKey,
+		envKeys: envKeys,
+		apply: func(cfg *Config, raw string) {
+			cfg.LLMEngines = parseLLMEnginesJSON(raw, cfg.LLMEngines)
+		},
+		merge: func(dst *Config, src Config) {
+			if len(src.LLMEngines) == 0 {
+				return
+			}
+			dst.LLMEngines = cloneLLMEngines(src.LLMEngines)
+		},
+	}
+}
+
+// cloneLLMEngines copies the engine list, each entry with its own slice.
+func cloneLLMEngines(src []LLMEngineBinding) []LLMEngineBinding {
+	cloned := make([]LLMEngineBinding, len(src))
+	for i, e := range src {
+		e.BetaFeatures = slices.Clone(e.BetaFeatures)
+		cloned[i] = e
+	}
+	return cloned
+}
+
 // llmRoleDefaultsField builds the configInputField entry for
 // llm_role_defaults (nested map form, replacing the legacy flat
 // llm_role_* fields in the cutover commit).

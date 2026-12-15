@@ -114,6 +114,7 @@ var configFieldTiers = map[string]fieldTier{
 	"llm_tiers":         basic(),
 	"llm_default_tier":  basic(),
 	"llm_role_defaults": advanced(),
+	"llm_engines":       advanced(),
 
 	// Memory
 	"memory_semantic_enabled": basic(),
@@ -153,7 +154,13 @@ var configFieldTiers = map[string]fieldTier{
 	"pulse_decider":                      advanced(pulseOn),
 	"focus_critical_extra_commands_json": advanced(),
 	"focus_second_engine":                advanced(),
+	"focus_engine_dev":                   advanced(),
+	"focus_engine_chat":                  advanced(),
+	"focus_limit_handoff_enabled":        advanced(),
+	"focus_limit_handoff_order_json":     advanced(),
 	"focus_max_running":                  advanced(),
+	"focus_max_verifying":                advanced(),
+	"focus_main_enabled":                 advanced(),
 	"pulse_allowed_autofixes_json":       advanced(pulseOn),
 	"pulse_notify_telegram":              advanced(pulseOn),
 	"pulse_notify_session_events":        advanced(pulseOn),

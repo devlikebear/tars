@@ -25,9 +25,13 @@ type taskFacts struct {
 	Stages  []taskStage `json:"stages"`
 	// OpenGate is the gate waiting on the developer, and Waiting every card
 	// waiting on them (WaitingOf: nothing while goal mode answers by itself).
-	OpenGate    string                     `json:"open_gate,omitempty"`
-	Waiting     []taskCard                 `json:"waiting,omitempty"`
-	Worktree    *taskWorktree              `json:"worktree,omitempty"`
+	OpenGate string        `json:"open_gate,omitempty"`
+	Waiting  []taskCard    `json:"waiting,omitempty"`
+	Worktree *taskWorktree `json:"worktree,omitempty"`
+	// Isolation is who chose whether the task works in its own worktree:
+	// auto (the server, for a request that left isolate out) or explicit.
+	// Empty from a server older than the field.
+	Isolation   string                     `json:"isolation,omitempty"`
 	WorktreeEnd *focuspipeline.WorktreeEnd `json:"worktree_end,omitempty"`
 	PR          *taskPR                    `json:"pr,omitempty"`
 	// Checks is the latest verification round, each command with its exit
@@ -40,6 +44,12 @@ type taskFacts struct {
 	// silent.
 	GoalDismissed []taskFinding `json:"goal_dismissed,omitempty"`
 	Critical      *taskCritical `json:"critical,omitempty"`
+	// VerifyWaiting is set while the task's verification waits for the
+	// machine's verification slot (one verification at a time).
+	VerifyWaiting *focuspipeline.VerifyWait `json:"verify_waiting,omitempty"`
+	// E2EWindow is "regular" when the task's delegated end-to-end checks
+	// run in Aside's regular, signed-in window; "" otherwise.
+	E2EWindow string `json:"e2e_window,omitempty"`
 	// Now says what the task is doing right now, from the pipeline and the
 	// server's chat activity. Phase keeps the console's rule and is not
 	// changed by it. Nil only where no activity was looked at (task list).
@@ -157,6 +167,7 @@ func taskFactsOf(p focuspipeline.Pipeline, title string, wt *taskWorktree, withE
 		Stage:       string(p.Current),
 		OpenGate:    p.OpenGate,
 		Worktree:    wt,
+		Isolation:   p.Isolation,
 		WorktreeEnd: p.WorktreeEnd,
 		HandedOff:   p.HandedOff != nil,
 		UpdatedAt:   p.UpdatedAt,
@@ -187,6 +198,10 @@ func taskFactsOf(p focuspipeline.Pipeline, title string, wt *taskWorktree, withE
 		f.GoalMode = &taskGoalMode{AfterPlan: true}
 	}
 	f.GoalDismissed = taskGoalDismissed(p)
+	f.VerifyWaiting = p.VerifyWaiting
+	if p.RegularE2EWindow() {
+		f.E2EWindow = focuspipeline.E2EWindowRegular
+	}
 	if c := p.Critical; c != nil && p.GoalHeld() {
 		f.Critical = &taskCritical{Kind: c.Kind, Reason: c.Reason, Actions: c.Actions}
 		if c.Text != nil {

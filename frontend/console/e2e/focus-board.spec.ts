@@ -81,7 +81,7 @@ test('the board groups tasks by what they wait on and says so in one line', asyn
 
 test('a new task shows on the board as in progress', async ({ page }) => {
   const repo = newRepo('tars-e2e-focus-board-')
-  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal: 'Board row check', cwd: repo } })).json()
+  const created = await (await page.request.post('/v1/focus/pipelines', { data: { goal: 'Board row check', cwd: repo, isolate: false } })).json()
   const id = created.session_id ?? created.pipeline?.session_id
   expect(id).toBeTruthy()
   await page.goto('/console/focus')

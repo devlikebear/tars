@@ -21,7 +21,7 @@
   import { botName } from '../../lib/focusBots'
   import { decider } from '../../lib/focusCritical'
   import { isGoalDismissed } from '../../lib/focusDecided'
-  import { e2ePassedNotice, e2eScriptNotice, engineSwitchNotice, excerptLines, execTierNotice, findingReviewBadges, harnessNotice, promotionNotice, reportCardText, secondOpinionNotice, stageKindOf, stageLabel } from '../../lib/focus'
+  import { e2ePassedNotice, e2eScriptNotice, engineSwitchNotice, excerptLines, execTierNotice, findingReviewBadges, harnessNotice, inFolderNotice, promotionNotice, reportCardText, secondOpinionNotice, stageKindOf, stageLabel } from '../../lib/focus'
   import { mergeSummary, prDraftOf } from '../../lib/focusPR'
   import FocusChangeCard from './FocusChangeCard.svelte'
   import FocusMergeSummary from './FocusMergeSummary.svelte'
@@ -110,6 +110,8 @@
   // Passing end-to-end goals (each goal and the checker's last lines).
   let e2eNotice = $derived(e2ePassedNotice(card, $t.focus.notice))
   let e2eScript = $derived(e2eScriptNotice(card, $t.focus.notice))
+  // A goal-mode task told to work in its folder, with a pull request ahead.
+  let ifNotice = $derived(inFolderNotice(card, $t.focus.notice))
   let reportText = $derived(
     card.kind === 'report' && !isDraft(card.payload)
       ? reportCardText(card.title, (card.payload as FocusReport | undefined)?.summary)
@@ -142,7 +144,9 @@
                       ? e2eNotice.title
                       : e2eScript
                         ? e2eScript.title
-                        : card.title,
+                        : ifNotice
+                          ? ifNotice.title
+                          : card.title,
   )
   // The heading's hover text: the whole summary when the heading is the label.
   let hoverTitle = $derived(reportText && reportText.heading === null ? reportText.body : title)
@@ -269,7 +273,7 @@
           {pipeline}
           open={gateOpen && openGate === 'plan'}
           {busy}
-          onApprove={(edits) => onGate('plan', 'approve', undefined, edits)}
+          onApprove={(edits, why) => onGate('plan', 'approve', why, edits)}
           onRequestChanges={(text) => onGate('plan', 'request_changes', text)}
           onStop={() => onGate('plan', 'stop')}
         />
@@ -452,6 +456,9 @@
             {#if e2eScript.reason}<p class="prose" data-testid="focus-e2e-script-reason">{e2eScript.reason}</p>{/if}
           </li>
         </ul>
+      {/if}
+      {#if ifNotice}
+        <p class="prose" data-testid="focus-in-folder-notice">{ifNotice.body}</p>
       {/if}
       {#if hNotice}
         <p class="prose" data-testid="focus-harness-notice">{hNotice.body}</p>

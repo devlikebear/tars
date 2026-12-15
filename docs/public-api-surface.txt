@@ -319,6 +319,7 @@ pkg/llm field TierRecommendation.RecommendedTier
 pkg/llm field TierRecommendation.ShouldPrompt
 pkg/llm field TierRecommendation.TaskType
 pkg/llm field TierResolution.ContextWindow
+pkg/llm field TierResolution.EngineRef
 pkg/llm field TierResolution.MaxTokens
 pkg/llm field TierResolution.Model
 pkg/llm field TierResolution.Provider
@@ -374,10 +375,12 @@ pkg/llm func ParseRoleOrKeep
 pkg/llm func ParseTier
 pkg/llm func ParseTierOrKeep
 pkg/llm func PartialUsageFromError
+pkg/llm func PayloadLoggingEnabled
 pkg/llm func ProbeCodexCLI
 pkg/llm func ReadClaudeCodeCLIModelCache
 pkg/llm func RecommendTierForTask
 pkg/llm func SelectionMetadataFromContext
+pkg/llm func SetPayloadLogging
 pkg/llm func SupportsCapability
 pkg/llm func SupportsDecisionOnly
 pkg/llm func ToolChoiceAuto
@@ -405,6 +408,7 @@ pkg/llm method CodexCLIClient.Chat
 pkg/llm method CodexCLIState.Ready
 pkg/llm method CodexCLIState.VersionOld
 pkg/llm method CodexRateLimitSource.LastCodexRateLimit
+pkg/llm method EngineResolver.ClientForEngine
 pkg/llm method FakeClient.Ask
 pkg/llm method FakeClient.Chat
 pkg/llm method GeminiNativeClient.Ask
@@ -457,6 +461,7 @@ pkg/llm type CodexRateLimitSnapshot
 pkg/llm type CodexRateLimitSource
 pkg/llm type CodexRateLimitWindow
 pkg/llm type ContentBlock
+pkg/llm type EngineResolver
 pkg/llm type FakeClient
 pkg/llm type GeminiNativeClient
 pkg/llm type ImageAspect

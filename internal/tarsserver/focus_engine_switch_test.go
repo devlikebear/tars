@@ -44,14 +44,14 @@ func TestPickSecondEngine(t *testing.T) {
 		{"an unknown session tier", "auto", "", engineTiers, true, focuspipeline.EngineSwitch{}, false},
 	}
 	for _, c := range cases {
-		got, ok := pickSecondEngine(c.optIn, c.session, c.tiers, ready(c.codex))
+		got, ok := pickSecondEngine(c.optIn, c.session, "", c.tiers, ready(c.codex))
 		if ok != c.ok || got != c.want {
 			t.Errorf("%s: got %+v, %v; want %+v, %v", c.name, got, ok, c.want, c.ok)
 		}
 	}
 	// Codex is not asked about when no tier runs on it.
 	asked := false
-	if _, ok := pickSecondEngine("auto", "standard", map[string]string{"standard": "anthropic"}, func() bool { asked = true; return true }); !ok || asked {
+	if _, ok := pickSecondEngine("auto", "standard", "", map[string]string{"standard": "anthropic"}, func() bool { asked = true; return true }); !ok || asked {
 		t.Fatalf("ok=%v asked=%v", ok, asked)
 	}
 }
@@ -233,5 +233,83 @@ func TestFocusCreateCarriesTheEngineSwitch(t *testing.T) {
 		if resp.Pipeline.SecondEngine != c.want {
 			t.Errorf("%+v: second engine = %q", c, resp.Pipeline.SecondEngine)
 		}
+	}
+}
+
+// Every switch is recorded by engine ref once the setup knows the tiers'
+// engines; the tiers it was picked by are left out.
+func TestEngineSwitchRefs(t *testing.T) {
+	refs := map[string]string{"standard": "claude:sonnet", "codex": "codex:gpt-5.5"}
+	sw := engineSwitchRefs(focuspipeline.EngineSwitch{From: "claude-code-cli", FromTier: "standard", To: "codex-cli", ToTier: "codex"}, refs, "")
+	if sw.FromRef != "claude:sonnet" || sw.ToRef != "codex:gpt-5.5" || sw.FromTier != "" || sw.ToTier != "" || sw.Kind != focuspipeline.EngineSwitchStuck {
+		t.Fatalf("switch = %+v", sw)
+	}
+	// A fresh conversation on the same engine names it twice.
+	fresh := engineSwitchRefs(focuspipeline.EngineSwitch{From: "codex-cli", To: "codex-cli", Fresh: true}, refs, "codex:gpt-5.5-mini")
+	if fresh.FromRef != "codex:gpt-5.5-mini" || fresh.ToRef != "codex:gpt-5.5-mini" {
+		t.Fatalf("fresh = %+v", fresh)
+	}
+	// A setup that cannot name both engines keeps the tiers.
+	old := focuspipeline.EngineSwitch{From: "claude-code-cli", FromTier: "gone", To: "codex-cli", ToTier: "codex"}
+	if got := engineSwitchRefs(old, refs, ""); got != old {
+		t.Fatalf("unknown tier = %+v", got)
+	}
+}
+
+func TestPickSecondEngineFromATaskOnAnEngine(t *testing.T) {
+	ready := func() bool { return true }
+	// From a Claude Code engine by ref: Codex, as from a Claude Code tier.
+	sw, ok := pickSecondEngine("auto", "", "claude-code-cli", engineTiers, ready)
+	if !ok || sw.To != "codex-cli" || sw.ToTier != "codex" || sw.From != "claude-code-cli" || sw.FromTier != "" {
+		t.Fatalf("from claude: %+v %v", sw, ok)
+	}
+	// From a Codex engine: a new conversation on that engine.
+	sw, ok = pickSecondEngine("auto", "", "codex-cli", engineTiers, ready)
+	if !ok || !sw.Fresh || sw.To != "codex-cli" {
+		t.Fatalf("from codex: %+v %v", sw, ok)
+	}
+}
+
+func TestFocusEngineSetupKnowsTheTiersEngines(t *testing.T) {
+	cfg := engineTestConfig()
+	cfg.LLMTiers["codex"] = config.LLMTierBinding{Provider: "codex", Model: "gpt-5.5"}
+	setup := newFocusEngineSetup(cfg)
+	if setup.refs["heavy"] != "claude:opus" || setup.refs["codex"] != "codex:gpt-5.5" {
+		t.Fatalf("refs = %v", setup.refs)
+	}
+}
+
+// A task on an engine switches from that engine, and the switch names both
+// by ref.
+func TestStuckSwitchOfATaskOnAnEngine(t *testing.T) {
+	store := session.NewStore(t.TempDir())
+	sess := focusSession(t, store, "ship it")
+	d := newFocusDriver(zerolog.Nop())
+	t.Cleanup(func() { d.Close(context.Background()) })
+	d.sessions = store
+	d.engineReg = testEngineRegistry(t)
+	cfg := engineTestConfig()
+	cfg.LLMTiers["codex"] = config.LLMTierBinding{Provider: "codex", Model: "gpt-5.5"}
+	setup := newFocusEngineSetup(cfg)
+	setup.codex = func(context.Context) llm.CodexCLIState {
+		yes := true
+		return llm.CodexCLIState{Installed: true, SignedIn: &yes}
+	}
+	d.engines = setup
+	p, _, err := focusStoreFor(store).Update(sess.ID, func(p focuspipeline.Pipeline) (focuspipeline.Pipeline, error) {
+		p.Engine = focuspipeline.NewEngineChoice("claude:opus", focuspipeline.EngineSourceTask, time.Now())
+		p.SecondEngine = focuspipeline.SecondEngineAuto
+		p.GoalMode = &focuspipeline.GoalMode{Enabled: true, MaxPushes: 20}
+		return p, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !d.switchEngine(sess.ID, p, focuspipeline.BlockedRepeated) {
+		t.Fatal("no switch")
+	}
+	sw := pipelineOf(t, store, sess.ID).EngineSwitched
+	if sw == nil || sw.FromRef != "claude:opus" || sw.ToRef != "codex:gpt-5.5" || sw.ToTier != "" || sw.Kind != focuspipeline.EngineSwitchStuck {
+		t.Fatalf("switch = %+v", sw)
 	}
 }
