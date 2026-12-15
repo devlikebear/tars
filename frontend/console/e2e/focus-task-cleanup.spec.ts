@@ -31,10 +31,13 @@ test('a task is archived from the board, restored, then deleted from its screen'
   expect(worktree).toBeTruthy()
   expect(existsSync(worktree)).toBe(true)
 
+  // On the board, a card selects the task; archive is in the detail's menu.
   await page.goto('/console/focus')
-  const row = page.locator('li.task-item').filter({ has: page.locator(`[data-testid="focus-task"][data-session="${id}"]`) })
-  await row.hover()
-  await row.getByTestId('focus-task-archive').click()
+  await page.locator(`[data-testid="focus-task"][data-session="${id}"]`).click()
+  const detail = page.getByTestId('focus-board-detail')
+  await expect(detail).toHaveAttribute('data-session', id)
+  await detail.getByTestId('focus-board-detail-more').click()
+  await detail.getByTestId('focus-task-archive').click()
 
   const dialog = page.getByTestId('focus-task-cleanup')
   await expect(dialog).toHaveAttribute('data-action', 'archive')
@@ -49,6 +52,9 @@ test('a task is archived from the board, restored, then deleted from its screen'
 
   await expect(page.locator(`[data-testid="focus-task"][data-session="${id}"]`)).toHaveCount(0)
   expect(existsSync(worktree)).toBe(false)
+  // Archived tasks fold with finished work.
+  const fold = page.getByTestId('focus-fold')
+  if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click()
   await page.getByTestId('focus-show-archived-tasks').click()
   const archived = page.locator('li.task-item').filter({ has: page.locator(`[data-testid="focus-archived-task"][data-session="${id}"]`) })
   await expect(archived).toBeVisible()

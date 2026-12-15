@@ -11,6 +11,7 @@ import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
+import { openFocusTool } from './focusBoard'
 import { openNewTaskOptions } from './focusNewTask'
 
 function newRepo(prefix: string): string {
@@ -45,7 +46,7 @@ test('the memory screen lists, opens sources, pins and forgets with a confirm', 
   const { root } = (await seeded.json()) as { root: string }
 
   await page.goto('/console/focus')
-  await page.getByTestId('focus-memory-open').click()
+  await openFocusTool(page, 'memory')
   await expect(page).toHaveURL(/\/console\/focus\/memory$/)
   await expect(page.getByTestId('focus-memory')).toBeVisible()
   await expect(page.getByTestId('focus-memory-switches')).toContainText('same vendor')

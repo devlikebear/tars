@@ -68,6 +68,8 @@ async function stubQueue(page: Page, sent: Request[]) {
 test('the board shows the queue in order and sends its actions', async ({ page }) => {
   const sent: Request[] = []
   await stubQueue(page, sent)
+  // The grouped board: what every desk shows with the board input off.
+  await page.route('**/v1/focus/board', (route) => route.fulfill({ json: { enabled: false } }))
   await page.goto('/console/focus')
 
   await expect(page.getByTestId('focus-queue-slots')).toHaveText('Running 2/2')

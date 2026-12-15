@@ -98,6 +98,7 @@ test('a writing task in goal mode runs outline, draft and revise to the end with
 
   await expect(page.getByTestId('focus-step-revise')).toHaveAttribute('data-status', 'done', { timeout: 15_000 })
   await page.goto('/console/focus')
+  await openFold(page)
   await expect(page.locator(`[data-testid="focus-task"][data-session="${id}"]`)).toContainText('Revise')
 })
 
@@ -422,4 +423,12 @@ function chromeTexts(scope: ReturnType<Page['getByTestId']>): Promise<string[]> 
     })
     return [...seen]
   })
+}
+
+// openFold opens the two-column board's folded line (finished work, chats,
+// the queue and search) if this tab has not already.
+async function openFold(page: Page) {
+  const fold = page.getByTestId('focus-fold')
+  await expect(fold).toBeVisible()
+  if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click()
 }

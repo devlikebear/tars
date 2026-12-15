@@ -11,7 +11,9 @@
   import { focusCritical, getChatActivity, getFocusQueue, listFocusPipelines } from '../../lib/api'
   import { listEasyBoard } from '../../lib/api/easy'
   import { stageLabel } from '../../lib/focus'
-  import { boardGroupOrder, boardSummary, focusBoard, type BoardActivity } from '../../lib/focusBoard'
+  import { boardGroupOrder, boardSummary, focusBoard, type BoardActivity, type BoardGroup } from '../../lib/focusBoard'
+  import { activeCards, cardTitle, criticalStack, foldLine, pickSelected } from '../../lib/focusBoardLayout'
+  import FocusBoardDetail from './FocusBoardDetail.svelte'
   import { showQueue } from '../../lib/focusQueue'
   import type { FocusCriticalAction, FocusListItem, FocusQueue as FocusQueueState } from '../../lib/types'
   import FocusCritical from './FocusCritical.svelte'
@@ -80,6 +82,48 @@
   let mainBoard = $state<FocusBoardState | null>(null)
   // A draft the input opened in the New task sheet.
   let boardDraft = $state<BoardDraft | null>(null)
+  // The two-column board (docs/plans/focus-main/phase-4b-board-layout.md,
+  // only with the input on): which card the right column shows and
+  // whether the folded line is open, both kept in this tab. refreshKey
+  // tells the detail to read its task again.
+  const selectedKey = 'tars.focus.board.selected'
+  const foldKey = 'tars.focus.board.fold'
+  let picked = $state(readTab(selectedKey))
+  let foldOpen = $state(readTab(foldKey) === '1')
+  let refreshKey = $state(0)
+
+  function readTab(key: string): string {
+    try {
+      return sessionStorage.getItem(key) ?? ''
+    } catch {
+      return ''
+    }
+  }
+
+  function writeTab(key: string, value: string) {
+    try {
+      sessionStorage.setItem(key, value)
+    } catch {
+      // Not kept: a reload starts from the first card and a closed fold.
+    }
+  }
+
+  // The card on the right stays the person's until they pick another: the
+  // first card shown is kept too, so a task that newly stops or waits
+  // (and so moves to the top) never takes the right column.
+  $effect(() => {
+    if (board2 && selected && selected !== picked) select(selected)
+  })
+
+  function select(id: string) {
+    picked = id
+    writeTab(selectedKey, id)
+  }
+
+  function toggleFold() {
+    foldOpen = !foldOpen
+    writeTab(foldKey, foldOpen ? '1' : '')
+  }
 
   async function refreshChats() {
     try {
@@ -173,6 +217,7 @@
       queue = q
       now = new Date()
       error = ''
+      refreshKey += 1
     } catch (err) {
       error = err instanceof Error ? err.message : String(err)
     } finally {
@@ -239,10 +284,21 @@
   // The queue sits after the groups that still work (W1 ④), before the
   // finished ones.
   let queueShown = $derived(showQueue(queue))
-  let queueBefore = $derived(shown.find((g) => g === 'done' || g === 'earlier') ?? '')
+  function queueSlot(groups: BoardGroup[]): BoardGroup | '' {
+    return groups.find((g) => g === 'done' || g === 'earlier') ?? ''
+  }
   let chatList = $derived(chatRows(chats))
   const firstRun = $derived(loaded && !error && !items.length && !queueShown && !chatList.length && !archivedChats.length && !creating && !chatting)
   let chatUnread = $derived(unreadCount(chatList))
+  // The two-column board: unfinished tasks are cards (search never hides
+  // them), finished work, chats and the queue sit in the fold.
+  const board2 = $derived(!!mainBoard?.enabled && loaded && !firstRun)
+  const cards = $derived(activeCards(allTasks))
+  const selected = $derived(pickSelected(cards, picked))
+  const selectedRow = $derived(cards.find((r) => r.item.session_id === selected) ?? null)
+  const stack = $derived(criticalStack(items))
+  const foldCounts = $derived(foldLine(allTasks, chatList.length, queue ? queue.entries.filter((e) => e.state === 'queued').length : 0))
+  const foldShown = $derived((['done', 'earlier'] as BoardGroup[]).filter((g) => board[g].length > 0 && (g !== 'earlier' || term || showEarlier)))
 
   let answering = $state('')
   let answerError = $state<Record<string, string>>({})
@@ -296,6 +352,179 @@
     {/if}
     <button type="button" class="btn btn-ghost btn-xs danger" onclick={() => startCleanup(item, 'delete')} data-testid="focus-task-delete">{$t.focusTaskCleanup.delete}</button>
   </span>
+{/snippet}
+
+{#snippet overview()}
+<div class="overview" class:observatory={!board2 && !creating && !chatting} class:editing={creating || chatting}>
+  {#if items.length > 0}
+    <p class="subtitle" data-testid="focus-board-summary">{$t.focus.home.summary(summary.running, summary.waiting, summary.done)}{#if queueShown && queue}{' · '}<span class="mono" data-testid="focus-queue-slots">{$t.focus.queue.slots(queue.running, queue.max_running)}</span>{/if}</p>
+  {:else if !creating && !chatting}
+    <p class="subtitle">{$t.focus.home.subtitle}</p>
+  {/if}
+  <div class="launch">
+    {#if creating || chatting}
+      <span class="current-mode"><ConsoleIcon name={creating ? 'task' : 'chat'} />
+        {creating ? $t.focus.home.newTask : $t.focusChat.newChat}
+      </span>
+    {/if}
+    {#if !creating}
+      <button type="button" class="btn" class:btn-primary={!chatting} class:btn-ghost={chatting} aria-keyshortcuts="n" onclick={openNewTask} data-testid="focus-new-task-open"><ConsoleIcon name="plus" />{$t.focus.home.newTask}<kbd aria-hidden="true">N</kbd></button>
+    {/if}
+    {#if !chatting}
+      <button type="button" class="btn" class:btn-secondary={!creating} class:btn-ghost={creating} aria-keyshortcuts="c" title={$t.focusChat.newChatTitle} onclick={openNewChat} data-testid="focus-new-chat-open"><ConsoleIcon name="chat" />{$t.focusChat.newChat}<kbd aria-hidden="true">C</kbd></button>
+    {/if}
+  </div>
+</div>
+{/snippet}
+
+{#snippet vibeBanner()}
+  {#if vibeHidden}
+    <p class="banner notice" data-testid="focus-vibe-hidden">
+      <span>{$t.focus.home.vibeHidden}</span>
+      <button type="button" class="btn btn-ghost btn-sm" onclick={dismissVibe}>{$t.focus.home.vibeHiddenDismiss}</button>
+    </p>
+  {/if}
+{/snippet}
+
+{#snippet editors()}
+  {#if chatOpen}
+    <div hidden={!chatting}>
+      <FocusNewChat active={chatting} {noModel} onCreated={openChat} onCancel={closeChat} />
+    </div>
+  {/if}
+
+  {#if taskOpen}
+    <div hidden={!creating}>
+      {#key boardDraft?.requestId ?? ''}
+        <FocusNewTask active={creating} {queue} {boardDraft} onCreated={open} onQueued={() => { closeTask(); void refresh() }} onCancel={closeTask} />
+      {/key}
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet criticalSection(list: FocusListItem[])}
+  {#if list.length > 0}
+    <section class="waiting" aria-label={$t.focus.critical.waiting(list.length)} data-testid="focus-waiting">
+      <h3>{$t.focus.critical.waiting(list.length)}</h3>
+      {#each list as item (item.session_id)}
+        {#if item.critical}
+          <FocusCritical
+            critical={item.critical}
+            busy={answering === item.session_id}
+            error={answerError[item.session_id] ?? ''}
+            onAnswer={(action, note) => void answer(item.session_id, action, note)}
+            onOpen={() => open(item.session_id)}
+          />
+        {/if}
+      {/each}
+    </section>
+  {/if}
+{/snippet}
+
+{#snippet searchBox()}
+  <label class="search">
+    <ConsoleIcon name="search" />
+    <input type="search" aria-label={$t.focus.home.search} placeholder={$t.focus.home.searchHint}
+      bind:value={query} onkeydown={e => { if (e.key === 'Escape') query = '' }} />
+  </label>
+{/snippet}
+
+{#snippet boardCards()}
+  {#if cards.length > 0}
+    <ul class="cards" aria-label={$t.focus.home.title}>
+      {#each cards as row (row.item.session_id)}
+        {@const item = row.item}
+        <li>
+          <button type="button" class="card" class:waiting={row.group === 'waiting'} aria-pressed={item.session_id === selected}
+            onclick={() => select(item.session_id)} data-testid="focus-task" data-session={item.session_id} data-group={row.group}>
+            <span class="state" data-group={row.group} aria-hidden="true"></span>
+            <span class="card-title" data-content>{cardTitle(item)}</span>
+            <span class="card-facts">
+              <span class="group-word" data-testid="focus-task-state">{$t.focus.home.groups[row.group]}</span>
+              <span class="stage">{stageLabel({ template: item.template, stages: [{ id: item.current, label: item.current_label }] }, item.current, $t.focus)}</span>
+              {#if item.engine}<span class="mono engine" data-testid="focus-task-engine">{item.engine}</span>{/if}
+              {#if item.pr}<span class="mono pr" data-testid="focus-task-pr">{$t.focus.home.pr(item.pr.number)}</span>{/if}
+              {#if item.slot === 'waiting_slot'}<span class="badge badge-default" data-testid="focus-task-waiting-slot">{$t.focus.queue.waitingSlot}</span>{/if}
+              {#if item.critical}
+                <span class="badge badge-warning" data-testid="focus-task-critical">{$t.focus.critical.label}</span>
+              {:else if row.approvals > 0 || (row.group === 'waiting' && item.open_gate)}
+                <span class="badge badge-warning">{$t.focus.home.gateOpen}</span>
+              {:else if item.goal_mode}
+                <span class="badge badge-accent" data-testid="focus-task-goal">{$t.focus.screen.goal}</span>
+              {/if}
+            </span>
+          </button>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+  <button type="button" class="fold" aria-expanded={foldOpen} title={foldOpen ? $t.focus.home.foldHide : undefined} onclick={toggleFold} data-testid="focus-fold">
+    <span class="chevron" aria-hidden="true">{foldOpen ? '▾' : '▸'}</span>
+    <span>{$t.focus.home.fold(foldCounts.done, foldCounts.chats, foldCounts.queue)}{$t.focus.home.foldEarlier(foldCounts.earlier)}</span>
+    {#if chatUnread > 0}<span class="unread-count">{$t.focusChat.unread(chatUnread)}</span>{/if}
+  </button>
+  {#if foldOpen}
+    <div class="fold-body" data-testid="focus-fold-body">
+      {@render searchBox()}
+      {#if term && !matches.length}
+        <p class="empty" role="status" data-testid="focus-no-results">{$t.focus.home.noResults}</p>
+      {/if}
+      {@render groupList(foldShown)}
+      {#if !term}{@render archivedGroup()}{/if}
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet groupList(groups: BoardGroup[])}
+  {#each groups as group (group)}
+    {#if group === 'earlier'}{@render chatGroup()}{/if}
+    {#if queueShown && queue && group === queueSlot(groups)}
+      <FocusQueue {queue} onChanged={() => void refresh()} onStarted={open} />
+    {/if}
+    <section class="group" data-testid="focus-group-{group}">
+      <h3>{$t.focus.home.groups[group]} <span class="count mono">{board[group].length}</span></h3>
+      {#if group === 'facts'}<p class="hint">{$t.focus.home.factsHint}</p>{/if}
+      <ul class="task-list">
+        {#each board[group] as row (row.item.session_id)}
+          {@const item = row.item}
+          <li class="task-item">
+            <button type="button" class="task-row" class:waiting={group === 'waiting'} onclick={() => open(item.session_id)} data-testid="focus-task" data-session={item.session_id} data-group={group}>
+              <span class="task-main">
+                <span class="task-title" data-content>{item.title || item.goal}</span>
+                {#if item.goal && item.goal !== item.title}<span class="task-goal" data-content>{item.goal}</span>{/if}
+              </span>
+              <span class="task-facts">
+                <span class="badge badge-default">{stageLabel({ template: item.template, stages: [{ id: item.current, label: item.current_label }] }, item.current, $t.focus)}</span>
+                {#if item.critical}<span class="badge badge-warning" data-testid="focus-task-critical">{$t.focus.critical.label}</span>{:else if item.goal_mode}<span class="badge badge-accent" data-testid="focus-task-goal">{$t.focus.screen.goal}</span>{/if}
+                {#if item.pr}
+                  <span class="mono pr" data-testid="focus-task-pr">{$t.focus.home.pr(item.pr.number)}{#if item.pr.checks.passed + item.pr.checks.failed + item.pr.checks.pending > 0}{" "}<span class:failed={item.pr.checks.failed > 0}>{$t.focus.home.checks(item.pr.checks.passed, item.pr.checks.failed, item.pr.checks.pending)}</span>{/if}</span>
+                {/if}
+                {#if group === 'waiting' && !item.critical && item.open_gate}
+                  <span class="badge badge-warning">{$t.focus.home.gateOpen}</span>
+                {/if}
+                {#if item.slot === 'waiting_slot'}<span class="badge badge-default" data-testid="focus-task-waiting-slot">{$t.focus.queue.waitingSlot}</span>{/if}
+                {#if row.approvals > 0}
+                  <span class="mono needs">{$t.focus.home.approvals(row.approvals)}</span>
+                {:else if row.running && group !== 'running'}
+                  <span class="mono running">{$t.focus.home.turnRunning}</span>
+                {/if}
+              </span>
+            </button>
+            {@render taskActions(item)}
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/each}
+  {#if queueShown && queue && !queueSlot(groups)}
+    <FocusQueue {queue} onChanged={() => void refresh()} onStarted={open} />
+  {/if}
+  {#if !groups.includes('earlier')}{@render chatGroup()}{/if}
+  {#if !term && board.earlier.length > 0}
+    <button type="button" class="btn btn-ghost btn-sm earlier-toggle" onclick={() => { showEarlier = !showEarlier }} data-testid="focus-show-earlier">
+      {showEarlier ? $t.focus.home.hideEarlier : $t.focus.home.showEarlier(board.earlier.length)}
+    </button>
+  {/if}
 {/snippet}
 
 {#snippet archivedGroup()}
@@ -358,84 +587,48 @@
 
 <svelte:window onkeydown={onKeydown} />
 
-<div class="focus-home" data-testid="focus-home">
-  <FocusNav {onNavigate} />
+<div class="focus-home" class:wide={board2} data-testid="focus-home">
+  <FocusNav {onNavigate} compact={board2} />
 
-  {#if !firstRun && loaded}
-    <div class="overview" class:observatory={!creating && !chatting} class:editing={creating || chatting}>
-      {#if items.length > 0}
-        <p class="subtitle" data-testid="focus-board-summary">{$t.focus.home.summary(summary.running, summary.waiting, summary.done)}{#if queueShown && queue}{' · '}<span class="mono" data-testid="focus-queue-slots">{$t.focus.queue.slots(queue.running, queue.max_running)}</span>{/if}</p>
-      {:else if !creating && !chatting}
-        <p class="subtitle">{$t.focus.home.subtitle}</p>
-      {/if}
-      <div class="launch">
-        {#if creating || chatting}
-          <span class="current-mode"><ConsoleIcon name={creating ? 'task' : 'chat'} />
-            {creating ? $t.focus.home.newTask : $t.focusChat.newChat}
-          </span>
-        {/if}
-        {#if !creating}
-          <button type="button" class="btn" class:btn-primary={!chatting} class:btn-ghost={chatting} aria-keyshortcuts="n" onclick={openNewTask} data-testid="focus-new-task-open"><ConsoleIcon name="plus" />{$t.focus.home.newTask}<kbd aria-hidden="true">N</kbd></button>
-        {/if}
-        {#if !chatting}
-          <button type="button" class="btn" class:btn-secondary={!creating} class:btn-ghost={creating} aria-keyshortcuts="c" title={$t.focusChat.newChatTitle} onclick={openNewChat} data-testid="focus-new-chat-open"><ConsoleIcon name="chat" />{$t.focusChat.newChat}<kbd aria-hidden="true">C</kbd></button>
-        {/if}
-      </div>
-    </div>
+  {#if !firstRun && loaded}{@render overview()}{/if}
+
+  {#if board2 && mainBoard}
+  {@render vibeBanner()}
+  {#if error}
+    <p class="banner error">{$t.focus.home.loadFailed(error)}</p>
   {/if}
-
+  <div class="board2" class:alone={stack.length === 0 && !selectedRow} data-testid="focus-board2">
+    <div class="left" data-testid="focus-board-left">
+      <FocusMainInput layout="thread" collapsed={creating || chatting} between={boardCards} {items} {activity} folders={mainBoard.folders ?? []} chatId={mainBoard.chat_id ?? ""} onOpenTask={open} onOpenChat={openChat} onOpenDraft={openBoardDraft} />
+      {@render editors()}
+    </div>
+    {#if stack.length > 0 || selectedRow}
+      <aside class="right" data-testid="focus-board-right">
+        {@render criticalSection(stack)}
+        {#if selectedRow}
+          <FocusBoardDetail row={selectedRow} onOpen={open} onCleanup={startCleanup} {refreshKey} />
+        {/if}
+      </aside>
+    {/if}
+  </div>
+  {#if cleanupNote}<p class="banner" data-testid="focus-task-cleanup-note">{cleanupNote}</p>{/if}
+  {:else}
   {#if mainBoard?.enabled && loaded}
     <FocusMainInput {items} {activity} folders={mainBoard.folders ?? []} chatId={mainBoard.chat_id ?? ""} onOpenTask={open} onOpenChat={openChat} onOpenDraft={openBoardDraft} />
   {/if}
 
-  {#if vibeHidden}
-    <p class="banner notice" data-testid="focus-vibe-hidden">
-      <span>{$t.focus.home.vibeHidden}</span>
-      <button type="button" class="btn btn-ghost btn-sm" onclick={dismissVibe}>{$t.focus.home.vibeHiddenDismiss}</button>
-    </p>
-  {/if}
+  {@render vibeBanner()}
 
-  {#if chatOpen}
-    <div hidden={!chatting}>
-      <FocusNewChat active={chatting} {noModel} onCreated={openChat} onCancel={closeChat} />
-    </div>
-  {/if}
-
-  {#if taskOpen}
-    <div hidden={!creating}>
-      {#key boardDraft?.requestId ?? ''}
-        <FocusNewTask active={creating} {queue} {boardDraft} onCreated={open} onQueued={() => { closeTask(); void refresh() }} onCancel={closeTask} />
-      {/key}
-    </div>
-  {/if}
+  {@render editors()}
 
   {#if error}
     <p class="banner error">{$t.focus.home.loadFailed(error)}</p>
   {/if}
 
-  {#if critical.length > 0}
-    <section class="waiting" aria-label={$t.focus.critical.waiting(critical.length)} data-testid="focus-waiting">
-      <h3>{$t.focus.critical.waiting(critical.length)}</h3>
-      {#each critical as row (row.item.session_id)}
-        {#if row.item.critical}
-          <FocusCritical
-            critical={row.item.critical}
-            busy={answering === row.item.session_id}
-            error={answerError[row.item.session_id] ?? ''}
-            onAnswer={(action, note) => void answer(row.item.session_id, action, note)}
-            onOpen={() => open(row.item.session_id)}
-          />
-        {/if}
-      {/each}
-    </section>
-  {/if}
+  {@render criticalSection(critical.map((r) => r.item))}
 
   {#if items.length}
-    <label class="search">
-      <ConsoleIcon name="search" />
-      <input type="search" aria-label={$t.focus.home.search} placeholder={$t.focus.home.searchHint}
-        bind:value={query} onkeydown={e => { if (e.key === 'Escape') query = '' }} />
-    </label>
+    {@render searchBox()}
     {#if term && !matches.length}
       <p class="empty" role="status" data-testid="focus-no-results">{$t.focus.home.noResults}</p>
     {/if}
@@ -483,58 +676,11 @@
     {/if}
     {@render chatGroup()}
   {:else}
-    {#each shown as group (group)}
-      {#if group === 'earlier'}{@render chatGroup()}{/if}
-      {#if queueShown && queue && group === queueBefore}
-        <FocusQueue {queue} onChanged={() => void refresh()} onStarted={open} />
-      {/if}
-      <section class="group" data-testid="focus-group-{group}">
-        <h3>{$t.focus.home.groups[group]} <span class="count mono">{board[group].length}</span></h3>
-        {#if group === 'facts'}<p class="hint">{$t.focus.home.factsHint}</p>{/if}
-        <ul class="task-list">
-          {#each board[group] as row (row.item.session_id)}
-            {@const item = row.item}
-            <li class="task-item">
-              <button type="button" class="task-row" class:waiting={group === 'waiting'} onclick={() => open(item.session_id)} data-testid="focus-task" data-session={item.session_id} data-group={group}>
-                <span class="task-main">
-                  <span class="task-title" data-content>{item.title || item.goal}</span>
-                  {#if item.goal && item.goal !== item.title}<span class="task-goal" data-content>{item.goal}</span>{/if}
-                </span>
-                <span class="task-facts">
-                  <span class="badge badge-default">{stageLabel({ template: item.template, stages: [{ id: item.current, label: item.current_label }] }, item.current, $t.focus)}</span>
-                  {#if item.critical}<span class="badge badge-warning" data-testid="focus-task-critical">{$t.focus.critical.label}</span>{:else if item.goal_mode}<span class="badge badge-accent" data-testid="focus-task-goal">{$t.focus.screen.goal}</span>{/if}
-                  {#if item.pr}
-                    <span class="mono pr" data-testid="focus-task-pr">{$t.focus.home.pr(item.pr.number)}{#if item.pr.checks.passed + item.pr.checks.failed + item.pr.checks.pending > 0}{" "}<span class:failed={item.pr.checks.failed > 0}>{$t.focus.home.checks(item.pr.checks.passed, item.pr.checks.failed, item.pr.checks.pending)}</span>{/if}</span>
-                  {/if}
-                  {#if group === 'waiting' && !item.critical && item.open_gate}
-                    <span class="badge badge-warning">{$t.focus.home.gateOpen}</span>
-                  {/if}
-                  {#if item.slot === 'waiting_slot'}<span class="badge badge-default" data-testid="focus-task-waiting-slot">{$t.focus.queue.waitingSlot}</span>{/if}
-                  {#if row.approvals > 0}
-                    <span class="mono needs">{$t.focus.home.approvals(row.approvals)}</span>
-                  {:else if row.running && group !== 'running'}
-                    <span class="mono running">{$t.focus.home.turnRunning}</span>
-                  {/if}
-                </span>
-              </button>
-              {@render taskActions(item)}
-            </li>
-          {/each}
-        </ul>
-      </section>
-    {/each}
-    {#if queueShown && queue && !queueBefore}
-      <FocusQueue {queue} onChanged={() => void refresh()} onStarted={open} />
-    {/if}
-    {#if !shown.includes('earlier')}{@render chatGroup()}{/if}
-    {#if !term && board.earlier.length > 0}
-      <button type="button" class="btn btn-ghost btn-sm earlier-toggle" onclick={() => { showEarlier = !showEarlier }} data-testid="focus-show-earlier">
-        {showEarlier ? $t.focus.home.hideEarlier : $t.focus.home.showEarlier(board.earlier.length)}
-      </button>
-    {/if}
+    {@render groupList(shown)}
   {/if}
   {#if !term}{@render archivedGroup()}{/if}
   {#if cleanupNote}<p class="banner" data-testid="focus-task-cleanup-note">{cleanupNote}</p>{/if}
+  {/if}
 </div>
 
 {#if cleaning}
@@ -555,6 +701,66 @@
     max-width: 880px;
     margin: 0 auto;
     padding: var(--space-6) var(--space-6) var(--space-10);
+  }
+
+  .focus-home.wide { max-width: 1240px; }
+  .board2 {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+    gap: var(--space-5);
+    align-items: start;
+  }
+  .board2.alone { grid-template-columns: minmax(0, 1fr); }
+  .left, .right, .fold-body { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+  .right { position: sticky; top: var(--space-4); }
+  .cards { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .card {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    width: 100%;
+    padding: 9px 12px;
+    background: var(--surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .card:hover { background: var(--surface-elevated); border-color: var(--border-strong); }
+  .card[aria-pressed="true"] { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 7%, var(--surface)); }
+  .card.waiting { border-color: color-mix(in srgb, var(--warning) 55%, var(--border-subtle)); }
+  .state { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--text-tertiary); }
+  .state[data-group="waiting"] { background: var(--warning); }
+  .state[data-group="running"] { background: var(--primary); }
+  .state[data-group="facts"] { background: var(--info, #6aa8ff); }
+  .state[data-group="stopped"] { background: var(--error); }
+  .card-title { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card-facts { display: inline-flex; align-items: center; gap: var(--space-2); flex: none; font-size: var(--text-xs); color: var(--text-secondary); }
+  .engine { color: var(--text-tertiary); }
+  .group-word { color: var(--text-primary); }
+  .fold {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    width: 100%;
+    padding: 7px 12px;
+    border: 1px dashed var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: var(--text-sm);
+    text-align: left;
+    cursor: pointer;
+  }
+  .fold:hover { color: var(--text-primary); border-color: var(--border-strong); }
+  .chevron { width: 1em; }
+  @media (max-width: 900px) {
+    .board2 { grid-template-columns: minmax(0, 1fr); }
+    .right { order: -1; position: static; }
+    .card-facts .engine { display: none; }
   }
 
   .launch, .overview, .first-line, .choice-link {

@@ -9,6 +9,7 @@ import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
+import { openFocusTool } from './focusBoard'
 import { themeColors } from '../src/lib/themeColors.ts'
 
 function git(dir: string, ...args: string[]) {
@@ -46,7 +47,7 @@ test('the release train lists merged work and Start release opens a release pipe
   )
 
   await page.goto('/console/focus')
-  await page.getByTestId('focus-release-open').click()
+  await openFocusTool(page, 'release')
   await expect(page).toHaveURL(/\/console\/focus\/release$/)
   const group = page.getByTestId('focus-release-group')
   await expect(group).toContainText('since v0.1.0')

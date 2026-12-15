@@ -29,6 +29,8 @@ export const focusMainEn = {
   draftNote: 'From the board: this task stays in plan mode until you approve its plan.',
   candidates: 'Registered folders with that name — pick one',
   autonomyFixed: 'From the board: you approve the plan, then it runs by itself and stops only for a critical stop.',
+  thread: 'Board conversation',
+  showEarlier: (n: number) => `Show ${n} earlier`,
 }
 
 export type FocusMainTranslations = typeof focusMainEn
@@ -62,4 +64,6 @@ export const focusMainKo: FocusMainTranslations = {
   draftNote: '보드에서 만든 작업: 계획을 승인할 때까지 계획 모드로 묶여 있어요.',
   candidates: '같은 이름의 등록 폴더 — 하나를 고르세요',
   autonomyFixed: '보드에서 만든 작업: 계획을 승인하면 그 뒤로는 스스로 진행하고, 크리티컬 정지에서만 멈춰요.',
+  thread: '보드 대화',
+  showEarlier: (n: number) => `이전 ${n}개 보기`,
 }

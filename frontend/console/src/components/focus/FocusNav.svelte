@@ -4,7 +4,10 @@
   import ConsoleIcon from '../ConsoleIcon.svelte'
 
   type Tool = 'templates' | 'memory' | 'release' | 'settings'
-  let { active, onNavigate }: { active?: Tool; onNavigate: (path: string) => void } = $props()
+  // compact: the two-column board's head keeps Settings and folds the other
+  // tools (and Open the board) into one More menu.
+  let { active, onNavigate, compact = false }: { active?: Tool; onNavigate: (path: string) => void; compact?: boolean } = $props()
+  let moreOpen = $state(false)
 
   const tools = $derived([
     { id: 'release', icon: 'release', label: $t.focus.release.open },
@@ -28,6 +31,30 @@
   {:else}
     <h2><ConsoleIcon name="focus" size={21} />{$t.focus.home.title}</h2>
   {/if}
+  {#if compact}
+    <div class="tools compact">
+      <a class="btn btn-ghost" href="/console/focus/settings" onclick={e => follow(e, '/console/focus/settings')} data-testid="focus-settings-open">
+        <ConsoleIcon name="config" />{$t.focus.home.settings}
+      </a>
+      <div class="more">
+        <button type="button" class="btn btn-ghost" aria-haspopup="menu" aria-expanded={moreOpen} aria-label={$t.focus.home.more} title={$t.focus.home.more}
+          onclick={() => { moreOpen = !moreOpen }} data-testid="focus-nav-more">⋯</button>
+        {#if moreOpen}
+          <div class="menu" role="menu">
+            {#each tools.filter((tool) => tool.id !== 'settings') as tool}
+              {@const path = '/console/focus/' + tool.id}
+              <a class="btn btn-ghost" role="menuitem" href={path} onclick={e => { moreOpen = false; follow(e, path) }} data-testid="focus-{tool.id}-open">
+                <ConsoleIcon name={tool.icon} />{tool.label}
+              </a>
+            {/each}
+            {#if consoleMode.expert}
+              <button type="button" class="btn btn-ghost" role="menuitem" onclick={() => { moreOpen = false; onNavigate('/console') }}><ConsoleIcon name="board" />{$t.focus.home.advanced}</button>
+            {/if}
+          </div>
+        {/if}
+      </div>
+    </div>
+  {:else}
   {#if consoleMode.expert}
     <button type="button" class="btn btn-ghost board" onclick={() => onNavigate('/console')}><ConsoleIcon name="board" />{$t.focus.home.advanced}</button>
   {/if}
@@ -40,7 +67,10 @@
       </a>
     {/each}
   </div>
+  {/if}
 </nav>
+
+<svelte:window onkeydown={(e) => { if (e.key === 'Escape') moreOpen = false }} />
 
 <style>
   nav, .tools, .home, h2 {
@@ -56,8 +86,24 @@
   .tools { gap: 2px; flex-wrap: wrap; }
   .tools .btn { font-size: var(--text-sm); padding: 8px 10px; }
   .tools [aria-current] { color: var(--primary-text); background: var(--primary-muted); }
+  .compact { margin-left: auto; }
+  .more { position: relative; }
+  .menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 4px);
+    z-index: 20;
+    display: grid;
+    min-width: 12rem;
+    padding: 4px;
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md, 6px);
+    background: var(--surface-elevated);
+  }
+  .menu .btn { justify-content: flex-start; font-size: var(--text-sm); }
   @media (max-width: 700px) {
-    .tools { width: 100%; justify-content: space-between; }
+    .compact { width: auto; }
+    .tools:not(.compact) { width: 100%; justify-content: space-between; }
     .tools .btn { padding: 8px 3px; font-size: var(--text-xs); gap: 4px; flex-direction: column; flex: 1; }
     .board { font-size: var(--text-xs); }
   }

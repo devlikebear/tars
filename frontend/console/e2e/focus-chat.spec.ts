@@ -11,7 +11,7 @@
 import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { openNewTaskOptions } from './focusNewTask'
 
 function seedFolder(): string {
@@ -61,6 +61,7 @@ test('a focus chat: new chat, reply, edits with a permission card, unread on the
   // A reply that came while the screen was not open shows as unread on the
   // board; opening the chat reads it.
   await page.getByTestId('focus-chat-back').click()
+  await openFold(page)
   const row = page.locator(`[data-testid="focus-chat"][data-session="${sessionId}"]`)
   await expect(row).toBeVisible()
   await expect(row).toHaveAttribute('data-unread', 'false')
@@ -264,3 +265,11 @@ test('a tool call the first turn waits on is answered on the chat screen', async
   await expect.poll(() => answered).toBe('POST /v1/ops/approvals/apr_e2e/approve')
   await expect(bar).toHaveCount(0)
 })
+
+// openFold opens the two-column board's folded line (finished work, chats,
+// the queue and search) if this tab has not already.
+async function openFold(page: Page) {
+  const fold = page.getByTestId('focus-fold')
+  await expect(fold).toBeVisible()
+  if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click()
+}
