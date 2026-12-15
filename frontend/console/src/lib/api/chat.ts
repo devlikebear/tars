@@ -232,16 +232,27 @@ export async function cancelChat(sessionId: string): Promise<boolean> {
   return cancelChatAt(null, sessionId)
 }
 
-export async function cancelChatAt(target: APITarget | null, sessionId: string): Promise<boolean> {
+export type CancelResult = { cancelled: boolean; ended: boolean }
+
+// cancelChatResultAt cancels and reports what the server saw: `cancelled`
+// (a turn was running) and `ended` (it let go of the session's claim, so the
+// next send is not refused with 409). A 404 means nothing was running any
+// more: not cancelled, but the session is free.
+export async function cancelChatResultAt(target: APITarget | null, sessionId: string): Promise<CancelResult> {
   try {
     const path = `/v1/chat/cancel?session_id=${encodeURIComponent(sessionId)}`
     const result = target
-      ? await requestJSONAt<{ cancelled: boolean }>(target, path, { method: 'POST' })
-      : await requestJSON<{ cancelled: boolean }>(path, { method: 'POST' })
-    return result.cancelled
-  } catch {
-    return false
+      ? await requestJSONAt<{ cancelled: boolean; ended?: boolean }>(target, path, { method: 'POST' })
+      : await requestJSON<{ cancelled: boolean; ended?: boolean }>(path, { method: 'POST' })
+    return { cancelled: result.cancelled, ended: result.ended ?? result.cancelled }
+  } catch (err) {
+    if (err instanceof APIRequestError && err.status === 404) return { cancelled: false, ended: true }
+    return { cancelled: false, ended: false }
   }
+}
+
+export async function cancelChatAt(target: APITarget | null, sessionId: string): Promise<boolean> {
+  return (await cancelChatResultAt(target, sessionId)).cancelled
 }
 
 // answerChatPermission replies to a permission_request. It rejects when the

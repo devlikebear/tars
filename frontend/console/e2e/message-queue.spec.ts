@@ -105,6 +105,29 @@ test('Send now stops the running turn and sends that message next', async ({ pag
   expect(aborted.filter((body) => /"message":"(first in line|jump the line)"/.test(body))).toEqual([])
 })
 
+test('Send now in the composer sends what is typed at once, queue and all', async ({ page }) => {
+  await holdTurn(page)
+  await composer(page).fill('queued before')
+  await composer(page).press('Enter')
+  await expect(queue(page)).toContainText('1 queued message')
+
+  await composer(page).fill('change of plan')
+  await page.getByTestId('chat-send-now').click()
+  // The typed message goes next, then the one that was already queued.
+  await expect(assistant(page).filter({ hasText: 'Echo: change of plan' })).toHaveCount(1)
+  await expect(assistant(page).filter({ hasText: 'Echo: queued before' })).toHaveCount(1)
+  await expect(queue(page)).toHaveCount(0)
+  await expect(composer(page)).toHaveValue('')
+})
+
+test('Ctrl+Enter sends now while Enter only queues', async ({ page }) => {
+  await holdTurn(page)
+  await composer(page).fill('by keyboard')
+  await composer(page).press('Control+Enter')
+  await expect(assistant(page).filter({ hasText: 'Echo: by keyboard' })).toHaveCount(1)
+  await expect(queue(page)).toHaveCount(0)
+})
+
 test('a follow-up queued after reattaching sends when the turn ends', async ({ page }) => {
   await holdTurn(page)
   await page.reload()

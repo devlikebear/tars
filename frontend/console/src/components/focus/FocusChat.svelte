@@ -11,7 +11,8 @@
   // Typing while a turn runs queues the message for after it; Stop cancels.
   import { onDestroy, onMount, tick } from 'svelte'
   import { t } from '../../i18n'
-  import { APIRequestError, attachChatStream, cancelChat, listFocusPipelines, streamChat } from '../../lib/api'
+  import { APIRequestError, attachChatStream, cancelChat, cancelChatResultAt, listFocusPipelines, streamChat } from '../../lib/api'
+  import { planSendNow, sendNowOutcome } from '../../lib/sendNow'
   import { focusChatsAPI, streamFocusEvents, type FocusChat } from '../../lib/api/focusChats'
   import type { ChatApproval } from '../../lib/chatApproval'
   import { withdrawPendingApprovals } from '../../lib/chatApproval'
@@ -43,6 +44,11 @@
   let draft = $state('')
   let queue = $state<string[]>([])
   let busyNote = $state(false)
+  let sendNowKept = $state(false)
+  // settling is true while a finished turn reloads the history: a send that
+  // started then would have its new messages replaced by that older read,
+  // so the queue waits for turnEnded to send it.
+  let settling = false
   let error = $state('')
   let renaming = $state(false)
   let titleDraft = $state('')
@@ -131,8 +137,13 @@
 
   async function turnEnded() {
     running = false
+    settling = true
     messages = withdrawPendingApprovals(messages)
-    await Promise.all([reloadHistory(), reloadChat()])
+    try {
+      await Promise.all([reloadHistory(), reloadChat()])
+    } finally {
+      settling = false
+    }
     void sendQueued()
   }
 
@@ -151,6 +162,7 @@
     }
     error = ''
     busyNote = false
+    sendNowKept = false
     if (chat?.archived) {
       // Sending brings an archived chat back (W7).
       chat = await api.patch(sessionId, { archived: false }).catch(() => chat)
@@ -195,10 +207,37 @@
     void send(text)
   }
 
+  // sendNow sends what is typed (after anything already queued) without
+  // waiting for the reply being written: the words join the queue, the turn
+  // is cancelled, and the queue goes out as the turn lets go of the chat.
+  // If the server does not confirm that, the words stay queued.
+  async function sendNow() {
+    const text = draft.trim()
+    if (!text) return
+    if (!running) {
+      submit()
+      return
+    }
+    draft = ''
+    sendNowKept = false
+    const { message } = planSendNow(queue, text)
+    queue = [message]
+    const result = await cancelChatResultAt(null, sessionId)
+    if (sendNowOutcome(result) === 'keep') {
+      sendNowKept = true
+      return
+    }
+    // The turn's own stream sends the queue as it ends; this covers a turn
+    // that had already ended with nobody left to send it. While the ended
+    // turn still reloads the history, turnEnded sends the queue after it.
+    if (!running && !settling) void sendQueued()
+  }
+
   function onComposerKeydown(e: KeyboardEvent) {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault()
-      submit()
+      if (e.metaKey || e.ctrlKey) void sendNow()
+      else submit()
     }
   }
 
@@ -428,6 +467,9 @@
     {#if queue.length > 0}
       <p class="note" data-testid="focus-chat-queued">{$t.focusChat.screen.queued(queue.length)}</p>
     {/if}
+    {#if sendNowKept}
+      <p class="note" role="status" data-testid="focus-chat-send-now-kept">{$t.focusChat.screen.sendNowKept}</p>
+    {/if}
     {#if error}
       <p class="note error" role="alert">{error}</p>
     {/if}
@@ -444,8 +486,9 @@
       <div class="compose-actions">
         {#if running}
           <button type="button" class="btn btn-ghost btn-sm" onclick={() => void stop()} data-testid="focus-chat-stop">{$t.focusChat.screen.stop}</button>
+          <button type="button" class="btn btn-secondary btn-sm" disabled={!draft.trim()} title={$t.focusChat.screen.sendNowTitle} onclick={() => void sendNow()} data-testid="focus-chat-send-now">{$t.focusChat.screen.sendNow}</button>
         {/if}
-        <button type="submit" class="btn btn-primary btn-sm" disabled={!draft.trim()} data-testid="focus-chat-send">{$t.focusChat.screen.send}</button>
+        <button type="submit" class="btn btn-primary btn-sm" disabled={!draft.trim()} data-testid="focus-chat-send">{running ? $t.focusChat.screen.queue : $t.focusChat.screen.send}</button>
       </div>
     </form>
   {/if}

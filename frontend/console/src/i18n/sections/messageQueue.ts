@@ -15,7 +15,8 @@ export const messageQueueEn = {
   files: (n: number) => (n === 1 ? '1 file' : `${n} files`),
   queue: 'Queue',
   queueTitle: 'Send when the running turn ends (Enter)',
-  placeholderBusy: 'Queue a follow-up… it is sent when this turn ends',
+  composerSendNowTitle: 'Stop the running turn and send this now (⌘/Ctrl+Enter)',
+  placeholderBusy: 'Queue a follow-up… (Enter sends it when this turn ends, ⌘/Ctrl+Enter now)',
   refused: (reason: string) => `Not sent: ${reason}. It is back first in the queue, paused.`,
   refusedToComposer: (reason: string) => `Not sent: ${reason}. Your message is back in the composer.`,
 }
@@ -37,7 +38,8 @@ export const messageQueueKo: MessageQueueTranslations = {
   files: (n: number) => `파일 ${n}개`,
   queue: '대기열에 추가',
   queueTitle: '실행 중인 턴이 끝나면 보냅니다 (Enter)',
-  placeholderBusy: '후속 메시지를 대기열에 넣으세요… 이 턴이 끝나면 보냅니다',
+  composerSendNowTitle: '실행 중인 턴을 멈추고 이 메시지를 지금 보냅니다 (⌘/Ctrl+Enter)',
+  placeholderBusy: '후속 메시지를 입력하세요… (Enter는 이 턴이 끝나면, ⌘/Ctrl+Enter는 바로 보냅니다)',
   refused: (reason: string) => `보내지 못했습니다: ${reason}. 대기열 맨 앞에 되돌리고 일시정지했습니다.`,
   refusedToComposer: (reason: string) => `보내지 못했습니다: ${reason}. 메시지를 입력창에 되돌렸습니다.`,
 }

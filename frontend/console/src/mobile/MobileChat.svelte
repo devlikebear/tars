@@ -105,6 +105,14 @@
     void chat.send(text)
   }
 
+  function sendNow() {
+    const text = draft.trim()
+    if (!text) return
+    draft = ''
+    note = ''
+    void chat.sendNow(text)
+  }
+
   async function makeTask() {
     menuOpen = false
     note = ''
@@ -303,6 +311,7 @@
       <div class="row">
         {#if chat.running}
           <button type="button" class="btn btn-ghost btn-sm" onclick={() => void chat.cancel()} data-testid="phone-chat-stop">{$t.phone.chats.stop}</button>
+          <button type="button" class="btn btn-secondary btn-sm" disabled={!draft.trim()} title={$t.phone.chats.sendNowTitle} onclick={sendNow} data-testid="phone-chat-send-now">{$t.phone.chats.sendNow}</button>
         {/if}
         <button type="submit" class="btn btn-primary btn-sm" disabled={!draft.trim()} data-testid="phone-chat-send">{$t.phone.chats.send}</button>
       </div>

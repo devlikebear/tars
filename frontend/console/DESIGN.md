@@ -841,6 +841,8 @@ Queued messages sit in a `surface` box above the composer: a mono `text-xs` coun
 - **Stop**, a failed turn, or reopening a chat with messages still queued pauses the queue; **Resume** sends again.
 - **Send now** moves a message first and stops the running turn so it goes next.
 - **Edit** moves a message back into the composer; anything already typed takes its place at the end of the queue.
+- **Send now in the composer** (`chat-send-now`, a small `button-primary` next to **Queue** and **Stop**, once something is typed; also ⌘/Ctrl+Enter, while plain Enter still queues): what is typed joins the queue as its first message and goes the way a queued **Send now** does — the running turn is cancelled (the server answers once the turn let go of the session, so the send is not refused) and the message is sent next, then the rest of the queue as usual, one turn per item. The workbench keeps items apart because each carries its own attachments, mentions or slash command; joining them would mix those. It does not inject into the running turn.
+- The focus chat (`FocusChat.svelte`) and the phone's chat (`MobileChat.svelte`, `PhoneChatStore.sendNow`) have the same **Send now** beside **Stop**; their queue is one joined message, so the queued words and the typed ones go as one message (`lib/sendNow.ts` `planSendNow`). If the server does not confirm the turn ended (`sendNowOutcome` says keep), the words stay queued, with one line saying so on the focus chat, and go when the reply ends.
 - Queues live in memory for the page's lifetime. Text, files, and mentions are kept, so a queued message sends exactly as typed.
 
 ### Goal chip (chat session header)

@@ -6,6 +6,10 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 
 ## [Unreleased]
 
+### Added
+
+- **Send now in chat.** While a reply is being written, **Send now** (or ⌘/Ctrl+Enter) stops it and sends what you typed at once; plain Enter still queues it for after the reply. Works in the workbench chat, focus chats and the phone app's chats.
+
 ## [0.77.1] - 2026-12-13
 
 ### Fixed

@@ -12,6 +12,7 @@ import type { ChatApproval } from '../chatApproval.ts'
 import { withdrawPendingApprovals } from '../chatApproval.ts'
 import type { ChatMessage } from '../chatMessages.ts'
 import { foldDraftHistory, plainApprovals, takeQueued, type TaskDraftLabels } from '../focusChat.ts'
+import { planSendNow, sendNowOutcome } from '../sendNow.ts'
 import { applySideEvent, historyMessages } from '../sideSession.ts'
 import { targetOf, type PairedDesktop } from './desktops.ts'
 import type { RemoteChatAPI } from './remoteChat.ts'
@@ -20,7 +21,7 @@ import type { SecureStore } from './secureStore.ts'
 
 export type PhoneChatDeps = {
   chats: (target: APITarget) => Pick<FocusChatsAPI, 'get' | 'history' | 'patch' | 'seen' | 'draftTask'>
-  turns: Pick<RemoteChatAPI, 'send' | 'attach' | 'cancel' | 'answerPermission'>
+  turns: Pick<RemoteChatAPI, 'send' | 'attach' | 'cancel' | 'cancelResult' | 'answerPermission'>
   storage: SecureStore
   labels: () => TaskDraftLabels
 }
@@ -46,6 +47,10 @@ export class PhoneChatStore {
   #sessionID = ''
   #controller: AbortController | null = null
   #token = 0
+  // #settling is true while a finished turn reloads the history: a send
+  // started then would have its new messages replaced by that older read,
+  // so the queue waits for #ended to send it.
+  #settling = false
 
   constructor(deps: PhoneChatDeps) {
     this.#deps = deps
@@ -147,8 +152,13 @@ export class PhoneChatStore {
 
   async #ended(token: number): Promise<void> {
     this.running = false
+    this.#settling = true
     this.messages = withdrawPendingApprovals(this.messages)
-    await Promise.all([this.#loadHistory(token), this.reloadChat(token)])
+    try {
+      await Promise.all([this.#loadHistory(token), this.reloadChat(token)])
+    } finally {
+      this.#settling = false
+    }
     if (token === this.#token) void this.#sendQueued()
   }
 
@@ -233,6 +243,32 @@ export class PhoneChatStore {
   async cancel(): Promise<void> {
     if (!this.#desktop) return
     await this.#deps.turns.cancel(targetOf(this.#desktop), this.#sessionID).catch(() => false)
+  }
+
+  // sendNow sends what was typed (with anything already queued) without
+  // waiting for the reply being written: the words join the queue, the turn
+  // is cancelled, and the queue goes out as the turn lets go of the chat.
+  // When the desk does not confirm that, the words stay queued and go as
+  // they do after any turn.
+  async sendNow(text: string): Promise<void> {
+    if (!this.#desktop) return
+    const { message } = planSendNow(this.queue, text)
+    if (!message) return
+    if (!this.running) {
+      this.queue = []
+      await this.send(message)
+      return
+    }
+    this.queue = [message]
+    const target = targetOf(this.#desktop)
+    const turns = this.#deps.turns
+    const result = turns.cancelResult
+      ? await turns.cancelResult(target, this.#sessionID)
+      : await turns.cancel(target, this.#sessionID).then((cancelled) => ({ cancelled, ended: cancelled }), () => ({ cancelled: false, ended: false }))
+    // The stream that was running sends the queue when it ends; this covers
+    // a turn that had already ended without anyone left to send it.
+    // While the ended turn still reloads the history, #ended sends it after.
+    if (sendNowOutcome(result) === 'send' && !this.running && !this.#settling) await this.#sendQueued()
   }
 
   // answerPermission is the call ChatApprovalCard makes: once, for this

@@ -10,6 +10,9 @@
 // answers "Wrote N files." Specs seed base.txt with lines "line 1" to
 // "line 20" (see e2e/changes.spec.ts).
 //
+// A message containing [e2e:slow] gets a reply that streams for about 30
+// seconds and stops when the turn is cancelled (the "Send now" specs).
+//
 // A message containing [e2e:narrate] makes it talk between its tool calls:
 // it streams "Writing the note first." and then calls write_file once
 // (notes.md), and once the result comes back answers "All written." — a
@@ -49,6 +52,7 @@
 import { createServer } from 'node:http'
 
 const WRITE3 = '[e2e:write3]'
+const SLOW = '[e2e:slow]'
 const NARRATE = '[e2e:narrate]'
 const narrateText = 'Writing the note first.'
 const narrateCalls = [{
@@ -507,6 +511,37 @@ function chunk(model, delta, finishReason = null, extra = {}) {
   })}\n\n`
 }
 
+// [e2e:slow]: a reply that takes about 30 seconds, a word every half second,
+// so a spec (or the browser check) can type while a turn is still running.
+// It stops writing as soon as the client goes away — a cancelled turn.
+async function sendSlowReply(req, res, model, stream) {
+  if (!stream) {
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end(JSON.stringify({
+      id: 'chatcmpl-e2e',
+      object: 'chat.completion',
+      created: 0,
+      model,
+      choices: [{ index: 0, message: { role: 'assistant', content: 'Slow reply done.' }, finish_reason: 'stop' }],
+      usage,
+    }))
+    return
+  }
+  let gone = false
+  res.on('close', () => { gone = true })
+  res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
+  res.write(chunk(model, { role: 'assistant', content: '' }))
+  for (let i = 1; i <= 60 && !gone; i++) {
+    res.write(chunk(model, { content: `slow-${i} ` }))
+    await new Promise((r) => setTimeout(r, 500))
+  }
+  if (gone) return
+  res.write(chunk(model, {}, 'stop'))
+  res.write(`data: ${JSON.stringify({ id: 'chatcmpl-e2e', object: 'chat.completion.chunk', created: 0, model, choices: [], usage })}\n\n`)
+  res.write('data: [DONE]\n\n')
+  res.end()
+}
+
 async function handleCompletion(req, res) {
   let raw = ''
   for await (const part of req) raw += part
@@ -518,6 +553,10 @@ async function handleCompletion(req, res) {
   if (easyLimitRefuses(lastUserText(messages))) {
     res.writeHead(400, { 'content-type': 'application/json' })
     res.end(JSON.stringify({ error: { message: "You've hit your session limit · resets 2:40pm (Asia/Seoul)" } }))
+    return
+  }
+  if (lastUserText(messages).includes(SLOW)) {
+    await sendSlowReply(req, res, model, body.stream)
     return
   }
   const toolResults = trailingToolResults(messages)
