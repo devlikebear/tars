@@ -345,6 +345,8 @@ test('a critical stop shows in the right column while another task is selected',
 })
 
 test('a status answer and a chat answer stack in one thread', async ({ page }) => {
+  // A task on the board, so it is the two-column board, not the first run.
+  await makeTasks(page, 'tars-e2e-board2-thread-', [`Thread ${Date.now().toString(36)}`])
   await page.goto('/console/focus')
   await say(page, '지금 진행 상황 알려줘')
   await expect(reply(page)).toHaveAttribute('data-intent', 'status')
@@ -361,6 +363,8 @@ test('a status answer and a chat answer stack in one thread', async ({ page }) =
 })
 
 test('the draft form opens in the left column and closes back', async ({ page }) => {
+  // A task on the board, so it is the two-column board, not the first run.
+  await makeTasks(page, 'tars-e2e-board2-form-', [`Form ${Date.now().toString(36)}`])
   await page.goto('/console/focus')
   await say(page, 'fix the typo in the readme')
   await expect(reply(page)).toHaveAttribute('data-intent', 'task')
@@ -429,6 +433,8 @@ test('a card and the detail name the task\'s state in words, and status answers 
 
 test('opening the board does not scroll to the thread', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 420 })
+  // A task on the board, so it is the two-column board, not the first run.
+  await makeTasks(page, 'tars-e2e-board2-scroll-', [`Scroll ${Date.now().toString(36)}`])
   const log = Array.from({ length: 10 }, (_, i) => ({ at: `2026-12-14T0${i % 10}:00:00Z`, line: `status ${i}`, intent: 'status', tasks: [] }))
   await page.addInitScript((value) => sessionStorage.setItem('tars.focus.main.log', value), JSON.stringify(log))
   await page.goto('/console/focus')

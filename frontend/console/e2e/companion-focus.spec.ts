@@ -262,10 +262,17 @@ for (const viewport of viewports) {
     await caseButton(page).click()
     await expect(bubble(page)).toBeVisible()
     await expectNoOverlapWithCase(page, page.getByTestId('focus-new-task-open'), 'New task')
-    // With the board input on, the board's head keeps Settings and folds
-    // the other tools into one More menu.
+    // With the board input on, a board with work keeps Settings and folds
+    // the other tools into one More menu; an empty one (the first run)
+    // lists them as before.
     await expectNoOverlapWithCase(page, page.getByTestId('focus-settings-open'), 'Settings')
-    await expectNoOverlapWithCase(page, page.getByTestId('focus-nav-more'), 'More')
+    const board2 = page.getByTestId('focus-board2')
+    await expect(board2.or(page.getByTestId('focus-first-run'))).toBeVisible()
+    if (await board2.isVisible()) {
+      await expectNoOverlapWithCase(page, page.getByTestId('focus-nav-more'), 'More')
+    } else {
+      await expectNoOverlapWithCase(page, page.getByTestId('focus-release-open'), 'Release train (board)')
+    }
 
     await page.getByTestId('focus-new-task-open').click()
     // Left-aligned (.actions, no justify-content) — stays clear at both sizes.
