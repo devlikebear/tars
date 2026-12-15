@@ -458,3 +458,155 @@ test('the detail menu stays open while the board refreshes', async ({ page }) =>
   await page.waitForTimeout(300)
   await expect(detail.getByTestId('focus-task-archive')).toBeVisible()
 })
+
+// Items left after the two-column board's review (phase 4b follow-up).
+
+test('a reload while a question is answered follows it, even after a status line', async ({ page }) => {
+  await makeTasks(page, 'tars-e2e-board2-follow-', [`Follow ${Date.now().toString(36)}`])
+  await page.goto('/console/focus')
+  const tag = `slow ${Date.now().toString(36)}`
+  await say(page, `Tell me something ${tag} [e2e:slow]`)
+  await expect(page.getByTestId('focus-main-thinking').or(page.getByTestId('focus-main-answer'))).toBeVisible({ timeout: 15_000 })
+  await say(page, '지금 진행 상황 알려줘')
+  await page.reload()
+  // The running answer is followed under its own line.
+  const live = page.locator('[data-testid="focus-main-reply"][data-intent="question"]')
+  await expect(live).toContainText(tag, { timeout: 15_000 })
+  await expect(page.getByTestId('focus-main-cancel')).toBeVisible()
+  await page.getByTestId('focus-main-cancel').click()
+  await expect(page.getByTestId('focus-main-cancel')).toHaveCount(0, { timeout: 30_000 })
+})
+
+test('a question asked in another tab shows in this one', async ({ browser, page }) => {
+  await makeTasks(page, 'tars-e2e-board2-tabs-', [`Tabs ${Date.now().toString(36)}`])
+  await page.goto('/console/focus')
+  await expect(page.getByTestId('focus-main-input')).toBeVisible()
+  const other = await browser.newContext()
+  try {
+    const second = await other.newPage()
+    await second.goto('/console/focus')
+    const line = `Asked elsewhere ${Date.now().toString(36)}`
+    await say(second, line)
+    await expect(second.getByTestId('focus-main-answer')).toContainText(`Echo: ${line}`, { timeout: 15_000 })
+    await expect(page.getByTestId('focus-main-thread')).toContainText(`Echo: ${line}`, { timeout: 30_000 })
+  } finally {
+    await other.close()
+  }
+})
+
+test('a question that could not be sent stays in the thread with why', async ({ page }) => {
+  await makeTasks(page, 'tars-e2e-board2-fail-', [`Fail ${Date.now().toString(36)}`])
+  await page.route((u) => u.pathname === '/v1/focus/board/chat', (route) => route.fulfill({ status: 500, json: { error: 'board chat is down' } }))
+  await page.goto('/console/focus')
+  const line = `Why was this never sent ${Date.now().toString(36)}?`
+  await say(page, line)
+  const failed = page.getByTestId('focus-main-send-failed')
+  await expect(failed).toBeVisible()
+  await expect(page.getByTestId('focus-main-thread')).toContainText(line)
+  await page.reload()
+  await expect(page.getByTestId('focus-main-thread')).toContainText(line)
+})
+
+test('the thread can be folded back to the latest exchanges', async ({ page }) => {
+  await makeTasks(page, 'tars-e2e-board2-earlier-', [`Earlier ${Date.now().toString(36)}`])
+  const log = Array.from({ length: 10 }, (_, i) => ({ at: `2099-01-01T0${i}:00:00Z`, line: `status ${i}`, intent: 'status', tasks: [] }))
+  await page.addInitScript((value) => sessionStorage.setItem('tars.focus.main.log', value), JSON.stringify(log))
+  await page.goto('/console/focus')
+  const thread = page.getByRole('log', { name: 'Board conversation' })
+  await expect(thread).toBeVisible()
+  await page.getByTestId('focus-main-show-earlier').click()
+  await expect(thread).toContainText('status 0')
+  await page.getByTestId('focus-main-hide-earlier').click()
+  await expect(thread).not.toContainText('status 0')
+  await expect(page.getByTestId('focus-main-show-earlier')).toBeVisible()
+})
+
+test('the board menus close on Escape and outside, and arrow keys move through them', async ({ page }) => {
+  const [id] = await makeTasks(page, 'tars-e2e-board2-keys-', [`Keys ${Date.now().toString(36)}`])
+  await page.goto('/console/focus')
+  await card(page, id).click()
+  const detail = page.getByTestId('focus-board-detail')
+  await detail.getByTestId('focus-board-detail-more').click()
+  await expect(detail.getByTestId('focus-task-archive')).toBeVisible()
+  await page.keyboard.press('ArrowDown')
+  await expect(detail.getByTestId('focus-task-archive')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(detail.getByTestId('focus-task-delete')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(detail.getByTestId('focus-task-archive')).toHaveCount(0)
+  await expect(detail.getByTestId('focus-board-detail-more')).toBeFocused()
+  // The head's More menu closes on a click elsewhere.
+  await page.getByTestId('focus-nav-more').click()
+  await expect(page.getByTestId('focus-memory-open')).toBeVisible()
+  await page.getByTestId('focus-board-summary').click()
+  await expect(page.getByTestId('focus-memory-open')).toHaveCount(0)
+})
+
+test('the More menu keeps one line per item on a narrow window', async ({ page }) => {
+  await makeTasks(page, 'tars-e2e-board2-narrow-', [`Narrow ${Date.now().toString(36)}`])
+  await page.setViewportSize({ width: 600, height: 800 })
+  await page.goto('/console/focus')
+  await page.getByTestId('focus-nav-more').click()
+  const item = page.getByTestId('focus-memory-open')
+  await expect(item).toBeVisible()
+  expect(await item.evaluate((el) => getComputedStyle(el).flexDirection)).toBe('row')
+})
+
+test('the detail says when it cannot read the task, and tries again', async ({ page }) => {
+  const [id] = await makeTasks(page, 'tars-e2e-board2-detailfail-', [`Detail fail ${Date.now().toString(36)}`])
+  let down = true
+  await page.route((u) => u.pathname === `/v1/focus/pipelines/${id}`, (route) => (down ? route.fulfill({ status: 500, json: { error: 'no' } }) : route.continue()))
+  await page.goto('/console/focus')
+  await card(page, id).click()
+  const detail = page.getByTestId('focus-board-detail')
+  await expect(detail.getByTestId('focus-board-detail-failed')).toBeVisible()
+  down = false
+  await detail.getByTestId('focus-board-detail-retry').click()
+  await expect(detail.getByTestId('focus-board-detail-failed')).toHaveCount(0)
+  await expect(detail.locator('.steps')).toBeVisible()
+})
+
+test('the detail reads its task again only when that task changes', async ({ page }) => {
+  const [id] = await makeTasks(page, 'tars-e2e-board2-reads-', [`Reads ${Date.now().toString(36)}`])
+  let reads = 0
+  await page.route((u) => u.pathname === `/v1/focus/pipelines/${id}`, (route) => { reads += 1; return route.continue() })
+  await page.goto('/console/focus')
+  await card(page, id).click()
+  await expect(page.getByTestId('focus-board-detail').locator('.steps')).toBeVisible()
+  const before = reads
+  // Another task changes: the board reads its list again, this one did not change.
+  const refreshed = page.waitForResponse((r) => new URL(r.url()).pathname === '/v1/focus/pipelines')
+  await makeTasks(page, 'tars-e2e-board2-reads-other-', [`Reads other ${Date.now().toString(36)}`])
+  await refreshed
+  await page.waitForTimeout(500)
+  expect(reads).toBe(before)
+})
+
+test('the fold says when search matches only work in progress, and counts failed queue entries', async ({ page }) => {
+  const tag = `zf${Date.now().toString(36)}`
+  await makeTasks(page, 'tars-e2e-board2-search-', [`Search ${tag}`])
+  await page.route((u) => u.pathname === '/v1/focus/queue', (route) => route.fulfill({ json: {
+    max_running: 2, running: 0, waiting_slot: 0, resting_limit: false,
+    entries: [{ id: 'qf', state: 'failed', goal: 'Gone', title: 'Gone', cwd: '/nowhere', queued_at: '2026-12-15T00:00:00Z', error: 'the folder is gone' }],
+  } }))
+  await page.goto('/console/focus')
+  await expect(page.getByTestId('focus-fold')).toContainText('Queue 1')
+  await openFold(page)
+  await page.getByRole('searchbox').fill(tag)
+  await expect(page.getByTestId('focus-fold-search-cards')).toBeVisible()
+})
+
+test('the right column never runs past the window', async ({ page }) => {
+  const [id] = await makeTasks(page, 'tars-e2e-board2-sticky-', [`Sticky ${Date.now().toString(36)}`])
+  await page.goto('/console/focus')
+  await card(page, id).click()
+  const right = page.getByTestId('focus-board-right')
+  expect(await right.evaluate((el) => getComputedStyle(el).overflowY)).toBe('auto')
+  expect(await right.evaluate((el) => getComputedStyle(el).maxHeight)).not.toBe('none')
+})
+
+async function openFold(page: Page) {
+  const fold = page.getByTestId('focus-fold')
+  await expect(fold).toBeVisible()
+  if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click()
+}

@@ -31,6 +31,7 @@ export const focusMainEn = {
   autonomyFixed: 'From the board: you approve the plan, then it runs by itself and stops only for a critical stop.',
   thread: 'Board conversation',
   showEarlier: (n: number) => `Show ${n} earlier`,
+  hideEarlier: 'Show only the latest',
 }
 
 export type FocusMainTranslations = typeof focusMainEn
@@ -66,4 +67,5 @@ export const focusMainKo: FocusMainTranslations = {
   autonomyFixed: '보드에서 만든 작업: 계획을 승인하면 그 뒤로는 스스로 진행하고, 크리티컬 정지에서만 멈춰요.',
   thread: '보드 대화',
   showEarlier: (n: number) => `이전 ${n}개 보기`,
+  hideEarlier: '최근 것만 보기',
 }

@@ -12,7 +12,7 @@
   import { listEasyBoard } from '../../lib/api/easy'
   import { stageLabel } from '../../lib/focus'
   import { boardGroupOrder, boardSummary, focusBoard, type BoardActivity, type BoardGroup } from '../../lib/focusBoard'
-  import { activeCards, cardTitle, criticalStack, foldLine, pickSelected } from '../../lib/focusBoardLayout'
+  import { activeCards, cardTitle, criticalStack, foldLine, pickSelected, queueCount } from '../../lib/focusBoardLayout'
   import FocusBoardDetail from './FocusBoardDetail.svelte'
   import { showQueue } from '../../lib/focusQueue'
   import type { FocusCriticalAction, FocusListItem, FocusQueue as FocusQueueState } from '../../lib/types'
@@ -82,15 +82,16 @@
   let mainBoard = $state<FocusBoardState | null>(null)
   // A draft the input opened in the New task sheet.
   let boardDraft = $state<BoardDraft | null>(null)
+  // Counts the focus events that name the board chat, so the board
+  // conversation reads its transcript again (another tab asked).
+  let boardChatChanged = $state(0)
   // The two-column board (docs/plans/focus-main/phase-4b-board-layout.md,
   // only with the input on): which card the right column shows and
-  // whether the folded line is open, both kept in this tab. refreshKey
-  // tells the detail to read its task again.
+  // whether the folded line is open, both kept in this tab.
   const selectedKey = 'tars.focus.board.selected'
   const foldKey = 'tars.focus.board.fold'
   let picked = $state(readTab(selectedKey))
   let foldOpen = $state(readTab(foldKey) === '1')
-  let refreshKey = $state(0)
 
   function readTab(key: string): string {
     try {
@@ -146,7 +147,10 @@
       try {
         await streamFocusEvents((event) => {
           wait = 1000
-          if (event.type === 'chat') void refreshChats()
+          if (event.type === 'chat') {
+            void refreshChats()
+            if (event.session_id && event.session_id === mainBoard?.chat_id) boardChatChanged += 1
+          }
           else if (event.type === 'pipeline') void refresh()
         }, ac.signal)
       } catch {
@@ -217,7 +221,6 @@
       queue = q
       now = new Date()
       error = ''
-      refreshKey += 1
     } catch (err) {
       error = err instanceof Error ? err.message : String(err)
     } finally {
@@ -297,7 +300,7 @@
   const selected = $derived(pickSelected(cards, picked))
   const selectedRow = $derived(cards.find((r) => r.item.session_id === selected) ?? null)
   const stack = $derived(criticalStack(items))
-  const foldCounts = $derived(foldLine(allTasks, chatList.length, queue ? queue.entries.filter((e) => e.state === 'queued').length : 0))
+  const foldCounts = $derived(foldLine(allTasks, chatList.length, queueCount(queue)))
   const foldShown = $derived((['done', 'earlier'] as BoardGroup[]).filter((g) => board[g].length > 0 && (g !== 'earlier' || term || showEarlier)))
 
   let answering = $state('')
@@ -468,6 +471,9 @@
       {@render searchBox()}
       {#if term && !matches.length}
         <p class="empty" role="status" data-testid="focus-no-results">{$t.focus.home.noResults}</p>
+      {:else if term && foldShown.length === 0}
+        <!-- Search filters only the fold: what matched is still working. -->
+        <p class="empty" role="status" data-testid="focus-fold-search-cards">{$t.focus.home.searchOnCards}</p>
       {/if}
       {@render groupList(foldShown)}
       {#if !term}{@render archivedGroup()}{/if}
@@ -599,14 +605,14 @@
   {/if}
   <div class="board2" class:alone={stack.length === 0 && !selectedRow} data-testid="focus-board2">
     <div class="left" data-testid="focus-board-left">
-      <FocusMainInput layout="thread" collapsed={creating || chatting} between={boardCards} {items} {activity} folders={mainBoard.folders ?? []} chatId={mainBoard.chat_id ?? ""} onOpenTask={open} onOpenChat={openChat} onOpenDraft={openBoardDraft} />
+      <FocusMainInput layout="thread" collapsed={creating || chatting} chatChanged={boardChatChanged} between={boardCards} {items} {activity} folders={mainBoard.folders ?? []} chatId={mainBoard.chat_id ?? ""} onOpenTask={open} onOpenChat={openChat} onOpenDraft={openBoardDraft} />
       {@render editors()}
     </div>
     {#if stack.length > 0 || selectedRow}
       <aside class="right" data-testid="focus-board-right">
         {@render criticalSection(stack)}
         {#if selectedRow}
-          <FocusBoardDetail row={selectedRow} onOpen={open} onCleanup={startCleanup} {refreshKey} />
+          <FocusBoardDetail row={selectedRow} onOpen={open} onCleanup={startCleanup} refreshKey={selectedRow.item.updated_at ?? ''} />
         {/if}
       </aside>
     {/if}
@@ -712,7 +718,9 @@
   }
   .board2.alone { grid-template-columns: minmax(0, 1fr); }
   .left, .right, .fold-body { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
-  .right { position: sticky; top: var(--space-4); }
+  /* Sticky, but never taller than the window: with many critical stops
+     the column scrolls on its own, so Open task stays reachable. */
+  .right { position: sticky; top: var(--space-4); max-height: calc(100vh - 2 * var(--space-4)); overflow-y: auto; }
   .cards { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
   .card {
     display: flex;

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import {
-  BOARD_LOG_KEY, activeCards, boardThread, cardTitle, criticalStack, foldLine, pickSelected, readBoardLog, writeBoardLog,
+  BOARD_LOG_KEY, activeCards, queueCount, boardThread, cardTitle, criticalStack, foldLine, pickSelected, readBoardLog, writeBoardLog,
   type BoardExchange,
 } from '../src/lib/focusBoardLayout.ts'
 import { BOARD_LAST_KEY } from '../src/lib/focusMain.ts'
@@ -128,3 +128,34 @@ test('writeBoardLog keeps ten', () => {
   writeBoardLog(s, [])
   assert.deepEqual(readBoardLog(s), [])
 })
+
+test('cardTitle takes off list, quote, task-box and emphasis marks', () => {
+  const t = (title: string) => cardTitle(item('a', { title, goal: '' }))
+  assert.equal(t('- [ ] Fix the login'), 'Fix the login')
+  assert.equal(t('- [x] Done thing'), 'Done thing')
+  assert.equal(t('- Bullet task'), 'Bullet task')
+  assert.equal(t('* Star task'), 'Star task')
+  assert.equal(t('> Quoted ask'), 'Quoted ask')
+  assert.equal(t('1. Numbered step'), 'Numbered step')
+  assert.equal(t('Make *this* and _that_ plain'), 'Make this and that plain')
+  // A product name with an underscore inside a word stays.
+  assert.equal(t('Rename snake_case_name'), 'Rename snake_case_name')
+  assert.equal(t('2 * 3 = 6'), '2 * 3 = 6')
+})
+
+test('queueCount counts what waits in the queue and what failed to start', () => {
+  const entry = (id: string, state: 'queued' | 'failed') => ({ id, state, goal: id, title: id, cwd: '/x', queued_at: '' })
+  assert.equal(queueCount(null), 0)
+  assert.equal(queueCount({ max_running: 2, running: 2, waiting_slot: 0, resting_limit: false, entries: [entry('a', 'queued'), entry('b', 'failed'), entry('c', 'queued')] }), 3)
+})
+
+test('the tab log keeps a send that failed', () => {
+  const s = store()
+  writeBoardLog(s, [{ at: 't1', line: 'why?', intent: 'question', error: 'Could not send: offline' }])
+  const back = readBoardLog(s)
+  assert.equal(back[0].error, 'Could not send: offline')
+  const { entries } = boardThread(back, [], 6)
+  assert.equal(entries.length, 1)
+  assert.equal(entries[0].kind, 'rule')
+})
+

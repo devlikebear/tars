@@ -10,13 +10,15 @@
   import type { BoardRow } from '../../lib/focusBoard'
   import type { FocusCleanupAction, FocusListItem, FocusPipeline } from '../../lib/types'
   import FocusStepper from './FocusStepper.svelte'
+  import { popupMenu } from '../../lib/popupMenu'
 
   interface Props {
     row: BoardRow
     onOpen: (id: string) => void
     onCleanup: (item: FocusListItem, action: FocusCleanupAction) => void
-    // Bumped by the board on every refresh, so the stages follow the task.
-    refreshKey: number
+    // Changes when the task does (its list item's updated_at), so the
+    // stages are read again only then.
+    refreshKey: string
   }
 
   let { row, onOpen, onCleanup, refreshKey }: Props = $props()
@@ -27,14 +29,19 @@
   const id = $derived(row.item.session_id)
   let pipeline = $state<FocusPipeline | null>(null)
   let menuOpen = $state(false)
+  // The stages could not be read: say so, with a way to try again.
+  let failed = $state(false)
+  let retry = $state(0)
 
   $effect(() => {
     const want = id
     void refreshKey
+    void retry
     let gone = false
+    failed = false
     getFocusPipeline(want)
       .then((p) => { if (!gone && p.session_id === want) pipeline = p })
-      .catch(() => { if (!gone) pipeline = null })
+      .catch(() => { if (!gone) { pipeline = null; failed = true } })
     return () => { gone = true }
   })
 
@@ -52,7 +59,7 @@
 <section class="detail" aria-label={cardTitle(item)} data-testid="focus-board-detail" data-session={item.session_id}>
   <header>
     <h3 data-content>{cardTitle(item)}</h3>
-    <div class="more">
+    <div class="more" use:popupMenu={{ open: menuOpen, onClose: () => { menuOpen = false } }}>
       <button type="button" class="btn btn-ghost btn-xs" aria-haspopup="menu" aria-expanded={menuOpen} aria-label={$t.focus.home.detailMore} title={$t.focus.home.detailMore}
         onclick={() => { menuOpen = !menuOpen }} data-testid="focus-board-detail-more">⋯</button>
       {#if menuOpen}
@@ -85,6 +92,11 @@
 
   {#if steps.length > 0}
     <div class="steps"><FocusStepper items={steps} selected={null} onSelect={() => onOpen(item.session_id)} /></div>
+  {:else if failed}
+    <p class="muted" data-testid="focus-board-detail-failed">
+      {$t.focus.home.detailFailed}
+      <button type="button" class="btn btn-ghost btn-xs" onclick={() => { retry += 1 }} data-testid="focus-board-detail-retry">{$t.focus.home.detailRetry}</button>
+    </p>
   {:else if !shown}
     <p class="muted">{$t.focus.home.detailLoading}</p>
   {/if}

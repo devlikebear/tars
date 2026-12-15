@@ -90,6 +90,7 @@ tests/notificationCoalesce.test.ts
 tests/phoneChatSendNow.test.ts
 tests/phoneScreens.test.ts
 tests/plansPage.test.ts
+tests/popupMenu.test.ts
 tests/presence.test.ts
 tests/providerProbe.test.ts
 tests/providerToolCards.test.ts
