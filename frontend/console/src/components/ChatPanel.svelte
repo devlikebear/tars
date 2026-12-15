@@ -1220,6 +1220,21 @@
     await sendNextQueued()
   }
 
+  // sendComposerNow sends what is typed without waiting for the running
+  // turn: it joins the queue as the next message, then goes the way
+  // "Send now" on a queued message does (stop the turn, send it next).
+  async function sendComposerNow() {
+    if (!chatBusy || !chatInput.trim()) return
+    const item = messageQueue.enqueue(queueKey, chatInput, attachedFiles, selectedMentions)
+    if (!item) return
+    chatInput = ''
+    attachedFiles = []
+    selectedMentions = []
+    closeMentionMenu()
+    closeSlashMenu()
+    await sendQueuedNow(item.id)
+  }
+
   async function resumeQueue() {
     messageQueue.resume(queueKey)
     await sendNextQueued()
@@ -1526,7 +1541,9 @@
     }
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault()
-      void submitChat()
+      // ⌘/Ctrl+Enter while a turn runs sends at once; Enter queues.
+      if ((e.metaKey || e.ctrlKey) && chatBusy) void sendComposerNow()
+      else void submitChat()
     }
   }
 
@@ -1909,6 +1926,7 @@
       {#if chatBusy}
         {#if chatInput.trim()}
           <button type="submit" class="btn btn-secondary btn-sm queue-btn" title={$t.messageQueue.queueTitle}>{$t.messageQueue.queue}</button>
+          <button type="button" class="btn btn-primary btn-sm send-now-btn" title={$t.messageQueue.composerSendNowTitle} onclick={() => void sendComposerNow()} data-testid="chat-send-now">{$t.messageQueue.sendNow}</button>
         {/if}
         <button type="button" class="btn btn-danger btn-sm" onclick={handleCancel}>{$t.chat.input.stop}</button>
       {:else}

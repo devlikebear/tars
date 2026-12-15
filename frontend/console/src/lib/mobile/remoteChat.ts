@@ -10,7 +10,7 @@
 // so a device chat session behaves exactly like any other chat session —
 // detached turns, replayable feed included.
 import { requestJSONAt, type APITarget } from '../api/client.ts'
-import { answerChatPermissionAt, attachChatStreamAt, cancelChatAt, streamChatAt } from '../api/chat.ts'
+import { answerChatPermissionAt, attachChatStreamAt, cancelChatAt, cancelChatResultAt, streamChatAt, type CancelResult } from '../api/chat.ts'
 import type { ChatEvent, SessionMessage } from '../types.ts'
 
 export type RemoteChatHistory = { sessionId: string; messages: SessionMessage[] }
@@ -32,6 +32,10 @@ export type RemoteChatAPI = {
     signal?: AbortSignal,
   ): Promise<boolean>
   cancel(target: APITarget, sessionId: string): Promise<boolean>
+  // cancelResult is cancel with what the desk saw: whether the turn let go
+  // of the chat ("send now" waits for that). Optional: a stand-in that has
+  // only cancel answers `ended` the way cancel does.
+  cancelResult?(target: APITarget, sessionId: string): Promise<CancelResult>
   // decision is never allow_always and never carries a mode: the server
   // refuses both from a paired device (§4/§8), so the mobile UI never
   // offers them in the first place.
@@ -64,6 +68,10 @@ export const remoteChatAPI: RemoteChatAPI = {
 
   cancel(target, sessionId) {
     return cancelChatAt(target, sessionId)
+  },
+
+  cancelResult(target, sessionId) {
+    return cancelChatResultAt(target, sessionId)
   },
 
   answerPermission(target, requestId, sessionId, decision) {

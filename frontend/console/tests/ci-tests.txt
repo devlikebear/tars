@@ -85,6 +85,7 @@ tests/mobileTasks.test.ts
 tests/navGroups.test.ts
 tests/newChat.test.ts
 tests/notificationCoalesce.test.ts
+tests/phoneChatSendNow.test.ts
 tests/phoneScreens.test.ts
 tests/plansPage.test.ts
 tests/presence.test.ts
@@ -92,6 +93,7 @@ tests/providerProbe.test.ts
 tests/providerToolCards.test.ts
 tests/reviewNotes.test.ts
 tests/routeCodeSplit.test.ts
+tests/sendNow.test.ts
 tests/sessionBoard.test.ts
 tests/sessionHealth.test.ts
 tests/sessionLabels.test.ts

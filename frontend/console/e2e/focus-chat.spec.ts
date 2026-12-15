@@ -178,6 +178,54 @@ test('a quick question needs no folder: type, press Enter, read the answer', asy
   await expect(page.getByTestId('focus-chat-permission-menu').locator('option[value="edit"]')).toHaveJSProperty('disabled', true)
 })
 
+// "Send now": a reply that is still being written is stopped and the typed
+// message goes at once; Enter keeps its meaning (wait for the reply to end).
+// [e2e:slow] makes the mock stream for about 30 seconds.
+async function startSlowChat(page: import('@playwright/test').Page, message: string) {
+  await page.goto('/console/focus')
+  await expect(page.getByTestId('focus-home')).toBeVisible()
+  await page.keyboard.press('c')
+  const box = page.getByTestId('focus-new-chat-message')
+  await expect(box).toBeFocused()
+  await box.fill(message)
+  await box.press('Enter')
+  await expect(page).toHaveURL(/\/console\/focus\/chat\/[^/]+$/)
+  await expect(page.getByTestId('focus-chat-stop')).toBeVisible()
+  await expect(page.getByTestId('focus-chat-assistant').last()).toContainText('slow-')
+}
+
+test('send now stops the reply being written and sends the typed message at once', async ({ page }) => {
+  await startSlowChat(page, 'Write a long answer [e2e:slow]')
+  const input = page.getByTestId('focus-chat-input')
+  await input.fill('Change of plan')
+  await expect(page.getByTestId('focus-chat-send-now')).toBeEnabled()
+  await page.getByTestId('focus-chat-send-now').click()
+
+  await expect(page.getByTestId('focus-chat-user').last()).toHaveText('Change of plan')
+  await expect(page.getByTestId('focus-chat-assistant').last()).toContainText('Echo: Change of plan')
+  await expect(page.getByTestId('focus-chat-queued')).toHaveCount(0)
+  await expect(page.getByTestId('focus-chat-send-now-kept')).toHaveCount(0)
+  await expect(page.getByTestId('focus-chat-stop')).toHaveCount(0)
+})
+
+test('Ctrl+Enter sends now; Enter queues behind the reply', async ({ page }) => {
+  await startSlowChat(page, 'Write a long answer [e2e:slow]')
+  const input = page.getByTestId('focus-chat-input')
+  await input.fill('wait for the end')
+  await input.press('Enter')
+  await expect(page.getByTestId('focus-chat-queued')).toBeVisible()
+  // Enter only queued it: nothing was sent yet.
+  await expect(page.getByTestId('focus-chat-user').filter({ hasText: 'wait for the end' })).toHaveCount(0)
+
+  await input.fill('now please')
+  await input.press('Control+Enter')
+  // Both go, in the order typed, as one message once the reply is stopped.
+  await expect(page.getByTestId('focus-chat-user').last()).toContainText('wait for the end')
+  await expect(page.getByTestId('focus-chat-user').last()).toContainText('now please')
+  await expect(page.getByTestId('focus-chat-assistant').last()).toContainText('Echo:')
+  await expect(page.getByTestId('focus-chat-queued')).toHaveCount(0)
+})
+
 // The first turn is the server's, so a tool call its mode asks about waits in
 // the approval queue. The queue is answered here: this test supplies the
 // waiting call (the mock engine asks for none) and reads what the screen sends.

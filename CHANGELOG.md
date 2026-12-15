@@ -8,6 +8,7 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 
 ### Added
 
+- **Send now in chat.** While a reply is being written, **Send now** (or ⌘/Ctrl+Enter) stops it and sends what you typed at once; plain Enter still queues it for after the reply. Works in the workbench chat, focus chats and the phone app's chats.
 - **Delegated screen checks can run in a regular Aside window, as an opt-in.** Aside only runs `--incognito` checks in an incognito window already open in the profile, so with none open every check fell through and the task waited. A task can now ask for the profile's regular, signed-in window: `e2e_window: regular` on `POST /v1/focus/pipelines` and `POST /v1/focus/queue` (needs `"e2e": "auto"`), the New task screen's "Use a regular Aside window (signed-in browser)" box, or `tars task start --e2e-window regular`. Admin at this computer only; a phone gets 403; never read from `.tars` or config. The incognito window stays the default. Such checks are marked `window: regular`, recorded in the automation audit (`focus_e2e_regular_window`), and shown by `tars task status` and the task screen.
 
 ### Changed
