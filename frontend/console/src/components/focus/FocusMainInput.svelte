@@ -46,9 +46,11 @@
     // A New task / New chat form is open under the input (thread layout):
     // the cards and the conversation make room for it.
     collapsed?: boolean
+    // Bumped by the board when a focus event names the board chat.
+    chatChanged?: number
   }
 
-  let { items, activity, folders, chatId: serverChatId = '', onOpenTask, onOpenChat, onOpenDraft, layout = 'single', between, collapsed = false }: Props = $props()
+  let { items, activity, folders, chatId: serverChatId = '', onOpenTask, onOpenChat, onOpenDraft, layout = 'single', between, collapsed = false, chatChanged = 0 }: Props = $props()
 
   const chatsApi = focusChatsAPI(null)
   const session = typeof sessionStorage === 'undefined' ? null : sessionStorage
@@ -76,6 +78,9 @@
   let live = $state<{ line: string; base: number } | null>(null)
   let showAll = $state(false)
   let threadEl = $state<HTMLElement | null>(null)
+  // The transcript as the board first read it: a line sent before it
+  // arrives waits for it, so the live question is cut at the right place.
+  let historyReady: Promise<void> = Promise.resolve()
   const shownHistory = $derived(live ? history.slice(0, live.base) : history)
   const conversation = $derived(boardThread(log, shownHistory, showAll ? 1000 : live ? 5 : 6))
 
@@ -116,6 +121,36 @@
   function chatId(): string {
     return boardChatId
   }
+
+  function boardTurnRunning(): boolean {
+    const id = chatId()
+    return !!id && !!activity?.running?.some((r) => r.session_id === id)
+  }
+
+  // The board conversation follows the board chat wherever its turns come
+  // from: a turn another tab started is followed here as it runs, and the
+  // transcript is read again when one ends unseen (thread layout).
+  $effect(() => {
+    if (!thread || chatChanged === 0) return
+    untrack(() => {
+      if (running || destroyed) return
+      if (boardTurnRunning()) void follow()
+      else void loadHistory()
+    })
+  })
+
+  let wasRunning = untrack(() => boardTurnRunning())
+  $effect(() => {
+    if (!thread) return
+    const now = boardTurnRunning()
+    const before = wasRunning
+    wasRunning = now
+    untrack(() => {
+      if (running || destroyed) return
+      if (now && !before) void follow()
+      else if (!now && before) void loadHistory()
+    })
+  })
 
   function fail(err: unknown): string {
     return err instanceof Error ? err.message : String(err)
@@ -173,7 +208,10 @@
     running = true
     busyNote = false
     messages = []
-    if (thread) live = { line, base: history.length }
+    if (thread) {
+      await historyReady
+      live = { line, base: history.length }
+    }
     void showNewest()
     const replyId = `board-reply-${Date.now()}`
     const onEvent = (event: ChatEvent) => {
@@ -197,7 +235,14 @@
         busyNote = true
         queue = [...queue, line]
       } else if (!(err instanceof DOMException && err.name === 'AbortError')) {
-        error = $t.focusMain.failed(fail(err))
+        if (thread) {
+          // The line stays in the thread with why; nothing was sent.
+          log = [...log, { at: new Date().toISOString(), line, intent: 'question' as const, error: $t.focusMain.failed(fail(err)) }].slice(-10)
+          writeBoardLog(session, log)
+          live = null
+        } else {
+          error = $t.focusMain.failed(fail(err))
+        }
       }
     } finally {
       if (controller === ac) controller = null
@@ -261,10 +306,13 @@
     controller = ac
     running = true
     messages = []
-    if (thread && last?.intent === 'question') {
-      const line = last.line
-      const at = history.findLastIndex((m) => m.role === 'user' && m.content.includes(line))
-      live = { line, base: at >= 0 ? at : history.length }
+    if (thread) {
+      // Whoever asked it — this tab before a reload, or another tab — the
+      // question being answered is the transcript's last line from a
+      // person.
+      await historyReady
+      const at = history.findLastIndex((m) => m.role === 'user')
+      if (at >= 0) live = { line: stripFocusBlocks(history[at].content).trim(), base: at }
     }
     const replyId = `board-follow-${Date.now()}`
     try {
@@ -341,9 +389,13 @@
     }
     // A reload while the board chat answered: follow it to its end.
     const id = chatId()
-    const answering = !!id && last?.intent === 'question' && !!activity?.running?.some((r) => r.session_id === id)
-    if (thread) void loadHistory().then(() => { if (answering) void follow() })
-    else if (answering) void follow()
+    if (thread) {
+      historyReady = loadHistory()
+      if (boardTurnRunning()) void follow()
+      return
+    }
+    const answering = !!id && last?.intent === 'question' && boardTurnRunning()
+    if (answering) void follow()
   })
 
   onDestroy(() => {
@@ -447,9 +499,11 @@
       </div>
     {/if}
   {:else if !collapsed && (conversation.entries.length > 0 || live || note || error)}
-    <div class="thread" aria-label={$t.focusMain.thread} data-testid="focus-main-thread" bind:this={threadEl}>
+    <div class="thread" role="log" aria-label={$t.focusMain.thread} data-testid="focus-main-thread" bind:this={threadEl}>
       {#if conversation.hidden > 0}
         <button type="button" class="btn btn-ghost btn-xs earlier" onclick={() => { showAll = true }} data-testid="focus-main-show-earlier">{$t.focusMain.showEarlier(conversation.hidden)}</button>
+      {:else if showAll && conversation.entries.length > 6}
+        <button type="button" class="btn btn-ghost btn-xs earlier" onclick={() => { showAll = false }} data-testid="focus-main-hide-earlier">{$t.focusMain.hideEarlier}</button>
       {/if}
       {#each conversation.entries as entry, i (entry.kind === 'rule' ? `rule-${entry.at}-${entry.exchange.line}` : `chat-${entry.id}`)}
         {@const newest = !live && i === conversation.entries.length - 1}
@@ -457,7 +511,9 @@
           <p class="me"><span class="who">{$t.focusMain.you}</span> <span data-content>{entry.kind === 'rule' ? entry.exchange.line : entry.line}</span></p>
           <div class="reply">
             <span class="who">{$t.focusMain.tars}</span>
-            {#if entry.kind === 'rule'}
+            {#if entry.kind === 'rule' && entry.exchange.error}
+              <p class="error" role="alert" data-testid={newest ? 'focus-main-send-failed' : 'focus-main-send-failed-earlier'}>{entry.exchange.error}</p>
+            {:else if entry.kind === 'rule'}
               {@render ruleBody(entry.exchange.intent, entry.exchange.line, entry.exchange.tasks, entry.exchange.draft, newest)}
             {:else if entry.answer}
               <div class="answer" data-content data-testid={newest ? 'focus-main-answer' : 'focus-main-earlier-answer'}><MarkdownContent text={entry.answer} /></div>

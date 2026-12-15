@@ -8,7 +8,7 @@ import { waitingOnYou } from './focusCritical.ts'
 import { stripFocusBlocks } from './focus.ts'
 import type { BoardDraft, BoardIntent } from './focusMain.ts'
 import { BOARD_LAST_KEY, readBoardLast } from './focusMain.ts'
-import type { FocusListItem, SessionMessage } from './types.ts'
+import type { FocusListItem, FocusQueue, SessionMessage } from './types.ts'
 
 const titleRunes = 120
 
@@ -27,8 +27,12 @@ function plainLine(line: string): string {
   return line
     .trim()
     .replace(/^#+\s*/, '')
+    .replace(/^>\s*/, '')
+    .replace(/^(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, '')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\*\*|__|`/g, '')
+    // *em* and _em_, only around a word (snake_case and 2 * 3 stay).
+    .replace(/(^|[\s(])[*_](\S(?:[^*_]*\S)?)[*_](?=$|[\s.,;:!?)])/g, '$1$2')
     .trim()
 }
 
@@ -56,6 +60,12 @@ export function pickSelected(cards: BoardRow[], remembered: string): string {
   return cards[0]?.item.session_id ?? ''
 }
 
+// queueCount is what the fold line counts for the queue: tasks waiting to
+// start and those that failed to (a person retries or removes them).
+export function queueCount(queue: FocusQueue | null | undefined): number {
+  return queue ? queue.entries.filter((e) => e.state === 'queued' || e.state === 'failed').length : 0
+}
+
 // foldLine is what the one folded line counts.
 export function foldLine(board: Board, chats: number, queueWaiting: number): { done: number; earlier: number; chats: number; queue: number } {
   return { done: board.done.length, earlier: board.earlier.length, chats, queue: queueWaiting }
@@ -69,6 +79,9 @@ export type BoardExchange = {
   intent: BoardIntent
   tasks?: string[]
   draft?: BoardDraft
+  // A question that could not be sent: the line stays in the thread with
+  // why.
+  error?: string
 }
 
 export const BOARD_LOG_KEY = 'tars.focus.main.log'
@@ -80,6 +93,7 @@ type KeyValueStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 function validExchange(v: unknown): v is BoardExchange {
   const x = v as BoardExchange
   if (!x || typeof x.line !== 'string' || typeof x.at !== 'string' || !intents.includes(x.intent)) return false
+  if (x.error !== undefined && typeof x.error !== 'string') return false
   if (x.draft && (typeof x.draft.goal !== 'string' || typeof x.draft.requestId !== 'string' || !Array.isArray(x.draft.candidates))) return false
   return true
 }

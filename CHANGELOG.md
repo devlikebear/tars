@@ -20,6 +20,14 @@ The format is based on Keep a Changelog and the project follows Semantic Version
 
 ### Fixed
 
+- **The two-column focus board's loose ends from its review.** With `focus.main_enabled` on:
+  - **Conversation.** It now follows the board chat whoever asked: a reload in the middle of an answer, or a question from another tab, shows under its own line as it is answered. A line sent before the transcript has loaded waits for it. A question that could not be sent stays in the conversation with the reason. **Show only the latest** folds it back, and screen readers announce it (`role="log"`).
+  - **Task titles.** Cards drop list, quote, task-box and emphasis marks from a title.
+  - **Fold line.** The queue count includes queue entries that failed to start, and a search that matched only unfinished tasks says they are on the cards.
+  - **Detail panel.** It says when it cannot read a task and offers **Try again**. It reads the task only when its list item changes.
+  - **Right column.** It scrolls on its own instead of running past the window.
+  - **⋯ menus.** They close on Escape and on a click outside, the arrow keys move through their items, and the head's menu keeps one line per item on narrow windows.
+
 - **Aside delegated checks run again.** TARS passed the 10-minute limit to `aside exec` as `--timeout 10m0s`, which Aside refuses (exit 2: "Use a duration like 30s, 5m, or 1h"), so every Aside check failed before it started, was retried twice and fell through to the Claude-in-Chrome checker. The limit is now written in one unit Aside takes (`10m`; whole hours as `Nh`, whole minutes as `Nm`, else seconds rounded up). When Aside exits 2 with no verdict, the check is incomplete with the reason "the checker refused its arguments" followed by Aside's first error line, so a wrong argument shows up as one.
 
 ## [0.79.0] - 2026-12-13

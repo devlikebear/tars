@@ -2,6 +2,7 @@
   import { t } from '../../i18n'
   import { consoleMode } from '../../lib/stores/consoleMode.svelte'
   import ConsoleIcon from '../ConsoleIcon.svelte'
+  import { popupMenu } from '../../lib/popupMenu'
 
   type Tool = 'templates' | 'memory' | 'release' | 'settings'
   // compact: the two-column board's head keeps Settings and folds the other
@@ -36,7 +37,7 @@
       <a class="btn btn-ghost" href="/console/focus/settings" onclick={e => follow(e, '/console/focus/settings')} data-testid="focus-settings-open">
         <ConsoleIcon name="config" />{$t.focus.home.settings}
       </a>
-      <div class="more">
+      <div class="more" use:popupMenu={{ open: moreOpen, onClose: () => { moreOpen = false } }}>
         <button type="button" class="btn btn-ghost" aria-haspopup="menu" aria-expanded={moreOpen} aria-label={$t.focus.home.more} title={$t.focus.home.more}
           onclick={() => { moreOpen = !moreOpen }} data-testid="focus-nav-more">⋯</button>
         {#if moreOpen}
@@ -70,8 +71,6 @@
   {/if}
 </nav>
 
-<svelte:window onkeydown={(e) => { if (e.key === 'Escape') moreOpen = false }} />
-
 <style>
   nav, .tools, .home, h2 {
     display: flex;
@@ -101,6 +100,9 @@
     background: var(--surface-elevated);
   }
   .menu .btn { justify-content: flex-start; font-size: var(--text-sm); }
+  /* The narrow-screen rule below spreads the head's tools across the
+     row; a menu's items stay one line each. */
+  .tools.compact .menu .btn { flex: none; flex-direction: row; padding: 8px 10px; font-size: var(--text-sm); white-space: nowrap; }
   @media (max-width: 700px) {
     .compact { width: auto; }
     .tools:not(.compact) { width: 100%; justify-content: space-between; }
