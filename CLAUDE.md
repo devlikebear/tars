@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+> **유지보수 중단 (2026-12-17).** TARS는 더 개발하지 않는다 — 주력은 Moltloop(`devlikebear/moltloop`). 마지막 릴리스는 v0.79.0이고 VERSION.txt를 올리지 말 것(릴리스가 나간다). 저장소는 GitHub에서 보관(archive)됐다. 배경: `docs/superpowers/specs/2026-12-17-tars-wind-down-design.md`.
+
 ## Build & Development
 
 ```bash

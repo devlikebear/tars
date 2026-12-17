@@ -17,6 +17,9 @@
   <p><strong>Homepage:</strong> <a href="https://tars.marvin-42.com">tars.marvin-42.com</a> — project overview, features, and quickstart.</p>
 </div>
 
+> [!IMPORTANT]
+> **TARS is no longer maintained (as of 2026-12-17).** The last release is [v0.79.0](https://github.com/devlikebear/tars/releases/tag/v0.79.0); existing installs keep working, but no new releases or fixes will ship. Work continues in [Moltloop](https://github.com/devlikebear/moltloop).
+
 You give TARS a goal and a folder. It plans the work, makes the change, reviews it, opens the pull request, watches CI, and merges. You decide at the gates: the plan, the pull request, the merge. Or you turn on goal mode and nobody has to be there.
 
 It runs locally as one Go binary with a browser console, uses the model providers you already have (the Claude Code CLI on your subscription, or Anthropic, OpenAI and Gemini API keys), and keeps every session, tool call and decision where you can read it.
